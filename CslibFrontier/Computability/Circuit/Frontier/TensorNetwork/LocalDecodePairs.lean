@@ -115,21 +115,6 @@ variable {k n : ℕ} {L : Level n B.degree (B.inputLanes r (k + 1))}
   (orders : StageOrders) (old : RecordFamily (NumberedPosition n (B.inputLanes r (k + 1))))
   (ord : AddrOrder old) (v : NumberedPosition (B.outputBases (k + 1) n) r)
 
-omit [ScalarIndex K] [IndexedGrid B.grid] in
-theorem value_mid_width (a : ℕ) :
-    (SelectedBlocks.cons (tape := tape) choice words shrinking later).value e
-      (.width 0 B.degrees.length a) = widthNum choice.middle a :=
-  shrinking.widthAt_length a
-
-omit [ScalarIndex K] [IndexedGrid B.grid] in
-theorem value_refreshWord (y : Fin (beforeRefresh B.degrees n) × BitString (B.inputLanes r k))
-    (p : Fin (2 ^ B.port)) (d : D) :
-    (SelectedBlocks.cons (tape := tape) choice words shrinking later).value e
-      (.word (Sum.inl (refreshWord e (B.inputLanes r k) n y p d))) =
-      (choice.words B).2 y (p, d) := by
-  change visitOrder valid e _ n tape.1 (refreshWord e _ n y p d) = _
-  rw [visitOrder_refreshWord, ← words]
-
 theorem keysAt_cons_succ (i : ℕ) (q : List ℕ) :
     keysAt e orders (SelectedBlocks.cons (tape := tape) choice words shrinking later) old ord v
       ((i + 1) :: q) = lowerKeys e orders shrinking later old ord v i q := by
@@ -201,8 +186,7 @@ theorem upper_zero (hk0 : k = 0) (fc : choice.FollowsFixedGrid B)
   have hlev := levelRecWidth_eq_of_keys valid e choice choice'
     (value_mid_width e (words := words) (shrinking := shrinking) (later := later))
     (value_mid_width e (words := words') (shrinking := shrinking') (later := later'))
-    (value_refreshWord e (words := words) (shrinking := shrinking) (later := later))
-    (value_refreshWord e (words := words') (shrinking := shrinking') (later := later')) fc fc' v
+    (value_refreshWord e) (value_refreshWord e) fc fc' v
   cases later
   cases later'
   exact ⟨LocalData.LeafAgree.identity fun hk => Finset.sum_congr rfl fun i _ => hlev hk i,
@@ -284,10 +268,7 @@ theorem cons_pair (fc : choice.FollowsFixedGrid B) (fc' : choice'.FollowsFixedGr
         ((SelectedBlocks.cons (tape := tape) choice words shrinking later).value e)
         ((SelectedBlocks.cons (tape := tape') choice' words' shrinking' later').value e) := by
   have hblock := fun w b b' => BlockSelection.bundle_pair valid e choice choice'
-    (value_mid_width e (words := words) (shrinking := shrinking) (later := later))
-    (value_mid_width e (words := words') (shrinking := shrinking') (later := later'))
-    (value_refreshWord e (words := words) (shrinking := shrinking) (later := later))
-    (value_refreshWord e (words := words') (shrinking := shrinking') (later := later'))
+    (value_mid_width e) (value_mid_width e) (value_refreshWord e) (value_refreshWord e)
     orders fc fc' shrinking shrinking' (value_shrinkQuantity e choice words shrinking later)
     (value_shrinkQuantity e choice' words' shrinking' later') old ord w b b'
   have hsk (w) : shrinking.keysAt orders old ord w = shrinking'.keysAt orders old ord w :=

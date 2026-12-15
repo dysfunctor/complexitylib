@@ -100,18 +100,16 @@ def shrinkLaneEmbed (j r : ℕ) (t : BitString r) : BitString (shrinkBits j r) :
 /-- Adding an embedded remaining lane translates only the remaining lane of the split. -/
 theorem readShrinkLane_add_embed {j r : ℕ} (t : BitString r) (g : BitString (shrinkBits j r)) :
     readShrinkLane j r (g + shrinkLaneEmbed j r t) =
-      ((readShrinkLane j r g).1, (readShrinkLane j r g).2.1, (readShrinkLane j r g).2.2.1,
-        (readShrinkLane j r g).2.2.2 + t) := by
+      let (mask, slot, tag, suffix) := readShrinkLane j r g
+      (mask, slot, tag, suffix + t) := by
   have hf {a b : ℕ} (x y : BitString (a + b)) : fstBits (x + y) = fstBits x + fstBits y := rfl
   have hs {a b : ℕ} (x y : BitString (a + b)) : sndBits (x + y) = sndBits x + sndBits y := rfl
   change (fstBits (g + shrinkLaneEmbed j r t),
       BitString.equivFin j (fstBits (sndBits (g + shrinkLaneEmbed j r t))),
       tagVector (tagBits (2 ^ j)) (fstBits (sndBits (sndBits (g + shrinkLaneEmbed j r t)))),
-      sndBits (sndBits (sndBits (g + shrinkLaneEmbed j r t)))) =
-    (fstBits g, BitString.equivFin j (fstBits (sndBits g)),
-      tagVector (tagBits (2 ^ j)) (fstBits (sndBits (sndBits g))),
-      sndBits (sndBits (sndBits g)) + t)
+      sndBits (sndBits (sndBits (g + shrinkLaneEmbed j r t)))) = _
   simp only [hf, hs, shrinkLaneEmbed, fstBits_append, sndBits_append, add_zero]
+  rfl
 
 namespace ShrinkVertexStep
 
@@ -119,19 +117,18 @@ variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
   {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B) (t : BitString r)
 
 local notation "embed" => shrinkLaneEmbed j r t
-local notation "input" => inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute
 
 /-! ### The two numberings -/
 
 theorem inputNodes_shiftNum (u : Fin n × BitString (shrinkBits j r)) :
-    (input).nodes (shiftNum embed u) = shiftOld t ((input).nodes u) := by
+    step.inputNumbering.nodes (shiftNum embed u) = shiftOld t (step.inputNumbering.nodes u) := by
   obtain ⟨a, g⟩ := u
   change (a, readShrinkLane j r (g + embed)) = _
   rw [readShrinkLane_add_embed]
   rfl
 
 theorem inputEdges_shiftNum (a : Arc n (2 ^ j) (shrinkBits j r)) :
-    (input).edges (shiftNum embed a) = shiftDart t ((input).edges a) := by
+    step.inputNumbering.edges (shiftNum embed a) = shiftDart t (step.inputNumbering.edges a) := by
   obtain ⟨a, g⟩ := a
   change (a, readShrinkLane j r (g + embed)) = _
   rw [readShrinkLane_add_embed]
@@ -139,8 +136,9 @@ theorem inputEdges_shiftNum (a : Arc n (2 ^ j) (shrinkBits j r)) :
 
 theorem inputEdges_symm_shiftDart
     (e : Dart (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j)) :
-    (input).edges.symm (shiftDart t e) = shiftNum embed ((input).edges.symm e) := by
-  apply (input).edges.injective
+    step.inputNumbering.edges.symm (shiftDart t e) =
+      shiftNum embed (step.inputNumbering.edges.symm e) := by
+  apply step.inputNumbering.edges.injective
   rw [Equiv.apply_symm_apply, inputEdges_shiftNum, Equiv.apply_symm_apply]
 
 /-- The physical position of a translated numbered output position. -/
@@ -304,15 +302,9 @@ theorem orientedHalfKey_shiftNum
     step.orientedHalfKey (shiftNum t v) (shiftDart t e) incoming o' =
       step.recordsShift t v (step.orientedHalfKey v e incoming o) := by
   unfold orientedHalfKey
-  dsimp only
   apply step.halfKey_shiftNum
-  · change site ((input).edges.symm (shiftDart t e)) = _
-    rw [inputEdges_symm_shiftDart]
-    rfl
-  · change (if incoming then Sum.inr (arcSlot ((input).edges.symm (shiftDart t e))) else
-      Sum.inl (arcSlot ((input).edges.symm (shiftDart t e)))) = _
-    rw [inputEdges_symm_shiftDart]
-    rfl
+  · exact congrArg site (step.inputEdges_symm_shiftDart t e)
+  · rfl
 
 /-- The CD demand key of a translated map. -/
 theorem cdHalfKey_shiftNum (m : step.geometry.LocalMap step.layout here) (atC : Bool)
@@ -322,15 +314,12 @@ theorem cdHalfKey_shiftNum (m : step.geometry.LocalMap step.layout here) (atC : 
       step.recordsShift t v (step.cdHalfKey v m atC partyEq) := by
   have he : step.cdEndpoint (shiftNum t v) (step.localMapShift t v m) atC =
       shiftNum embed (step.cdEndpoint v m atC) := by
-    change (input).edges.symm (step.geometry.cdDart (step.geometry.shiftMotif t m.motif) atC) =
-      shiftNum embed ((input).edges.symm (step.geometry.cdDart m.motif atC))
-    rw [cdDart_laneShift _ step.commute, inputEdges_symm_shiftDart]
+    unfold cdEndpoint
+    rw [localMapShift_motif, cdDart_laneShift _ step.commute, inputEdges_symm_shiftDart]
   unfold cdHalfKey
   dsimp only
   apply step.halfKey_shiftNum
-  · change site (step.cdEndpoint (shiftNum t v) (step.localMapShift t v m) atC) = _
-    rw [he]
-    rfl
+  · exact congrArg site he
   · rw [localMapShift_motif, cdIncoming_laneShift, he]
     rfl
 

@@ -158,10 +158,9 @@ private theorem abOldRaw_read (h : step.PreparedHidden N term siteV)
         (term.order.abWords wide (extendArgs (Prod.fst h)) m.motif outgoing i k).toNat := by
   let e := term.order.abDart m.motif outgoing i
   let owner := step.abHalf_owner siteV N term m outgoing partyEq i
-  let endpoint := step.cdNumbering.edges.symm e
-  let u : {u // step.place u = siteV} :=
-    ⟨BinaryLane.site endpoint, step.orientedOwner siteV e owner⟩
-  let s := if !outgoing then Sum.inr (arcSlot endpoint) else Sum.inl (arcSlot endpoint)
+  let endpoint := step.inputNumbering.edges.symm e
+  let u := (step.fiberEquiv siteV).symm ⟨oldPosition e, owner⟩
+  let s := if !outgoing then Sum.inr (incidentSlot e) else Sum.inl (incidentSlot e)
   have endEq : endpoint = if !outgoing then A.route (step.abDeparture N term siteV m i)
       else step.abDeparture N term siteV m i := by
     change step.abNumberedEnd N term siteV m outgoing i = _

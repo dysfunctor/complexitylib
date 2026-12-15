@@ -46,7 +46,7 @@ theorem roleSite_owner (m : step.geometry.Motif) (role : Site) :
     step.slotPositionNumber (step.geometry.roleSite step.layout m role) =
       step.layoutOwner (roleLayout step.layout role) (positionNumber _ _ (site old)) := by
   let G := step.geometry
-  let num := inputNumbering A G (readShrinkLane j r) step.inputRoute
+  let num := step.inputNumbering
   let arc := step.motifArc m
   have src (first : Bool) : step.layoutOwner first (positionNumber _ _ (site arc)) =
       step.slotPositionNumber (G.place first m.val) := by

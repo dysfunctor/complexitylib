@@ -108,7 +108,7 @@ theorem exec {w limit : ℕ} (G : PlacementTable.Tables) (T : NativePreparedCDRa
     intro i _
     rfl
   have aEq : (a.1, readShrinkLane j r a.2) = m.val :=
-    (inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute).edges.apply_symm_apply _
+    step.inputNumbering.edges.apply_symm_apply _
   obtain ⟨z, runZ, zMem, zOne, _, _, zThick⟩ :=
     NativeRoleAddress.fetch_exec G step q a.1 a.2 rfl ordinalAt ready allocated graph fits
       descFit oldFit arcFit

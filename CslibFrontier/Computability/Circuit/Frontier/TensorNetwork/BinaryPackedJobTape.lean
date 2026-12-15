@@ -41,7 +41,7 @@ theorem nativeTape_extent_le {W : ℕ} (hW : 0 < W) (h : ∀ e, N.width e + 1 �
       9 * (S.kernelFactor (2 ^ j) * W) := by
   let kernel := S.kernelWidths term.order (step.inputNetwork N).width
     data.direction data.choice data.fits step.layout out
-  let input := inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute
+  let input := step.inputNumbering
   obtain ⟨_, fields, _⟩ := kernel.bounds W hW (fun e => h (input.edges.symm e))
   apply S.argumentExtent_le
   · intro e

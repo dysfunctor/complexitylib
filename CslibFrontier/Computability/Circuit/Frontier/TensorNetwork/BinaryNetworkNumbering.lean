@@ -31,6 +31,10 @@ abbrev Arc (n d r : ℕ) := (Fin n × Fin d) × BitString r
 def site {n d r : ℕ} : Arc n d r → Fin n × BitString r
   | ((v, _), g) => (v, g)
 
+/-- The outgoing slot of a dart at its source position. -/
+abbrev Arc.slot {n d r : ℕ} : Arc n d r → Fin d
+  | ((_, k), _) => k
+
 /-- Exact variable-width local tensors on the numbered level. -/
 abbrev Level.Network {n d r : ℕ} (A : Level n d r) (K : Type) :=
   WidthNetwork site (site ∘ A.route) K

@@ -181,7 +181,7 @@ theorem exec {w limit p : ℕ} (x : Data 33) (m : step.geometry.Motif) (siteLabe
       (step.slotPositionNumber (step.geometry.roleSite step.layout m siteLabel)).val := by
   let a := step.motifArc m
   have eq : (a.1, readShrinkLane j r a.2) = m.val :=
-    (inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute).edges.apply_symm_apply _
+    step.inputNumbering.edges.apply_symm_apply _
   obtain ⟨z, fetchRun, zm, unit, old, dest, thickAt⟩ :=
     fetch_exec T step x a.1 a.2 atDesc idAt ready alloc graph fits pFit oldFit sourceFit
   rw [eq] at thickAt

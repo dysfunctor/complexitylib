@@ -73,7 +73,7 @@ to the corresponding physical position. -/
 theorem place_eq_iff (u : Fin n × BitString (shrinkBits j r))
     (x : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) :
     step.place u = x ↔ step.geometry.relocate step.layout
-      ((inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute).nodes u) =
+      (step.inputNumbering.nodes u) =
         step.outputNumbering.nodes.symm x :=
   Equiv.eq_symm_apply _ |>.symm
 
@@ -104,7 +104,7 @@ theorem output_agreeAt {N N' : A.Network K}
       (step.outputNumbering.network term'.network) x := by
   refine AgreeAt.reindex _ _ _ _ fun a a' ha =>
     data.tensor_eq_of_widthLocal S data' horder _ hw hdemand (fun u hu => ?_) choices a a' ha
-  let input := inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute
+  let input := step.inputNumbering
   refine AgreeAt.reindex input.nodes input.edges input.source_eq input.target_eq
     (owners _ ((step.place_eq_iff _ x).mpr ?_))
   rw [Equiv.apply_symm_apply]

@@ -32,7 +32,8 @@ table at the region's grid direction (`RefreshNumbering.table_mapSpec_eq_grid`).
 For two selections of one placed block following the fixed grid, the expander widths and the
 template of a region are fixed by its pre-refresh widths and its refresh word
 (`BlockTables.BlockSelection.refresh_of_words`), and the pre-refresh widths of a region are the
-widths of its arcs `BlockVertexHistory.regionArcs`.
+widths of its arcs `BlockVertexHistory.regionArcs`. The proof uses
+`BundlePlan.slotWidth_eq_of_incident` for the restored slots at the position.
 
 ## Main definitions
 
@@ -47,50 +48,13 @@ widths of its arcs `BlockVertexHistory.regionArcs`.
 * `RefreshNumbering.refreshData_congr_of_index` works with any indexed scalar list.
 * `BlockTables.BlockSelection.refreshDataAgree` derives agreement from the pre-refresh widths
   and refresh words of the region.
-* `BlockVertexHistory.regionWidthsAgree_of_regionArcs`, `BlockVertexHistory.mem_regions_of_mem`:
-  the numbers read lie in the width halo `midArcs` and the regions `regions`.
+* `BlockVertexHistory.regionArcs_subset_midArcs_of_mem` and `BlockVertexHistory.mem_regions_of_mem`
+  locate the numbers read in the width halo and its regions.
 -/
 
 @[expose] public section
 
 namespace Cslib.Circuits.Frontier
-
-/-! ### Restored widths at a port -/
-
-namespace PortRefresh.BundlePlan
-
-variable {X D K : Type} [Field K] {n pad : ℕ} {G : RotationMap (Fin n) D} {P P' : BundlePlan X n}
-
-/-- **A restored slot incident to a port reads only its region.** A restored dart leaving or
-entering the port `y` has the same width in two selected terms that agree on the widths of the
-region of `y` and on its expander widths. -/
-theorem slotWidth_eq_of_incident {t : P.PortTerm (G := G) (K := K)}
-    {t' : P'.PortTerm (G := G) (K := K)} {y : X × Fin n} (hw : RegionWidthsAgree P P' y.1)
-    (hwidth : t.width y.1 = t'.width y.1) (a : (X × Fin n) × Slot D pad)
-    (ha : a.1 = y ∨ (PortRefresh.route P.base G (finRotate n) pad a).1 = y) :
-    P.slotWidth t.width a = P'.slotWidth t'.width a := by
-  obtain ⟨y₁, y₂⟩ := y
-  obtain ⟨⟨x, j⟩, s⟩ := a
-  rcases s with ⟨⟩ | i | q
-  · change ∑ k, P.width (x, j) k = ∑ k, P'.width (x, j) k
-    rcases ha with ha | ha
-    · change (x, j) = (y₁, y₂) at ha
-      rw [ha]
-      exact Finset.sum_congr rfl fun k _ => (hw y₂ k).1
-    · change P.base (x, j) = (y₁, y₂) at ha
-      rw [P.base.eq_symm_apply.mpr ha]
-      exact Finset.sum_congr rfl fun k _ => (hw y₂ k).2
-  · change t.width x (j, i) = t'.width x (j, i)
-    have hx : x = y₁ := by
-      rcases ha with ha | ha
-      · exact congrArg Prod.fst ha
-      · change (x, (G.rot (j, i)).1) = (y₁, y₂) at ha
-        exact congrArg Prod.fst ha
-    subst hx
-    exact congrFun hwidth (j, i)
-  · rfl
-
-end PortRefresh.BundlePlan
 
 /-! ### The scalar catalog of one refresh table -/
 
@@ -474,26 +438,12 @@ end BlockTables
 
 namespace BlockVertexHistory
 
-variable {K D : Type} {port d₀ pad suffix n : ℕ}
+variable {D : Type} {port d₀ pad suffix n : ℕ}
   {ports : RotationMap (Fin (2 ^ port)) D} {hn : 2 ≤ 2 ^ port}
   {nl : ∀ v i, ports.neighbor v i ≠ v} {slots : Slot D pad ≃ Fin d₀} {js : List ℕ}
   {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
   {F : Level (beforeRefresh js n * 2 ^ port) d₀ suffix}
   (place : BlockVertexHistory ports hn nl slots js A F)
-
-/-- **The pre-refresh widths of a region are the widths of its arcs.** Two pre-refresh networks
-with the same widths on the arcs `regionArcs y` agree on the widths of the region of `y`. -/
-theorem regionWidthsAgree_of_regionArcs {N N' : place.middle.Network K}
-    {y : Fin (beforeRefresh js n) × BitString suffix}
-    (hw : ∀ a ∈ place.regionArcs y, N.width a = N'.width a) :
-    BundlePlan.RegionWidthsAgree (plan place.middle N) (plan place.middle N') y := by
-  intro k j
-  constructor
-  · refine hw ((RefreshNumbering.input place.middle).edges.symm ((y, k), j)) (Or.inl ?_)
-    rw [Equiv.apply_symm_apply]
-  · refine hw ((RefreshNumbering.input place.middle).edges.symm
-      ((RefreshNumbering.base place.middle).symm (y, k), j)) (Or.inr ?_)
-    rw [Equiv.apply_symm_apply, Equiv.apply_symm_apply]
 
 /-- The region of the port of a position of `X` is a region whose refresh word is read. -/
 theorem mem_regions_of_mem {W : Set (Arc (beforeRefresh js n * 2 ^ port) d₀ suffix)}

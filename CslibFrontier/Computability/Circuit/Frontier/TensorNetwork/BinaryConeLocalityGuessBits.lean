@@ -145,10 +145,9 @@ def blockWords {r n : ℕ} {L : Level n T.degree (laneBits T.port r T.degrees)}
     (place : BlockVertexHistory T.graph v.portOrder v.loopless T.slots T.degrees L F)
     (W : Set (Arc (T.nextBases n) T.degree r)) (X : Set (Fin (T.nextBases n) × BitString r)) :
     Set (Fin (headWords T r n)) :=
-  (fun p : Fin (guessRows T.port r T.degrees n) × Fin 8 => shrinkWord v r n p.1 p.2) ''
+  (fun (row, col) => shrinkWord v r n row col) ''
       (place.shrinking.rows (place.midArcs W X) (place.midPositions X) ×ˢ Set.univ) ∪
-    (fun q : (Fin (beforeRefresh T.degrees n) × BitString r) × Fin (2 ^ T.port) × D =>
-      refreshWord e r n q.1 q.2.1 q.2.2) '' (place.regions W X ×ˢ Set.univ)
+    (fun (y, a, d) => refreshWord e r n y a d) '' (place.regions W X ×ˢ Set.univ)
 
 /-- **Bits read by a block.** Every bit of every word read by the block, at the public word
 width `stageBits T Wd`. -/
@@ -166,22 +165,14 @@ theorem ncard_blockWords_le {r n : ℕ} {L : Level n T.degree (laneBits T.port r
     (place : BlockVertexHistory T.graph v.portOrder v.loopless T.slots T.degrees L F)
     (W : Set (Arc (T.nextBases n) T.degree r)) (X : Set (Fin (T.nextBases n) × BitString r)) :
     (blockWords v e place W X).ncard ≤ (8 + 2 ^ T.port * Fintype.card D) * place.readCount W X := by
-  have h₁ := (Set.ncard_image_le (f := fun p : Fin (guessRows T.port r T.degrees n) × Fin 8 =>
-      shrinkWord v r n p.1 p.2)
-    (s := place.shrinking.rows (place.midArcs W X) (place.midPositions X) ×ˢ Set.univ)).trans
-    (le_of_eq (by rw [Set.ncard_prod, Set.ncard_univ, Nat.card_eq_fintype_card,
-      Fintype.card_fin]))
-  have h₂ := (Set.ncard_image_le (f := fun q : (Fin (beforeRefresh T.degrees n) × BitString r) ×
-      Fin (2 ^ T.port) × D => refreshWord e r n q.1 q.2.1 q.2.2)
-    (s := place.regions W X ×ˢ Set.univ)).trans
-    (le_of_eq (by rw [Set.ncard_prod, Set.ncard_univ, Nat.card_eq_fintype_card,
-      Fintype.card_prod, Fintype.card_fin]))
-  have hr := place.shrinking.ncard_rows_le (place.midArcs W X) (place.midPositions X)
-  refine (Set.ncard_union_le _ _).trans ((Nat.add_le_add h₁ h₂).trans ?_)
-  unfold BlockVertexHistory.readCount
-  generalize 2 ^ T.port * Fintype.card D = P
-  have := Nat.mul_le_mul_right 8 hr
-  nlinarith
+  refine (Set.ncard_union_le _ _).trans
+    ((Nat.add_le_add Set.ncard_image_le Set.ncard_image_le).trans ?_)
+  simp only [Set.ncard_prod, Set.ncard_univ, Nat.card_eq_fintype_card, Fintype.card_prod,
+    Fintype.card_fin, BlockVertexHistory.readCount]
+  rw [Nat.add_mul, Nat.mul_comm 8, Nat.mul_comm (2 ^ T.port * Fintype.card D)]
+  exact Nat.add_le_add
+    (Nat.mul_le_mul_right _ ((place.shrinking.ncard_rows_le _ _).trans (Nat.le_add_right _ _)))
+    (Nat.mul_le_mul_right _ (Nat.le_add_left _ _))
 
 /-- **Bits read by a block, counted.** -/
 theorem ncard_blockBitSet_le (Wd : ℕ) {r n : ℕ}
@@ -256,21 +247,14 @@ theorem ncard_haloBits_le : ∀ {k n : ℕ} {L : Level n T.degree (T.inputLanes 
     have hb := (ncard_blockBitSet_le v e Wd block (rest.need W X) {y | rest.place y ∈ X}).trans
       (Nat.mul_le_mul_right _ (ncard_blockWords_le v e block _ _))
     have hr := ncard_haloBits_le rest (T.fieldGrowth * (Wd + 1)) W X
-    have hs := stageBits_next T Wd
     change Set.ncard (_ ∪ _) ≤ (8 + 2 ^ T.port * Fintype.card D) *
       (block.readCount (rest.need W X) {y | rest.place y ∈ X} + rest.readCount W X) * _
-    set c := 8 + 2 ^ T.port * Fintype.card D
-    set a := block.readCount (rest.need W X) {y | rest.place y ∈ X}
-    set b := rest.readCount W X
-    set g := growthBits T
-    set s := stageBits T Wd
-    calc _ ≤ c * a * s + c * b * (stageBits T (T.fieldGrowth * (Wd + 1)) + k * g) :=
-          (Set.ncard_union_le _ _).trans (Nat.add_le_add ((Set.ncard_image_le).trans hb)
-            ((Set.ncard_image_le).trans hr))
-      _ ≤ c * a * (s + (k + 1) * g) + c * b * (s + g + k * g) :=
-          Nat.add_le_add (Nat.mul_le_mul_left _ (Nat.le_add_right _ _))
-            (Nat.mul_le_mul_left _ (Nat.add_le_add_right hs _))
-      _ = c * (a + b) * (s + (k + 1) * g) := by ring
+    conv_rhs => rw [Nat.mul_add (8 + 2 ^ T.port * Fintype.card D), Nat.add_mul]
+    refine (Set.ncard_union_le _ _).trans (Nat.add_le_add
+      ((Set.ncard_image_le).trans (hb.trans (Nat.mul_le_mul_left _ (Nat.le_add_right _ _))))
+      ((Set.ncard_image_le).trans (hr.trans (Nat.mul_le_mul_left _ ?_))))
+    rw [Nat.succ_mul k, Nat.add_comm (k * _), ← Nat.add_assoc]
+    exact Nat.add_le_add_right (stageBits_next T Wd) _
 
 /-- **Agreement on the halo bits gives agreement on the halo.** Two selections of one placement
 history, on the decoded words of two charged binary guess tapes that agree on the halo bits of

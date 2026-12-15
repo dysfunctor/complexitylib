@@ -64,7 +64,7 @@ variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
   (args : step.geometry.OldArgs (step.inputNetwork N).width (step.fiberEquiv v u).val)
 
 private theorem originalArguments_numberedWord (e : Arc n (2 ^ j) (shrinkBits j r)) :
-    let num := inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute
+    let num := step.inputNumbering
     let assignment := step.geometry.oldAssignment (step.inputNetwork N).width
       (step.fiberEquiv v u).val args
     (⟨N.width e, step.originalArguments N v (step.fiberEquiv v u) args e⟩ :
@@ -85,7 +85,7 @@ theorem originalArguments_departure (slot : Fin (2 ^ j)) :
       ⟨_, args.1 slot⟩ := by
   intro a
   apply (step.originalArguments_numberedWord v N u args a).trans
-  let num := inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute
+  let num := step.inputNumbering
   let site := (step.fiberEquiv v u).val
   change (⟨(step.inputNetwork N).width (incidentDart site slot),
     step.geometry.oldAssignment (step.inputNetwork N).width site args (incidentDart site slot)⟩ :
@@ -101,11 +101,10 @@ theorem originalArguments_arrival (slot : Fin (2 ^ j)) :
       ⟨_, args.2 slot⟩ := by
   intro atSlot a
   apply (step.originalArguments_numberedWord v N u args a).trans
-  let num := inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute
+  let num := step.inputNumbering
   let pos := (step.fiberEquiv v u).val
   let dest := incidentDart pos slot
-  have route : step.geometry.move (num.edges a) = num.edges (A.route a) :=
-    step.inputRoute a.1 a.2
+  have route := (step.inputNumbering_route a).symm
   have arrives : A.route a = atSlot := A.route.apply_symm_apply atSlot
   have oldArc : num.edges a = step.geometry.move.symm dest := by
     apply step.geometry.move.injective

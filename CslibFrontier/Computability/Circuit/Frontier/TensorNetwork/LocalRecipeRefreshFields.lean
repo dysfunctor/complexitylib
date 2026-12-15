@@ -38,20 +38,16 @@ namespace ShrinkPacking.BinaryLane
 
 /-- Every dart is the outgoing half-wire of its source at its own slot. -/
 theorem Level.halfArc_inl_of_site {n d r : ℕ} (L : Level n d r) {a : Arc n d r}
-    {u : NumberedPosition n r} (h : site a = u) : L.halfArc u (.inl a.1.2) = a := by
+    {u : NumberedPosition n r} (h : site a = u) : L.halfArc u (.inl a.slot) = a := by
   subst h
   rfl
 
 /-- Every dart is the incoming half-wire of its target at its arrival slot. -/
 theorem Level.halfArc_inr_of_route {n d r : ℕ} (L : Level n d r) {a : Arc n d r}
     {u : NumberedPosition n r} (h : site (L.route a) = u) :
-    L.halfArc u (.inr (L.route a).1.2) = a := by
+    L.halfArc u (.inr (Arc.slot (L.route a))) = a := by
   subst h
-  have key : ∀ b, L.route a = b → L.halfArc (site b) (.inr b.1.2) = a := by
-    rintro ⟨⟨x, i⟩, g⟩ hb
-    change L.route.symm ((x, i), g) = a
-    rw [← hb, Equiv.symm_apply_apply]
-  exact key _ rfl
+  exact L.route.symm_apply_apply a
 
 end ShrinkPacking.BinaryLane
 

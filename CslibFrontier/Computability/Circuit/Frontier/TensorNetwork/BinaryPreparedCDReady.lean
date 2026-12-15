@@ -118,7 +118,7 @@ theorem cdLevelVisitRequest_read (m : Local) (atC : Bool)
   let endpoint := step.cdEndpoint siteV m atC
   let u : {u // step.place u = siteV} :=
     ⟨BinaryLane.site endpoint, step.cdEndpoint_owner siteV m atC partyEq⟩
-  let slot := let ((_, s), _) := endpoint; s
+  let slot := endpoint.slot
   let oriented : Fin D ⊕ Fin D :=
     if step.geometry.cdIncoming m.motif atC then .inr slot else .inl slot
   have ix := step.cdHalfWireOrdinal siteV m atC

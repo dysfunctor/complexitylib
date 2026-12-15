@@ -99,56 +99,31 @@ variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
   (m : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v))
   (atC : Bool)
 
-private def cdNumbering :=
-  inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute
-
 /-- The exact numbered endpoint dart used for the CD's old half-slot. -/
 def cdEndpoint : Arc n (2 ^ j) (shrinkBits j r) :=
-  step.cdNumbering.edges.symm (step.geometry.cdDart m.motif atC)
+  step.inputNumbering.edges.symm (step.geometry.cdDart m.motif atC)
 
 /-- The endpoint belongs to the selected numbered tensor fiber. -/
 theorem cdEndpoint_owner (partyEq : m.party = cdParty atC) :
     step.place (BinaryLane.site (step.cdEndpoint v m atC)) = v := by
-  rw [step.place_site]
-  change step.outputNumbering.nodes
-    (step.geometry.place step.layout (step.cdNumbering.edges (step.cdEndpoint v m atC))) = v
-  rw [cdEndpoint, Equiv.apply_symm_apply, ← relocate_oldPosition, cdDart_owner,
+  rw [step.place_site, cdEndpoint, Equiv.apply_symm_apply, ← relocate_oldPosition, cdDart_owner,
     ← partyEq, m.roleSite_eq, Equiv.apply_symm_apply]
-
-private def arcSlot (e : Arc n (2 ^ j) (shrinkBits j r)) : Fin (2 ^ j) :=
-  let ((_, slot), _) := e
-  slot
 
 /-- The demand reads the actual incoming or outgoing record of that old endpoint. -/
 def cdHalfKey (partyEq : m.party = cdParty atC) : step.Records v :=
   let e := step.cdEndpoint v m atC
-  let slot := arcSlot e
+  let slot := e.slot
   step.halfKey v ⟨BinaryLane.site e, step.cdEndpoint_owner v m atC partyEq⟩
     (if step.geometry.cdIncoming m.motif atC then .inr slot else .inl slot)
 
-private theorem arcSlot_eq (e : Arc n (2 ^ j) (shrinkBits j r)) :
-    incidentSlot (step.cdNumbering.edges e) = arcSlot e := by
-  obtain ⟨⟨xx, k⟩, lane⟩ := e
-  rfl
-
 variable (t : Dart (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j))
-
-private theorem orientedOwner
-    (owner : step.geometry.relocate step.layout (oldPosition t) =
-      step.outputNumbering.nodes.symm v) :
-    step.place (BinaryLane.site (step.cdNumbering.edges.symm t)) = v := by
-  rw [step.place_site]
-  change step.outputNumbering.nodes
-    (step.geometry.place step.layout (step.cdNumbering.edges (step.cdNumbering.edges.symm t))) = v
-  rw [Equiv.apply_symm_apply, ← relocate_oldPosition, owner, Equiv.apply_symm_apply]
 
 /-- The canonical prepared record of an oriented old dart at the selected tensor. -/
 def orientedHalfKey (incoming : Bool)
     (owner : step.geometry.relocate step.layout (oldPosition t) =
       step.outputNumbering.nodes.symm v) : step.Records v :=
-  let e := step.cdNumbering.edges.symm t
-  let slot := arcSlot e
-  step.halfKey v ⟨BinaryLane.site e, step.orientedOwner v t owner⟩
+  let slot := incidentSlot t
+  step.halfKey v ((step.fiberEquiv v).symm ⟨oldPosition t, owner⟩)
     (if incoming then .inr slot else .inl slot)
 
 variable {K : Type} [Field K] (N : A.Network K)
@@ -170,38 +145,20 @@ theorem sourceWord_orientedHalf (incoming : Bool)
       if incoming then ⟨w (step.geometry.move.symm t), dstField x t⟩
       else ⟨w t, srcField x t⟩ := by
   intro eval w x
-  let e := step.cdNumbering.edges.symm t
-  let u := (⟨BinaryLane.site e, step.orientedOwner v t owner⟩ : {z // step.place z = v})
-  let slot := arcSlot e
-  have numbered : step.cdNumbering.edges e = t := step.cdNumbering.edges.apply_symm_apply t
-  have uEq : step.fiberEquiv v u = ⟨oldPosition t, owner⟩ := by
-    apply Subtype.ext
-    change step.cdNumbering.nodes (BinaryLane.site e) = oldPosition t
-    rw [← step.cdNumbering.source_eq, numbered]
-  have slotEq : incidentSlot t = slot := numbered ▸ step.arcSlot_eq e
-  change eval.sourceWord v h bits (step.halfKey v u (if incoming then .inr slot else .inl slot)) = _
-  have assigned : step.geometry.relocate step.layout (oldPosition t) =
-      step.outputNumbering.nodes.symm v := owner
-  cases incoming with
-  | false =>
-    change (⟨_, (h.1 (step.fiberEquiv v u)).1 slot⟩ : PreparedWord) = ⟨w t, srcField x t⟩
-    rw [uEq, ← slotEq]
-    obtain ⟨⟨xx, k⟩, lane⟩ := t
-    change (⟨_, (h.1 ⟨(xx, lane), assigned⟩).1 k⟩ : PreparedWord) =
-      ⟨_, (extendArgs h.1 (xx, lane)).1 k⟩
-    have assign : step.geometry.relocate step.layout (xx, lane) =
-        step.outputNumbering.nodes.symm v := assigned
-    simp only [extendArgs, assign, dite_true]
-  | true =>
-    change (⟨_, (h.1 (step.fiberEquiv v u)).2 slot⟩ : PreparedWord) =
-      ⟨w (step.geometry.move.symm t), dstField x t⟩
-    rw [uEq, ← slotEq]
-    obtain ⟨⟨xx, k⟩, lane⟩ := t
-    change (⟨_, (h.1 ⟨(xx, lane), assigned⟩).2 k⟩ : PreparedWord) =
-      ⟨_, (extendArgs h.1 (xx, lane)).2 k⟩
-    have assign : step.geometry.relocate step.layout (xx, lane) =
-        step.outputNumbering.nodes.symm v := assigned
-    simp only [extendArgs, assign, dite_true]
+  let u := (step.fiberEquiv v).symm ⟨oldPosition t, owner⟩
+  let slot := incidentSlot t
+  have uEq : step.fiberEquiv v u = ⟨oldPosition t, owner⟩ := Equiv.apply_symm_apply _ _
+  have assigned : x (oldPosition t) = h.1 ⟨oldPosition t, owner⟩ := by
+    simp [x, extendArgs, owner]
+  cases incoming
+  · change (⟨_, (h.1 (step.fiberEquiv v u)).1 slot⟩ : PreparedWord) =
+      ⟨_, (x (oldPosition t)).1 slot⟩
+    rw [uEq, assigned]
+    rfl
+  · change (⟨_, (h.1 (step.fiberEquiv v u)).2 slot⟩ : PreparedWord) =
+      ⟨_, (x (oldPosition t)).2 slot⟩
+    rw [uEq, assigned]
+    rfl
 
 /-- The literal old half-wire record contains exactly the unpadded CD argument at this party. -/
 theorem sourceWord_cdHalf (partyEq : m.party = cdParty atC) :

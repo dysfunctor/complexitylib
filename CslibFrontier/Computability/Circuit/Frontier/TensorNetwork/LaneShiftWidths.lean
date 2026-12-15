@@ -104,9 +104,8 @@ theorem inputWidth_shiftDart (step : ShrinkVertexStep A B) (t : BitString r) {N 
     (e : Dart (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j)) :
     WidthNetwork.width (step.inputNetwork N') (shiftDart t e) =
       WidthNetwork.width (step.inputNetwork N) e := by
-  change N'.width ((inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute).edges.symm
-      (shiftDart t e)) =
-    N.width ((inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute).edges.symm e)
+  change N'.width (step.inputNumbering.edges.symm (shiftDart t e)) =
+    N.width (step.inputNumbering.edges.symm e)
   rw [step.inputEdges_symm_shiftDart]
   exact hw _
 
@@ -240,10 +239,8 @@ omit [Field K] in
 /-- The restored slot of a translated dart. -/
 theorem outputEdges_symm_shiftNum (a : Arc (n * 2 ^ p) d₀ r) :
     (output L ports hn nl slots).edges.symm (shiftNum t a) =
-      ((shiftNum t ((output L ports hn nl slots).edges.symm a).1.1,
-        ((output L ports hn nl slots).edges.symm a).1.2),
-        ((output L ports hn nl slots).edges.symm a).2) := by
-  obtain ⟨⟨b, c⟩, g⟩ := a
+      let ((y, j), slot) := (output L ports hn nl slots).edges.symm a
+      ((shiftNum t y, j), slot) :=
   rfl
 
 /-- **The restored widths of a translated level**, from the translated widths of the level and

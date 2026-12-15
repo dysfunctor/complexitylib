@@ -202,18 +202,17 @@ def recvOffset (s : Fin d₀ ⊕ Fin d₀) : ℕ :=
     (finSumFinEquiv s)
 
 /-- The oriented half-wire of the outgoing external bundle. -/
-def outSide : Fin d₀ ⊕ Fin d₀ := .inl ((outNum).edges (here, .inl ())).1.2
+def outSide : Fin d₀ ⊕ Fin d₀ := .inl ((outNum).edges (here, .inl ())).slot
 
 /-- The oriented half-wire of the incoming external bundle. -/
 def incSide : Fin d₀ ⊕ Fin d₀ :=
-  .inr ((next).route ((outNum).edges ((P).base.symm (here), .inl ()))).1.2
+  .inr (Arc.slot ((next).route ((outNum).edges ((P).base.symm (here), .inl ()))))
 
 /-- The oriented half-wire of an incident expander arc. -/
 def arcSide (e : ports.PortArcs (finProdFinEquiv.symm v.1).2) : Fin d₀ ⊕ Fin d₀ :=
-  if e.val.1 = (finProdFinEquiv.symm v.1).2 then
-    .inl ((outNum).edges (BundlePlan.internalArc (pad := pad) (here).1 e.val)).1.2
-  else .inr ((next).route ((outNum).edges
-    (BundlePlan.internalArc (pad := pad) (here).1 e.val))).1.2
+  let dart := (outNum).edges (BundlePlan.internalArc (pad := pad) (here).1 e.val)
+  if e.val.1 = (finProdFinEquiv.symm v.1).2 then .inl dart.slot
+  else .inr (Arc.slot ((next).route dart))
 
 /-- The field of a tie end: an old half-field at its source end, a segment of an external
 bundle at its destination end. -/

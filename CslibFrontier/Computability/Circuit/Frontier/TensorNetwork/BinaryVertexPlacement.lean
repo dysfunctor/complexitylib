@@ -63,6 +63,16 @@ namespace ShrinkVertexStep
 variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
   {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B)
 
+/-- Split a numbered input dart into the selected geometry's mask, slot, tag and suffix. -/
+abbrev inputNumbering :
+    Numbering site (site ∘ A.route) oldPosition (oldPosition ∘ step.geometry.move) :=
+  BinaryLane.inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute
+
+/-- Transporting a numbered dart through the input route follows the geometry's move. -/
+theorem inputNumbering_route (a : Arc n (2 ^ j) (shrinkBits j r)) :
+    step.inputNumbering.edges (A.route a) = step.geometry.move (step.inputNumbering.edges a) :=
+  (step.inputRoute a.1 a.2).symm
+
 /-- The actual numbering of the selected term's regularized oriented slots. -/
 def outputNumbering :
     Numbering (step.geometry.paddedEnd (out := out)
@@ -79,8 +89,7 @@ def outputNumbering :
 /-- Move the whole old numbered tensor to its new numbered position. -/
 def place (v : Fin n × BitString (shrinkBits j r)) :
     Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r :=
-  step.outputNumbering.nodes (step.geometry.relocate step.layout
-    ((inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute).nodes v))
+  step.outputNumbering.nodes (step.geometry.relocate step.layout (step.inputNumbering.nodes v))
 
 /-- The fiber of a packed vertex consists of the old positions used in its
 `Geometry.packedTensor` coefficient. The equivalence is the input vertex numbering. -/
@@ -89,16 +98,15 @@ def fiberEquiv (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) :
       {u // step.geometry.relocate step.layout u =
         (GeometryNumbering.positions (packedNumbers n (tagBits (2 ^ j)))).symm v} :=
   let packed := GeometryNumbering.positions (packedNumbers n (tagBits (2 ^ j)))
-  Equiv.subtypeEquiv (inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute).nodes
+  Equiv.subtypeEquiv step.inputNumbering.nodes
     (fun _ => packed.eq_symm_apply.symm)
 
 /-- Every outgoing label of the same old numbered tensor moves with that tensor. -/
 theorem place_site (e : Arc n (2 ^ j) (shrinkBits j r)) :
     step.place (site e) = step.outputNumbering.nodes (step.geometry.place step.layout
-      ((inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute).edges e)) := by
-  let old := inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute
-  change step.outputNumbering.nodes (step.geometry.relocate step.layout (old.nodes (site e))) = _
-  rw [← old.source_eq, relocate_oldPosition]
+      (step.inputNumbering.edges e)) := by
+  unfold place
+  rw [← step.inputNumbering.source_eq, relocate_oldPosition]
 
 /-- Every new numbered tensor contains exactly the prescribed number of old tensors. -/
 theorem card_fiber (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) :

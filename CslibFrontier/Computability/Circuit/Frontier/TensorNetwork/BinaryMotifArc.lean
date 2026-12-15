@@ -29,7 +29,7 @@ variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
 
 /-- Original outgoing numbered arc of the physical CD motif. -/
 def motifArc (m : step.geometry.Motif) : Arc n (2 ^ j) (shrinkBits j r) :=
-  (inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute).edges.symm m.val
+  step.inputNumbering.edges.symm m.val
 
 /-- The ordinal stored in the CD column of a paired demand descriptor is the source
 of the very same motif used for the three role addresses. -/

@@ -135,27 +135,24 @@ theorem prepare_mapPieceChild :
       ⟨(step.outputNumbering.network term.network).width a, bits a⟩ :=
     numberedWord_eq step.outputNumbering.edges term.network.width bits (piece).val
   change (step.prepareWord N term v S grid h bits
-    (let ((_, source), _) := a
-     let ((_, target), _) := z
-     .inl (if BinaryLane.site a = v then .inl source else .inr target))) = _
+    (.inl (if BinaryLane.site a = v then .inl a.slot else .inr (Arc.slot z)))) = _
   have atHere : BinaryLane.site a = v ∨ BinaryLane.site z = v := by
     rcases (piece).property with src | dst
     · exact Or.inl ((step.outputNumbering.source_eq (piece).val).trans
         (by rw [src, Equiv.apply_symm_apply]))
     · exact Or.inr ((step.outputNumbering.target_eq (piece).val).trans
         (by rw [dst, Equiv.apply_symm_apply]))
-  let slot : Arc (n * 2 ^ tagBits (2 ^ j)) out r → Fin out := fun ((_, k), _) => k
   have eta (b : Arc (n * 2 ^ tagBits (2 ^ j)) out r) (atV : BinaryLane.site b = v) :
-      ((v.fst, slot b), v.snd) = b := by
+      ((v.fst, b.slot), v.snd) = b := by
     subst v
     rfl
   by_cases hs : BinaryLane.site a = v
   · simp only [hs, ite_true]
-    change some (⟨_, bits ((v.fst, slot a), v.snd)⟩ : PreparedWord) = _
+    change some (⟨_, bits ((v.fst, a.slot), v.snd)⟩ : PreparedWord) = _
     rw [eta a hs]
     exact congrArg some physical.symm
   · simp only [hs, ite_false]
-    change some (⟨_, bits (B.route.symm ((v.fst, slot z), v.snd))⟩ : PreparedWord) = _
+    change some (⟨_, bits (B.route.symm ((v.fst, Arc.slot z), v.snd))⟩ : PreparedWord) = _
     rw [eta z (atHere.resolve_left hs), show B.route.symm z = a from B.route.symm_apply_apply a]
     exact congrArg some physical.symm
 

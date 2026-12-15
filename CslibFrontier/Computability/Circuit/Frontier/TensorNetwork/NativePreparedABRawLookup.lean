@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedCDRawLookup
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedABSource
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryBundleWidths
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOwnedShrinking
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryNetworkNumbering
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedABSource
 
 /-!
@@ -41,12 +39,9 @@ local notation "H" => 2 ^ shrinkBits j r
 local notation "wires" => quarter D
 local notation "bundle" => Prod.fst (term.order.motifOrder.symm m.motif)
 
-private abbrev numbering :=
-  inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute
-
 /-- The original numbered departure of the indicated thick component. -/
 def abDeparture (i : Fin wires) : Arc n D (shrinkBits j r) :=
-  step.numbering.edges.symm (term.order.abArc (bundle) i)
+  step.inputNumbering.edges.symm (term.order.abArc (bundle) i)
 
 /-- The physical ordered bundle row stores this selected thick departure ordinal. -/
 theorem abDeparture_ordinal (canonical : term.order = relativeBundleOrder step.geometry)
@@ -55,40 +50,27 @@ theorem abDeparture_ordinal (canonical : term.order = relativeBundleOrder step.g
       ⟨i.val, by unfold bundleStride; have := i.isLt; omega⟩).val =
         arcNumber n _ _ (step.abDeparture N term v m i) := by
   let b := bundle
-  let O := relativeBundleOrder step.geometry
   let z : Fin (wires + 3 * wires) := finSumFinEquiv (.inl i)
-  have a : term.order.abArc b i = Subtype.val (Subtype.val (O.heavy b i)) := by rw [canonical]; rfl
-  have after := step.orderedAt_val b z
   have thick := (step.ordered_left b i).trans (step.ordinal_left _)
-  refine (after.trans thick).trans ?_
-  change dartOrdinal (Subtype.val (Subtype.val (O.heavy b i))) =
-    arcNumber n _ _ (step.numbering.edges.symm (term.order.abArc b i))
-  rw [← a]
+  refine ((step.orderedAt_val b z).trans thick).trans ?_
+  change _ = arcNumber n _ _ (step.inputNumbering.edges.symm (term.order.abArc b i))
+  rw [canonical]
   rfl
 
 /-- The actual numbered endpoint of a thick input word at one of its parties. -/
 def abNumberedEnd (outgoing : Bool) (i : Fin wires) : Arc n D (shrinkBits j r) :=
-  step.numbering.edges.symm (term.order.abDart m.motif outgoing i)
+  step.inputNumbering.edges.symm (term.order.abDart m.motif outgoing i)
 
 /-- The route identifies the physical oriented half used by the actual AB argument. -/
 theorem abDart_route (outgoing : Bool) (i : Fin wires) :
     step.abNumberedEnd N term v m outgoing i =
       if outgoing then step.abDeparture N term v m i
       else A.route (step.abDeparture N term v m i) := by
-  let a := step.abDeparture N term v m i
-  have eEq : step.numbering.edges a = term.order.abArc (bundle) i :=
-    step.numbering.edges.apply_symm_apply _
-  have route (a : Arc n D (shrinkBits j r)) :
-      step.numbering.edges (A.route a) = step.geometry.move (step.numbering.edges a) := by
-    obtain ⟨a, g⟩ := a
-    exact (step.inputRoute a g).symm
-  unfold abNumberedEnd
   cases outgoing
-  · apply step.numbering.edges.injective
-    rw [Equiv.apply_symm_apply]
-    change step.geometry.move (term.order.abArc (bundle) i) =
-      step.numbering.edges (A.route a)
-    exact ((route a).trans (congrArg step.geometry.move eEq)).symm
+  · apply step.inputNumbering.edges.injective
+    simp only [abNumberedEnd, abDeparture, Bool.false_eq_true, ↓reduceIte,
+      Equiv.apply_symm_apply, step.inputNumbering_route]
+    rfl
   · rfl
 
 local notation "a[" i "]" => step.abDeparture N term v m i

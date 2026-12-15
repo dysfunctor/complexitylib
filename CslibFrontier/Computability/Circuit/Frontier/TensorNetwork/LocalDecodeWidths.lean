@@ -38,6 +38,7 @@ listed width are listed before it (`BlockTables.VertexIteration.deps_mem_quantit
 
 * `BlockTables.HaloQuantity`, `BlockTables.HaloQuantity.rank`: halo quantities and their stages.
 * `NativeOwnerSchedule.SelectedBlocks.value`: the value of a halo quantity in a selection.
+* `BlockTables.refreshKeys`: the pre-refresh widths and words at a restored position.
 * `BlockTables.VertexIteration.deps`: the dependencies of a halo quantity.
 * `BlockTables.VertexIteration.quantities`: the halo quantities of a terminal position, sorted.
 
@@ -119,8 +120,7 @@ slot. -/
 def DemandOf (b : Arc (n * 2 ^ tagBits (2 ^ j)) out r) (a : Arc n (2 ^ j) (shrinkBits j r)) :
     Prop :=
   ∃ s m i, step.outputNumbering.edges.symm b = .inl ⟨s, m, i⟩ ∧
-    (relativeBundleOrder step.geometry).DemandDart m
-      ((inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute).edges a)
+    (relativeBundleOrder step.geometry).DemandDart m (step.inputNumbering.edges a)
 
 /-- The descriptor rows read by the width of an output arc: the row of the motif owning its
 slot. -/
@@ -247,13 +247,11 @@ theorem widthAt_succ_congr {N' : A.Network K} {M' : C.Network K}
         refine step.outputWidth_eq_of_choice S grid grid' b fun s m i hs => ⟨?_, ?_⟩
         · rw [order, order']
           refine (relativeBundleOrder step.geometry).demandAt_congr m fun e he => ?_
-          let input := inputNumbering A step.geometry
-            (readShrinkLane j (laneBits port suffix js)) step.inputRoute
-          have hp := hmem (.inl (0, arcNumber _ _ _ (input.edges.symm e)))
+          let a := step.inputNumbering.edges.symm e
+          have hp := hmem (.inl (0, arcNumber _ _ _ a))
             (List.mem_append_left _ (List.mem_map.mpr ⟨_, arcNumber_mem_arcNums
               ⟨s, m, i, hs, by rwa [Equiv.apply_symm_apply]⟩, rfl⟩))
-          exact (widthNum_arcNumber N (input.edges.symm e)).symm.trans
-            (hp.trans (widthNum_arcNumber N' (input.edges.symm e)))
+          exact (widthNum_arcNumber N a).symm.trans (hp.trans (widthNum_arcNumber N' a))
         · refine step.choice_val_eq_of_row S grid grid' (Fin.castAdd _) words words' stored
             stored' m (funext fun c => ?_)
           refine hmem (.inr (Fin.castAdd _ (step.motifAt.symm m), c))
@@ -270,31 +268,6 @@ theorem widthAt_succ_congr {N' : A.Network K} {M' : C.Network K}
 end NativeOwnerSchedule.SelectedShrinks
 
 /-! ### Halo quantities of a placement history -/
-
-namespace BlockVertexHistory
-
-variable {D : Type} {port d₀ pad suffix n : ℕ}
-  {ports : RotationMap (Fin (2 ^ port)) D} {hn : 2 ≤ 2 ^ port}
-  {nl : ∀ v i, ports.neighbor v i ≠ v} {slots : Slot D pad ≃ Fin d₀} {js : List ℕ}
-  {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
-  {F : Level (beforeRefresh js n * 2 ^ port) d₀ suffix}
-  (place : BlockVertexHistory ports hn nl slots js A F)
-
-/-- The pre-refresh arcs of a region: the old darts leaving or entering it. -/
-def regionArcs (y : Fin (beforeRefresh js n) × BitString suffix) :
-    Set (Arc (beforeRefresh js n) (2 ^ port) (port + suffix)) :=
-  {a | ((RefreshNumbering.input place.middle).edges a).1.1 = y ∨
-    (RefreshNumbering.base place.middle ((RefreshNumbering.input place.middle).edges a).1).1 = y}
-
-theorem regionArcs_subset_midArcs {W : Set (Arc (beforeRefresh js n * 2 ^ port) d₀ suffix)}
-    {X : Set (Fin (beforeRefresh js n * 2 ^ port) × BitString suffix)}
-    {y : Fin (beforeRefresh js n) × BitString suffix} (hy : y ∈ place.regions W X) :
-    place.regionArcs y ⊆ place.midArcs W X := by
-  rintro a (ha | ha)
-  · exact Or.inl (ha ▸ hy)
-  · exact Or.inr (ha ▸ hy)
-
-end BlockVertexHistory
 
 namespace BlockTables
 
@@ -360,9 +333,60 @@ noncomputable def refreshDeps {k n : ℕ} {L : Level n T.degree (T.inputLanes r 
   match decodeArc (T.nextBases n) T.degree (T.inputLanes r k) a with
   | none => []
   | some b =>
-    let y := ((RefreshNumbering.output block.middle T.graph hn nl T.slots).edges.symm b).1.1
+    let y := (refreshPort block (site b)).1
     (arcNums (block.regionArcs y)).map (.width 0 T.degrees.length) ++
       (refreshWords e (T.inputLanes r k) n y).map fun w => .word (Sum.inl w)
+
+section Refresh
+
+open RefreshNumbering
+
+variable {B : BlockTables K D} (valid : B.Valid) (e : D ≃ Fin (Fintype.card D)) {r k n : ℕ}
+  {L : Level n B.degree (B.inputLanes r (k + 1))}
+  {A : Level (B.nextBases n) B.degree (B.inputLanes r k)}
+
+/-- **The keys of the refresh stage data** of a block at a restored position: the pre-refresh
+widths of the arcs of the region of its port, and the refresh words of that region. -/
+noncomputable def refreshKeys
+    (block : BlockVertexHistory B.graph valid.portOrder valid.loopless B.slots B.degrees L A)
+    (v : NumberedPosition (B.nextBases n) (B.inputLanes r k)) :
+    List (B.HaloQuantity r (k + 1) n) :=
+  (arcNums (block.regionArcs (refreshPort block v).1)).map (.width 0 B.degrees.length) ++
+    (refreshWords e (B.inputLanes r k) n (refreshPort block v).1).map fun w => .word (Sum.inl w)
+
+variable {block : BlockVertexHistory B.graph valid.portOrder valid.loopless B.slots B.degrees L A}
+  {input input' : L.Network K} {mid mid' : A.Network K}
+  (choice : B.BlockSelection valid block input mid)
+  (choice' : B.BlockSelection valid block input' mid')
+  {val val' : B.HaloQuantity r (k + 1) n → ℕ}
+
+theorem regionWidthsAgree_of_keys
+    (hwid : ∀ a, val (.width 0 B.degrees.length a) = widthNum choice.middle a)
+    (hwid' : ∀ a, val' (.width 0 B.degrees.length a) = widthNum choice'.middle a)
+    (v : NumberedPosition (B.nextBases n) (B.inputLanes r k))
+    (hk : ∀ q ∈ refreshKeys valid e block v, val q = val' q) :
+    PortRefresh.BundlePlan.RegionWidthsAgree (plan block.middle choice.middle)
+      (plan block.middle choice'.middle) (refreshPort block v).1 := by
+  refine block.regionWidthsAgree_of_regionArcs fun a ha => ?_
+  have hq := hk (.width 0 B.degrees.length (arcNumber _ _ _ a))
+    (List.mem_append_left _ (List.mem_map_of_mem (arcNumber_mem_arcNums ha)))
+  rwa [hwid, hwid', widthNum_arcNumber, widthNum_arcNumber] at hq
+
+theorem refreshWords_eq_of_keys
+    (hword : ∀ y p d, val (.word (Sum.inl (refreshWord e (B.inputLanes r k) n y p d))) =
+      (choice.words B).2 y (p, d))
+    (hword' : ∀ y p d, val' (.word (Sum.inl (refreshWord e (B.inputLanes r k) n y p d))) =
+      (choice'.words B).2 y (p, d))
+    (v : NumberedPosition (B.nextBases n) (B.inputLanes r k))
+    (hk : ∀ q ∈ refreshKeys valid e block v, val q = val' q) :
+    (choice.words B).2 (refreshPort block v).1 = (choice'.words B).2 (refreshPort block v).1 := by
+  funext ⟨p, d⟩
+  have hq := hk (.word (Sum.inl (refreshWord e _ n (refreshPort block v).1 p d)))
+    (List.mem_append_right _ (List.mem_map.mpr ⟨_, List.mem_map.mpr ⟨(p, d),
+      Finset.mem_toList.mpr (Finset.mem_univ _), rfl⟩, rfl⟩))
+  rwa [hword, hword'] at hq
+
+end Refresh
 
 namespace VertexIteration
 
@@ -463,6 +487,36 @@ theorem value_shrinkQuantity
 
 end Cons
 
+section Refresh
+
+variable {r k n : ℕ} {L : Level n B.degree (B.inputLanes r (k + 1))}
+  {A : Level (B.nextBases n) B.degree (B.inputLanes r k)}
+  {F : Level (B.outputBases k (B.nextBases n)) B.degree r}
+  {block : BlockVertexHistory B.graph valid.portOrder valid.loopless B.slots B.degrees L A}
+  {rest : VertexIteration B r k A F}
+  {input : L.Network K} {mid : A.Network K} {output : F.Network K}
+  {tape : B.IterationTape r (k + 1) n}
+  {choice : B.BlockSelection valid block input mid}
+  {words : choice.words B = tape.1}
+  {shrinking : SelectedShrinks B.grid B.port (B.inputLanes r k)
+    block.shrinking input choice.middle choice.tape}
+  {later : SelectedBlocks valid r rest mid output tape.2}
+
+theorem value_mid_width (a : ℕ) :
+    (SelectedBlocks.cons (tape := tape) choice words shrinking later).value e
+      (.width 0 B.degrees.length a) = widthNum choice.middle a :=
+  shrinking.widthAt_length a
+
+theorem value_refreshWord (y : Fin (beforeRefresh B.degrees n) × BitString (B.inputLanes r k))
+    (p : Fin (2 ^ B.port)) (d : D) :
+    (SelectedBlocks.cons (tape := tape) choice words shrinking later).value e
+      (.word (Sum.inl (refreshWord e (B.inputLanes r k) n y p d))) =
+      (choice.words B).2 y (p, d) := by
+  change visitOrder valid e _ n tape.1 (refreshWord e _ n y p d) = _
+  rw [visitOrder_refreshWord, ← words]
+
+end Refresh
+
 /-- **A width is determined by its dependencies**, given the input widths. Two selections of one
 placement history, both following the fixed grid, agreeing on the dependencies of the width at
 stage `(b, s)` (and on the input width, at stage `(0, 0)`), agree on that width. -/
@@ -504,35 +558,10 @@ theorem widthAt_congr {N N' : A.Network K} {M M' : F.Network K}
         | some b =>
           simp only [Option.map_some, Option.getD_some]
           simp only [refreshDeps, hb] at hmem
-          set y := ((RefreshNumbering.output block.middle B.graph valid.portOrder valid.loopless
-            B.slots).edges.symm b).1.1 with hy
-          have hw (a' : Arc _ _ _) (ha : a' ∈ block.regionArcs y) :
-              choice.middle.width a' = choice'.middle.width a' := by
-            have hq := hmem (.width 0 B.degrees.length (arcNumber _ _ _ a'))
-              (List.mem_append_left _ (List.mem_map_of_mem (arcNumber_mem_arcNums ha)))
-            have h₁ := shrinking.widthAt_length (arcNumber _ _ _ a')
-            have h₂ := shrinking'.widthAt_length (arcNumber _ _ _ a')
-            rw [widthNum_arcNumber] at h₁ h₂
-            exact h₁.symm.trans (hq.trans h₂)
-          have hreg : BundlePlan.RegionWidthsAgree
-              (RefreshNumbering.plan block.middle choice.middle)
-              (RefreshNumbering.plan block.middle choice'.middle) y := by
-            intro k j
-            constructor
-            · refine hw ((RefreshNumbering.input block.middle).edges.symm ((y, k), j)) (Or.inl ?_)
-              rw [Equiv.apply_symm_apply]
-            · refine hw ((RefreshNumbering.input block.middle).edges.symm
-                ((RefreshNumbering.base block.middle).symm (y, k), j)) (Or.inr ?_)
-              rw [Equiv.apply_symm_apply, Equiv.apply_symm_apply]
-          have hwords : (choice.words B).2 y = (choice'.words B).2 y := by
-            funext ⟨p, d⟩
-            have hq := hmem (.word (Sum.inl (refreshWord e _ n y p d)))
-              (List.mem_append_right _ (List.mem_map.mpr ⟨refreshWord e _ n y p d,
-                List.mem_map.mpr ⟨(p, d), Finset.mem_toList.mpr (Finset.mem_univ _), rfl⟩,
-                rfl⟩))
-            change visitOrder valid e _ n tape.1 (refreshWord e _ n y p d) =
-              visitOrder valid e _ n _ (refreshWord e _ n y p d) at hq
-            rwa [visitOrder_refreshWord, visitOrder_refreshWord, ← words, ← words'] at hq
+          have hreg := regionWidthsAgree_of_keys valid e choice choice'
+            (value_mid_width e) (value_mid_width e) (site b) hmem
+          have hwords := refreshWords_eq_of_keys valid e choice choice'
+            (value_refreshWord e) (value_refreshWord e) (site b) hmem
           exact Level.width_eq_of_heq block.restored choice.output choice'.output
             (RefreshNumbering.termNetwork_width_eq block.middle _ _ _ choice.term choice'.term b
               hreg (choice.refresh_of_words choice' hg.1 hg'.1 _ hreg hwords).1)
@@ -571,17 +600,8 @@ theorem mem_arcNums_need_of_mem_widthList : ∀ {js : List ℕ} {n : ℕ}
     {W : Set (Arc (beforeRefresh js n) (2 ^ port) (port + suffix))}
     {X : Set (Fin (beforeRefresh js n) × BitString (port + suffix))} {a : ℕ},
     (0, a) ∈ hist.widthList W X → a ∈ arcNums (hist.need W X)
-  | _, _, _, _, .nil _, _, _, _, h => by
-    obtain ⟨a', ha, he⟩ := List.mem_map.mp h
-    cases he
-    exact ha
-  | _ :: _, _, _, _, .cons step rest, _, _, _, h => by
-    rcases List.mem_append.mp h with h | h
-    · obtain ⟨a', ha, he⟩ := List.mem_map.mp h
-      cases he
-      exact ha
-    · obtain ⟨p, _, he⟩ := List.mem_map.mp h
-      cases he
+  | _, _, _, _, .nil _, _, _, _, h => by simpa [widthList, need] using! h
+  | _ :: _, _, _, _, .cons _ _, _, _, _, h => by simpa [widthList] using h
 
 /-- The arcs of `W` are listed at the last level. -/
 theorem length_mem_widthList : ∀ {js : List ℕ} {n : ℕ}
@@ -703,18 +723,12 @@ theorem mem_wordList : ∀ {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
   | _, _, _, _, .nil _, _, _, q => (q : Empty).elim
   | _ + 1, _, _, _, .cons block rest, W, X, q => by
     classical
-    have ih := mem_wordList rest W X
-    constructor
-    · intro h
-      rcases List.mem_append.mp h with h | h
-      · obtain ⟨i, hi, rfl⟩ := List.mem_map.mp h
-        exact Or.inl ⟨i, (Finset.mem_filter.mp (Finset.mem_toList.mp hi)).2, rfl⟩
-      · obtain ⟨q, hq, rfl⟩ := List.mem_map.mp h
-        exact Or.inr ⟨q, (ih q).mp hq, rfl⟩
-    · rintro (⟨i, hi, rfl⟩ | ⟨q, hq, rfl⟩)
-      · exact List.mem_append_left _ (List.mem_map_of_mem
-          (Finset.mem_toList.mpr (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hi⟩)))
-      · exact List.mem_append_right _ (List.mem_map_of_mem ((ih q).mpr hq))
+    refine List.mem_append.trans (or_congr ?_ ?_)
+    · exact List.mem_map.trans (exists_congr fun _ => and_congr
+        (Finset.mem_toList.trans (Finset.mem_filter.trans (and_iff_right (Finset.mem_univ _))))
+        Iff.rfl)
+    · exact List.mem_map.trans (exists_congr fun _ =>
+        and_congr (mem_wordList rest W X _) Iff.rfl)
 
 theorem mem_quantities (history : VertexIteration T r k L F)
     (W : Set (Arc (T.outputBases k n) T.degree r))
@@ -746,10 +760,9 @@ theorem rank_pos_of_mem_widthList : ∀ {k n : ℕ} {L : Level n T.degree (T.inp
     · obtain ⟨p, _, rfl⟩ := List.mem_map.mp h
       simp [HaloQuantity.rank]
     · obtain ⟨q, hq, rfl⟩ := List.mem_map.mp h
-      have := rank_pos_of_mem_widthList rest hq
-      rcases q with q | ⟨b, s, a⟩
-      · exact absurd this (lt_irrefl 0)
-      · simp [HaloQuantity.lift, HaloQuantity.rank]
+      have hpos := rank_pos_of_mem_widthList rest hq
+      rw [HaloQuantity.rank_lift hpos.ne']
+      exact hpos.trans_le (Nat.le_add_right _ _)
 
 omit [Field K] [DecidableEq D] in
 /-- A listed width at stage `(0, 0)` is an arc of the width halo. -/
@@ -758,9 +771,7 @@ theorem mem_arcNums_need_of_mem_widthList (history : VertexIteration T r k L F)
     {X : Set (Fin (T.outputBases k n) × BitString r)} {a : ℕ}
     (h : .width 0 0 a ∈ history.widthList W X) : a ∈ arcNums (history.need W X) := by
   cases history with
-  | nil =>
-    have h' : a ∈ arcNums W := by simpa [widthList] using h
-    exact h'
+  | nil => simpa [widthList, need] using! h
   | cons block rest =>
     rcases List.mem_append.mp h with h | h
     · obtain ⟨⟨s, a'⟩, hp, he⟩ := List.mem_map.mp h
@@ -790,8 +801,7 @@ theorem deps_listed : ∀ {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
       rcases p' with ⟨s₀, a₀⟩ | ⟨i, c⟩
       · obtain ⟨hl₀, hlt⟩ := h₁ _ rfl
         refine ⟨Or.inr (List.mem_append_left _ (List.mem_map_of_mem hl₀)), ?_⟩
-        simp only [shrinkQuantity, HaloQuantity.rank]
-        omega
+        simpa [shrinkQuantity, HaloQuantity.rank] using hlt
       · refine ⟨Or.inl (List.mem_map_of_mem (List.mem_append_left _ (List.mem_map_of_mem ?_))),
           by simp [shrinkQuantity, HaloQuantity.rank]⟩
         refine Finset.mem_toList.mpr (Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩)
@@ -805,8 +815,8 @@ theorem deps_listed : ∀ {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
       · obtain ⟨rfl, rfl⟩ := hbs
         obtain ⟨c, hc, hd⟩ :=
           decodeArc_of_mem_arcNums (rest.mem_arcNums_need_of_mem_widthList hq)
-        have hy : ((RefreshNumbering.output block.middle T.graph v.portOrder v.loopless
-            T.slots).edges.symm c).1.1 ∈ block.regions (rest.need W X) {y | rest.place y ∈ X} :=
+        have hy : (refreshPort block (site c)).1 ∈
+            block.regions (rest.need W X) {y | rest.place y ∈ X} :=
           Or.inr ⟨c, hc, rfl⟩
         simp only [deps, and_self, ite_true, refreshDeps, hd] at hp
         rcases List.mem_append.mp hp with hp | hp
@@ -825,21 +835,17 @@ theorem deps_listed : ∀ {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
       · simp only [deps, ite_eq_right hbs] at hp
         obtain ⟨p', hp', rfl⟩ := List.mem_map.mp hp
         obtain ⟨hm, hlt⟩ := deps_listed rest hq p' hp'
-        rcases p' with w | ⟨b₀, s₀, a₀⟩
-        · refine ⟨Or.inl (List.mem_map_of_mem (List.mem_append_right _
-            (List.mem_map_of_mem ?_))), by simp [HaloQuantity.lift, HaloQuantity.rank]⟩
-          rcases hm with hm | hm
-          · obtain ⟨w', hw', he⟩ := List.mem_map.mp hm
-            cases he
-            exact hw'
-          · exact absurd (rest.rank_pos_of_mem_widthList hm) (lt_irrefl 0)
-        · refine ⟨Or.inr (List.mem_append_right _ (List.mem_map_of_mem ?_)), ?_⟩
-          · rcases hm with hm | hm
-            · obtain ⟨w', _, he⟩ := List.mem_map.mp hm
-              cases he
-            · exact hm
-          · simp only [HaloQuantity.lift, HaloQuantity.rank] at hlt ⊢
-            nlinarith
+        constructor
+        · rcases hm with hm | hm
+          · obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hm
+            exact Or.inl (List.mem_map_of_mem (List.mem_append_right _ (List.mem_map_of_mem hw)))
+          · exact Or.inr (List.mem_append_right _ (List.mem_map_of_mem hm))
+        · change p'.lift.rank < (HaloQuantity.width b' s' a' : T.HaloQuantity r k _).lift.rank
+          rw [HaloQuantity.rank_lift (rest.rank_pos_of_mem_widthList hq).ne']
+          rcases p' with w | ⟨b₀, s₀, a₀⟩
+          · exact hlt.trans_le (Nat.le_add_right _ _)
+          · rw [HaloQuantity.rank_lift (by simp [HaloQuantity.rank])]
+            exact Nat.add_lt_add_right hlt _
 
 /-- **The dependencies of a listed width are listed before it**: they are quantities of the
 halo, at an earlier stage. -/

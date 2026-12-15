@@ -23,24 +23,6 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.Tables
 
 open Algorithms.WordRAM WordRAM WordRAM.Realization DataStructure ShrinkVertexStep
 
-/-- Splitting the arc number first recovers the graph row and lane. Splitting the row
-then recovers the source vertex and outgoing slot. -/
-theorem arcNumber_coordinates {n d bits : ℕ} (a : Fin n × Fin d) (b : BitString bits) :
-    let idx := (arcNumber n d bits (a, b)).val
-    let q := a.1.val * d + a.2.val
-    idx / 2 ^ bits = q ∧ idx % 2 ^ bits = (BitString.equivFin _ b).val ∧
-      q / d = a.1.val ∧ q % d = a.2.val ∧ q < n * d := by
-  intro idx q
-  have number : q = (finProdFinEquiv a).val := by
-    change a.1.val * d + a.2.val = a.2.val + d * a.1.val
-    ac_rfl
-  have outer := finProdFinEquiv.symm_apply_apply (finProdFinEquiv a, BitString.equivFin _ b)
-  have inner := finProdFinEquiv.symm_apply_apply a
-  rw [number]
-  exact ⟨congrArg (fun x => x.1.val) outer, congrArg (fun x => x.2.val) outer,
-    congrArg (fun x => x.1.val) inner, congrArg (fun x => x.2.val) inner,
-    (finProdFinEquiv a).isLt⟩
-
 /-- Decode one source ordinal and read the two endpoints' physical graph data. -/
 def readArcRecord (T : Tables) (j r i : ℕ) : Memory.Prog (Bool × ℕ) := do
   let span := 2 ^ shrinkBits j r

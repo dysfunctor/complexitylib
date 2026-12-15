@@ -30,7 +30,7 @@ variable {K : Type} {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
 
 /-- Present the old numbered network on the physical darts of the selected term. -/
 def inputNetwork : step.geometry.InputNetwork K :=
-  (inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute).network N
+  step.inputNumbering.network N
 
 variable [CommSemiring K]
   (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
@@ -42,7 +42,7 @@ def originalArguments
     (u : {u // step.geometry.relocate step.layout u = step.outputNumbering.nodes.symm v})
     (a : step.geometry.OldArgs (step.inputNetwork N).width u.val) :
     (e : Arc n (2 ^ j) (shrinkBits j r)) → BitString (N.width e) :=
-  let input := inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute
+  let input := step.inputNumbering
   (Equiv.piCongrLeft' _ input.edges).symm
     (step.geometry.oldAssignment (step.inputNetwork N).width u.val a)
 

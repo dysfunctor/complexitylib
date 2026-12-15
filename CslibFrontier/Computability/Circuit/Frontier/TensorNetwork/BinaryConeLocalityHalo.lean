@@ -262,6 +262,34 @@ theorem template_heq_of_indexed {t : P.PortTerm (G := G) (K := K)}
 
 end Cslib.Circuits.Frontier.PortRefresh.BundlePlan.PortTerm
 
+namespace Cslib.Circuits.Frontier.PortRefresh.BundlePlan
+
+variable {X D K : Type} [Field K] {n pad : ℕ} {G : RotationMap (Fin n) D} {P P' : BundlePlan X n}
+
+/-- **A restored slot incident to a port reads only its region.** A restored dart leaving or
+entering the port `y` has the same width in two selected terms that agree on the widths of the
+region of `y` and on its expander widths. -/
+theorem slotWidth_eq_of_incident {t : P.PortTerm (G := G) (K := K)}
+    {t' : P'.PortTerm (G := G) (K := K)} {y : X × Fin n} (hw : RegionWidthsAgree P P' y.1)
+    (hwidth : t.width y.1 = t'.width y.1) (a : (X × Fin n) × Slot D pad)
+    (ha : a.1 = y ∨ (PortRefresh.route P.base G (finRotate n) pad a).1 = y) :
+    P.slotWidth t.width a = P'.slotWidth t'.width a := by
+  obtain ⟨⟨x, j⟩, s⟩ := a
+  rcases s with ⟨⟩ | i | q
+  · change ∑ k, P.width (x, j) k = ∑ k, P'.width (x, j) k
+    rcases ha with ha | ha
+    · rw [show (x, j) = y from ha]
+      exact Finset.sum_congr rfl fun k _ => (hw y.2 k).1
+    · rw [show (x, j) = P.base.symm y from P.base.eq_symm_apply.mpr ha]
+      exact Finset.sum_congr rfl fun k _ => (hw y.2 k).2
+  · have hx : x = y.1 := by
+      rcases ha with h | h <;> exact congrArg Prod.fst h
+    change t.width x (j, i) = t'.width x (j, i)
+    rw [hx, hwidth]
+  · rfl
+
+end Cslib.Circuits.Frontier.PortRefresh.BundlePlan
+
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
 
 open WidthNetwork NativeOwnerSchedule RefreshNumbering PortRefresh
@@ -278,18 +306,13 @@ widths of that region. -/
 theorem termNetwork_width_eq {N N' : L.Network K} (t : (plan L N).PortTerm (G := ports) (K := K))
     (t' : (plan L N').PortTerm (G := ports) (K := K)) (e : Arc (n * 2 ^ p) d₀ r)
     (hw : BundlePlan.RegionWidthsAgree (plan L N) (plan L N')
-      ((output L ports hn nl slots).edges.symm e).1.1)
-    (hwidth : t.width ((output L ports hn nl slots).edges.symm e).1.1 =
-      t'.width ((output L ports hn nl slots).edges.symm e).1.1) :
-    (termNetwork L N hn nl slots t).width e = (termNetwork L N' hn nl slots t').width e := by
-  change BundlePlan.slotWidth (plan L N) t.width ((output L ports hn nl slots).edges.symm e) =
-    BundlePlan.slotWidth (plan L N') t'.width ((output L ports hn nl slots).edges.symm e)
-  generalize (output L ports hn nl slots).edges.symm e = a at hw hwidth ⊢
-  obtain ⟨⟨x, j⟩, s⟩ := a
-  rcases s with ⟨⟩ | i | q
-  · exact Finset.sum_congr rfl fun k _ => (hw j k).1
-  · exact congrFun hwidth (j, i)
-  · rfl
+      ((output L ports hn nl slots).nodes.symm (site e)).1)
+    (hwidth : t.width ((output L ports hn nl slots).nodes.symm (site e)).1 =
+      t'.width ((output L ports hn nl slots).nodes.symm (site e)).1) :
+    (termNetwork L N hn nl slots t).width e = (termNetwork L N' hn nl slots t').width e :=
+  BundlePlan.slotWidth_eq_of_incident (t := t) (t' := t')
+    (y := (output L ports hn nl slots).nodes.symm (site e)) hw hwidth
+    ((output L ports hn nl slots).edges.symm e) (Or.inl rfl)
 
 end RefreshNumbering
 
@@ -390,7 +413,7 @@ def need : {js : List ℕ} → {n : ℕ} → {A : Level n (2 ^ js.headD port) (l
   | _, _, _, _, .nil _, W, _ => W
   | _, _, _, _, .cons step rest, W, X =>
     {a | step.NeedDart (rest.need W X) {y | rest.place y ∈ X}
-      ((inputNumbering _ step.geometry (readShrinkLane _ _) step.inputRoute).edges a)}
+      (step.inputNumbering.edges a)}
 
 end ShrinkVertexHistory
 
@@ -477,8 +500,7 @@ theorem RowsAgree.agree {js : List ℕ} {n : ℕ}
   | nil N N' words words' W X => exact ⟨fun x _ => .nil N N' words words' x, hN⟩
   | @cons n j js A B C step rest N N' M M' words words' term term' order order' layout layout'
       grid grid' stored stored' later later' W X rows tail ih =>
-    let input := inputNumbering A step.geometry (readShrinkLane j (laneBits port suffix js))
-      step.inputRoute
+    let input := step.inputNumbering
     have hdart (e) (he : step.NeedDart (rest.need W X) {y | rest.place y ∈ X} e) :
         (step.inputNetwork N).width e = (step.inputNetwork N').width e := by
       refine hN (input.edges.symm e) ?_

@@ -218,15 +218,15 @@ theorem blockWidth_eq :
 /-- A restored slot incident to the position has, translated, the same width. -/
 theorem slotWidth_shift_of_incident (c : ((Fin n × BitString r) × Fin (2 ^ p)) × Slot D pad)
     (hc : c.1 = here ∨ (PortRefresh.route (base L) ports (finRotate _) pad c).1 = here) :
-    (plan L N').slotWidth term'.width ((shiftNum t c.1.1, c.1.2), c.2) =
+    let ((y, j), slot) := c
+    (plan L N').slotWidth term'.width ((shiftNum t y, j), slot) =
       (plan L N).slotWidth term.width c := by
   obtain ⟨⟨y, j⟩, s⟩ := c
   rcases s with ⟨⟩ | i | q
   · change ∑ k, (plan L N').width (shiftNum t y, j) k = ∑ k, (plan L N).width (y, j) k
     rcases hc with hc | hc
-    · have hy : y = (here).1 := congrArg Prod.fst hc
-      have hj : j = (here).2 := congrArg Prod.snd hc
-      subst hy hj
+    · change (y, j) = ((here).1, (here).2) at hc
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hc
       exact Finset.sum_congr rfl fun k _ => (h.region (here).2 k).1
     · change base L (y, j) = here at hc
       have hy : (y, j) = (base L).symm (here) := (base L).eq_symm_apply.mpr hc
@@ -277,11 +277,11 @@ omit h [Field K] in
 theorem incSide_eq :
     incSide L N' ports hn nl slots (shiftNum t v) = incSide L N ports hn nl slots v := by
   unfold incSide
-  change Sum.inr ((next).route ((outNum).edges ((base L).symm (shiftNum t (here).1, (here).2),
-    .inl ()))).1.2 = Sum.inr ((next).route ((outNum).edges ((base L).symm (here), .inl ()))).1.2
+  change Sum.inr (Arc.slot ((next).route ((outNum).edges
+    ((base L).symm (shiftNum t (here).1, (here).2), .inl ())))) = _
   rw [base_symm_shiftNum]
-  change Sum.inr ((next).route (shiftNum t ((outNum).edges ((base L).symm (here), .inl ())))).1.2
-    = _
+  change Sum.inr (Arc.slot ((next).route
+    (shiftNum t ((outNum).edges ((base L).symm (here), .inl ()))))) = _
   rw [Level.route_shiftNum]
   rfl
 
@@ -290,14 +290,11 @@ theorem arcSide_eq :
     arcSide L ports hn nl slots (shiftNum t v) = arcSide L ports hn nl slots v := by
   funext e
   unfold arcSide
-  split_ifs with h₁ h₂ h₂
-  · rfl
-  · exact absurd h₁ h₂
-  · exact absurd h₂ h₁
-  · change Sum.inr ((next).route (shiftNum t ((outNum).edges
-      (BundlePlan.internalArc (pad := pad) (here).1 e.val)))).1.2 = _
-    rw [Level.route_shiftNum]
-    rfl
+  refine if_congr Iff.rfl rfl ?_
+  let dart := (outNum).edges (BundlePlan.internalArc (pad := pad) (here).1 e.val)
+  change Sum.inr (Arc.slot ((next).route (shiftNum t dart))) = _
+  rw [Level.route_shiftNum]
+  rfl
 
 /-! #### The fields -/
 

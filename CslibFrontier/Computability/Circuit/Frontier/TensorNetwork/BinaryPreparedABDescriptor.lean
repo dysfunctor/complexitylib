@@ -95,8 +95,7 @@ theorem RawABOffsets.bound {wcap desc : ℕ} {mem : ℕ → ℕ}
   let cut := (term.order.motifOrder.symm m).snd
   have widthBound (k : Fin Q) : widths k ≤ wcap := by
     let e := term.order.abArc (term.order.motifOrder.symm m).fst k
-    let number := inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute
-    exact bound (number.edges.symm e)
+    exact bound (step.inputNumbering.edges.symm e)
   have totalBound : (∑ k, widths k) ≤ Q * wcap := by
     calc
       _ ≤ ∑ _ : Fin Q, wcap := Finset.sum_le_sum (fun k _ => widthBound k)

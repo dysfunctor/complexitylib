@@ -154,8 +154,7 @@ noncomputable def stepKeys {n j : ℕ} {js : List ℕ}
     (w : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString (laneBits port suffix js)) :
     List (StageQuantity port suffix (j :: js) n) :=
   (arcNums {a | step.HaloDart (relativeBundleOrder step.geometry) w
-      ((inputNumbering A step.geometry (readShrinkLane j _) step.inputRoute).edges a)}).map
-      (fun a => .inl (0, a)) ++
+      (step.inputNumbering.edges a)}).map (fun a => .inl (0, a)) ++
     (Finset.univ.filter fun i => ∃ s, step.geometry.roleSite step.layout (step.motifAt i) s =
         step.outputNumbering.nodes.symm w).toList.flatMap fun i =>
       (List.finRange 8).map fun c => .inr (Fin.castAdd (guessRows port suffix js _) i, c)
@@ -338,20 +337,16 @@ theorem leafAgree_cons
   · refine LocalData.LeafAgree.mono (keys := fun _ => stepKeys step mid.val) ?_
       fun p q hq => (congrArg (q ∈ ·) (keysAt_cons_owner orders old ord v h₀ mid p)).mpr hq
     refine LocalData.LeafAgree.rekey (LocalData.LeafAgree.shrink fun hk => ?_)
-    let input := inputNumbering A step.geometry (readShrinkLane j (laneBits port suffix js))
-      step.inputRoute
     refine step.shrinkData_congr_of_rows S order order' (fun e he => ?_)
       (fun mo s hs p => ?_) _ _ _
-    · have hmem : (arcNumber _ _ _ (input.edges.symm e) : ℕ) ∈ arcNums {a |
-          step.HaloDart (relativeBundleOrder step.geometry) mid.val (input.edges a)} := by
-        refine arcNumber_mem_arcNums ?_
-        change step.HaloDart _ mid.val (input.edges (input.edges.symm e))
-        rw [Equiv.apply_symm_apply]
-        exact he
-      have hq := hk (.inl (0, (arcNumber _ _ _ (input.edges.symm e) : ℕ)))
-        (List.mem_append_left _ (List.mem_map_of_mem hmem))
-      exact (widthNum_arcNumber N (input.edges.symm e)).symm.trans
-        (hq.trans (widthNum_arcNumber N' (input.edges.symm e)))
+    · let a := step.inputNumbering.edges.symm e
+      have hmem : step.HaloDart (relativeBundleOrder step.geometry) mid.val
+          (step.inputNumbering.edges a) := by
+        unfold a
+        rwa [Equiv.apply_symm_apply]
+      have hq := hk (.inl (0, arcNumber _ _ _ a))
+        (List.mem_append_left _ (List.mem_map_of_mem (arcNumber_mem_arcNums hmem)))
+      exact (widthNum_arcNumber N a).symm.trans (hq.trans (widthNum_arcNumber N' a))
     · refine step.choice_val_eq_of_row S grid grid' (Fin.castAdd _) words words' stored stored'
         mo (funext fun c => ?_) p
       refine hk (.inr (Fin.castAdd _ (step.motifAt.symm mo), c))
@@ -457,15 +452,6 @@ variable {K D : Type} [Field K] [ScalarIndex K] [Fintype D] [DecidableEq D] {B :
   {L : Level n B.degree (B.inputLanes r (k + 1))}
   {A : Level (B.nextBases n) B.degree (B.inputLanes r k)}
 
-/-- **The keys of the refresh stage data** of a block at a restored position: the pre-refresh
-widths of the arcs of the region of its port, and the refresh words of that region. -/
-noncomputable def refreshKeys
-    (block : BlockVertexHistory B.graph valid.portOrder valid.loopless B.slots B.degrees L A)
-    (v : NumberedPosition (B.nextBases n) (B.inputLanes r k)) :
-    List (B.HaloQuantity r (k + 1) n) :=
-  (arcNums (block.regionArcs (refreshPort block v).1)).map (.width 0 B.degrees.length) ++
-    (refreshWords e (B.inputLanes r k) n (refreshPort block v).1).map fun w => .word (Sum.inl w)
-
 /-- **The keys of the leaves of a checked block**, by path: the refresh keys at the upper
 stage, and the keys of the shrinking summand at the unique pre-refresh position below. -/
 noncomputable def blockKeys (orders : StageOrders)
@@ -519,27 +505,6 @@ variable {block : BlockVertexHistory B.graph valid.portOrder valid.loopless B.sl
   (hword' : ∀ y p d, val' (.word (Sum.inl (refreshWord e (B.inputLanes r k) n y p d))) =
     (choice'.words B).2 y (p, d))
 include hwid hwid' hword hword'
-
-omit [ScalarIndex K] [IndexedGrid B.grid] hword hword' in
-theorem regionWidthsAgree_of_keys (v : NumberedPosition (B.nextBases n) (B.inputLanes r k))
-    (hk : ∀ q ∈ refreshKeys valid e block v, val q = val' q) :
-    PortRefresh.BundlePlan.RegionWidthsAgree (plan block.middle choice.middle)
-      (plan block.middle choice'.middle) (refreshPort block v).1 := by
-  refine block.regionWidthsAgree_of_regionArcs fun a ha => ?_
-  have hq := hk (.width 0 B.degrees.length (arcNumber _ _ _ a))
-    (List.mem_append_left _ (List.mem_map_of_mem (arcNumber_mem_arcNums ha)))
-  rw [hwid, hwid', widthNum_arcNumber, widthNum_arcNumber] at hq
-  exact hq
-
-omit [ScalarIndex K] [IndexedGrid B.grid] hwid hwid' in
-theorem refreshWords_eq_of_keys (v : NumberedPosition (B.nextBases n) (B.inputLanes r k))
-    (hk : ∀ q ∈ refreshKeys valid e block v, val q = val' q) :
-    (choice.words B).2 (refreshPort block v).1 = (choice'.words B).2 (refreshPort block v).1 := by
-  funext ⟨p, d⟩
-  have hq := hk (.word (Sum.inl (refreshWord e _ n (refreshPort block v).1 p d)))
-    (List.mem_append_right _ (List.mem_map.mpr ⟨_, List.mem_map.mpr ⟨(p, d),
-      Finset.mem_toList.mpr (Finset.mem_univ _), rfl⟩, rfl⟩))
-  rwa [hword, hword'] at hq
 
 omit [IndexedGrid B.grid] in
 /-- **The refresh stage data of a block is fixed by its keys.** -/

@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedRequests
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedCDSource
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryNetworkNumbering
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryMotifArc
 
 /-!
 # Raw CD half-wire ordinals from the numbered graph
@@ -41,30 +39,16 @@ theorem halfWireOrdinal_arc {n d bits : ℕ} (e : Arc n d bits) (incoming : Bool
           Fin d ⊕ Fin d)).val := by
   obtain ⟨⟨x, slot⟩, lane⟩ := e
   intro k
-  let z := (BitString.equivFin bits lane).val
-  let H := 2 ^ bits
-  have hH : 0 < H := Nat.two_pow_pos _
-  have hd : 0 < d := Nat.zero_lt_of_lt slot.isLt
-  have hZ : z < H := (BitString.equivFin bits lane).isLt
-  change halfWireOrdinal d H (z + H * (slot.val + d * x.val)) incoming =
-    (z + H * x.val) * (d + d) + _
-  have divLane : (z + H * (slot.val + d * x.val)) / H = slot.val + d * x.val := by
-    rw [Nat.add_mul_div_left _ _ hH, Nat.div_eq_of_lt hZ, Nat.zero_add]
-  have modLane : (z + H * (slot.val + d * x.val)) % H = z := by
-    rw [Nat.mul_comm H, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hZ]
-  have divSlot : (slot.val + d * x.val) / d = x.val := by
-    rw [Nat.add_mul_div_left _ _ hd, Nat.div_eq_of_lt slot.isLt, Nat.zero_add]
-  have modSlot : (slot.val + d * x.val) % d = slot.val := by
-    rw [Nat.mul_comm d, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt slot.isLt]
+  obtain ⟨row, suffix, base, port, _⟩ :=
+    PlacementTable.Tables.arcNumber_coordinates (x, slot) lane
   dsimp only [halfWireOrdinal]
-  rw [divLane, modLane, divSlot, modSlot]
-  cases incoming
-  · change (x.val * H + z) * (d + d) + 0 + slot.val =
-      (z + H * x.val) * (d + d) + slot.val
-    ring
-  · change (x.val * H + z) * (d + d) + d + slot.val =
-      (z + H * x.val) * (d + d) + (d + slot.val)
-    ring
+  rw [row, suffix, base, port]
+  have pos : (positionNumber n bits (site ((x, slot), lane))).val =
+      x.val * 2 ^ bits + (BitString.equivFin bits lane).val := by
+    change _ + 2 ^ bits * x.val = _
+    ac_rfl
+  rw [pos]
+  cases incoming <;> simp [k, finSumFinEquiv, add_assoc, Nat.add_comm d slot.val]
 
 namespace ShrinkVertexStep
 
@@ -79,22 +63,10 @@ theorem cdEndpoint_route :
     step.cdEndpoint v m atC =
       if step.geometry.cdIncoming m.motif atC then A.route (step.motifArc m.motif)
       else step.motifArc m.motif := by
-  let num := inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute
-  let a := step.motifArc m.motif
-  have eEq : num.edges a = m.motif.val := num.edges.apply_symm_apply _
-  have route (a : Arc n (2 ^ j) (shrinkBits j r)) :
-      num.edges (A.route a) = step.geometry.move (num.edges a) := by
-    obtain ⟨a, g⟩ := a
-    exact (step.inputRoute a g).symm
-  change num.edges.symm (step.geometry.cdDart m.motif atC) = _
-  unfold cdDart
-  by_cases incoming : step.geometry.cdIncoming m.motif atC
-  · rw [ite_eq_left incoming, ite_eq_left incoming]
-    apply num.edges.injective
-    rw [Equiv.apply_symm_apply]
-    exact ((route a).trans (congrArg step.geometry.move eEq)).symm
-  · rw [ite_eq_right incoming, ite_eq_right incoming]
-    rfl
+  apply step.inputNumbering.edges.injective
+  change step.inputNumbering.edges (step.inputNumbering.edges.symm _) = _
+  rw [Equiv.apply_symm_apply, cdDart, apply_ite step.inputNumbering.edges,
+    step.inputNumbering_route, motifArc, Equiv.apply_symm_apply]
 
 /-- The old hidden-bank request takes only the numbered motif arc, the route and the side bit. -/
 theorem cdHalfWireOrdinal :

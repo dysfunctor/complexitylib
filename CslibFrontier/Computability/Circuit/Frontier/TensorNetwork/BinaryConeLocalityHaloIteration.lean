@@ -27,9 +27,18 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
 
 open WidthNetwork NativeOwnerSchedule PortRefresh
 
+namespace RefreshNumbering
+
+/-- The old darts leaving or entering one of the designated refresh regions. -/
+def incidentArcs {n p r : ℕ} (L : Level n (2 ^ p) (p + r)) (R : Set (Fin n × BitString r)) :
+    Set (Arc n (2 ^ p) (p + r)) :=
+  {a | (oldSite ((input L).edges a)).1 ∈ R ∨ (base L ((input L).edges a).1).1 ∈ R}
+
+end RefreshNumbering
+
 namespace BlockVertexHistory
 
-variable {D : Type} {port d₀ pad suffix n : ℕ}
+variable {K D : Type} {port d₀ pad suffix n : ℕ}
   {ports : RotationMap (Fin (2 ^ port)) D} {hn : 2 ≤ 2 ^ port}
   {nl : ∀ v i, ports.neighbor v i ≠ v} {slots : Slot D pad ≃ Fin d₀} {js : List ℕ}
   {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
@@ -41,17 +50,42 @@ positions of `X`, and the source regions of the arcs of `W`. -/
 def regions (W : Set (Arc (beforeRefresh js n * 2 ^ port) d₀ suffix))
     (X : Set (Fin (beforeRefresh js n * 2 ^ port) × BitString suffix)) :
     Set (Fin (beforeRefresh js n) × BitString suffix) :=
-  {y | (∃ x ∈ X, ((RefreshNumbering.output place.middle ports hn nl slots).nodes.symm x).1 = y) ∨
-    ∃ b ∈ W, ((RefreshNumbering.output place.middle ports hn nl slots).edges.symm b).1.1 = y}
+  let out := RefreshNumbering.output place.middle ports hn nl slots
+  (fun x => (out.nodes.symm x).1) '' X ∪ (fun b => (out.nodes.symm (site b)).1) '' W
 
 /-- The pre-refresh arcs whose widths are read: the old darts leaving or entering a region
 whose refresh word is read. -/
 def midArcs (W : Set (Arc (beforeRefresh js n * 2 ^ port) d₀ suffix))
     (X : Set (Fin (beforeRefresh js n * 2 ^ port) × BitString suffix)) :
     Set (Arc (beforeRefresh js n) (2 ^ port) (port + suffix)) :=
-  {a | ((RefreshNumbering.input place.middle).edges a).1.1 ∈ place.regions W X ∨
-    (RefreshNumbering.base place.middle ((RefreshNumbering.input place.middle).edges a).1).1 ∈
-      place.regions W X}
+  RefreshNumbering.incidentArcs place.middle (place.regions W X)
+
+/-- The pre-refresh arcs of a region: the old darts leaving or entering it. -/
+def regionArcs (y : Fin (beforeRefresh js n) × BitString suffix) :
+    Set (Arc (beforeRefresh js n) (2 ^ port) (port + suffix)) :=
+  RefreshNumbering.incidentArcs place.middle {y}
+
+theorem regionArcs_subset_midArcs {W : Set (Arc (beforeRefresh js n * 2 ^ port) d₀ suffix)}
+    {X : Set (Fin (beforeRefresh js n * 2 ^ port) × BitString suffix)}
+    {y : Fin (beforeRefresh js n) × BitString suffix} (hy : y ∈ place.regions W X) :
+    place.regionArcs y ⊆ place.midArcs W X := by
+  have h := Set.singleton_subset_iff.mpr hy
+  exact fun _ ha => ha.imp (@h _) (@h _)
+
+/-- **The pre-refresh widths of a region are the widths of its arcs.** Two pre-refresh networks
+with the same widths on the arcs `regionArcs y` agree on the widths of the region of `y`. -/
+theorem regionWidthsAgree_of_regionArcs {N N' : place.middle.Network K}
+    {y : Fin (beforeRefresh js n) × BitString suffix}
+    (hw : ∀ a ∈ place.regionArcs y, N.width a = N'.width a) :
+    BundlePlan.RegionWidthsAgree (RefreshNumbering.plan place.middle N)
+      (RefreshNumbering.plan place.middle N') y := by
+  intro k j
+  constructor
+  · refine hw ((RefreshNumbering.input place.middle).edges.symm ((y, k), j)) (Or.inl ?_)
+    rw [Equiv.apply_symm_apply, Set.mem_singleton_iff]
+  · refine hw ((RefreshNumbering.input place.middle).edges.symm
+      ((RefreshNumbering.base place.middle).symm (y, k), j)) (Or.inr ?_)
+    rw [Equiv.apply_symm_apply, Equiv.apply_symm_apply, Set.mem_singleton_iff]
 
 /-- The pre-refresh positions restored into `X`. -/
 def midPositions (X : Set (Fin (beforeRefresh js n * 2 ^ port) × BitString suffix)) :
@@ -101,28 +135,14 @@ theorem BlockSelection.stageAgree_of_halo {v : B.Valid} {n r : ℕ}
     (∀ x ∈ X, c.StageAgree c' sh sh' x) ∧ ∀ b ∈ W, M.width b = M'.width b := by
   obtain ⟨hA, hmid⟩ := rows.agree hN
   have hreg (y) (hy : y ∈ place.regions W X) : BundlePlan.RegionWidthsAgree
-      (plan place.middle c.middle) (plan place.middle c'.middle) y := by
-    intro k j
-    constructor
-    · refine hmid ((input place.middle).edges.symm ((y, k), j)) ?_
-      change ((input place.middle).edges ((input place.middle).edges.symm ((y, k), j))).1.1 ∈
-        _ ∨ _
-      rw [Equiv.apply_symm_apply]
-      exact Or.inl hy
-    · refine hmid ((input place.middle).edges.symm ((base place.middle).symm (y, k), j)) ?_
-      change _ ∨ (base place.middle ((input place.middle).edges
-        ((input place.middle).edges.symm ((base place.middle).symm (y, k), j))).1).1 ∈ _
-      rw [Equiv.apply_symm_apply, Equiv.apply_symm_apply]
-      exact Or.inr hy
+      (plan place.middle c.middle) (plan place.middle c'.middle) y :=
+    place.regionWidthsAgree_of_regionArcs fun a ha => hmid a (place.regionArcs_subset_midArcs hy ha)
   refine ⟨fun x hx => ?_, fun b hb => ?_⟩
   · have hy : (refreshPort place x).1 ∈ place.regions W X := Or.inl ⟨x, hx, rfl⟩
     refine c.stageAgree_of_words c' fc fc' x (hA _ ?_) (hreg _ hy) (hwords _ hy)
-    have e : vertices place.middle B.graph v.portOrder v.loopless B.slots
-        ((vertices place.middle B.graph v.portOrder v.loopless B.slots).symm x) = x :=
-      Equiv.apply_symm_apply _ x
-    exact (congrArg (fun z => z ∈ X) e).mpr hx
-  · have hy : ((RefreshNumbering.output place.middle B.graph v.portOrder v.loopless
-        B.slots).edges.symm b).1.1 ∈ place.regions W X := Or.inr ⟨b, hb, rfl⟩
+    exact (congrArg (· ∈ X)
+      ((vertices place.middle B.graph v.portOrder v.loopless B.slots).apply_symm_apply x)).mpr hx
+  · have hy : (refreshPort place (site b)).1 ∈ place.regions W X := Or.inr ⟨b, hb, rfl⟩
     exact Level.width_eq_of_heq place.restored c.output c'.output
       (termNetwork_width_eq place.middle _ _ _ c.term c'.term b (hreg _ hy)
         (c.refresh_of_words c' fc fc' _ (hreg _ hy) (hwords _ hy)).1)
@@ -214,7 +234,9 @@ inductive HaloAgree : {t n : ℕ} → {A : Level n B.degree (B.inputLanes r t)} 
         (block.midArcs (rest.need W X) {y | rest.place y ∈ X})
         (block.midPositions {y | rest.place y ∈ X}))
       (regions : ∀ y ∈ block.regions (rest.need W X) {y | rest.place y ∈ X},
-        tape.1.2 y = tape'.1.2 y)
+        let (_, refresh) := tape.1
+        let (_, refresh') := tape'.1
+        refresh y = refresh' y)
       (tail : HaloAgree later later' W X) :
       HaloAgree (.cons choice words shrinking later) (.cons choice' words' shrinking' later') W X
 

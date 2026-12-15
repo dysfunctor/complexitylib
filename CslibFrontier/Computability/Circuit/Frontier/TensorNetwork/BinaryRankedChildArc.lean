@@ -41,13 +41,11 @@ def rankedArcWord (lanes degree p rank : ℕ) : ℕ :=
 
 private theorem arcNumber_ranked {nodes degree bits : ℕ} (a : Arc nodes degree bits) :
     (arcNumber _ _ _ a).val = rankedArcWord (2 ^ bits) degree
-      (positionNumber nodes bits (site a)).val a.1.2.val := by
+      (positionNumber nodes bits (site a)).val a.slot.val := by
   obtain ⟨⟨v, h⟩, g⟩ := a
-  let lane := BitString.equivFin bits g
-  change lane.val + 2 ^ bits * (h.val + degree * v.val) =
-    rankedArcWord (2 ^ bits) degree (lane.val + 2 ^ bits * v.val) h.val
-  simp [rankedArcWord, Nat.add_mul_div_left, Nat.mod_eq_of_lt lane.isLt,
-    Nat.div_eq_of_lt lane.isLt]
+  have hg := (BitString.equivFin bits g).isLt
+  simp [site, Arc.slot, rankedArcWord, arcNumber, positionNumber, finProdFinEquiv,
+    Nat.add_mul_div_left, Nat.mod_eq_of_lt hg, Nat.div_eq_of_lt hg]
 
 /-- The native position word and the relative rank in its fiber suffice to number the dart. -/
 theorem slotDart_word (outgoing : Bool) (i : Fin S) :
