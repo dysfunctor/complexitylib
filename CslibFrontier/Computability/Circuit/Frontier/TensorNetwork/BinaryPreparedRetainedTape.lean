@@ -87,13 +87,6 @@ def retainedDestination (base : ℕ) (a : Slot) : ℕ :=
   supplyAddress step N term base m e +
     pieceStart (term.width m e) (keptCount (2 ^ j) out step.layout e) s.val
 
-/-- A balanced piece starts at its packed offset. -/
-private theorem pieceStart_eq_offset (total pieces : ℕ) (i : Fin pieces) :
-    pieceStart total pieces i.val =
-      Cslib.Packing.offset (Fin.balancedBlockSize total pieces) id i := by
-  rw [pieceStart_eq_sum, Cslib.Packing.offset_id_eq_sum]
-  rfl
-
 omit [Field K] in
 /-- One retained piece lies entirely inside its original supply word. -/
 theorem retainedPiece_end (m : step.geometry.Motif) (e : Supply)
@@ -106,55 +99,45 @@ theorem retainedPiece_end (m : step.geometry.Motif) (e : Supply)
     (Fin.sum_balancedBlockSize _ p)
 
 omit [Field K] in
+/-- Two literal bits at the same canonical address are in the same original supply field. -/
+theorem supplyAddress_sameField (base : ℕ) {m u : step.geometry.Motif} {e f : Supply}
+    (x : Fin (term.width m e)) (y : Fin (term.width u f))
+    (eq : supplyAddress step N term base m e + x.val =
+      supplyAddress step N term base u f + y.val) : m = u ∧ e = f := by
+  have width (m : step.geometry.Motif) (e : Supply) :
+      (tape).width (step.motifAt.symm m, e) = term.width m e :=
+    congrFun (congrArg term.width (step.motifAt.apply_symm_apply m)) e
+  let X : (i : Fin Motifs × Supply) × Fin ((tape).width i) :=
+    ⟨(step.motifAt.symm m, e), Fin.cast (width m e).symm x⟩
+  let Y : (i : Fin Motifs × Supply) × Fin ((tape).width i) :=
+    ⟨(step.motifAt.symm u, f), Fin.cast (width u f).symm y⟩
+  have key := congrArg Sigma.fst (show X = Y from slice_location_injective (tape)
+    (Nat.add_left_cancel (n := base) ((Nat.add_assoc ..).symm.trans (eq.trans (Nat.add_assoc ..)))))
+  exact ⟨step.motifAt.symm.injective (congrArg Prod.fst key), congrArg Prod.snd key⟩
+
+omit [Field K] in
 /-- A canonical supply bit has only one retained input subdivision. -/
 theorem retainedDestination_injective (base : ℕ) :
     Function.Injective fun z : (a : Slot) × Fin (step.retainedRow N term a).len =>
       step.retainedDestination N term base z.fst + z.snd.val := by
-  intro x y h
-  obtain ⟨⟨e, m, s⟩, x⟩ := x
-  obtain ⟨⟨f, u, t⟩, y⟩ := y
+  rintro ⟨⟨e, m, s⟩, x⟩ ⟨⟨f, u, t⟩, y⟩ h
   change Fin (cutWidth(m,e) s) at x
   change Fin (cutWidth(u,f) t) at y
-  let i := (step.motifAt.symm m, e)
-  let k := (step.motifAt.symm u, f)
-  let xb := pieceStart (term.width m e) (keptCount (2 ^ j) out step.layout e) s.val + x.val
-  let yb := pieceStart (term.width u f) (keptCount (2 ^ j) out step.layout f) t.val + y.val
-  have inTape (m : step.geometry.Motif) (e : Supply)
-      (s : Fin (keptCount (2 ^ j) out step.layout e)) (x : Fin (cutWidth(m,e) s)) :
-      pieceStart (term.width m e) (keptCount (2 ^ j) out step.layout e) s.val + x.val <
-        (tape).width (step.motifAt.symm m, e) := by
-    change _ < term.width (step.motifAt (step.motifAt.symm m)) e
-    rw [Equiv.apply_symm_apply]
-    exact (Nat.add_lt_add_left x.isLt _).trans_le (step.retainedPiece_end N term m e s)
-  let X : (a : Fin Motifs × Supply) × Fin ((tape).width a) := ⟨i, ⟨xb, inTape m e s x⟩⟩
-  let Y : (a : Fin Motifs × Supply) × Fin ((tape).width a) := ⟨k, ⟨yb, inTape u f t y⟩⟩
-  have add : ((tape).slice i).start + xb = ((tape).slice k).start + yb := by
-    apply Nat.add_left_cancel (n := base)
-    change (base + ((tape).slice i).start) +
-        pieceStart (term.width m e) (keptCount (2 ^ j) out step.layout e) s.val + x.val =
-      (base + ((tape).slice k).start) +
-        pieceStart (term.width u f) (keptCount (2 ^ j) out step.layout f) t.val + y.val at h
-    simpa only [xb, yb, Nat.add_assoc] using h
-  have whole : X = Y := slice_location_injective (tape) add
-  have ids : i = k := congrArg Sigma.fst whole
-  have col : e = f := congrArg Prod.snd ids
-  have motif : m = u := step.motifAt.symm.injective (congrArg Prod.fst ids)
-  subst f
-  subst u
-  let pieces := keptCount (2 ^ j) out step.layout e
-  let widths := cutWidth(m,e)
-  let L : FieldTape (Fin pieces) pieces := ⟨Equiv.refl _, widths⟩
-  have bitsEq : xb = yb := congrArg (fun z => z.snd.val) whole
-  have offsets (i : Fin pieces) : (L.numberedSlice i).start =
-      pieceStart (term.width m e) pieces i.val := by
-    rw [pieceStart_eq_offset]
-    rfl
-  have piece : (⟨s, x⟩ : (i : Fin pieces) × Fin (L.lengths i)) = ⟨t, y⟩ :=
-    L.location_injective (by
-      change (L.numberedSlice s).start + x.val = (L.numberedSlice t).start + y.val
-      rw [offsets, offsets]
-      exact bitsEq)
-  cases piece
+  have addr : supplyAddress step N term base m e +
+      (pieceStart (term.width m e) (keptCount (2 ^ j) out step.layout e) s.val + x.val) =
+    supplyAddress step N term base u f +
+      (pieceStart (term.width u f) (keptCount (2 ^ j) out step.layout f) t.val + y.val) := by
+    rw [← Nat.add_assoc, ← Nat.add_assoc]
+    exact h
+  obtain ⟨rfl, rfl⟩ := step.supplyAddress_sameField N term base
+    ⟨_, (Nat.add_lt_add_left x.isLt _).trans_le (step.retainedPiece_end N term m e s)⟩
+    ⟨_, (Nat.add_lt_add_left y.isLt _).trans_le (step.retainedPiece_end N term u f t)⟩ addr
+  let pos := pieceBitEquiv (term.width m e) (term.kept_pos ⟨e, retained s⟩)
+  have eq : pos ⟨s, x⟩ = pos ⟨t, y⟩ := by
+    apply Fin.ext
+    simp only [pos, pieceBitEquiv_val]
+    exact Nat.add_left_cancel addr
+  cases pos.injective eq
   rfl
 
 /-- The canonical retained word at this physical cut is the chosen child subdivision. -/
@@ -197,29 +180,6 @@ theorem retainedDestination_read {T : NativePreparedRetainedCopy.Arrays} {base :
   unfold NativePreparedRetainedCopy.destination retainedRow retainedDestination
   exact congrArg (· + pieceStart (term.width m e) _ s.val) (inputs.supply m e)
 
-omit [Field K] in
-/-- Two literal bits at the same canonical address are in the same original supply field. -/
-theorem supplyAddress_sameField (base : ℕ) {m u : step.geometry.Motif} {e f : Supply}
-    (x : Fin (term.width m e)) (y : Fin (term.width u f))
-    (eq : supplyAddress step N term base m e + x.val =
-      supplyAddress step N term base u f + y.val) : m = u ∧ e = f := by
-  let a := (step.motifAt.symm m, e)
-  let b := (step.motifAt.symm u, f)
-  have ha : (tape).width a = term.width m e := by
-    change term.width (step.motifAt (step.motifAt.symm m)) e = term.width m e
-    rw [Equiv.apply_symm_apply]
-  have hb : (tape).width b = term.width u f := by
-    change term.width (step.motifAt (step.motifAt.symm u)) f = term.width u f
-    rw [Equiv.apply_symm_apply]
-  let X : (i : Fin Motifs × Supply) × Fin ((tape).width i) := ⟨a, Fin.cast ha.symm x⟩
-  let Y : (i : Fin Motifs × Supply) × Fin ((tape).width i) := ⟨b, Fin.cast hb.symm y⟩
-  have h : ((tape).slice a).start + x.val = ((tape).slice b).start + y.val := by
-    apply Nat.add_left_cancel (n := base)
-    exact (Nat.add_assoc ..).symm.trans (eq.trans (Nat.add_assoc ..))
-  have xy : X = Y := slice_location_injective (tape) h
-  have key : a = b := congrArg Sigma.fst xy
-  exact ⟨step.motifAt.symm.injective (congrArg Prod.fst key), congrArg Prod.snd key⟩
-
 -- Normalize the actual numbered level and the two slot enumerations.
 /-- Copy all retained pieces from the real numbered child assignment and keep the already
 prepared absorbed bits. The memory outside the canonical supply band is preserved. -/
@@ -252,15 +212,11 @@ theorem retainedPayload_exec {w base U : ℕ} (T : NativePreparedRetainedCopy.Ar
       at graph
     rw [step.slotRow_retainedPrefix] at graph
     simp only [ii, Fin.val_castAdd, step.slotRow_retainedPrefix] at data
-    let f (a : Slot) := NativeSlotRecord.fields step term.width (.inl a)
-    have columns (a : Slot) :
-        f a 1 = (step.retainedRow N term a).motif ∧
-        f a 2 = (step.retainedRow N term a).column ∧
-        f a 4 = (step.retainedRow N term a).off ∧ f a 5 = (step.retainedRow N term a).len := by
-      rcases a with ⟨e, m, p⟩
-      exact ⟨rfl, rfl, rfl, rfl⟩
-    obtain ⟨m, c, off, len⟩ := columns (step.retainedSlot i)
-    exact ⟨(data 1).trans m, (data 2).trans c, (data 4).trans off, (data 5).trans len, graph⟩
+    change NativePreparedRetainedCopy.Stored T mem i.val
+      (step.retainedRow N term (step.retainedSlot i))
+    generalize step.retainedSlot i = a at graph data ⊢
+    rcases a with ⟨e, m, p⟩
+    exact ⟨data 1, data 2, data 4, data 5, graph⟩
   have space (a : Slot) :
       NativePreparedRetainedCopy.Range T mem Arcs Motifs base (base + (tape).extent)
         (step.retainedRow N term a) := by
@@ -304,19 +260,9 @@ theorem retainedPayload_exec {w base U : ℕ} (T : NativePreparedRetainedCopy.Ar
   refine ⟨y, run, ?_, ?_, ?_⟩
   · intro m e bit
     let pieces := keptCount (2 ^ j) out step.layout e.val
-    let sizes := cutWidth(m,e.val)
-    have extent : (∑ i, sizes i) = term.width m e.val :=
-      Fin.sum_balancedBlockSize _ (term.kept_pos e)
-    let z := (finSigmaFinEquiv (n := sizes)).symm (Fin.cast extent.symm bit)
-    rcases hz : z with ⟨p, b⟩
-    have index : pieceStart (term.width m e.val) pieces p.val + b.val = bit.val := by
-      have loc := congrArg Fin.val ((finSigmaFinEquiv (n := sizes)).apply_symm_apply
-        (Fin.cast extent.symm bit))
-      change (finSigmaFinEquiv (n := sizes) z).val = _ at loc
-      rw [hz] at loc
-      rw [finSigmaFinEquiv_apply] at loc
-      rw [pieceStart_eq_sum]
-      exact loc
+    have pos := term.kept_pos e
+    obtain ⟨⟨p, b⟩, rfl⟩ := (pieceBitEquiv (term.width m e.val) pos).surjective bit
+    have index := (pieceBitEquiv_val _ pos p b).symm
     let a : Slot := ⟨e.val, m, p⟩
     have get (s : Slot) : ∀ b : Fin (step.retainedRow N term s).len,
         y.mem (step.retainedDestination N term base s + b.val) =
@@ -331,7 +277,7 @@ theorem retainedPayload_exec {w base U : ℕ} (T : NativePreparedRetainedCopy.Ar
     have wanted := step.retainedRawWord_cut N term bits m e p b
     have eqBit : (⟨pieceStart (term.width m e.val) pieces p.val + b.val,
         (Nat.add_lt_add_left b.isLt _).trans_le (step.retainedPiece_end N term m e.val p)⟩ :
-        Fin (term.width m e.val)) = bit := Fin.ext index
+        Fin (term.width m e.val)) = pieceBitEquiv _ pos ⟨p, b⟩ := Fin.ext index
     rw [eqBit] at wanted
     change y.mem ((supplyAddress step N term base m e.val +
       pieceStart (term.width m e.val) pieces p.val) + b.val) = _ at atCut
@@ -347,21 +293,15 @@ theorem retainedPayload_exec {w base U : ℕ} (T : NativePreparedRetainedCopy.Ar
     rcases h : step.retainedSlot i with ⟨f, u, part⟩
     intro inside
     let addr := supplyAddress step N term base m e + b.val
+    let src := supplyAddress step N term base u f
     let off := pieceStart (term.width u f) (keptCount (2 ^ j) out step.layout f) part.val
-    let start := supplyAddress step N term base u f + off
-    have lo : start ≤ addr := inside.1
-    have hi : addr < start + cutWidth(u,f) part := inside.2
-    have endPiece := step.retainedPiece_end N term u f part
-    have inSupply : off + (addr - start) < term.width u f := by
-      change off + cutWidth(u,f) part ≤ term.width u f at endPiece
-      omega
-    have eq : supplyAddress step N term base m e + b.val =
-        supplyAddress step N term base u f + (⟨off + (addr - start), inSupply⟩ :
-          Fin (term.width u f)).val := by
-      change addr = supplyAddress step N term base u f + (off + (addr - start))
-      dsimp only [start] at lo
-      omega
-    have wires := step.supplyAddress_sameField N term base b ⟨_, inSupply⟩ eq
+    have lo : src ≤ addr := (Nat.le_add_right _ off).trans inside.1
+    have hi : addr < src + term.width u f := by
+      apply lt_of_lt_of_le inside.2
+      exact (Nat.add_assoc src off _).le.trans
+        (Nat.add_le_add_left (step.retainedPiece_end N term u f part) src)
+    have wires := step.supplyAddress_sameField N term base b
+      ⟨addr - src, by omega⟩ (Nat.add_sub_of_le lo).symm
     exact retained part (wires.2 ▸ absorbed)
   · intro a apart
     apply frame

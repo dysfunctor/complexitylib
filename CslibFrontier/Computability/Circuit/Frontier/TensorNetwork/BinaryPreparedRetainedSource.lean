@@ -108,24 +108,19 @@ theorem retainedSupply_exec {w rows scratch : ℕ} (kept : firstGroup e.val ≠ 
     gather_exec (tape) mem (src) rowsHold one fitScratch
   let arg := step.preparedMapSupply N term v h bits m e
   have packed (j : Fin width) : g.mem (scratch + j.val) = (arg j).toNat := by
-    let atBit := Fin.cast extent.symm j
-    let cut := (finSigmaFinEquiv (n := (tape).lengths)).symm atBit
-    let i := cut.fst
-    let b := cut.snd
-    have location := congrArg Fin.val ((finSigmaFinEquiv (n := (tape).lengths)).apply_symm_apply
-      atBit)
-    change (finSigmaFinEquiv (n := (tape).lengths) cut).val = j.val at location
-    rw [← Packing.pack_id_eq_finSigmaFinEquiv, Packing.val_pack_apply] at location
-    change Packing.offset sizes id i + b.val = j.val at location
+    obtain ⟨⟨i, b⟩, rfl⟩ := (pieceBitEquiv width P).surjective j
+    have location : (pieceBitEquiv width P ⟨i, b⟩).val = Packing.offset sizes id i + b.val := by
+      rw [pieceBitEquiv_val, pieceStart_eq_offset]
     let word := step.packedArguments term v bits (step.geometry.mapPiece next site m e i)
     obtain ⟨widthEq, value⟩ := (eval).sourceMemory_word v h bits order ((child) i) word
       (step.sourceWord_retainedPiece N term S grid v h bits m e i)
     have memory := prior i (Fin.cast widthEq.symm b)
     have piece := step.preparedMapSupply_pieceBit N term v h bits m e i b
     change arg ⟨Packing.offset sizes id i + b.val, _⟩ = word b at piece
-    rw [show (⟨Packing.offset sizes id i + b.val, by rw [location]; exact j.isLt⟩ : Fin width) =
-      j from Fin.ext location] at piece
-    rw [← location, ← Nat.add_assoc]
+    rw [← show pieceBitEquiv width P ⟨i, b⟩ =
+      ⟨Packing.offset sizes id i + b.val, location ▸ (pieceBitEquiv width P ⟨i, b⟩).isLt⟩
+      from Fin.ext location] at piece
+    rw [location, ← Nat.add_assoc]
     exact (read i b).trans (memory.trans ((value b).trans (congrArg Bool.toNat piece).symm))
   let x : Data 7 := ⟨![scratch, dst, width, 0, 0, 0, 0], g.mem⟩
   obtain ⟨p, runCopy, copy, _⟩ := ArrayCopy.exec_exact_with_registers x one fit
