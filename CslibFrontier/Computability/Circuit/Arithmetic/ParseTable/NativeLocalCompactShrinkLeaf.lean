@@ -43,7 +43,7 @@ def ownerHalfArc (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
   let d := match finSumFinEquiv.symm i with
     | .inl s => incidentDart u s
     | .inr s => step.geometry.move.symm (incidentDart u s)
-  (inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute).edges.symm d
+  step.inputNumbering.edges.symm d
 
 theorem width_ownerHalfArc {K : Type} [Field K] (N : A.Network K)
     (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
@@ -57,8 +57,7 @@ theorem haloDart_ownerHalfArc (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
     {oc : ℕ} (owners : {u // step.place u = v} ≃ Fin oc)
     (o : Fin oc) (i : Fin (2 ^ j + 2 ^ j)) :
     step.HaloDart (relativeBundleOrder step.geometry) v
-      ((inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute).edges
-        (step.ownerHalfArc v owners o i)) := by
+      (step.inputNumbering.edges (step.ownerHalfArc v owners o i)) := by
   unfold ownerHalfArc
   rw [Equiv.apply_symm_apply]
   have hrel : step.geometry.relocate step.layout (step.ownerAt v owners o).val =
@@ -790,7 +789,7 @@ theorem emitShrinkOutRegs_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.N
     {bound Wmax WordMax : ℕ} {halo : List Bool} {prog prog' : List CompactReg}
     (hpref : (step.emitShrinkOutRegs S.resolution S.power v inReg payReg prog).prog <+: prog')
     (hin : ∀ a, step.HaloDart (relativeBundleOrder step.geometry) v
-        ((inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute).edges a) →
+        (step.inputNumbering.edges a) →
       inReg a < prog.length ∧
       (runCompactRegs bound halo prog).getD (inReg a) 0 = N.width a ∧ N.width a ≤ Wmax)
     (hpay : ∀ m s, step.geometry.roleSite step.layout m s = step.outputNumbering.nodes.symm v →
@@ -1738,7 +1737,7 @@ theorem compileShrinkLeaf_sound {K D : Type} [Field K] [Fintype D]
     (hpref : (step.compileShrinkLeaf T.grid.resolution T.grid.power v
       ((laneOrders canonicalOrders).shrink step v) inReg payReg prog).2 <+: prog')
     (hin : ∀ a, step.HaloDart (relativeBundleOrder step.geometry) v
-        ((inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute).edges a) →
+        (step.inputNumbering.edges a) →
       inReg a < prog.length ∧
       (runCompactRegs bound halo prog).getD (inReg a) 0 = N.width a ∧ N.width a ≤ Wmax)
     (hpay : ∀ m s, step.geometry.roleSite step.layout m s = step.outputNumbering.nodes.symm v →
@@ -1858,7 +1857,7 @@ theorem compileShrinkLeaf_sound {K D : Type} [Field K] [Fintype D]
       (fun k e => hlift_pay hp_0d _ _ (O.mapOrder.symm k).roleSite_eq e)
       hU_bd
   have hin_val : ∀ a, step.HaloDart (relativeBundleOrder step.geometry) v
-      ((inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute).edges a) →
+      (step.inputNumbering.edges a) →
       regVal bound regs' (inReg a) = N.width a := fun a ha => by
     have h := hin a ha
     exact regVal_runCompactRegs_of_prefix h0' h.1 h.2.1

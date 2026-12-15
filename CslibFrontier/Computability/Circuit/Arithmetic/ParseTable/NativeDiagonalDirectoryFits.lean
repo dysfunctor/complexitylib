@@ -71,7 +71,8 @@ private theorem word_stride_le {T : BlockTables K D} (v : T.Valid) (r rB n : ℕ
 /-- The stride is bounded even for a zero-length suffix, when all XOR offsets vanish. -/
 theorem diagonal_bit_stride_le {T : BlockTables K D} (v : T.Valid) (r depth n W : ℕ)
     (i : Fin (guessBitCharge T r depth n W)) :
-    (bitShiftEntry T r depth n W i).2.2 ≤ guessBitCharge T r depth n W := by
+    let (_, _, stride) := bitShiftEntry T r depth n W i
+    stride ≤ guessBitCharge T r depth n W := by
   induction depth generalizing n W with
   | zero => simp [bitShiftEntry]
   | succ depth ih =>
@@ -93,7 +94,9 @@ theorem diagonal_halo_entries {T : BlockTables K D} (v : T.Valid) (e : D ≃ Fin
     (hr : Fits wc (2 ^ r)) (b : Fin (T.outputBases depth (T.inputLanes r depth))) :
     let entries := List.ofFn (orbitHaloEntry v e hhigh Wd b)
     entries.length ≤ unionLengthBound T depth Wd ∧
-      ∀ p ∈ entries, Fits wc p.1 ∧ Fits wc p.2.1 ∧ Fits wc p.2.2 := by
+      ∀ p ∈ entries,
+        let (offset, mask, stride) := p
+        Fits wc offset ∧ Fits wc mask ∧ Fits wc stride := by
   intro entries
   refine ⟨List.length_ofFn.le.trans (unionLength_le v e _ _), ?_⟩
   intro p hp

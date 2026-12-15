@@ -502,22 +502,28 @@ theorem orbitSeedSpec {K D : Type} [Field K] [ScalarIndex K] [Fintype D] [Decida
     obtain ⟨hW0, hW1, hW2, hW3, hW4, hW5, hW6, hLB0, hGB0, hL2, hG2⟩ := hRng
     have hLB : win.baseL + win.addrsL.length ≤ adviceV.length := hLB0
     have hGB : win.baseG + win.addrsG.length ≤ adviceV.length := hGB0
-    have hMBaseEq : cfg.mBase = mBase := rfl
-    have hQOff : (computeRangesSpec cfg argTbl gateTbl ℓ).2.2.2.2.2.2.1 =
-        max win.first (R * (2 * n - 1) * 6 + R * n) - (R * (2 * n - 1) * 6 + R * n) := rfl
-    have hQLen' : win.querySlice.length =
-        min (win.first + win.count) (R * (2 * n - 1) * 6 + R * n + counterSpan (n * 2) sz n) -
-          max win.first (R * (2 * n - 1) * 6 + R * n) := by
+    let qOff := cfg.queryOffset argTbl gateTbl ℓ
+    let qBase := R * (2 * n - 1) * 6 + R * n
+    have hQOff : qOff = max win.first qBase - qBase := rfl
+    have hQLen : win.querySlice.length =
+        min (win.first + win.count) (qBase + counterSpan (n * 2) sz n) - max win.first qBase := by
       rw [hW6]; rfl
-    have hFirstLe : win.first ≤ mLit := by
-      rw [hW0]; dsimp only [computeRangesSpec, cfg, mkWindowCfg]; omega
-    have hQSum : (computeRangesSpec cfg argTbl gateTbl ℓ).2.2.2.2.2.2.1 + win.querySlice.length ≤
-        counterSpan (n * 2) sz n := by
-      rw [hQOff, hQLen']; omega
+    have hQSum : qOff + win.querySlice.length ≤ counterSpan (n * 2) sz n := by
+      have hFirst : win.first ≤ mLit := Nat.min_le_left ..
+      change mLit = qBase + counterSpan (n * 2) sz n at hmLit
+      rw [hQOff, hQLen]
+      omega
+    have hQEnd : cfg.mBase + qOff + win.querySlice.length ≤ mBase + counterSpan (n * 2) sz n :=
+      (Nat.add_assoc ..).le.trans (Nat.add_le_add_left hQSum _)
     have hLenVL : win.valsL.length = win.addrsL.length := by
       simp only [win, freeWindowForLane, List.length_take, List.length_drop, List.length_map]
     have hLenVG : win.valsG.length = win.addrsG.length := by
       simp only [win, freeWindowForLane, List.length_take, List.length_drop, List.length_map]
+    have fitsSlice (base len : ℕ) : ∀ x ∈ ((adviceV.map (·.2.val)).drop base).take len,
+        Fits wMem x := by
+      intro x hx
+      obtain ⟨e, he, rfl⟩ := List.mem_map.mp (List.mem_of_mem_drop (List.mem_of_mem_take hx))
+      exact hFitVals e he
     have hWinIn : win ∈ wps.filterMap id := by
       rw [List.mem_filterMap]
       refine ⟨some win, ?_, rfl⟩
@@ -527,13 +533,10 @@ theorem orbitSeedSpec {K D : Type} [Field K] [ScalarIndex K] [Fintype D] [Decida
     refine WriteLocalJobLane.SeedSpec.mkSome win hCur rfl
       ⟨hW0, hW1, hW2, hW3, hW4, hW5, hW6⟩ ?_ ?_ hLenVL hLenVG ?_ ?_ ?_ ?_ ?_ ?_
       hFitShift (hFit2H.of_le (le_of_lt hEllLt)) (hFitComp ℓ hEllLt)
-      (hFitAdvLen.of_le hLB) (hFitAdvLen.of_le hGB) ?_ ?_ ?_
+      (hFitAdvLen.of_le hLB) (hFitAdvLen.of_le hGB) (fitsSlice _ _) (fitsSlice _ _) ?_
       (hFitInpEnd.of_le (by omega))
       (hFitInpEnd.of_le (by omega))
-      (by
-        change Fits wMem (cfg.mBase +
-          (computeRangesSpec cfg argTbl gateTbl ℓ).2.2.2.2.2.2.1 + win.querySlice.length)
-        rw [hMBaseEq]; exact hFitMEnd.of_le (by omega))
+      (hFitMEnd.of_le hQEnd)
       (hFitWinBuf win hWinIn)
     · calc win.addrsL
           = ((List.range adviceV.length).drop win.baseL).take
@@ -562,37 +565,21 @@ theorem orbitSeedSpec {K D : Type} [Field K] [ScalarIndex K] [Fintype D] [Decida
       rw [Nat.add_assoc, hVals (win.baseG + k.val) hk]
       simp only [win, freeWindowForLane, List.getElem_take, List.getElem_drop]
     · intro k
-      have hkLt : k.val < win.querySlice.length := k.isLt
-      have hIdxLt : (computeRangesSpec cfg argTbl gateTbl ℓ).2.2.2.2.2.2.1 + k.val <
-          counterSpan (n * 2) sz n := by omega
-      change mem (cfg.mBase +
-        (computeRangesSpec cfg argTbl gateTbl ℓ).2.2.2.2.2.2.1 + k.val) = win.querySlice[k.val]
-      rw [hMBaseEq, Nat.add_assoc, hMBase ⟨_, hIdxLt⟩]
+      have hIdxLt := (Nat.add_lt_add_left k.isLt qOff).trans_le hQSum
+      change mem (mBase + qOff + k.val) = win.querySlice[k.val]
+      rw [Nat.add_assoc, hMBase ⟨_, hIdxLt⟩]
       have hWinQ : win.querySlice[k.val] =
-          if ha : max win.first (R * (2 * n - 1) * 6 + R * n) + k.val -
-              (R * (2 * n - 1) * 6 + R * n) < counterSpan (n * 2) sz n then
+          if ha : max win.first qBase + k.val - qBase < counterSpan (n * 2) sz n then
             ν ((counterIndex (n * 2) sz n).symm ⟨_, ha⟩)
           else 0 := by
-        simp only [win, freeWindowForLane, List.getElem_map, List.getElem_range]
-      have hSubEq : max win.first (R * (2 * n - 1) * 6 + R * n) + k.val -
-          (R * (2 * n - 1) * 6 + R * n) =
-          (computeRangesSpec cfg argTbl gateTbl ℓ).2.2.2.2.2.2.1 + k.val := by
-        rw [hQOff]; omega
+        simp only [win, qBase, freeWindowForLane, List.getElem_map, List.getElem_range]
+      have hSubEq : max win.first qBase + k.val - qBase = qOff + k.val :=
+        Nat.sub_add_comm (le_max_right ..)
       rw [hWinQ]
       simp only [hSubEq, dite_eq_left hIdxLt]
     · omega
     · omega
-    · change cfg.mBase +
-        (computeRangesSpec cfg argTbl gateTbl ℓ).2.2.2.2.2.2.1 + win.querySlice.length ≤ out0
-      rw [hMBaseEq]; omega
-    · intro x hx
-      have hx' := List.mem_of_mem_drop (List.mem_of_mem_take hx)
-      obtain ⟨e, he, rfl⟩ := List.mem_map.mp hx'
-      exact hFitVals e he
-    · intro x hx
-      have hx' := List.mem_of_mem_drop (List.mem_of_mem_take hx)
-      obtain ⟨e, he, rfl⟩ := List.mem_map.mp hx'
-      exact hFitVals e he
+    · exact hQEnd.trans hBelowM
     · intro x hx
       simp only [win, freeWindowForLane, List.mem_map, List.mem_range] at hx
       obtain ⟨k, _, rfl⟩ := hx
@@ -667,7 +654,7 @@ theorem jobSeg_eq_orbitLocalJobSegments
   · unfold orbitHaloWords
     rw [List.map_ofFn, List.map_ofFn]
     refine congrArg List.ofFn (funext fun i => ?_)
-    simp only [Function.comp_apply]
+    simp only [Function.comp_apply, GatherHalo.address]
     rw [← orbitHaloEntry_eq v eD hhigh Wd b s i]
     exact hCBMem _
   · unfold DirectoryTape.recvList

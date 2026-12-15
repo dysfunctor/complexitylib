@@ -254,7 +254,7 @@ private theorem verifier_gather_spec {C e budget hdrBound c_loc d_loc : ℕ}
     exact (arcNumber outB T.degree X.r _).isLt
   have hHalo (b : Fin outB) (s : BitString out.gcfg.rVal)
       (e : ℕ × ℕ × ℕ) (he : e ∈ inp.halos lamFin b) :
-      out.gcfg.cBBase + (e.1 + (e.2.1 ^^^ (BitString.equivFin out.gcfg.rVal s).val) * e.2.2) <
+      GatherHalo.address out.gcfg.cBBase (BitString.equivFin out.gcfg.rVal s).val e <
         L.widthBase := by
     rw [hHalosDef b, List.mem_ofFn] at he
     obtain ⟨i, rfl⟩ := he

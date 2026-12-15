@@ -312,13 +312,7 @@ def shiftedSource (workBase d : ℕ) : ℕ := workBase + DecisionRoot.source d
 
 /-- `DecisionRoot` visit state shifted to start at `workBase`. -/
 def shiftedState (T : BlockTables K D) (i t : Params) (workBase r d W : ℕ) : Visit.State :=
-  let h := T.inputLanes r d
-  let src := shiftedSource workBase d
-  let base := src + guessBitCharge T r d h W
-  let g := base + rowSize T i t * d
-  let raw := g + guessSize T r d h
-  let shapes := raw + indexSize T r d h
-  ⟨h, r, d, DecisionRoot.cursor T.grid h (T.degrees.headD T.port) shapes g W, raw, shapes, base⟩
+  DecisionRoot.stateAt T i t (shiftedSource workBase d) r d W
 
 /-- Register count of `DecisionRoot.program T e prep shrink`. -/
 abbrev decisionRegs (T : BlockTables K D) (i t : Params) (extra : ℕ) : ℕ :=
@@ -339,14 +333,7 @@ def shiftedInitRegs (T : BlockTables K D) (i t : Params) (extra workBase r k W :
 
 /-- Word-size envelope for a `workBase`-shifted `DecisionRoot` run. -/
 def shiftedBound (T : BlockTables K D) (i t : Params) (extra workBase r k W : ℕ) : ℕ :=
-  let s := shiftedState T i t workBase r (k + 1) W
-  Capacity.largest (![2, Capacity.largest (fun z => (T.grid.shape z).bound), 2 ^ s.n,
-    2 ^ tagBits T.degree, s.cursor.base, writerCapacity T i t s,
-    tableBound T i t r s.shapes (k + 1) s.n s.cursor s.raw,
-    Capacity.largest (DecisionRoot.rootState T s k W (fun _ => 0)).regs,
-    Capacity.largest (prepareState T extra s W workBase (shiftedSource workBase s.remaining)
-      (fun _ => 0)).regs,
-    Capacity.largest (decisionState T i t s workBase (fun _ => 0)).regs] : Fin 10 → ℕ)
+  DecisionRoot.boundAt T i t extra workBase (shiftedSource workBase (k + 1)) r k W
 
 /-- Total tick budget of `DecisionRoot.program`. -/
 def decisionClock (T : BlockTables K D) (i t : Params) (per workBase r k W : ℕ) : ℕ :=
@@ -366,15 +353,7 @@ def shiftedMaxWidth (T : BlockTables K D) (i t : Params) (workBase r k W : ℕ) 
 
 private theorem shifted_layout (T : BlockTables K D) (i t : Params) (workBase r d W : ℕ) :
     TapeLayout T i t (shiftedState T i t workBase r d W) W workBase (shiftedSource workBase d) :=
-  ⟨by simp [shiftedSource, DecisionRoot.source, shiftedState], le_rfl, le_rfl, le_rfl⟩
-
-private theorem shiftedInitRegs_eq (T : BlockTables K D) (i t : Params) (extra workBase r k W : ℕ)
-    (mem : ℕ → ℕ) :
-    let s := shiftedState T i t workBase r (k + 1) W
-    (⟨shiftedInitRegs T i t extra workBase r k W, mem⟩ : Data (decisionRegs T i t extra)) =
-      NativeOrdered.banks (DecisionRoot.rootState T s k W mem)
-        (shiftedBodyState T i t extra workBase s W mem).regs := by
-  rfl
+  ⟨le_rfl, le_rfl, le_rfl, le_rfl⟩
 
 /-- Execute `DecisionRoot.program` in a workspace starting at `workBase`, framing all memory
 `< workBase` and retaining every shrinking stage's supply-width matrix on admitted tapes. -/
@@ -445,9 +424,7 @@ theorem shifted_decisionRoot_run [Field K] [DecidableEq D]
   obtain ⟨y, fullRun, fullRegs, fullMem⟩ := NativeOrdered.followedBy_exec_right
     (regs := (shiftedBodyState T i t extra workBase s W mem).regs) rootRun bodyRun
   have hMemEq : y.mem = chState.mem := fullMem.trans bodyMem
-  refine ⟨y, ?_, ?_, ?_, ?_⟩
-  · rw [shiftedInitRegs_eq]
-    exact fullRun
+  refine ⟨y, fullRun, ?_, ?_, ?_⟩
   · rw [agree tape]
     exact (fullRegs _).trans ((bodyRegs _).trans chBit)
   · intro z hz

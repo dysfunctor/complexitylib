@@ -12,12 +12,10 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeBu
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeGeneratedBitExecution
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeDecisionIterationClock
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeButterflyStartupBounds
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeButterflyRootEntry
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBaseColors
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBaseOffsets
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeShapeGrid
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRefreshPortTables
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOrderedAssembly
 
 /-!
 # BitString width and clock for the complete native butterfly admission program
@@ -48,53 +46,41 @@ def ticksPerPosition (i t : Params) (per W : ℕ) :=
     ((5 * stageBits T W + 82 + 5 * growthBits T) +
       (11 * bits + 16 * (2 * selectionUnit T i t) + 67 + (visitUnit T i t + 2)))
 
--- The packing and deciding clocks use different summation orders.
-theorem clock_le (v : T.Valid) (i t : Params) (per r k W : ℕ) :
-    let s := state T i t r (k + 1) W
+/-- The same time bound applies at every literal tape address. The row count depends on
+the depth and the graph volumes, independently of the positions of the arrays. -/
+theorem clock_le_at (v : T.Valid) (i t : Params) (per src r k W : ℕ) :
+    let s := stateAt T i t src r (k + 1) W
     time T.grid s.n (T.degrees.headD T.port) + preparedClock T i t per s W ≤
       s.n * 2 ^ s.n * ticksPerPosition T i t per W := by
   intro s
-  let d := k + 1
-  let h := T.inputLanes r d
-  let V := h * 2 ^ h
-  let j := T.degrees.headD T.port
-  let grid := 3 * ((T.grid.resolution + 1) * (T.grid.resolution + 1)) + 1
-  let b := stageBits T W
-  let g := growthBits T
-  let unit := visitUnit T i t + 2
-  let packed := (5 * b + 82 + 5 * g) +
-    (11 * (2 * (guessUnit T + indexUnit T) * (b + g)) + 16 * (2 * selectionUnit T i t) + 67 + unit)
-  have pos : 0 < h := Nat.zero_lt_two.trans_le (T.inputLanes_two_le v r d (Nat.zero_lt_succ k))
-  have depth : d ≤ V := depth_le_volume T v r k
-  have one : 1 ≤ V := (Nat.zero_lt_succ k).trans_le depth
-  have old := iterationClock_le T i t r s.shapes d h pos v.positions.le s.cursor s.raw
-  have pack := generatedPackedClock_le T v i t r k W unit
-  have body : (5 * (b + d * g) + 80) * d + 2 +
-      (BitInput.cost T r d h W + 61 * d + 2 +
-        (iterationClock T i t r s.shapes d h s.cursor s.raw + (2 * rowSize T i t + 8) * d + 2))
-      ≤ V * packed := (Nat.add_le_add_left (Nat.add_le_add_left old _) _).trans pack
-  have boot := rootTime_le h j pos
-  have cells : grid ≤ V * grid := by simpa only [Nat.one_mul] using Nat.mul_le_mul_right grid one
-  have rows : per * d + 3 ≤ V * (per + 3) := by
-    have count : per * d ≤ V * per := by
-      rw [Nat.mul_comm per d]
-      exact Nat.mul_le_mul_right per depth
-    have fixed : 3 ≤ V * 3 := by simpa only [Nat.one_mul] using Nat.mul_le_mul_right 3 one
-    exact (Nat.add_le_add count fixed).trans_eq (Nat.mul_add ..).symm
-  change grid + rootTime h j + ((5 * (b + d * g) + 80) * d + 2 + (per * d + 3) +
-    (BitInput.cost T r d h W + 61 * d + 2 + (iterationClock T i t r s.shapes d h s.cursor s.raw +
-      (2 * rowSize T i t + 8) * d + 2))) ≤
-    V * (grid + (26 * 2 ^ j + nextGraphTime 1 j + 2) + (per + 3) + packed)
-  change rootTime h j ≤ V * (26 * 2 ^ j + nextGraphTime 1 j + 2) at boot
-  calc
-    _ = grid + rootTime h j + (per * d + 3) +
-        ((5 * (b + d * g) + 80) * d + 2 + (BitInput.cost T r d h W + 61 * d + 2 +
-          (iterationClock T i t r s.shapes d h s.cursor s.raw + (2 * rowSize T i t + 8) * d +
-            2))) :=
-      by ac_rfl
-    _ ≤ V * grid + V * (26 * 2 ^ j + nextGraphTime 1 j + 2) + V * (per + 3) + V * packed :=
-      Nat.add_le_add (Nat.add_le_add (Nat.add_le_add cells boot) rows) body
-    _ = _ := by simp only [Nat.mul_add]
+  let V := s.n * 2 ^ s.n
+  have pos : 0 < s.n :=
+    Nat.zero_lt_two.trans_le (T.inputLanes_two_le v r (k + 1) (Nat.succ_pos _))
+  have depth : k + 1 ≤ V := depth_le_volume T v r k
+  have volume : 0 < V := (Nat.succ_pos k).trans_le depth
+  have cells := Nat.le_mul_of_pos_left
+    (3 * ((T.grid.resolution + 1) * (T.grid.resolution + 1)) + 1) volume
+  have boot := rootTime_le s.n (T.degrees.headD T.port) pos
+  have rows : per * (k + 1) + 3 ≤ V * (per + 3) := by
+    rw [Nat.mul_comm per, Nat.mul_add]
+    exact Nat.add_le_add (Nat.mul_le_mul_right _ depth) (Nat.le_mul_of_pos_left _ volume)
+  have visits := iterationClock_le T i t r s.shapes (k + 1) s.n pos v.positions.le s.cursor s.raw
+  have packed := generatedPackedClock_le T v i t r k W (visitUnit T i t + 2)
+  have body := (Nat.add_le_add_left (Nat.add_le_add_left visits _) _).trans packed
+  change _ ≤ V * _ at body
+  have total := Nat.add_le_add (Nat.add_le_add (Nat.add_le_add cells boot) rows) body
+  rw [← Nat.mul_add, ← Nat.mul_add, ← Nat.mul_add] at total
+  refine Eq.trans_le ?_ total
+  unfold preparedClock prepareClock
+  rw [Nat.add_comm _ (per * s.remaining + 3), Nat.add_assoc (per * s.remaining + 3),
+    ← Nat.add_assoc (time ..)]
+  rfl
+
+theorem clock_le (v : T.Valid) (i t : Params) (per r k W : ℕ) :
+    let s := state T i t r (k + 1) W
+    time T.grid s.n (T.degrees.headD T.port) + preparedClock T i t per s W ≤
+      s.n * 2 ^ s.n * ticksPerPosition T i t per W :=
+  clock_le_at T v i t per (source (k + 1)) r k W
 
 /-- Complete native behavior on the literal bits for a publicly chosen machine word. -/
 def RunsAt (e : D ≃ Fin (Fintype.card D)) {i t : Params} {extra : ℕ}

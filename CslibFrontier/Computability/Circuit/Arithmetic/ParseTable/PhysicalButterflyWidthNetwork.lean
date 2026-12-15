@@ -35,11 +35,8 @@ have width zero. -/
 /-- No padded arc is wider than the physical port. -/
 theorem paddedButterflyWidth_le {h d : ℕ} (portWidth : ℕ) (a : Arc h d h) :
     paddedButterflyWidth portWidth a ≤ portWidth := by
-  obtain ⟨⟨cursor, slot⟩, lane⟩ := a
-  rw [paddedButterflyWidth]
-  split
-  · exact Nat.le_refl _
-  · exact Nat.zero_le _
+  change (if a.slot.val < 2 then portWidth else 0) ≤ portWidth
+  split <;> simp
 
 /-- An embedded actual arc has exactly the physical port width. -/
 @[simp] theorem paddedButterflyWidth_numbered {h d : ℕ} (hd : 2 ≤ d) (portWidth : ℕ)
@@ -118,10 +115,9 @@ noncomputable def paddedButterflyWordsEquiv {h d portWidth : ℕ} (hd : 2 ≤ d)
         exact Subsingleton.elim _ _
     · intro words
       let fill (a : Arc h d h) : BitString (paddedButterflyWidth portWidth a) :=
-        let ((cursor, slot), lane) := a
-        if live : slot.val < 2 then
-          (show paddedButterflyWidth portWidth ((cursor, slot), lane) = portWidth
-            from ite_eq_left live).symm ▸ words (projectedButterflyArc ((cursor, slot), lane))
+        if live : a.slot.val < 2 then
+          (show paddedButterflyWidth portWidth a = portWidth
+            from ite_eq_left live).symm ▸ words (projectedButterflyArc a)
         else fun _ => false
       refine ⟨fill, ?_⟩
       funext a
@@ -129,7 +125,7 @@ noncomputable def paddedButterflyWordsEquiv {h d portWidth : ℕ} (hd : 2 ≤ d)
       change paddedButterflyWidth_numbered hd portWidth ((cursor, lane), side) ▸
         fill (numberedButterflyArc hd ((cursor, lane), side)) = _
       have hl : (butterflyPortSlot hd side).val < 2 := Bool.toNat_lt side
-      simp only [fill, numberedButterflyArc, Function.Embedding.coeFn_mk, hl, dite_true]
+      simp only [fill, numberedButterflyArc, Function.Embedding.coeFn_mk, Arc.slot, hl, dite_true]
       change paddedButterflyWidth_numbered hd portWidth ((cursor, lane), side) ▸
         (paddedButterflyWidth_numbered hd portWidth ((cursor, lane), side)).symm ▸
           words (projectedButterflyArc (numberedButterflyArc hd ((cursor, lane), side))) = _

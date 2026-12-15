@@ -285,15 +285,13 @@ variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
 def motifAbArc (m : step.geometry.Motif) (i : Fin (quarter (2 ^ j))) :
     Arc n (2 ^ j) (shrinkBits j r) :=
   let O := relativeBundleOrder step.geometry
-  (inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute).edges.symm
-    (O.abArc (O.motifOrder.symm m).1 i)
+  step.inputNumbering.edges.symm (O.abArc (O.motifOrder.symm m).1 i)
 
 /-- The numbered input arc corresponding to the CD wire of motif `m`. -/
 def motifCdArc (m : step.geometry.Motif) : Arc n (2 ^ j) (shrinkBits j r) :=
   let O := relativeBundleOrder step.geometry
   let bi := O.motifOrder.symm m
-  (inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute).edges.symm
-    (O.cdArc bi.1 bi.2)
+  step.inputNumbering.edges.symm (O.cdArc bi.1 bi.2)
 
 theorem demandAt_ab_eq {K : Type} [Field K] (N : A.Network K) (m : step.geometry.Motif) :
     (relativeBundleOrder step.geometry).demandAt (step.inputNetwork N).width m .ab =
@@ -309,15 +307,13 @@ theorem demandAt_cd_eq {K : Type} [Field K] (N : A.Network K) (m : step.geometry
 
 theorem demandDart_motifAbArc (m : step.geometry.Motif) (i : Fin (quarter (2 ^ j))) :
     (relativeBundleOrder step.geometry).DemandDart m
-      ((inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute).edges
-        (step.motifAbArc m i)) := by
+      (step.inputNumbering.edges (step.motifAbArc m i)) := by
   rw [motifAbArc, Equiv.apply_symm_apply]
   exact Or.inl ⟨i, rfl⟩
 
 theorem demandDart_motifCdArc (m : step.geometry.Motif) :
     (relativeBundleOrder step.geometry).DemandDart m
-      ((inputNumbering A step.geometry (readShrinkLane j r) step.inputRoute).edges
-        (step.motifCdArc m)) := by
+      (step.inputNumbering.edges (step.motifCdArc m)) := by
   rw [motifCdArc, Equiv.apply_symm_apply]
   exact Or.inr rfl
 
@@ -619,11 +615,10 @@ theorem blockWidth_eq_planTieArc {K : Type} {n p r : ℕ} (L : Level n (2 ^ p) (
 /-- A refresh tie reads a pre-refresh arc entering or leaving its own region. -/
 theorem planTieArc_incident {n p r : ℕ} (L : Level n (2 ^ p) (p + r))
     (y : Fin n × BitString r) (a : RefreshTie (Fin (2 ^ p))) :
-    ((input L).edges (planTieArc L y a)).1.1 = y ∨
-      (base L ((input L).edges (planTieArc L y a)).1).1 = y := by
+    planTieArc L y a ∈ incidentArcs L {y} := by
   rcases a with ⟨t, j, k⟩
   dsimp only [planTieArc]
-  split_ifs <;> simp
+  split_ifs <;> simp [incidentArcs]
 
 /-- The number of grid copies is at most one more than the largest incident width. -/
 theorem regionCopies_le {K : Type} {n p r Wmax : ℕ} (L : Level n (2 ^ p) (p + r))
@@ -757,19 +752,16 @@ theorem emitRestoredArcWidth_sound {K D : Type} [Field K] [Fintype D]
     (midReg : Arc n (2 ^ p) (p + r) → ℕ)
     (refWordReg : (Fin n × BitString r) → Fin (2 ^ p) → D → ℕ)
     {bound Wmax WordMax : ℕ} {inp : List Bool} {prog : List CompactReg}
-    (hmid : ∀ a : Arc n (2 ^ p) (p + r),
-      ((input L).edges a).1.1 = ((output L ports hn nl slots).edges.symm arc).1.1 ∨
-        (base L ((input L).edges a).1).1 = ((output L ports hn nl slots).edges.symm arc).1.1 →
-      midReg a < prog.length ∧
-      (runCompactRegs bound inp prog).getD (midReg a) 0 = N.width a ∧ N.width a ≤ Wmax)
+    (hmid :
+      let ((y, _), _) := (output L ports hn nl slots).edges.symm arc
+      ∀ a ∈ incidentArcs L {y}, midReg a < prog.length ∧
+        (runCompactRegs bound inp prog).getD (midReg a) 0 = N.width a ∧ N.width a ≤ Wmax)
     (href : ∀ portIdx dir,
-      refWordReg ((output L ports hn nl slots).edges.symm arc).1.1 portIdx dir < prog.length ∧
-      (runCompactRegs bound inp prog).getD
-        (refWordReg ((output L ports hn nl slots).edges.symm arc).1.1 portIdx dir) 0 =
-        ((indexed.indices ((output L ports hn nl slots).edges.symm arc).1.1).val
-          (portIdx, dir)).val ∧
-      ((indexed.indices ((output L ports hn nl slots).edges.symm arc).1.1).val
-          (portIdx, dir)).val ≤ WordMax)
+      let ((y, _), _) := (output L ports hn nl slots).edges.symm arc
+      refWordReg y portIdx dir < prog.length ∧
+      (runCompactRegs bound inp prog).getD (refWordReg y portIdx dir) 0 =
+        ((indexed.indices y).val (portIdx, dir)).val ∧
+      ((indexed.indices y).val (portIdx, dir)).val ≤ WordMax)
     (hbd : (2 ^ p + 1) * Wmax + (Wmax + 1) * (power + 1) + WordMax ≤ bound) :
     let res' := emitRestoredArcWidth L ports hn nl slots res power arc midReg refWordReg prog
     (runCompactRegs bound inp res'.2).getD res'.1 0 =
@@ -778,8 +770,12 @@ theorem emitRestoredArcWidth_sound {K D : Type} [Field K] [Fintype D]
   cases hedge : (output L ports hn nl slots).edges.symm arc with
   | mk vp s =>
     rcases vp with ⟨y, portIdx⟩
+    rw [hedge] at hmid href
+    dsimp only at hmid href
     rcases s with ⟨⟩ | dir | pad
-    · have hsum : (CompactReg.sum (List.ofFn fun k : Fin (2 ^ p) =>
+    · have hport (k : Fin (2 ^ p)) :=
+        hmid ((input L).edges.symm ((y, portIdx), k)) (by simp [incidentArcs])
+      have hsum : (CompactReg.sum (List.ofFn fun k : Fin (2 ^ p) =>
           midReg ((input L).edges.symm ((y, portIdx), k)))).evalRaw inp
           (runCompactRegs bound inp prog) =
           (termNetwork L N hn nl slots term).width arc := by
@@ -787,22 +783,17 @@ theorem emitRestoredArcWidth_sound {K D : Type} [Field K] [Fintype D]
         change (∑ k : Fin (2 ^ p), _) =
           (plan L N).slotWidth term.width ((output L ports hn nl slots).edges.symm arc)
         rw [hedge]
-        refine Finset.sum_congr rfl fun k _ => ?_
-        have hm := hmid ((input L).edges.symm ((y, portIdx), k))
-          (Or.inl (by rw [hedge, Equiv.apply_symm_apply]))
-        exact hm.2.1
+        exact Finset.sum_congr rfl fun k _ => (hport k).2.1
       have hle : (termNetwork L N hn nl slots term).width arc ≤ 2 ^ p * Wmax := by
         change (plan L N).slotWidth term.width ((output L ports hn nl slots).edges.symm arc) ≤ _
         rw [hedge]
         calc ∑ k : Fin (2 ^ p), (plan L N).width (y, portIdx) k
-            ≤ ∑ _ : Fin (2 ^ p), Wmax := Finset.sum_le_sum fun k _ =>
-              (hmid ((input L).edges.symm ((y, portIdx), k))
-                (Or.inl (by rw [hedge, Equiv.apply_symm_apply]))).2.2
+            ≤ ∑ _ : Fin (2 ^ p), Wmax := Finset.sum_le_sum fun k _ => (hport k).2.2
           _ = 2 ^ p * Wmax := by simp
       have hle2 : 2 ^ p * Wmax ≤ (2 ^ p + 1) * Wmax := Nat.mul_le_mul_right Wmax (Nat.le_succ _)
       exact getD_runCompactRegs_append_last hsum (by omega)
     · have htie (a : RefreshTie (Fin (2 ^ p))) :=
-        hmid (planTieArc L y a) (by rw [hedge]; exact planTieArc_incident L y a)
+        hmid (planTieArc L y a) (planTieArc_incident L y a)
       have hbd_cop : Wmax + 1 ≤ bound := by
         have h1 : Wmax + 1 ≤ (Wmax + 1) * (power + 1) :=
           Nat.le_mul_of_pos_right _ (Nat.succ_pos power)
@@ -810,8 +801,6 @@ theorem emitRestoredArcWidth_sound {K D : Type} [Field K] [Fintype D]
       have hcop := emitRegionCopies_sound L N res power y midReg htie hbd_cop
       set rCop := emitRegionCopies L res power y midReg prog
       have href' := href portIdx dir
-      rw [hedge] at href'
-      dsimp only at href'
       have href_p1 : (runCompactRegs bound inp rCop.2).getD (refWordReg y portIdx dir) 0 =
           ((indexed.indices y).val (portIdx, dir)).val := by
         dsimp only [rCop, emitRegionCopies]
@@ -830,9 +819,8 @@ theorem emitRestoredArcWidth_sound {K D : Type} [Field K] [Fintype D]
         rw [hedge]
         change term.width y (portIdx, dir) ≤ bound
         rw [term.width_eq_indexed indexed y (portIdx, dir)]
-        have := Nat.mul_le_mul_right power hcopLe
-        have := href'.2.2
-        nlinarith
+        have hmul := Nat.mul_le_mul hcopLe (Nat.le_succ power)
+        exact (Nat.add_le_add (hmul.trans (Nat.le_add_left ..)) href'.2.2).trans hbd
       exact getD_runCompactRegs_append_last hlin hle
     · change (runCompactRegs bound inp (prog ++ [.const 0])).getD prog.length 0 =
         (plan L N).slotWidth term.width ((output L ports hn nl slots).edges.symm arc)
@@ -1231,9 +1219,7 @@ theorem VertexIteration.emitPosWidth_sound :
               choice.middle.width a' := by
             change shrinking.widthAt T.degrees.length (ShrinkVertexStep.arcNumber _ _ _ a') = _
             rw [shrinking.widthAt_length, widthNum_arcNumber]
-          refine ⟨hd.1, hd.2.1.trans hval, ?_⟩
-          rw [← hval]
-          exact hwMax 0 T.degrees.length _
+          exact ⟨hd.1, hd.2.1.trans hval, hval.ge.trans (hwMax 0 T.degrees.length _)⟩
         · intro portIdx dir
           set y := ((RefreshNumbering.output block.middle T.graph v.portOrder v.loopless
             T.slots).edges.symm arc).1.1
@@ -1252,9 +1238,7 @@ theorem VertexIteration.emitPosWidth_sound :
             change visitOrder v e (T.inputLanes r k) n tape.1 (refreshWord e _ n y portIdx dir) = _
             rw [visitOrder_refreshWord, ← words]
             rfl
-          refine ⟨hd.1, hd.2.1.trans hval, ?_⟩
-          rw [← hval]
-          exact hwordMax _
+          exact ⟨hd.1, hd.2.1.trans hval, hval.ge.trans (hwordMax _)⟩
     · have hstep_eq : (VertexIteration.cons block rest).emitPosWidth v e (b + 1) s a qMap prog =
           rest.emitPosWidth v e b s a (fun q' => qMap q'.lift) prog := by
         change (if b = 0 ∧ s = 0 then _ else _) = _

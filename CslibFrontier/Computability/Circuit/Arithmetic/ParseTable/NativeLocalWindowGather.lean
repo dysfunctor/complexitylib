@@ -157,27 +157,33 @@ def code : Code .exact 12 :=
 /-- Tick budget for gathering `len` halo words. -/
 def ticks (len : ℕ) : ℕ := 16 * len + 4
 
+/-- Address of the halo word selected by a lane and its affine-XOR descriptor. -/
+abbrev address (base lane : ℕ) (entry : ℕ × ℕ × ℕ) : ℕ :=
+  let (offset, mask, stride) := entry
+  base + (offset + (mask ^^^ lane) * stride)
+
 theorem exec {w : ℕ} (tblBase cB0 s0 dst0 : ℕ) (entries : List (ℕ × ℕ × ℕ)) (x : Data 12)
     (hTbl : x.regs tblPtr = tblBase) (hCB : x.regs cBBase = cB0)
     (hS : x.regs sVal = s0) (hDst : x.regs dst = dst0) (hRem : x.regs rem = entries.length)
     (hEntries : ∀ i : Fin entries.length,
-      x.mem (tblBase + 3 * i.val) = entries[i.val].1 ∧
-      x.mem (tblBase + 3 * i.val + 1) = entries[i.val].2.1 ∧
-      x.mem (tblBase + 3 * i.val + 2) = entries[i.val].2.2)
+      let (offset, mask, stride) := entries[i.val]
+      x.mem (tblBase + 3 * i.val) = offset ∧
+      x.mem (tblBase + 3 * i.val + 1) = mask ∧
+      x.mem (tblBase + 3 * i.val + 2) = stride)
     (hFitTbl : Fits w (tblBase + 3 * entries.length))
     (hFitDst : Fits w (dst0 + entries.length))
-    (hFitXor : ∀ e ∈ entries, Fits w (e.2.1 ^^^ s0))
-    (hFitAddr : ∀ e ∈ entries, Fits w (cB0 + (e.1 + (e.2.1 ^^^ s0) * e.2.2)))
+    (hFitXor : ∀ e ∈ entries,
+      let (_, mask, _) := e
+      Fits w (mask ^^^ s0))
+    (hFitAddr : ∀ e ∈ entries, Fits w (address cB0 s0 e))
     (hDisjTbl : tblBase + 3 * entries.length ≤ dst0 ∨ dst0 + entries.length ≤ tblBase)
     (hDisjCB : ∀ e ∈ entries,
-      cB0 + (e.1 + (e.2.1 ^^^ s0) * e.2.2) < dst0 ∨
-      dst0 + entries.length ≤ cB0 + (e.1 + (e.2.1 ^^^ s0) * e.2.2))
+      address cB0 s0 e < dst0 ∨ dst0 + entries.length ≤ address cB0 s0 e)
     (hFit1 : Fits w 1) :
     ∃ y, ExecWithin w code x y (ticks entries.length) ∧
       y.regs dst = dst0 + entries.length ∧
       (∀ i : Fin entries.length,
-        y.mem (dst0 + i.val) =
-          x.mem (cB0 + (entries[i.val].1 + (entries[i.val].2.1 ^^^ s0) * entries[i.val].2.2))) ∧
+        y.mem (dst0 + i.val) = x.mem (address cB0 s0 entries[i.val])) ∧
       (∀ a, a < dst0 ∨ dst0 + entries.length ≤ a → y.mem a = x.mem a) := by
   have h0 : Fits w 0 := hFit1.of_le (by decide)
   have hInit : ∃ z0, ExecWithin w init x z0 2 ∧
@@ -192,14 +198,12 @@ theorem exec {w : ℕ} (tblBase cB0 s0 dst0 : ℕ) (entries : List (ℕ × ℕ �
       z.regs dst = dst0 + k → z.regs rem = entries.length - k →
       z.regs zero = 0 → z.regs one = 1 →
       (∀ i : Fin entries.length, i.val < k →
-        z.mem (dst0 + i.val) =
-          x.mem (cB0 + (entries[i.val].1 + (entries[i.val].2.1 ^^^ s0) * entries[i.val].2.2))) →
+        z.mem (dst0 + i.val) = x.mem (address cB0 s0 entries[i.val])) →
       (∀ a, a < dst0 ∨ dst0 + k ≤ a → z.mem a = x.mem a) →
       ∃ y, ExecWithin w (.loop (.lt zero rem) body) z y (16 * (entries.length - k) + 2) ∧
         y.regs dst = dst0 + entries.length ∧
         (∀ i : Fin entries.length,
-          y.mem (dst0 + i.val) =
-            x.mem (cB0 + (entries[i.val].1 + (entries[i.val].2.1 ^^^ s0) * entries[i.val].2.2))) ∧
+          y.mem (dst0 + i.val) = x.mem (address cB0 s0 entries[i.val])) ∧
         (∀ a, a < dst0 ∨ dst0 + entries.length ≤ a → y.mem a = x.mem a) by
     obtain ⟨y, hRunL, hDy, hOutY, hFrY⟩ := hLoop 0 (Nat.zero_le _) z0
       (by simpa using hT0) hC0 hS0 (by simpa using hD0) (by simpa using hR0) hZ0 hO0
@@ -226,19 +230,19 @@ theorem exec {w : ℕ} (tblBase cB0 s0 dst0 : ℕ) (entries : List (ℕ × ℕ �
       rw [hFr _ (by rcases hDisjTbl with h | h <;> omega)]; exact (hEntries ⟨k, hklt⟩).2.1
     have hE3 : z.mem (tblBase + 3 * k + 2) = e.2.2 := by
       rw [hFr _ (by rcases hDisjTbl with h | h <;> omega)]; exact (hEntries ⟨k, hklt⟩).2.2
-    have hCBAt : z.mem (cB0 + (e.1 + (e.2.1 ^^^ s0) * e.2.2)) =
-        x.mem (cB0 + (e.1 + (e.2.1 ^^^ s0) * e.2.2)) :=
-      hFr _ (by rcases hDisjCB e heMem with h | h <;> [exact Or.inl h; exact Or.inr (by omega)])
+    have hCBAt : z.mem (address cB0 s0 e) = x.mem (address cB0 s0 e) :=
+      hFr _ ((hDisjCB e heMem).imp_right fun h => (Nat.add_le_add_left hk _).trans h)
     have hFitA := hFitAddr e heMem
-    have hFitP : Fits w ((e.2.1 ^^^ s0) * e.2.2) := hFitA.of_le (by omega)
-    have hFitS : Fits w (e.1 + (e.2.1 ^^^ s0) * e.2.2) := hFitA.of_le (by omega)
+    dsimp only [address] at hCBAt hFitA
+    have hFitS := hFitA.of_le (Nat.le_add_left ..)
+    have hFitP := hFitS.of_le (Nat.le_add_left ..)
     have hFitT3 : Fits w (tblBase + 3 * k + 1 + 1 + 1) := hFitTbl.of_le (by omega)
     have hFitD1 : Fits w (dst0 + k + 1) := hFitDst.of_le (by omega)
     have hStep : ∃ z', ExecWithin w body z z' 14 ∧
         z'.regs tblPtr = tblBase + 3 * (k + 1) ∧ z'.regs cBBase = cB0 ∧ z'.regs sVal = s0 ∧
         z'.regs dst = dst0 + (k + 1) ∧ z'.regs rem = d ∧
         z'.regs zero = 0 ∧ z'.regs one = 1 ∧
-        z'.mem (dst0 + k) = x.mem (cB0 + (e.1 + (e.2.1 ^^^ s0) * e.2.2)) ∧
+        z'.mem (dst0 + k) = x.mem (address cB0 s0 e) ∧
         ∀ a, a ≠ dst0 + k → z'.mem a = z.mem a := by
       wram_exec [body, htz, hcz, hsz, hdz, hrz, hz, ho, hE1, hE2, hE3, hCBAt,
         hFitXor e heMem, hFitP, hFitS, hFitA, hFitT3, hFitD1]
@@ -249,8 +253,7 @@ theorem exec {w : ℕ} (tblBase cB0 s0 dst0 : ℕ) (entries : List (ℕ × ℕ �
       · simp only [Data.set, Data.write, Function.update_of_ne hne]
     obtain ⟨z', hRunB, ht', hc', hs', hd', hr', hz', ho', hmK, hFr'⟩ := hStep
     have hPrev' : ∀ i : Fin entries.length, i.val < k + 1 →
-        z'.mem (dst0 + i.val) =
-          x.mem (cB0 + (entries[i.val].1 + (entries[i.val].2.1 ^^^ s0) * entries[i.val].2.2)) := by
+        z'.mem (dst0 + i.val) = x.mem (address cB0 s0 entries[i.val]) := by
       intro i hi
       by_cases hik : i.val = k
       · have hEqE : entries[i.val] = e := by simp only [e, hik]
@@ -888,6 +891,11 @@ def computeRangesSpec (c : WindowCfg) (argTbl gateTbl : List (ℕ × ℕ)) (ℓ 
   let qEnd := min (first + count) (c.qBase + c.qSpan)
   (first, count, baseL, lenL, baseG, lenG, qStart - c.qBase, qEnd - qStart)
 
+/-- Offset into the query tape, in words, for the literal window of lane `ℓ`. -/
+abbrev WindowCfg.queryOffset (c : WindowCfg) (argTbl gateTbl : List (ℕ × ℕ)) (ℓ : ℕ) : ℕ :=
+  let (_, _, _, _, _, _, offset, _) := computeRangesSpec c argTbl gateTbl ℓ
+  offset
+
 namespace ComputeWindowRanges
 
 -- Caller registers `0..9`, callee `FindLeafLoop` at `10..20` (`Fin.natAdd 10`).
@@ -1512,13 +1520,14 @@ theorem exec {w cfg0 out0 ℓ : ℕ} {cfg : WindowCfg} {argTbl gateTbl : List (�
     (hDisjGate : cfg.gateTblPtr + 2 * gateTbl.length ≤ out0 ∨ out0 + 8 ≤ cfg.gateTblPtr)
     (hFit : FitsSpec w cfg0 out0 ℓ cfg argTbl gateTbl)
     (hFitN : Fits w cfg.nVal) :
-    let res := computeRangesSpec cfg argTbl gateTbl ℓ
+    let (first, count, baseL, lenL, baseG, lenG, qOff, qLen) :=
+      computeRangesSpec cfg argTbl gateTbl ℓ
     ∃ y, ExecWithin w code x y (ticks cfg.dSub1) ∧
       y.regs cfgBase = cfg0 ∧ y.regs outFrame = out0 ∧
-      y.mem out0 = res.1 ∧ y.mem (out0 + 1) = res.2.1 ∧
-      y.mem (out0 + 2) = res.2.2.1 ∧ y.mem (out0 + 3) = res.2.2.2.1 ∧
-      y.mem (out0 + 4) = res.2.2.2.2.1 ∧ y.mem (out0 + 5) = res.2.2.2.2.2.1 ∧
-      y.mem (out0 + 6) = res.2.2.2.2.2.2.1 ∧ y.mem (out0 + 7) = res.2.2.2.2.2.2.2 ∧
+      y.mem out0 = first ∧ y.mem (out0 + 1) = count ∧
+      y.mem (out0 + 2) = baseL ∧ y.mem (out0 + 3) = lenL ∧
+      y.mem (out0 + 4) = baseG ∧ y.mem (out0 + 5) = lenG ∧
+      y.mem (out0 + 6) = qOff ∧ y.mem (out0 + 7) = qLen ∧
       ∀ addr, addr < out0 ∨ out0 + 8 ≤ addr → y.mem addr = x.mem addr := by
   dsimp only [computeRangesSpec]
   set first := min cfg.mLit (ℓ * cfg.twoLow - cfg.pad)
@@ -2196,11 +2205,11 @@ theorem exec {w cfg0 out0 inp0 dst0 ℓ : ℕ} {cfg : WindowCfg} {argTbl gateTbl
     (hPrefLen : cfg.winConstLen = prefBits.length)
     (hPrefMem : MemBits x.mem cfg.winConstPtr prefBits)
     (hWinSpec :
-      let res := computeRangesSpec cfg argTbl gateTbl ℓ
-      win.first = res.1 ∧ win.count = res.2.1 ∧
-      win.baseL = res.2.2.1 ∧ win.addrsL.length = res.2.2.2.1 ∧
-      win.baseG = res.2.2.2.2.1 ∧ win.addrsG.length = res.2.2.2.2.2.1 ∧
-      win.querySlice.length = res.2.2.2.2.2.2.2)
+      let (first, count, baseL, lenL, baseG, lenG, _, qLen) :=
+        computeRangesSpec cfg argTbl gateTbl ℓ
+      win.first = first ∧ win.count = count ∧
+      win.baseL = baseL ∧ win.addrsL.length = lenL ∧
+      win.baseG = baseG ∧ win.addrsG.length = lenG ∧ win.querySlice.length = qLen)
     (hAddrsL : win.addrsL = List.range' win.baseL win.addrsL.length)
     (hAddrsG : win.addrsG = List.range' win.baseG win.addrsG.length)
     (hLenVL : win.valsL.length = win.addrsL.length)
@@ -2208,8 +2217,7 @@ theorem exec {w cfg0 out0 inp0 dst0 ℓ : ℕ} {cfg : WindowCfg} {argTbl gateTbl
     (hValsL : ∀ i : Fin win.valsL.length, x.mem (inp0 + win.baseL + i.val) = win.valsL[i.val])
     (hValsG : ∀ i : Fin win.valsG.length, x.mem (inp0 + win.baseG + i.val) = win.valsG[i.val])
     (hQuery : ∀ i : Fin win.querySlice.length,
-      x.mem (cfg.mBase + (computeRangesSpec cfg argTbl gateTbl ℓ).2.2.2.2.2.2.1 + i.val) =
-        win.querySlice[i.val])
+      x.mem (cfg.mBase + cfg.queryOffset argTbl gateTbl ℓ + i.val) = win.querySlice[i.val])
     (hDisjCfgOut : cfg0 + 20 ≤ out0 ∨ out0 + 8 ≤ cfg0)
     (hDisjArgOut : cfg.argTblPtr + 2 * argTbl.length ≤ out0 ∨ out0 + 8 ≤ cfg.argTblPtr)
     (hDisjGateOut : cfg.gateTblPtr + 2 * gateTbl.length ≤ out0 ∨ out0 + 8 ≤ cfg.gateTblPtr)
@@ -2217,16 +2225,13 @@ theorem exec {w cfg0 out0 inp0 dst0 ℓ : ℕ} {cfg : WindowCfg} {argTbl gateTbl
     (hDisjVLOut : inp0 + win.baseL + win.valsL.length ≤ out0 ∨ out0 + 8 ≤ inp0 + win.baseL)
     (hDisjVGOut : inp0 + win.baseG + win.valsG.length ≤ out0 ∨ out0 + 8 ≤ inp0 + win.baseG)
     (hDisjQOut :
-      cfg.mBase + (computeRangesSpec cfg argTbl gateTbl ℓ).2.2.2.2.2.2.1 + win.querySlice.length ≤
-        out0 ∨
-      out0 + 8 ≤ cfg.mBase + (computeRangesSpec cfg argTbl gateTbl ℓ).2.2.2.2.2.2.1)
+      cfg.mBase + cfg.queryOffset argTbl gateTbl ℓ + win.querySlice.length ≤ out0 ∨
+      out0 + 8 ≤ cfg.mBase + cfg.queryOffset argTbl gateTbl ℓ)
     (hBelowCfg : cfg0 + 20 ≤ dst0) (hBelowOut : out0 + 8 ≤ dst0)
     (hBelowPref : cfg.winConstPtr + prefBits.length ≤ dst0)
     (hBelowVL : inp0 + win.baseL + win.valsL.length ≤ dst0)
     (hBelowVG : inp0 + win.baseG + win.valsG.length ≤ dst0)
-    (hBelowQ :
-      cfg.mBase + (computeRangesSpec cfg argTbl gateTbl ℓ).2.2.2.2.2.2.1 + win.querySlice.length ≤
-        dst0)
+    (hBelowQ : cfg.mBase + cfg.queryOffset argTbl gateTbl ℓ + win.querySlice.length ≤ dst0)
     (hFitComp : ComputeWindowRanges.FitsSpec w cfg0 out0 ℓ cfg argTbl gateTbl)
     (hFitN : Fits w cfg.nVal)
     (hFitPref : Fits w (cfg.winConstPtr + prefBits.length))
@@ -2236,22 +2241,22 @@ theorem exec {w cfg0 out0 inp0 dst0 ℓ : ℕ} {cfg : WindowCfg} {argTbl gateTbl
     (hFitQuery : ∀ v ∈ win.querySlice, Fits w v)
     (hFitArrL : Fits w (inp0 + win.baseL + win.valsL.length))
     (hFitArrG : Fits w (inp0 + win.baseG + win.valsG.length))
-    (hFitArrQ :
-      Fits w (cfg.mBase + (computeRangesSpec cfg argTbl gateTbl ℓ).2.2.2.2.2.2.1 +
-        win.querySlice.length))
+    (hFitArrQ : Fits w (cfg.mBase + cfg.queryOffset argTbl gateTbl ℓ + win.querySlice.length))
     (hFitDst : Fits w (dst0 + (eFreeWindowParamsBin win).length)) :
     ∃ y, ExecWithin w code x y (ticks cfg.dSub1 prefBits.length win) ∧
       y.regs dstSave = dst0 + (eFreeWindowParamsBin win).length ∧
       MemBits y.mem dst0 (eFreeWindowParamsBin win) ∧
       (∀ a, (a < out0 ∨ out0 + 8 ≤ a) →
         (a < dst0 ∨ dst0 + (eFreeWindowParamsBin win).length ≤ a) → y.mem a = x.mem a) := by
+  dsimp only at hWinSpec
   obtain ⟨hW0, hW1, hW2, hW3, hW4, hW5, hW7⟩ := hWinSpec
-  set qOff := (computeRangesSpec cfg argTbl gateTbl ℓ).2.2.2.2.2.2.1
+  set qOff := cfg.queryOffset argTbl gateTbl ℓ
+  have ranges := ComputeWindowRanges.exec (w := w) (x.comap embComp) hCfg hOut hEll
+    hCfgMem hTwoPow hNPos hArgLen hGateLen hArgMem hGateMem
+    hDisjCfgOut hDisjArgOut hDisjGateOut hFitComp hFitN
+  dsimp only at ranges
   obtain ⟨y1, hR1raw, hCfgY1, hOutY1, hmO0, hmO1, hmO2, hmO3, hmO4, hmO5, hmO6, hmO7, hFr1⟩ :=
-    ComputeWindowRanges.exec (w := w) (x.comap embComp)
-      hCfg hOut hEll
-      hCfgMem hTwoPow hNPos hArgLen hGateLen hArgMem hGateMem
-      hDisjCfgOut hDisjArgOut hDisjGateOut hFitComp hFitN
+    ranges
   have hR1 : ExecWithin w (ComputeWindowRanges.code.rename embComp) x (y1.extend embComp x)
       (ComputeWindowRanges.ticks cfg.dSub1) :=
     hR1raw.rename (Fin.castLE_injective _)
@@ -2270,44 +2275,31 @@ theorem exec {w cfg0 out0 inp0 dst0 ℓ : ℕ} {cfg : WindowCfg} {argTbl gateTbl
     wram_exec [hDst1, hInp1]
     exact ⟨rfl, hCfg1, hOut1, rfl, rfl⟩
   obtain ⟨z2, hR2, hm2, hCfg2, hOut2, hEll2, hInp2⟩ := hS2
-  have hFr2 : ∀ a, a < out0 ∨ out0 + 8 ≤ a → z2.mem a = x.mem a := fun a ha => by
-    rw [hm2]; exact hFr1' a ha
-  have hCfgZ2 : ∀ i : Fin 20, z2.mem (cfg0 + i.val) = cfg.toList[i.val]! := fun i =>
-    (hFr2 _ (by rcases hDisjCfgOut with h | h <;> omega)).trans (hCfgMem i)
-  have hFitFirst : Fits w win.first := by
-    rw [hW0]; exact hFitComp.fitFirst.of_le (by dsimp [computeRangesSpec]; omega)
+  have saved {a v : ℕ} (h : y1.mem a = v) : z2.mem a = v := (congrFun hm2 a).trans h
+  have hFr2 (a : ℕ) (ha : a < out0 ∨ out0 + 8 ≤ a) := saved (hFr1' a ha)
+  have read {ptr len : ℕ} (disj : ptr + len ≤ out0 ∨ out0 + 8 ≤ ptr) (i : Fin len) :
+      z2.mem (ptr + i.val) = x.mem (ptr + i.val) :=
+    hFr2 _ (by omega)
+  have hCfgZ2 (i : Fin 20) := (read hDisjCfgOut i).trans (hCfgMem i)
+  have hFitFirst := hFitComp.fitFirst.of_le (hW0.le.trans (Nat.le_succ _))
   have hFitCount : Fits w win.count := by
-    rw [hW1]; exact hFitComp.fitFirstCount.of_le (by dsimp [computeRangesSpec]; omega)
+    rw [hW1]
+    exact hFitComp.fitFirstCount.of_le (by dsimp only [computeRangesSpec]; omega)
   obtain ⟨y3, hR3raw, hDy3, hBits3, hFr3⟩ :=
     EmitFreeWindow.exec (w := w) (cfg := cfg) (prefBits := prefBits) (win := win) (qOff := qOff)
       (z2.comap embEmit)
       hCfg2 hOut2 hEll2 hInp2
       hPrefEq
-      (by change z2.mem cfg0 = _; simpa [WindowCfg.toList] using hCfgZ2 ⟨0, by decide⟩)
-      (by change z2.mem (cfg0 + 1) = _; rw [← hPrefLen]; exact hCfgZ2 ⟨1, by decide⟩)
-      (by change z2.mem (cfg0 + 19) = _; exact hCfgZ2 ⟨19, by decide⟩)
-      (fun i => by
-        change z2.mem _ = _
-        rw [hFr2 _ (by have := i.isLt; rcases hDisjPrefOut with h | h <;> omega)]
-        exact hPrefMem i)
-      (by change z2.mem out0 = _; rw [hm2, hW0]; exact hmO0)
-      (by change z2.mem (out0 + 1) = _; rw [hm2, hW1]; exact hmO1)
-      (by change z2.mem (out0 + 2) = _; rw [hm2, hW2]; exact hmO2)
-      (by change z2.mem (out0 + 3) = _; rw [hm2, hW3]; exact hmO3)
-      (by change z2.mem (out0 + 4) = _; rw [hm2, hW4]; exact hmO4)
-      (by change z2.mem (out0 + 5) = _; rw [hm2, hW5]; exact hmO5)
-      (by change z2.mem (out0 + 6) = _; rw [hm2]; exact hmO6)
-      (by change z2.mem (out0 + 7) = _; rw [hm2, hW7]; exact hmO7)
+      (hCfgZ2 0) ((hCfgZ2 1).trans hPrefLen) (hCfgZ2 19)
+      (fun i => (read hDisjPrefOut i).trans (hPrefMem i))
+      (saved (hmO0.trans hW0.symm)) (saved (hmO1.trans hW1.symm))
+      (saved (hmO2.trans hW2.symm)) (saved (hmO3.trans hW3.symm))
+      (saved (hmO4.trans hW4.symm)) (saved (hmO5.trans hW5.symm))
+      (saved hmO6) (saved (hmO7.trans hW7.symm))
       hAddrsL hAddrsG hLenVL hLenVG
-      (fun i => by
-        change z2.mem _ = _; rw [hFr2 _ (by have := i.isLt; rcases hDisjVLOut with h | h <;> omega)]
-        exact hValsL i)
-      (fun i => by
-        change z2.mem _ = _; rw [hFr2 _ (by have := i.isLt; rcases hDisjVGOut with h | h <;> omega)]
-        exact hValsG i)
-      (fun i => by
-        change z2.mem _ = _; rw [hFr2 _ (by have := i.isLt; rcases hDisjQOut with h | h <;> omega)]
-        exact hQuery i)
+      (fun i => (read hDisjVLOut i).trans (hValsL i))
+      (fun i => (read hDisjVGOut i).trans (hValsG i))
+      (fun i => (read hDisjQOut i).trans (hQuery i))
       hBelowCfg hBelowOut hBelowPref hBelowVL hBelowVG hBelowQ
       (hFitComp.fit24.of_le (by decide)) hFitComp.fitCfg hFitComp.fitOut hFitPref
       hFitFirst hFitCount hFitBaseL hFitBaseG hFitValsL hFitValsG hFitQuery

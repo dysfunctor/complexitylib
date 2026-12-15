@@ -42,18 +42,9 @@ theorem certificateIndex_val {p k : ℕ} (i : Fin p) (j : Fin k) (f : Fin 6) :
   ring
 
 /-- The rectangle and the flat packer's word array carry precisely the same raw certificates. -/
-def certificateEquiv (p k w : ℕ) : (Fin (p * k * 6) → BitString w) ≃ RawCertificate p k w where
-  toFun b i j f := b (certificateIndex p k (i, j, f))
-  invFun z t :=
-    let ijf := (certificateIndex p k).symm t
-    z ijf.1 ijf.2.1 ijf.2.2
-  left_inv b := by
-    funext t
-    change b (certificateIndex p k ((certificateIndex p k).symm t)) = b t
-    rw [Equiv.apply_symm_apply]
-  right_inv z := by
-    funext i j f
-    simp only [Equiv.symm_apply_apply]
+def certificateEquiv (p k w : ℕ) : (Fin (p * k * 6) → BitString w) ≃ RawCertificate p k w :=
+  ((certificateIndex p k).symm.arrowCongr (Equiv.refl (BitString w))).trans
+    ((Equiv.curry _ _ _).trans ((Equiv.refl (Fin p)).arrowCongr (Equiv.curry _ _ _)))
 
 /-- The packed physical memory of a particular rectangular bit certificate. -/
 @[expose] def installCertificate {p k w : ℕ} (mem : ℕ → ℕ) (base : ℕ)

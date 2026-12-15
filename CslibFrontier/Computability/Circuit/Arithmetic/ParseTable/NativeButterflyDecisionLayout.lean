@@ -28,17 +28,21 @@ variable {K D : Type} [Fintype D] (T : BlockTables K D)
 
 def source (d : ℕ) := 28 * d
 
-def state (i t : Params) (r d W : ℕ) : Visit.State :=
+/-- Lay out the rows, guesses, indices and root grid after a literal tape starting at `src`. -/
+def stateAt (i t : Params) (src r d W : ℕ) : Visit.State :=
   let h := T.inputLanes r d
-  let base := source d + guessBitCharge T r d h W
+  let base := src + guessBitCharge T r d h W
   let g := base + rowSize T i t * d
   let raw := g + guessSize T r d h
   let shapes := raw + indexSize T r d h
   ⟨h, r, d, cursor T.grid h (T.degrees.headD T.port) shapes g W, raw, shapes, base⟩
 
+def state (i t : Params) (r d W : ℕ) : Visit.State :=
+  stateAt T i t (source d) r d W
+
 theorem layout (i t : Params) (r d W : ℕ) :
     TapeLayout T i t (state T i t r d W) W 0 (source d) :=
-  ⟨by simp [source, state], le_rfl, le_rfl, le_rfl⟩
+  ⟨(Nat.zero_add _).le, le_rfl, le_rfl, le_rfl⟩
 
 /-- The shape grid precedes the cursor for any placement of the workspace. -/
 theorem shapes_le_cursor (S : ShrinkGrid K) (h j shapes g W : ℕ) :

@@ -101,18 +101,20 @@ theorem diagonal_window_cost_le {rV wc low d pref : ℕ} {x : FreeWindowParams}
 private theorem sum_window_charges (cfg : WindowCfg) (args gates : List (ℕ × ℕ))
     (hn : 4096 ≤ cfg.nVal) (hp : 1 ≤ cfg.twoLow) (hg : cfg.twoLow + 1 ≤ cfg.gOff)
     (N C : ℕ) (f : ℕ → ℕ)
-    (hf : ∀ ℓ, let res := computeRangesSpec cfg args gates ℓ
-      f ℓ ≤ C * (1 + res.2.2.2.1 + res.2.2.2.2.2.1 + res.2.2.2.2.2.2.2)) :
+    (hf : ∀ ℓ,
+      let (_, _, _, lenL, _, lenG, _, queryLen) := computeRangesSpec cfg args gates ℓ
+      f ℓ ≤ C * (1 + lenL + lenG + queryLen)) :
     (∑ ℓ : Fin N, f ℓ.val) ≤
       C * (7 * N + 2 * ((6 * cfg.nVal + 144) * cfg.adviceLen) + cfg.qSpan) := by
+  have hl := sum_computeRanges_lenL_le cfg args gates N
+  have hG := sum_computeRanges_lenG_le cfg args gates N hn hp hg
+  have hq := sum_computeRanges_qLen_le cfg args gates N
+  dsimp only at hf hl hG hq
   refine (Finset.sum_le_sum (s := Finset.univ) (fun ℓ _ => hf ℓ.val)).trans ?_
   rw [← Finset.mul_sum]
   apply Nat.mul_le_mul_left
   simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
     smul_eq_mul, mul_one]
-  have hl := sum_computeRanges_lenL_le cfg args gates N
-  have hG := sum_computeRanges_lenG_le cfg args gates N hn hp hg
-  have hq := sum_computeRanges_qLen_le cfg args gates N
   have h := Nat.le_mul_of_pos_left cfg.adviceLen (show 0 < 6 * cfg.nVal + 144 by omega)
   omega
 
@@ -167,7 +169,8 @@ theorem diagonal_all_windows_le
       adviceV.length R sz h low clock m_lit 0 0 0 0 0 hfit)
   refine add_unused_windows hh (sum_window_charges cfg args gates hn (Nat.two_pow_pos _)
     hg _ _ (fun ℓ => cost (some (win ℓ))) ?_)
-  intro ℓ res
+  intro ℓ
+  dsimp only
   obtain ⟨_, _, _, hL, _, hG, hQ, hbl, hbg, _, _⟩ :=
     computeRangesSpec_eq_freeWindowForLane emit addr sel cmp family alu w n t p pc dst origStartRow
       adviceV checker R wc sz h low clock m_lit ν ℓ 0 0 0 0 0 ht hfit

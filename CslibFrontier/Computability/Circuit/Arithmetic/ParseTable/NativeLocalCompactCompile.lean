@@ -612,8 +612,7 @@ private theorem compileShrinkLowerLeaf_sound {K D : Type} [Field K] [ScalarIndex
         (NativeAdmission.supplyOrder.symm sup)) q).2 <+: prog')
     (hw : ∀ a : Arc n (2 ^ j) (shrinkBits j (laneBits port suffix js)),
       step.HaloDart (ShrinkVertexStep.relativeBundleOrder step.geometry) u'
-        ((inputNumbering A step.geometry
-          (readShrinkLane j (laneBits port suffix js)) step.inputRoute).edges a) →
+        (step.inputNumbering.edges a) →
       wMap 0 (ShrinkVertexStep.arcNumber _ _ _ a) < prog.length ∧
       (runCompactRegs bound halo prog).getD (wMap 0 (ShrinkVertexStep.arcNumber _ _ _ a)) 0 =
         N'.width a ∧

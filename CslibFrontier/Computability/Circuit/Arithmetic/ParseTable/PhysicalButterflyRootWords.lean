@@ -38,39 +38,25 @@ def routeWord (h d i : ℕ) :=
   let lane := if slot = 1 then suffix ^^^ 2 ^ cursor else suffix
   lane + lanes * (slot + d * ((cursor + 1) % h))
 
-private theorem parts {h d : ℕ} (a : Arc h d h) :
-    let i := (arcNumber _ _ _ a).val
-    i / 2 ^ h % d = a.1.2.val ∧ i / 2 ^ h / d = a.1.1.val ∧
-      i % 2 ^ h = (equivFin h a.2).val := by
-  obtain ⟨⟨c, slot⟩, g⟩ := a
-  let lane := equivFin h g
-  change (lane.val + 2 ^ h * (slot.val + d * c.val)) / 2 ^ h % d = _ ∧ _ ∧ _
-  have base : (lane.val + 2 ^ h * (slot.val + d * c.val)) / 2 ^ h = slot.val + d * c.val := by
-    simp [Nat.add_mul_div_left, Nat.div_eq_of_lt lane.isLt]
-  simp only [base]
-  refine ⟨?_, ?_, ?_⟩
-  · exact Nat.add_mul_mod_self_left .. |>.trans (Nat.mod_eq_of_lt slot.isLt)
-  · change (lane.val + 2 ^ h * (slot.val + d * c.val)) / 2 ^ h / d = c.val
-    rw [base]
-    simp [Nat.add_mul_div_left, Nat.div_eq_of_lt slot.isLt, Nat.zero_lt_of_lt slot.isLt]
-  · exact Nat.add_mul_mod_self_left .. |>.trans (Nat.mod_eq_of_lt lane.isLt)
-
 /-- The initial width writer emits the declared root port width exactly on physical slots. -/
 theorem widthWord_eq {h d : ℕ} (w : ℕ) (a : Arc h d h) :
     widthWord (2 ^ h) d w (arcNumber _ _ _ a).val = paddedButterflyWidth w a := by
-  obtain ⟨slot, _, _⟩ := parts a
-  simp only [widthWord, slot, paddedButterflyWidth]
+  obtain ⟨row, _, _, slot, _⟩ := PlacementTable.Tables.arcNumber_coordinates a.1 a.2
+  have hslot : (arcNumber _ _ _ a).val / 2 ^ h % d = a.slot.val :=
+    (congrArg (· % d) row).trans slot
+  rw [widthWord, hslot]
+  rfl
 
 /-- The root route array uses the same ordinals as the native shrinking program. -/
 theorem routeWord_eq {h d : ℕ} (hh : 2 ≤ h) (a : Arc h d h) :
     routeWord h d (arcNumber _ _ _ a).val =
       (arcNumber _ _ _ ((paddedButterflyLevel hh d).route a)).val := by
   obtain ⟨⟨c, slot⟩, g⟩ := a
-  obtain ⟨hs, hc, hl⟩ := parts ((c, slot), g)
+  obtain ⟨row, hl, hc, hs, _⟩ := PlacementTable.Tables.arcNumber_coordinates (c, slot) g
   let _ : NeZero h := ⟨by omega⟩
   have rotate : (finRotate h c).val = (c.val + 1) % h := by
     rw [finRotate_apply, Fin.val_add, Fin.val_one', Nat.mod_eq_of_lt (by omega : 1 < h)]
-  simp only [routeWord, hs, hc, hl]
+  simp only [routeWord, row, hs, hc, hl]
   change (if slot.val = 1 then (equivFin h g).val ^^^ 2 ^ c.val else (equivFin h g).val) +
       2 ^ h * (slot.val + d * ((c.val + 1) % h)) =
     (equivFin h (g + (paddedButterflyLevel hh d).shift (c, slot))).val +

@@ -131,16 +131,14 @@ theorem flatten_ofFn_two {α : Type} {d : ℕ} (hd : 2 ≤ d) (f : Fin d → Lis
 variable {h d : ℕ} (hh : 2 ≤ h) (hd : 2 ≤ d) {D : ℕ}
 
 /-- A padding slot has width zero. -/
-theorem paddedButterflyWidth_eq_zero (a : BinaryLane.Arc h d h) (slot : 2 ≤ a.1.2.val) :
-    paddedButterflyWidth D a = 0 := by
-  obtain ⟨⟨cursor, i⟩, lane⟩ := a
-  exact ite_eq_right (Nat.not_lt_of_ge slot)
+theorem paddedButterflyWidth_eq_zero (a : BinaryLane.Arc h d h) (slot : 2 ≤ a.slot.val) :
+    paddedButterflyWidth D a = 0 :=
+  ite_eq_right (Nat.not_lt_of_ge slot)
 
 /-- Inverse routing in the padded butterfly level keeps the slot. -/
 theorem paddedButterfly_route_symm_slot (a : BinaryLane.Arc h d h) :
-    ((paddedButterflyLevel hh d).route.symm a).1.2 = a.1.2 := by
-  conv_rhs => rw [← (paddedButterflyLevel hh d).route.apply_symm_apply a]
-  rfl
+    BinaryLane.Arc.slot ((paddedButterflyLevel hh d).route.symm a) = a.slot := by
+  apply congrArg BinaryLane.Arc.slot ((paddedButterflyLevel hh d).route.apply_symm_apply a)
 
 /-- The four port words of a padded assignment at an original position, in the verifier
 order: outgoing stay, outgoing flip, incoming stay, incoming flip. -/
@@ -200,9 +198,8 @@ theorem levelRec_paddedButterfly
     cases s with
     | inl i => exact slot
     | inr i =>
-      change 2 ≤ (L.route.symm ((u.1, i), u.2)).1.2.val
-      rw [paddedButterfly_route_symm_slot hh]
-      exact slot
+      have h := paddedButterfly_route_symm_slot hh ((u.1, i), u.2)
+      exact slot.trans_eq (congrArg Fin.val h.symm)
   have split : levelRec L u words = (List.ofFn fun i => g (.inl i)).flatten ++
       (List.ofFn fun i => g (.inr i)).flatten := by
     have left (i : Fin d) : finSumFinEquiv.symm (Fin.castLE (Nat.le_add_right d d) i) =

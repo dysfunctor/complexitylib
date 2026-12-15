@@ -135,11 +135,11 @@ inductive SeedSpec (w cfg0 out0 inp0 winBuf0 : ℕ) (cfg : WindowCfg)
         win.adviceLen win.R win.sz win.wc)
       (hWinSpec :
         let ℓ := laneBase ^^^ (sNum <<< pref)
-        let res := computeRangesSpec cfg argTbl gateTbl ℓ
-        win.first = res.1 ∧ win.count = res.2.1 ∧
-        win.baseL = res.2.2.1 ∧ win.addrsL.length = res.2.2.2.1 ∧
-        win.baseG = res.2.2.2.2.1 ∧ win.addrsG.length = res.2.2.2.2.2.1 ∧
-        win.querySlice.length = res.2.2.2.2.2.2.2)
+        let (first, count, baseL, lenL, baseG, lenG, _, qLen) :=
+          computeRangesSpec cfg argTbl gateTbl ℓ
+        win.first = first ∧ win.count = count ∧
+        win.baseL = baseL ∧ win.addrsL.length = lenL ∧
+        win.baseG = baseG ∧ win.addrsG.length = lenG ∧ win.querySlice.length = qLen)
       (hAddrsL : win.addrsL = List.range' win.baseL win.addrsL.length)
       (hAddrsG : win.addrsG = List.range' win.baseG win.addrsG.length)
       (hLenVL : win.valsL.length = win.addrsL.length)
@@ -147,14 +147,12 @@ inductive SeedSpec (w cfg0 out0 inp0 winBuf0 : ℕ) (cfg : WindowCfg)
       (hValsL : ∀ i : Fin win.valsL.length, mem (inp0 + win.baseL + i.val) = win.valsL[i.val])
       (hValsG : ∀ i : Fin win.valsG.length, mem (inp0 + win.baseG + i.val) = win.valsG[i.val])
       (hQuery : ∀ i : Fin win.querySlice.length,
-        mem (cfg.mBase +
-          (computeRangesSpec cfg argTbl gateTbl (laneBase ^^^ (sNum <<< pref))).2.2.2.2.2.2.1 +
-          i.val) = win.querySlice[i.val])
+        mem (cfg.mBase + cfg.queryOffset argTbl gateTbl (laneBase ^^^ (sNum <<< pref)) + i.val) =
+          win.querySlice[i.val])
       (hBelowVL : inp0 + win.baseL + win.valsL.length ≤ out0)
       (hBelowVG : inp0 + win.baseG + win.valsG.length ≤ out0)
       (hBelowQ :
-        cfg.mBase +
-          (computeRangesSpec cfg argTbl gateTbl (laneBase ^^^ (sNum <<< pref))).2.2.2.2.2.2.1 +
+        cfg.mBase + cfg.queryOffset argTbl gateTbl (laneBase ^^^ (sNum <<< pref)) +
           win.querySlice.length ≤ out0)
       (hFitShift : Fits w (sNum <<< pref))
       (hFitEll : Fits w (laneBase ^^^ (sNum <<< pref)))
@@ -167,8 +165,7 @@ inductive SeedSpec (w cfg0 out0 inp0 winBuf0 : ℕ) (cfg : WindowCfg)
       (hFitArrL : Fits w (inp0 + win.baseL + win.valsL.length))
       (hFitArrG : Fits w (inp0 + win.baseG + win.valsG.length))
       (hFitArrQ :
-        Fits w (cfg.mBase +
-          (computeRangesSpec cfg argTbl gateTbl (laneBase ^^^ (sNum <<< pref))).2.2.2.2.2.2.1 +
+        Fits w (cfg.mBase + cfg.queryOffset argTbl gateTbl (laneBase ^^^ (sNum <<< pref)) +
           win.querySlice.length))
       (hFitWinBuf : Fits w (winBuf0 + (eFreeWindowParamsBin win).length)) :
       SeedSpec w cfg0 out0 inp0 winBuf0 cfg argTbl gateTbl prefBits sNum pref mem
@@ -961,17 +958,20 @@ private theorem stepEmitHalo_exec {w hdr0 bPtr bRemV sNum twoPowV recCur idxV ar
     (hBe4 : z.mem (bPtr + 4) = be.haloTblPtr) (hBe5 : z.mem (bPtr + 5) = be.haloLen)
     (hHaloLen : haloEntries.length = be.haloLen)
     (hHaloMem : ∀ i : Fin haloEntries.length,
-      z.mem (be.haloTblPtr + 3 * i.val) = haloEntries[i.val].1 ∧
-      z.mem (be.haloTblPtr + 3 * i.val + 1) = haloEntries[i.val].2.1 ∧
-      z.mem (be.haloTblPtr + 3 * i.val + 2) = haloEntries[i.val].2.2)
+      let (offset, mask, stride) := haloEntries[i.val]
+      z.mem (be.haloTblPtr + 3 * i.val) = offset ∧
+      z.mem (be.haloTblPtr + 3 * i.val + 1) = mask ∧
+      z.mem (be.haloTblPtr + 3 * i.val + 2) = stride)
     (hFitHdr : Fits w (hdr0 + 23)) (hFitBase : Fits w (bPtr + 7))
     (hFitRec : Fits w (recCur + 12))
     (hFitHaloTbl : Fits w (be.haloTblPtr + 3 * haloEntries.length))
     (hFitAr : Fits w (arCur + haloEntries.length))
-    (hFitXor : ∀ e ∈ haloEntries, Fits w (e.2.1 ^^^ sNum))
-    (hFitAddr : ∀ e ∈ haloEntries, Fits w (gcfg.cBBase + (e.1 + (e.2.1 ^^^ sNum) * e.2.2)))
+    (hFitXor : ∀ e ∈ haloEntries,
+      let (_, mask, _) := e
+      Fits w (mask ^^^ sNum))
+    (hFitAddr : ∀ e ∈ haloEntries, Fits w (GatherHalo.address gcfg.cBBase sNum e))
     (hTblBelow : be.haloTblPtr + 3 * haloEntries.length ≤ arCur)
-    (hCBBelow : ∀ e ∈ haloEntries, gcfg.cBBase + (e.1 + (e.2.1 ^^^ sNum) * e.2.2) < arCur)
+    (hCBBelow : ∀ e ∈ haloEntries, GatherHalo.address gcfg.cBBase sNum e < arCur)
     (hRecBelow : recCur + 12 ≤ arCur) :
     ∃ y, ExecWithin w stepEmitHalo z y (GatherHalo.ticks haloEntries.length + 17) ∧
       y.regs hdrBase = hdr0 ∧ y.regs basePtr = bPtr ∧ y.regs bRem = bRemV ∧
@@ -980,9 +980,7 @@ private theorem stepEmitHalo_exec {w hdr0 bPtr bRemV sNum twoPowV recCur idxV ar
       y.regs zero = 0 ∧ y.regs one = 1 ∧
       y.mem (recCur + 6) = arCur ∧ y.mem (recCur + 7) = arCur + haloEntries.length ∧
       (∀ i : Fin haloEntries.length,
-        y.mem (arCur + i.val) =
-          z.mem (gcfg.cBBase +
-            (haloEntries[i.val].1 + (haloEntries[i.val].2.1 ^^^ sNum) * haloEntries[i.val].2.2))) ∧
+        y.mem (arCur + i.val) = z.mem (GatherHalo.address gcfg.cBBase sNum haloEntries[i.val])) ∧
       (∀ a, a ≠ recCur + 6 → a ≠ recCur + 7 →
         (a < arCur ∨ arCur + haloEntries.length ≤ a) → y.mem a = z.mem a) := by
   have hFit1 : Fits w 1 := hFitHdr.of_le (by omega)
@@ -1260,7 +1258,7 @@ def jobSeg (gcfg : GatherCfg) (baseObj : LocalJobBase)
     (dirBits payBits : ℕ → List Bool) (mem : ℕ → ℕ) (s : BitString gcfg.rVal) : Segments :=
   let sNum := (BitString.equivFin gcfg.rVal s).val
   let lane : LocalJobLane := ⟨List.replicate gcfg.prefZeros false ++ List.ofFn s, wps⟩
-  let haloWords := haloEntries.map fun e => mem (gcfg.cBBase + (e.1 + (e.2.1 ^^^ sNum) * e.2.2))
+  let haloWords := haloEntries.map fun e => mem (GatherHalo.address gcfg.cBBase sNum e)
   let recvBits := recvEntries.flatMap fun e =>
     dirBits (e.1 + (e.2 ^^^ sNum)) ++ payBits (e.1 + (e.2 ^^^ sNum))
   localJobSegments (baseObj, lane) claims haloWords recvBits
@@ -1319,11 +1317,12 @@ structure GatherSpec (w hdr0 baseTbl0 : ℕ) (gcfg : GatherCfg) (wcfg : WindowCf
   claimsFit : ∀ b s (i : Fin (claims b s).length), Fits w (claims b s)[i.val]
   haloLen : ∀ b, (haloEntries b).length = (baseEntries b).haloLen
   haloMem : ∀ b (i : Fin (haloEntries b).length),
-    mem ((baseEntries b).haloTblPtr + 3 * i.val) = (haloEntries b)[i.val].1 ∧
-    mem ((baseEntries b).haloTblPtr + 3 * i.val + 1) = (haloEntries b)[i.val].2.1 ∧
-    mem ((baseEntries b).haloTblPtr + 3 * i.val + 2) = (haloEntries b)[i.val].2.2
+    let (offset, mask, stride) := (haloEntries b)[i.val]
+    mem ((baseEntries b).haloTblPtr + 3 * i.val) = offset ∧
+    mem ((baseEntries b).haloTblPtr + 3 * i.val + 1) = mask ∧
+    mem ((baseEntries b).haloTblPtr + 3 * i.val + 2) = stride
   haloValFit : ∀ b s, ∀ e ∈ haloEntries b,
-    Fits w (mem (gcfg.cBBase + (e.1 + (e.2.1 ^^^ (BitString.equivFin gcfg.rVal s).val) * e.2.2)))
+    Fits w (mem (GatherHalo.address gcfg.cBBase (BitString.equivFin gcfg.rVal s).val e))
   recvLen : ∀ b, (recvEntries b).length = gcfg.recvCount
   recvMem : ∀ b (i : Fin (recvEntries b).length),
     mem ((baseEntries b).recvTblPtr + 2 * i.val) = (recvEntries b)[i.val].1 ∧
@@ -1361,7 +1360,7 @@ structure GatherSpec (w hdr0 baseTbl0 : ℕ) (gcfg : GatherCfg) (wcfg : WindowCf
     gcfg.cABase + (b.val * gcfg.twoPowR + (BitString.equivFin gcfg.rVal s).val) +
       i.val * (gcfg.outB * gcfg.twoPowR) < gcfg.outFrame
   belowCB : ∀ b s, ∀ e ∈ haloEntries b,
-    gcfg.cBBase + (e.1 + (e.2.1 ^^^ (BitString.equivFin gcfg.rVal s).val) * e.2.2) < gcfg.outFrame
+    GatherHalo.address gcfg.cBBase (BitString.equivFin gcfg.rVal s).val e < gcfg.outFrame
   belowDir : ∀ b s, ∀ e ∈ recvEntries b,
     gcfg.dirBase + (e.1 + (e.2 ^^^ (BitString.equivFin gcfg.rVal s).val)) * gcfg.qDir +
       gcfg.qDir ≤ gcfg.outFrame
@@ -1388,7 +1387,8 @@ structure GatherSpec (w hdr0 baseTbl0 : ℕ) (gcfg : GatherCfg) (wcfg : WindowCf
     Fits w (gcfg.cABase + (b.val * gcfg.twoPowR + (BitString.equivFin gcfg.rVal s).val) +
       gcfg.claimsSpan)
   fitXor : ∀ b s, ∀ e ∈ haloEntries b,
-    Fits w (e.2.1 ^^^ (BitString.equivFin gcfg.rVal s).val)
+    let (_, mask, _) := e
+    Fits w (mask ^^^ (BitString.equivFin gcfg.rVal s).val)
   fitArc : ∀ b s, ∀ e ∈ recvEntries b,
     Fits w (e.1 + (e.2 ^^^ (BitString.equivFin gcfg.rVal s).val))
 
@@ -1666,9 +1666,7 @@ private theorem stepEmitHaloRecv_exec
       y.mem (recCur + 11) = arPre + (haloEntries b).length + recvBits.length ∧
       (∀ i : Fin (haloEntries b).length,
         y.mem (arPre + i.val) =
-          mem0 (gcfg.cBBase +
-            ((haloEntries b)[i.val].1 + ((haloEntries b)[i.val].2.1 ^^^ sNum) *
-              (haloEntries b)[i.val].2.2))) ∧
+          mem0 (GatherHalo.address gcfg.cBBase sNum (haloEntries b)[i.val])) ∧
       MemBits y.mem (arPre + (haloEntries b).length) recvBits ∧
       (∀ a, a ≠ recCur + 6 → a ≠ recCur + 7 → a ≠ recCur + 10 → a ≠ recCur + 11 →
         (a < arPre ∨ arPre + (haloEntries b).length + recvBits.length ≤ a) →
@@ -1821,8 +1819,7 @@ private theorem innerBody_exec
   set recCur := gcfg.recsBase + 12 * idx
   set lane : LocalJobLane := ⟨List.replicate gcfg.prefZeros false ++ List.ofFn s, wps b s⟩
   set preBits := Cslib.Encoding.delimit (eLocalJobStatic (baseObjs b, lane))
-  set haloWords := (haloEntries b).map fun e =>
-    mem0 (gcfg.cBBase + (e.1 + (e.2.1 ^^^ sNum) * e.2.2))
+  set haloWords := (haloEntries b).map fun e => mem0 (GatherHalo.address gcfg.cBBase sNum e)
   set recvBits := (recvEntries b).flatMap fun e =>
     dirBits (e.1 + (e.2 ^^^ sNum)) ++ payBits (e.1 + (e.2 ^^^ sNum))
   set seg : Segments :=

@@ -21,7 +21,6 @@ import all CslibFrontier.Computability.WordRAM.Trace.ButterflyNativeWeightedBuck
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRetainedBucketBody
 import all CslibFrontier.Computability.WordRAM.RegisterRow
 import CslibFrontier.Computability.WordRAM.SymbolicExec
-import Mathlib.Tactic.Ring
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
 
 /-! # Native public sorted-memory startup for a retained bucket -/

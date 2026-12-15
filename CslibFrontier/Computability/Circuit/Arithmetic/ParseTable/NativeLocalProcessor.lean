@@ -273,7 +273,8 @@ theorem parseBlocks_polyTime (k : ℕ) :
 
 /-- Witness length of a local job, computed in unary from `root` and binary `capBin`. -/
 def localJobLen (j : LocalJob) : ℕ :=
-  cappedValue 10 j.1.1.root j.1.1.capBin
+  let ((base, _), _) := j
+  cappedValue 10 base.root base.capBin
 
 theorem computableInPolyTime_localJobLen :
     ComputableInPolyTime localJobLen eLocalJob encUnary := by
@@ -299,13 +300,7 @@ noncomputable def localJobVerdict (cat : CompactCatalog) (d : ℕ) (bucket relay
     (family : PublicControl.Family) (alu : ExactArithmetic.Family)
     {r : ℕ} (p : List (Instruction .exact r)) (dst : Fin 23)
     (input : LocalJob × List Bool) : Bool :=
-  let j := input.1
-  let base := j.1.1
-  let lane := j.1.2
-  let claims := j.2.1.1
-  let haloWords := j.2.1.2.1
-  let recv := j.2.2.1
-  let witness := input.2
+  let (((base, lane), ((claims, haloWords, _), recv, _)), witness) := input
   let halo := haloWords.map fun x => decide (x ≠ 0)
   let regs := runCompactRegs (base.root ^ 10) halo base.head.1
   let blocks := DirectoryTape.parseBlocks base.qDir (d + d) recv

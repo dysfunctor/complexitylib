@@ -613,48 +613,8 @@ theorem shifted_decisionClock_le {K D : Type} [Field K] [Fintype D] [DecidableEq
     (T : BlockTables K D) (v : T.Valid) (i t : Params) (per workBase r k W : ℕ) :
     decisionClock T i t per workBase r k W ≤
       T.inputLanes r (k + 1) * 2 ^ T.inputLanes r (k + 1) *
-        DecisionRoot.ticksPerPosition T i t per W := by
-  let d := k + 1
-  let h := T.inputLanes r d
-  let s := shiftedState T i t workBase r d W
-  let V := h * 2 ^ h
-  let j := T.degrees.headD T.port
-  let grid := 3 * ((T.grid.resolution + 1) * (T.grid.resolution + 1)) + 1
-  let b := stageBits T W
-  let g := growthBits T
-  let unit := visitUnit T i t + 2
-  let packed := (5 * b + 82 + 5 * g) +
-    (11 * (2 * (guessUnit T + indexUnit T) * (b + g)) +
-      16 * (2 * selectionUnit T i t) + 67 + unit)
-  have pos : 0 < h := Nat.zero_lt_two.trans_le (T.inputLanes_two_le v r d (Nat.zero_lt_succ k))
-  have depth : d ≤ V := depth_le_volume T v r k
-  have one : 1 ≤ V := (Nat.zero_lt_succ k).trans_le depth
-  have old := iterationClock_le T i t r s.shapes d h pos v.positions.le s.cursor s.raw
-  have pack := generatedPackedClock_le T v i t r k W unit
-  have body : (5 * (b + d * g) + 80) * d + 2 +
-      (BitInput.cost T r d h W + 61 * d + 2 +
-        (iterationClock T i t r s.shapes d h s.cursor s.raw + (2 * rowSize T i t + 8) * d + 2)) ≤
-      V * packed := (Nat.add_le_add_left (Nat.add_le_add_left old _) _).trans pack
-  have boot := rootTime_le h j pos
-  have cells : grid ≤ V * grid := by
-    simpa only [Nat.one_mul] using Nat.mul_le_mul_right grid one
-  have rows : per * d + 3 ≤ V * (per + 3) := by
-    have count : per * d ≤ V * per := by
-      rw [Nat.mul_comm per d]; exact Nat.mul_le_mul_right per depth
-    have fixed : 3 ≤ V * 3 := by simpa only [Nat.one_mul] using Nat.mul_le_mul_right 3 one
-    exact (Nat.add_le_add count fixed).trans_eq (Nat.mul_add ..).symm
-  change grid + rootTime h j + ((5 * (b + d * g) + 80) * d + 2 + (per * d + 3) +
-    (BitInput.cost T r d h W + 61 * d + 2 +
-      (iterationClock T i t r s.shapes d h s.cursor s.raw + (2 * rowSize T i t + 8) * d + 2))) ≤
-    V * (grid + (26 * 2 ^ j + nextGraphTime 1 j + 2) + (per + 3) + packed)
-  change rootTime h j ≤ V * (26 * 2 ^ j + nextGraphTime 1 j + 2) at boot
-  calc _ = grid + rootTime h j + (per * d + 3) +
-          ((5 * (b + d * g) + 80) * d + 2 + (BitInput.cost T r d h W + 61 * d + 2 +
-            (iterationClock T i t r s.shapes d h s.cursor s.raw +
-              (2 * rowSize T i t + 8) * d + 2))) := by ac_rfl
-    _ ≤ V * grid + V * (26 * 2 ^ j + nextGraphTime 1 j + 2) + V * (per + 3) + V * packed :=
-        Nat.add_le_add (Nat.add_le_add (Nat.add_le_add cells boot) rows) body
-    _ = _ := by simp only [Nat.mul_add]
+        DecisionRoot.ticksPerPosition T i t per W :=
+  DecisionRoot.clock_le_at T v i t per (shiftedSource workBase (k + 1)) r k W
 
 private theorem blockMaxWidth_le {K : Type} (Sgrid : ShrinkGrid K) (port suffix : ℕ) :
     ∀ (js : List ℕ) (n : ℕ) (c : Cursor),
@@ -1316,7 +1276,7 @@ theorem exists_shiftedAdmission_bounds {K D : Type} [Field K] [Fintype D] [Decid
     lin_arith
   have hShifted : LinBig B S (fun p =>
       shiftedBound T i t extra p.workBase p.suffix p.k p.port) := by
-    unfold shiftedBound
+    unfold shiftedBound DecisionRoot.boundAt
     apply LinCols.largest
     exact LinCols.cons (LinBig.literal _) (LinCols.cons (LinBig.literal _)
       (LinCols.cons hLanes (LinCols.cons (LinBig.literal _) (LinCols.cons hCB

@@ -110,8 +110,9 @@ private theorem laneFirst_add_count (c : WindowCfg) (i : ℕ) :
 /-- Telescoping bound on the sum of `lenL` (Band-1 advice link slice lengths) across all `N`
 lanes. -/
 theorem sum_computeRanges_lenL_le (c : WindowCfg) (argTbl gateTbl : List (ℕ × ℕ)) (N : ℕ) :
-    (∑ ℓ : Fin N, (computeRangesSpec c argTbl gateTbl ℓ.val).2.2.2.1) ≤
-      c.adviceLen + 4 * N := by
+    (∑ ℓ : Fin N,
+      let (_, _, _, lenL, _, _, _, _) := computeRangesSpec c argTbl gateTbl ℓ.val
+      lenL) ≤ c.adviceLen + 4 * N := by
   let start (i : ℕ) := laneFirst c i / 8 - c.kOff + 1
   let stop (i : ℕ) := laneFirst c i / 8 +
     ((laneFirst c i + laneCount c i + 7) / 8 - laneFirst c i / 8) - c.kOff
@@ -136,7 +137,9 @@ theorem sum_computeRanges_lenL_le (c : WindowCfg) (argTbl gateTbl : List (ℕ ×
 
 /-- Telescoping bound on the sum of `qLen` (query slice lengths) across all `N` lanes. -/
 theorem sum_computeRanges_qLen_le (c : WindowCfg) (argTbl gateTbl : List (ℕ × ℕ)) (N : ℕ) :
-    (∑ ℓ : Fin N, (computeRangesSpec c argTbl gateTbl ℓ.val).2.2.2.2.2.2.2) ≤ c.qSpan := by
+    (∑ ℓ : Fin N,
+      let (_, _, _, _, _, _, _, qLen) := computeRangesSpec c argTbl gateTbl ℓ.val
+      qLen) ≤ c.qSpan := by
   let pos (i : ℕ) := min (laneFirst c i) (c.qBase + c.qSpan) - c.qBase
   have mono : Monotone pos := fun _ _ h =>
     Nat.sub_le_sub_right (min_le_min_right _ (laneFirst_mono c h)) _
@@ -156,8 +159,9 @@ theorem sum_computeRanges_qLen_le (c : WindowCfg) (argTbl gateTbl : List (ℕ ×
 `nVal * adviceLen + 2 * N`, within the budget used by the verifier. -/
 theorem sum_computeRanges_lenG_le (c : WindowCfg) (argTbl gateTbl : List (ℕ × ℕ)) (N : ℕ)
     (hn : 4096 ≤ c.nVal) (hTwoLow : 1 ≤ c.twoLow) (hGOff : c.twoLow + 1 ≤ c.gOff) :
-    (∑ ℓ : Fin N, (computeRangesSpec c argTbl gateTbl ℓ.val).2.2.2.2.2.1) ≤
-      (6 * c.nVal + 144) * c.adviceLen + 2 * N := by
+    (∑ ℓ : Fin N,
+      let (_, _, _, _, _, lenG, _, _) := computeRangesSpec c argTbl gateTbl ℓ.val
+      lenG) ≤ (6 * c.nVal + 144) * c.adviceLen + 2 * N := by
   let first := laneFirst c
   let count := laneCount c
   let gate (i : ℕ) := vertBound c.litBase c.nVal c.headLen (first i) - c.inputs

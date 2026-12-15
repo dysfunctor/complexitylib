@@ -63,14 +63,19 @@ def program (e : D ≃ Fin (Fintype.card D)) {i t : Params} {extra : ℕ}
 def flag (i t : Params) (extra : ℕ) :=
   Fin.natAdd 84 (Fin.natAdd (24 + regs extra) (Fin.natAdd 31 (Loop.bank (rowFlag T i t))))
 
-def bound (i t : Params) (extra r k W : ℕ) : ℕ :=
-  let s := state T i t r (k + 1) W
+/-- Word bound for the public tables and register banks at configuration and tape addresses
+`cfg` and `src`. -/
+abbrev boundAt (i t : Params) (extra cfg src r k W : ℕ) : ℕ :=
+  let s := stateAt T i t src r (k + 1) W
   Capacity.largest (![2, Capacity.largest (fun z => (T.grid.shape z).bound), 2 ^ s.n,
     2 ^ tagBits T.degree, s.cursor.base, writerCapacity T i t s,
     tableBound T i t r s.shapes (k + 1) s.n s.cursor s.raw,
     Capacity.largest (rootState T s k W (fun _ => 0)).regs,
-    Capacity.largest (prepareState T extra s W 0 (source s.remaining) (fun _ => 0)).regs,
-    Capacity.largest (decisionState T i t s 0 (fun _ => 0)).regs] : Fin 10 → ℕ)
+    Capacity.largest (prepareState T extra s W cfg src (fun _ => 0)).regs,
+    Capacity.largest (decisionState T i t s cfg (fun _ => 0)).regs] : Fin 10 → ℕ)
+
+def bound (i t : Params) (extra r k W : ℕ) : ℕ :=
+  boundAt T i t extra 0 (source (k + 1)) r k W
 
 variable [Field K] [DecidableEq D]
 

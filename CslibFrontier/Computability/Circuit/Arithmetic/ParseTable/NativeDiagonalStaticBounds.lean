@@ -30,7 +30,9 @@ structure StaticDirectoryBounds (inp : StaticRegionInput) (wc baseB seedB haloB 
   seeds : ∀ l b, (inp.seeds l b).length ≤ seedB
   recvs : ∀ l b, (inp.recvs l b).length ≤ recvB
   seedFits : ∀ l b, ∀ p ∈ inp.seeds l b, Fits wc p.1 ∧ Fits wc p.2
-  haloFits : ∀ l b, ∀ p ∈ inp.halos l b, Fits wc p.1 ∧ Fits wc p.2.1 ∧ Fits wc p.2.2
+  haloFits : ∀ l b, ∀ p ∈ inp.halos l b,
+    let (offset, mask, stride) := p
+    Fits wc offset ∧ Fits wc mask ∧ Fits wc stride
   recvFits : ∀ l b, ∀ p ∈ inp.recvs l b, Fits wc p.1 ∧ Fits wc p.2
 
 variable {p₀ : ℕ} [Fact p₀.Prime]
