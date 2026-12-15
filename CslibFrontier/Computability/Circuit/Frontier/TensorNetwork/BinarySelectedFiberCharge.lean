@@ -10,10 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryIterationOwnerSchedule
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedFiberCharge
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryShrinkGuessTape
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryShrinkGuessTape
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryIterationOwnerSchedule
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryVertexHistory
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOwnerSchedule
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSelectedLayout
 
 /-!
 # Private hidden bit lengths along the selected shrinking schedule
@@ -88,7 +85,8 @@ theorem Path.Masks.owns {nodes lanes final : ℕ} {path : Path (nodes * 2 ^ lane
     NativePreparedOwnerMasks.ChildMask nodes lanes (path.owns v) (path.beginMask base) mem :=
   masks.childMask
 
-private theorem card_owns {nodes lanes final : ℕ} (path : Path (nodes * 2 ^ lanes) final)
+/-- Numbering the typed positions preserves the cardinality of a terminal owner fiber. -/
+theorem Path.card_owns {nodes lanes final : ℕ} (path : Path (nodes * 2 ^ lanes) final)
     (v : Fin final) : Nat.card {u // path.owns v u} = Nat.card {i // path.owner i = v} :=
   Nat.card_congr (Equiv.subtypeEquiv (positionNumber nodes lanes) fun _ => Iff.rfl)
 
@@ -105,23 +103,9 @@ private theorem suffix_fiber {port suffix n final : ℕ} {js : List ℕ}
     unfold Path.owns
     rw [prependShrinking_owner]
     rfl
-  calc
-    _ = Nat.card {u // (nextOwner ∘ hist.place) u = v} :=
-      Nat.card_congr (Equiv.subtypeEquiv (Equiv.refl _) rel)
-    _ = _ := by
-      classical
-      let OwnerFiber := {u // nextOwner u = v}
-      let := Fintype.ofFinite OwnerFiber
-      rw [Nat.card_congr (PreparedContraction.composeFiber hist.place nextOwner v), Nat.card_sigma]
-      have equal : Nat.card OwnerFiber = Nat.card {i // next.owner i = v} := card_owns next v
-      have per (u : OwnerFiber) : Nat.card {x // hist.place x = u.val} = divisor js :=
-        hist.card_fiber u.val
-      calc
-        _ = Nat.card OwnerFiber * divisor js := by
-          change (∑ u : OwnerFiber, Nat.card {x // hist.place x = u.val}) = _
-          simp only [per, Finset.sum_const, Finset.card_univ, Nat.nsmul_eq_mul,
-            Nat.card_eq_fintype_card]
-        _ = _ := by rw [equal, Nat.mul_comm]
+  rw [Nat.card_congr (Equiv.subtypeEquivRight rel),
+    VertexPlacement.card_comp_fiber hist.card_fiber nextOwner]
+  exact congrArg (divisor js * ·) (next.card_owns v)
 
 /-- Exact number of private half-wire and absorbed bits at successive shrinking levels.
 One tape is shared by all contributing positions at each stage. -/
@@ -153,23 +137,6 @@ def shrinkBitBudget (S : ShrinkGrid K) (owners : ℕ) : List ℕ → ℕ → ℕ
     let next := (W + 1) * (S.fieldFactor + 1)
     divisor js * owners * fieldsPerOwner j * next + shrinkBitBudget S owners js next
 
-private theorem selected_widths (S : ShrinkGrid K) {n j r out W : ℕ}
-    {A : Level n (2 ^ j) (shrinkBits j r)} {B : Level (n * 2 ^ tagBits (2 ^ j)) out r}
-    (step : ShrinkVertexStep A B) (N : A.Network K)
-    (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
-    (grid : S.SelectedGridTerm (step.inputNetwork N) term) (bounds : ∀ a, N.width a ≤ W) :
-    (∀ m e, term.width m e ≤ (W + 1) * S.fieldFactor) ∧
-      ∀ a, (step.outputNumbering.network term.network).width a ≤ (W + 1) * S.fieldFactor := by
-  refine ⟨fun m e => ?_, fun a => ?_⟩
-  · rw [grid.width_eq]
-    exact S.supplyField_le term.order (step.inputNetwork N).width (fun _ => bounds _)
-      m (grid.direction m) e (grid.choice m)
-  · change step.geometry.paddedWidth term.width (step.outputNumbering.edges.symm a) ≤ _
-    rw [show term.width = fun m => (grid.choice m).width from funext grid.width_eq]
-    exact S.paddedField_le term.order (step.inputNetwork N).width (fun _ => bounds _)
-      step.layout grid.direction grid.choice (step.outputNumbering.edges.symm a)
-
 /-- All shrinking guesses of a selected block are charged to the terminal owner fiber. -/
 theorem SelectedShrinks.privateBits_le (S : ShrinkGrid K) {port suffix final : ℕ}
     {js : List ℕ} {n : ℕ}
@@ -192,7 +159,8 @@ theorem SelectedShrinks.privateBits_le (S : ShrinkGrid K) {port suffix final : �
       (Nat.le_succ _).trans (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
     have grow : (W + 1) * S.fieldFactor ≤ bound :=
       Nat.mul_le_mul_left _ (Nat.le_succ _)
-    obtain ⟨supplies, child⟩ := selected_widths S step N term grid bounded
+    have supplies := PlacementTable.NativeGraphAdmission.selected_supply_le step N term grid bounded
+    have child := PlacementTable.NativeGraphAdmission.selected_output_le step N term grid bounded
     have localCharge := BinaryPreparedFiberCharge.width_charge_le step N term eligible bound
       (fun e => (bounded e).trans boundOld) (fun m e => (supplies m e).trans grow)
     have laterCharge := ih (offset + 1) next bound (fun a => (child a).trans grow)

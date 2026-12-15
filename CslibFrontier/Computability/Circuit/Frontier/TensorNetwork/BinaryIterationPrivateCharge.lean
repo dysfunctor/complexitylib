@@ -8,12 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinarySelectedFiberCharge
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinarySelectedFiberCharge
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryIteratedNetworks
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryIterationOwnerSchedule
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOwnerScheduleStep
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOwnerSchedule
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryNetworkRefresh
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBlockOutput
 
 /-!
 # Aggregate private bit charge of the actual weighted iteration
@@ -70,8 +65,7 @@ theorem refreshPrivateBits_le (W : ℕ) (bounded : ∀ a, N.width a ≤ W) :
         Nat.add_le_add (bounded _) (bounded _)
       _ = _ := by simp only [sum_const, card_univ, Fintype.card_fin, Nat.nsmul_eq_mul]; ring
   have card : (Finset.univ.filter (next.owns v)).card = Nat.card {i // next.owner i = v} := by
-    rw [← Fintype.card_coe, ← Nat.card_eq_fintype_card, ← card_owns next]
-    exact Nat.card_congr (Equiv.subtypeEquiv (Equiv.refl _) fun _ => by simp)
+    rw [← Fintype.card_subtype, ← Nat.card_eq_fintype_card, next.card_owns]
   calc
     _ ≤ ∑ _ ∈ (univ.filter (next.owns v)), (2 * 2 ^ p) * W := sum_le_sum fun u _ => fields u
     _ = _ := by simp only [sum_const, Nat.nsmul_eq_mul, card, Nat.mul_assoc]
@@ -87,6 +81,7 @@ private theorem refresh_fiber {n p r d₀ pad final : ℕ}
       Nat.card {i // next.owner i = v} := by
   let e := (positionNumber n (p + r)).symm.trans
     ((RefreshNumbering.vertices L ports hn nl slots).trans (positionNumber (n * 2 ^ p) r))
+  rw [Path.owner_cons, Step.owner_refresh]
   exact Nat.card_congr (Equiv.subtypeEquiv e fun _ => Iff.rfl)
 
 omit [Field K] [DecidableEq D] in
@@ -103,30 +98,6 @@ private theorem iteration_fiber {r t n : ℕ} {L : Level n B.degree (B.inputLane
     exact encode.eq_symm_apply
   rw [← Nat.card_congr (Equiv.subtypeEquiv e pullback)]
   exact hist.card_fiber _
-
-private theorem SelectedShrinks.widths_le {port suffix n : ℕ} {js : List ℕ}
-    {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
-    {C : Level (beforeRefresh js n) (2 ^ port) (port + suffix)}
-    {S : ShrinkGrid K} {hist : ShrinkVertexHistory port suffix js A C}
-    {N : A.Network K} {M : C.Network K} {words : PayloadTape (guessRows port suffix js n)}
-    (sel : SelectedShrinks S port suffix hist N M words) (W : ℕ) (bounded : ∀ e, N.width e ≤ W) :
-    ∀ e, M.width e + 1 ≤ (S.fieldFactor + 1) ^ js.length * (W + 1) := by
-  induction sel generalizing W with
-  | nil =>
-    intro e
-    rw [List.length_nil, pow_zero, Nat.one_mul]
-    exact Nat.add_le_add_right (bounded e) 1
-  | @cons n j js A B C step tail N M words term order layout grid stored later ih =>
-    let Q := (W + 1) * S.fieldFactor
-    have child : ∀ e, (step.outputNumbering.network term.network).width e ≤ Q :=
-      (selected_widths S step N term grid bounded).2
-    have next : Q + 1 ≤ (S.fieldFactor + 1) * (W + 1) := by
-      dsimp only [Q]
-      nlinarith
-    intro e
-    exact (ih Q child e).trans (by
-      rw [List.length_cons, pow_succ, Nat.mul_assoc]
-      exact Nat.mul_le_mul_left _ next)
 
 /-- Bound the total private hidden choices in all actual shrinking and refresh terms. -/
 def iterationBitBudget (B : BlockTables K D) : ℕ → ℕ → ℕ
@@ -179,7 +150,8 @@ theorem privateBits_exists (valid : B.Valid) {r t n : ℕ} {L : Level n B.degree
       B.slots) after
     let bound := B.fieldGrowth * (W + 1)
     have frameGrowth (e) : choice.middle.width e ≤ bound := by
-      have h := selected.widths_le W bounded e
+      have h := PlacementTable.NativeBlock.width_of_tape B.grid block.shrinking N
+        choice.middle choice.tape choice.matched W bounded e
       have scale := Nat.le_mul_of_pos_left
         ((B.grid.fieldFactor + 1) ^ B.degrees.length * (W + 1)) (Nat.succ_pos B.portFieldFactor)
       exact (Nat.le_succ _).trans (h.trans (by

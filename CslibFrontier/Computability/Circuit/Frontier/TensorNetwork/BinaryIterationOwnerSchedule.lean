@@ -10,12 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOwnerSchedule
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryIteratedNetworks
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOwnerSchedule
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOwnerScheduleStep
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedOwnerMasks
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryIteratedNetworks
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryVertexHistory
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryWeightedBlock
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPlacementTable
 
 /-!
 # The native backwards schedule of the actual weighted iteration
@@ -66,16 +60,10 @@ theorem prependShrinking_owner {port suffix n final : ℕ} {js : List ℕ}
       later.owner (positionNumber _ _ (hist.place u)) := by
   induction hist generalizing offset with
   | nil => rfl
-  | @cons n j js A B C step rest ih =>
-    change NumberedPosition n (shrinkBits j (laneBits port suffix js)) at u
-    change Path (beforeRefresh js (n * 2 ^ tagBits (2 ^ j)) * 2 ^ (port + suffix)) final at later
-    let numbered := positionNumber n (shrinkBits j (laneBits port suffix js))
-    have key : step.ownerKey (numbered u) = positionNumber _ _ (step.place u) := by
-      unfold ShrinkVertexStep.ownerKey
-      exact congrArg (fun x => positionNumber _ _ (step.place x)) (numbered.symm_apply_apply u)
-    change (prependShrinking rest rows (offset + 1) later).owner (step.ownerKey (numbered u)) =
-      later.owner (positionNumber _ _ (rest.place (step.place u)))
-    rw [key]
+  | cons step rest ih =>
+    rw [prependShrinking]
+    erw [Path.owner_cons, Step.owner_shrink, Function.comp_apply, ShrinkVertexStep.ownerKey,
+      Equiv.symm_apply_apply]
     exact ih (offset + 1) later (step.place u)
 
 theorem prependShrinking_length {port suffix n final : ℕ} {js : List ℕ}
@@ -138,7 +126,8 @@ theorem prependBlock_owner {n r final : ℕ}
       later.owner (positionNumber _ _ (block.place u)) := by
   unfold prependBlock
   rw [prependShrinking_owner block.shrinking rows offset _ u]
-  simp only [Path.owner, Step.owner, Function.comp_apply, BlockVertexHistory.place,
+  erw [Path.owner_cons, Step.owner_refresh]
+  simp only [Function.comp_apply, BlockVertexHistory.place,
     Equiv.symm_apply_apply, BlockTables.nextBases]
   rfl
 
@@ -257,22 +246,6 @@ theorem iteration_space {n r t : ℕ}
         2 * (B.degrees.length + 1) * P := by ring
     simpa only [Nat.add_assoc] using both.trans_eq total
 
-private theorem work_le {old final : ℕ} (path : Path old final) :
-    12 * final + path.work ≤ 32 * path.space + 4 * path.length := by
-  induction path with
-  | nil =>
-    simp only [Path.work, Path.space, Path.length, Nat.add_zero, Nat.mul_zero]
-    omega
-  | @cons n m t step tail ih =>
-    have head : step.ticks ≤ 32 * n + 4 := by
-      cases step with
-      | shrink => exact le_rfl
-      | @refresh n p r =>
-        change 25 * (n * 2 ^ (p + r)) + 4 ≤ 32 * (n * 2 ^ (p + r)) + 4
-        omega
-    simp only [Path.work, Path.space, Path.length, Nat.mul_add]
-    omega
-
 /-- The native clock in terms of the original physical positions and public visit dimensions. -/
 theorem iteration_ticks_le {n r t : ℕ}
     {L : Level n B.degree (B.inputLanes r t)}
@@ -281,18 +254,10 @@ theorem iteration_ticks_le {n r t : ℕ}
     (iteration hist rows offset).ticks ≤
       64 * (B.degrees.length + 1) * (n * 2 ^ B.inputLanes r t) +
       77 * (t * (B.degrees.length + 1)) + 4 := by
-  let path := iteration hist rows offset
-  have cost := work_le path
-  have size := Nat.mul_le_mul_left 32 (iteration_space hist valid rows offset)
-  change 32 * path.space ≤ 32 * (2 * (B.degrees.length + 1) *
-    (n * 2 ^ B.inputLanes r t)) at size
-  have size' : 32 * path.space ≤
-      64 * (B.degrees.length + 1) * (n * 2 ^ B.inputLanes r t) :=
-    size.trans_eq (by ring)
-  have len : path.length = t * (B.degrees.length + 1) := iteration_length hist rows offset
-  change path.ticks ≤ _
-  unfold Path.ticks
-  omega
+  refine (Path.ticks_le _).trans ?_
+  rw [iteration_length]
+  refine Nat.add_le_add_right (Nat.add_le_add_right ?_ _) _
+  exact (Nat.mul_le_mul_left 32 (iteration_space hist valid rows offset)).trans_eq (by ring)
 
 omit [Field K] [DecidableEq D] in
 /-- Read the exact terminal fiber of any physical iteration suffix. -/
