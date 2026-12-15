@@ -227,53 +227,65 @@ private theorem recordExpr_inl_div (d a w o p : ℕ)
     let raw := (a + w) + 1
     p / raw = o / RW := by
   dsimp only
+  dsimp only [DagWires.recordExpr] at he
   set RW := (a + d) + ((a + (w + w)) + 1)
   set raw := (a + w) + 1
-  have hRW : 0 < RW := by omega
-  have hraw : 0 < raw := by omega
-  have hdiv : ∀ (b : ℕ) (loE : WireExpr) (col : ℕ), col < RW → b + loE.eval col < raw →
-      (digits RW (affine raw b) loE).eval (col + RW * (o / RW)) / raw = o / RW := by
-    intro b loE col hcol hlt
-    rw [eval_digits_add_mul hcol, eval_affine]
-    have h1 : raw * (o / RW) + b + loE.eval col = raw * (o / RW) + (b + loE.eval col) := by omega
-    rw [h1, Nat.mul_add_div hraw, Nat.div_eq_of_lt hlt, Nat.add_zero]
-  have ho : o = o % RW + RW * (o / RW) := by have := Nat.div_add_mod o RW; omega
-  have hmod : o % RW < RW := Nat.mod_lt o hRW
-  rw [ho] at he
-  unfold DagWires.recordExpr at he; dsimp only at he
-  by_cases h1 : o % RW < a
-  · rw [SubstExpr.eval_cond_of_lt h1, SubstExpr.eval_inp, Sum.inl.injEq] at he
-    rw [← he]
-    exact hdiv 1 idE (o % RW) hmod (by simp [eval_affine]; omega)
-  · rw [show o % RW + RW * (o / RW) = a + (o % RW - a) + RW * (o / RW) by omega,
-      SubstExpr.eval_cond_add (by omega)] at he
-    by_cases h2 : o % RW - a < d
-    · rw [SubstExpr.eval_cond_of_lt h2] at he; cases he
-    · rw [show o % RW - a + RW * (o / RW) = d + (o % RW - a - d) + RW * (o / RW) by omega,
-        SubstExpr.eval_cond_add (by omega)] at he
-      by_cases h3 : o % RW - a - d < 1
-      · rw [SubstExpr.eval_cond_of_lt h3, SubstExpr.eval_inp, Sum.inl.injEq] at he
-        rw [← he]
-        exact hdiv 0 (affine 0 0) (o % RW - a - d) (by omega) (by simp [eval_affine]; omega)
-      · rw [show o % RW - a - d + RW * (o / RW) =
-            1 + (o % RW - a - d - 1) + RW * (o / RW) by omega,
-          SubstExpr.eval_cond_add (by omega)] at he
-        by_cases h4 : o % RW - a - d - 1 < a
-        · rw [SubstExpr.eval_cond_of_lt h4, SubstExpr.eval_inp, Sum.inl.injEq] at he
-          rw [← he]
-          exact hdiv 1 idE (o % RW - a - d - 1) (by omega) (by simp [eval_affine]; omega)
-        · rw [show o % RW - a - d - 1 + RW * (o / RW) =
-              a + (o % RW - a - d - 1 - a) + RW * (o / RW) by omega,
-            SubstExpr.eval_cond_add (by omega)] at he
-          by_cases h5 : o % RW - a - d - 1 - a < w
-          · rw [SubstExpr.eval_cond_of_lt h5, SubstExpr.eval_inp, Sum.inl.injEq] at he
-            rw [← he]
-            exact hdiv (1 + a) idE (o % RW - a - d - 1 - a) (by omega)
-              (by simp [eval_affine]; omega)
-          · rw [show o % RW - a - d - 1 - a + RW * (o / RW) =
-                w + (o % RW - a - d - 1 - a - w) + RW * (o / RW) by omega,
-              SubstExpr.eval_cond_add (by omega)] at he
-            cases he
+  have hmod : o % RW < RW := Nat.mod_lt o (by omega)
+  have hraw : 0 < raw := Nat.succ_pos _
+  rw [← Nat.mod_add_div o RW] at he
+  simp (disch := omega) only [SubstExpr.eval_cond_add_mul, SubstExpr.eval_inp,
+    SubstExpr.eval_bit, SubstExpr.eval_const, eval_digits_add_mul, eval_affine, one_mul,
+    zero_mul] at he
+  split_ifs at he <;> cases he <;>
+    rw [Nat.add_assoc, Nat.mul_add_div hraw, Nat.div_eq_of_lt (b := raw) (by omega),
+      Nat.add_zero]
+
+-- Two slices can differ only on an address or value read from the same advice row.
+-- Check a relation on those reads, and use reflexivity on the remaining wires.
+private theorem adviceSubstSliceExpr_eval_rel {a w adviceLen n base₁ base₂ o : ℕ}
+    {addrs₁ vals₁ addrs₂ vals₂ : List ℕ} (R : ℕ ⊕ Bool → ℕ ⊕ Bool → Prop)
+    (same : ∀ x, R x x)
+    (read :
+      let d := Nat.clog 2 (adviceLen + n)
+      let RW := (a + d) + ((a + (w + w)) + 1)
+      let Z := 2 ^ d - (adviceLen + n)
+      let row := o / RW
+      Z ≤ row → row < Z + adviceLen →
+      ∀ (f : WireExpr) (c : ℕ) (g : WireExpr) (j : ℕ), f.eval j = row - Z →
+        R ((SubstExpr.adv base₁ addrs₁ f c g).eval j) ((SubstExpr.adv base₂ addrs₂ f c g).eval j) ∧
+        R ((SubstExpr.adv base₁ vals₁ f c g).eval j) ((SubstExpr.adv base₂ vals₂ f c g).eval j)) :
+    R ((DagWires.adviceSubstSliceExpr a w adviceLen n base₁ addrs₁ vals₁).eval o)
+      ((DagWires.adviceSubstSliceExpr a w adviceLen n base₂ addrs₂ vals₂).eval o) := by
+  set d := Nat.clog 2 (adviceLen + n)
+  set RW := (a + d) + ((a + (w + w)) + 1)
+  set raw := (a + w) + 1
+  set Z := 2 ^ d - (adviceLen + n)
+  have hraw : 0 < raw := Nat.succ_pos _
+  simp only [DagWires.adviceSubstSliceExpr, SubstExpr.eval_bind]
+  cases hr : (DagWires.recordExpr d a w).eval o with
+  | inr b => exact same _
+  | inl p =>
+    have hdiv : p / raw = o / RW := recordExpr_inl_div d a w o p hr
+    simp only [Sum.elim_inl, DagWires.advicePrefixSliceExpr, SubstExpr.eval_cond 0, Nat.mod_zero]
+    split_ifs with h₁ h₂
+    · exact same _
+    · have hlo : Z ≤ o / RW := hdiv ▸ (Nat.le_div_iff_mul_le hraw).2 (le_of_not_gt h₂)
+      have hhi : o / RW < Z + adviceLen := hdiv ▸ (Nat.div_lt_iff_lt_mul hraw).2 h₁
+      set j := p - Z * raw
+      have idx (b : ℕ) (hb : b < raw) :
+          (divE raw).eval (b + raw * (j / raw)) = o / RW - Z := by
+        rw [divE, eval_digits_add_mul hb]
+        simp only [eval_affine, zero_mul, one_mul, Nat.add_zero, j, Nat.mul_comm Z raw,
+          Nat.sub_mul_div, hdiv]
+      have hj := Nat.mod_lt j hraw
+      rw [← Nat.mod_add_div j raw]
+      dsimp only [raw] at hj ⊢
+      simp (disch := omega) only [SubstExpr.eval_cond_add_mul]
+      split_ifs
+      · exact same _
+      · exact (read hlo hhi _ _ _ _ (idx _ (by omega))).1
+      · exact (read hlo hhi _ _ _ _ (idx _ (by omega))).2
+    · exact same _
 
 /-- If `row = o / RW` is either outside `[Z, Z + adviceLen)` or inside `[Z + base, Z + base + len)`,
 then `adviceSubstSliceExpr` agrees identically with the full slice at `o`. -/
@@ -288,62 +300,11 @@ theorem adviceSubstSliceExpr_eval_eq_of_covered {a w adviceLen n base len : ℕ}
     (DagWires.adviceSubstSliceExpr a w adviceLen n base
         ((addrsFull.drop base).take len) ((valsFull.drop base).take len)).eval o =
       (DagWires.adviceSubstSliceExpr a w adviceLen n 0 addrsFull valsFull).eval o := by
-  dsimp only at hcov
-  set d := Nat.clog 2 (adviceLen + n)
-  set RW := (a + d) + ((a + (w + w)) + 1)
-  set raw := (a + w) + 1
-  set Z := 2 ^ d - (adviceLen + n)
-  have hraw : 0 < raw := by omega
-  unfold DagWires.adviceSubstSliceExpr
-  dsimp only
-  simp only [SubstExpr.eval_bind]
-  cases hr : (DagWires.recordExpr d a w).eval o with
-  | inr b => rfl
-  | inl p =>
-    dsimp only [Sum.elim_inl]
-    have hdiv : p / raw = o / RW := recordExpr_inl_div d a w o p hr
-    unfold DagWires.advicePrefixSliceExpr
-    dsimp only
-    by_cases h1 : p < (Z + adviceLen) * raw
-    · rw [SubstExpr.eval_cond_zero_of_lt h1, SubstExpr.eval_cond_zero_of_lt h1]
-      by_cases h2 : p < Z * raw
-      · rw [SubstExpr.eval_cond_zero_of_lt h2, SubstExpr.eval_cond_zero_of_lt h2]
-      · have hpEq : p = Z * raw + (p - Z * raw) := by omega
-        rw [hpEq, SubstExpr.eval_cond_zero_add, SubstExpr.eval_cond_zero_add]
-        have hrowGe : Z ≤ p / raw := (Nat.le_div_iff_mul_le hraw).2 (by omega)
-        have hrowLt : p / raw < Z + adviceLen := (Nat.div_lt_iff_lt_mul hraw).2 h1
-        set j := p - Z * raw
-        have hidx : base ≤ j / raw ∧ j / raw < base + len := by
-          have hsubDiv : j / raw = p / raw - Z := by
-            have := Nat.div_add_mod j raw
-            have hrem := Nat.mod_lt j hraw
-            have hmul : p = raw * (Z + j / raw) + j % raw := by
-              rw [Nat.mul_add, Nat.mul_comm raw Z]; omega
-            have hdivP : p / raw = Z + j / raw := by
-              rw [hmul, Nat.mul_add_div hraw, Nat.div_eq_of_lt hrem, Nat.add_zero]
-            omega
-          rw [hsubDiv, hdiv]
-          rcases hcov with h | h | h <;> omega
-        have hjDecomp : j = j % raw + raw * (j / raw) := by have := Nat.div_add_mod j raw; omega
-        have hjMod : j % raw < raw := Nat.mod_lt j hraw
-        rw [hjDecomp]
-        by_cases hm0 : j % raw < 1
-        · rw [SubstExpr.eval_cond_of_lt hm0, SubstExpr.eval_cond_of_lt hm0]
-        · rw [show j % raw + raw * (j / raw) = 1 + (j % raw - 1) + raw * (j / raw) by omega,
-            SubstExpr.eval_cond_add (by omega), SubstExpr.eval_cond_add (by omega)]
-          by_cases hm1 : j % raw - 1 < a
-          · rw [SubstExpr.eval_cond_of_lt hm1, SubstExpr.eval_cond_of_lt hm1]
-            have hfe : (divE raw).eval ((j % raw - 1) + raw * (j / raw)) = j / raw := by
-              rw [divE, eval_digits_add_mul (by omega)]; simp [eval_affine]
-            exact SubstExpr.eval_adv_slice (by rw [hfe]; exact hidx.1) (by rw [hfe]; exact hidx.2)
-          · rw [show j % raw - 1 + raw * (j / raw) =
-                a + (j % raw - 1 - a) + raw * (j / raw) by omega,
-              SubstExpr.eval_cond_add (by omega), SubstExpr.eval_cond_add (by omega)]
-            have hfe : (divE raw).eval ((j % raw - 1 - a) + raw * (j / raw)) = j / raw := by
-              rw [divE, eval_digits_add_mul (by omega)]; simp [eval_affine]
-            exact SubstExpr.eval_adv_slice (by rw [hfe]; exact hidx.1) (by rw [hfe]; exact hidx.2)
-    · have hpEq : p = (Z + adviceLen) * raw + (p - (Z + adviceLen) * raw) := by omega
-      rw [hpEq, SubstExpr.eval_cond_zero_add, SubstExpr.eval_cond_zero_add]
+  refine adviceSubstSliceExpr_eval_rel Eq (fun _ => rfl) ?_
+  intro d RW Z row hlo hhi f c g j hj
+  have hidx := (hcov.resolve_left (not_lt.mpr hlo)).resolve_left (not_le.mpr hhi)
+  rw [← hj] at hidx
+  exact ⟨SubstExpr.eval_adv_slice hidx.1 hidx.2, SubstExpr.eval_adv_slice hidx.1 hidx.2⟩
 
 /-- Whenever `o / RW ≥ Z + adviceLen`, `adviceSubstSliceExpr` is independent of the slice. -/
 theorem adviceSubstSliceExpr_eval_eq_of_ge {a w adviceLen n base₁ base₂ : ℕ}
@@ -355,25 +316,9 @@ theorem adviceSubstSliceExpr_eval_eq_of_ge {a w adviceLen n base₁ base₂ : �
       Z + adviceLen ≤ o / RW) :
     (DagWires.adviceSubstSliceExpr a w adviceLen n base₁ addrs₁ vals₁).eval o =
       (DagWires.adviceSubstSliceExpr a w adviceLen n base₂ addrs₂ vals₂).eval o := by
-  dsimp only at hge
-  set d := Nat.clog 2 (adviceLen + n)
-  set RW := (a + d) + ((a + (w + w)) + 1)
-  set raw := (a + w) + 1
-  set Z := 2 ^ d - (adviceLen + n)
-  have hraw : 0 < raw := by omega
-  unfold DagWires.adviceSubstSliceExpr
-  dsimp only
-  simp only [SubstExpr.eval_bind]
-  cases hr : (DagWires.recordExpr d a w).eval o with
-  | inr b => rfl
-  | inl p =>
-    dsimp only [Sum.elim_inl]
-    have hdiv : p / raw = o / RW := recordExpr_inl_div d a w o p hr
-    have hgep : (Z + adviceLen) * raw ≤ p := (Nat.le_div_iff_mul_le hraw).1 (by omega)
-    have hpEq : p = (Z + adviceLen) * raw + (p - (Z + adviceLen) * raw) := by omega
-    unfold DagWires.advicePrefixSliceExpr
-    dsimp only
-    rw [hpEq, SubstExpr.eval_cond_zero_add, SubstExpr.eval_cond_zero_add]
+  refine adviceSubstSliceExpr_eval_rel Eq (fun _ => rfl) ?_
+  intro d RW Z row _ hhi
+  exact absurd hge (not_le.mpr hhi)
 
 /-- Whenever two slices of `adviceSubstSliceExpr` differ at `o`, both evaluate to `.inr _`. -/
 theorem adviceSubstSliceExpr_eval_diff_inr {a w adviceLen n base₁ base₂ : ℕ}
@@ -383,50 +328,11 @@ theorem adviceSubstSliceExpr_eval_diff_inr {a w adviceLen n base₁ base₂ : �
     (∃ b₁, (DagWires.adviceSubstSliceExpr a w adviceLen n base₁ addrs₁ vals₁).eval o = .inr b₁) ∧
     (∃ b₂, (DagWires.adviceSubstSliceExpr a w adviceLen n base₂ addrs₂ vals₂).eval o =
       .inr b₂) := by
-  unfold DagWires.adviceSubstSliceExpr at hne ⊢
-  dsimp only at hne ⊢
-  simp only [SubstExpr.eval_bind] at hne ⊢
-  cases hr : (DagWires.recordExpr (Nat.clog 2 (adviceLen + n)) a w).eval o with
-  | inr b => simp [hr] at hne
-  | inl p =>
-    rw [hr] at hne
-    dsimp only [Sum.elim_inl] at hne ⊢
-    set d := Nat.clog 2 (adviceLen + n)
-    set raw := (a + w) + 1
-    set Z := 2 ^ d - (adviceLen + n)
-    unfold DagWires.advicePrefixSliceExpr at hne ⊢
-    dsimp only at hne ⊢
-    by_cases h1 : p < (Z + adviceLen) * raw
-    · rw [SubstExpr.eval_cond_zero_of_lt h1, SubstExpr.eval_cond_zero_of_lt h1] at hne
-      rw [SubstExpr.eval_cond_zero_of_lt h1, SubstExpr.eval_cond_zero_of_lt h1]
-      by_cases h2 : p < Z * raw
-      · rw [SubstExpr.eval_cond_zero_of_lt h2, SubstExpr.eval_cond_zero_of_lt h2] at hne
-        exact absurd rfl hne
-      · have hpEq : p = Z * raw + (p - Z * raw) := by omega
-        rw [hpEq, SubstExpr.eval_cond_zero_add, SubstExpr.eval_cond_zero_add] at hne
-        rw [hpEq, SubstExpr.eval_cond_zero_add, SubstExpr.eval_cond_zero_add]
-        set j := p - Z * raw
-        have hraw : 0 < raw := by omega
-        have hjDecomp : j = j % raw + raw * (j / raw) := by have := Nat.div_add_mod j raw; omega
-        have hjMod : j % raw < raw := Nat.mod_lt j hraw
-        rw [hjDecomp] at hne ⊢
-        by_cases hm0 : j % raw < 1
-        · rw [SubstExpr.eval_cond_of_lt hm0, SubstExpr.eval_cond_of_lt hm0] at hne
-          exact absurd rfl hne
-        · rw [show j % raw + raw * (j / raw) = 1 + (j % raw - 1) + raw * (j / raw) by omega,
-            SubstExpr.eval_cond_add (by omega), SubstExpr.eval_cond_add (by omega)] at hne
-          rw [show j % raw + raw * (j / raw) = 1 + (j % raw - 1) + raw * (j / raw) by omega,
-            SubstExpr.eval_cond_add (by omega), SubstExpr.eval_cond_add (by omega)]
-          by_cases hm1 : j % raw - 1 < a
-          · rw [SubstExpr.eval_cond_of_lt hm1, SubstExpr.eval_cond_of_lt hm1]
-            exact ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩
-          · rw [show j % raw - 1 + raw * (j / raw) =
-                a + (j % raw - 1 - a) + raw * (j / raw) by omega,
-              SubstExpr.eval_cond_add (by omega), SubstExpr.eval_cond_add (by omega)]
-            exact ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩
-    · have hpEq : p = (Z + adviceLen) * raw + (p - (Z + adviceLen) * raw) := by omega
-      rw [hpEq, SubstExpr.eval_cond_zero_add, SubstExpr.eval_cond_zero_add] at hne
-      exact absurd rfl hne
+  refine adviceSubstSliceExpr_eval_rel
+    (fun x y => x ≠ y → (∃ b, x = .inr b) ∧ (∃ b, y = .inr b))
+    (fun _ h => (h rfl).elim) ?_ hne
+  intro d RW Z row _ _ f c g j _
+  exact ⟨fun _ => ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩, fun _ => ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩⟩
 
 /-! ### Section 3: Leaf-block geometry of `buildSortTraceAux` -/
 

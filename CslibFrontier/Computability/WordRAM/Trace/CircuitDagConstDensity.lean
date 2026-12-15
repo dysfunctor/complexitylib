@@ -2572,14 +2572,22 @@ private theorem leafOverlapCount_pos_of_mem {r lo hi loQ hiQ q : ℕ}
     exact ⟨⟨h1, by omega⟩, by simp [h3, h4]⟩
   exact List.length_pos_of_mem hmem
 
-private theorem leafOverlapCount_mono {r lo hi loQ₁ loQ₂ hiQ₁ hiQ₂ : ℕ}
-    (h1 : loQ₁ ≤ loQ₂) (h2 : hiQ₂ ≤ hiQ₁) :
-    leafOverlapCount r lo hi loQ₂ hiQ₂ ≤ leafOverlapCount r lo hi loQ₁ hiQ₁ := by
-  by_cases hle : loQ₂ ≤ hiQ₂
-  · rw [leafOverlapCount_split h1 (le_trans hle h2), leafOverlapCount_split hle h2]; omega
-  · have : leafOverlapCount r lo hi loQ₂ hiQ₂ = 0 := by
-      unfold leafOverlapCount; simp [show hiQ₂ - loQ₂ = 0 by omega]
-    omega
+-- The two children count exactly the two clips of the same leaf interval.
+private theorem leafOverlapCount_parallel {r lo hi first last : ℕ} (mid : ℕ) (h : first ≤ last) :
+    let n := 2 * mid * r
+    leafOverlapCount r lo hi first last =
+      leafOverlapCount r lo (min hi n) (min first mid) (min last mid) +
+      leafOverlapCount r (lo - n) (hi - n) (first - mid) (last - mid) := by
+  dsimp only
+  rw [leafOverlapCount_min_hi (min_le_right ..), leafOverlapCount_shift]
+  rcases le_total last mid with hl | hl
+  · simp [min_eq_left hl, min_eq_left (h.trans hl), Nat.sub_eq_zero_of_le hl,
+      Nat.sub_eq_zero_of_le (h.trans hl), leafOverlapCount]
+  rcases le_total mid first with hf | hf
+  · simp [min_eq_right hf, min_eq_right hl, Nat.add_sub_of_le hf, Nat.add_sub_of_le hl,
+      leafOverlapCount]
+  rw [min_eq_left hf, min_eq_right hl, Nat.sub_eq_zero_of_le hf, Nat.add_zero,
+    Nat.add_sub_of_le hl, leafOverlapCount_split hf hl]
 
 private abbrev SortPeel (D : AugDag) (K : DagCache) (n r sT sF sN : ℕ) : Prop :=
   K.arity sT + K.arity sF ≤ K.arity sN ∧
@@ -2651,9 +2659,9 @@ abbrev LeafHits (D : AugDag) (K : DagCache) (r : ℕ) (stps : List PredStep)
 
 private theorem LeafHits.left {D : AugDag} {K : DagCache} {r : ℕ} {stps : List PredStep}
     {tgt lo hi first last : ℕ} (hits : LeafHits D K r stps tgt lo hi first last) (mid : ℕ) :
-    LeafHits D K r stps tgt lo (min hi (2 * mid * r)) first (min last mid) := by
+    LeafHits D K r stps tgt lo (min hi (2 * mid * r)) (min first mid) (min last mid) := by
   intro q hq₁ hq₂
-  obtain ⟨u, hu₁, hu₂, hlo, hhi, hev⟩ := hits q hq₁ (lt_of_lt_of_le hq₂ (min_le_left ..))
+  obtain ⟨u, hu₁, hu₂, hlo, hhi, hev⟩ := hits q (by omega) (by omega)
   have hmid : q + 1 ≤ mid := lt_of_lt_of_le hq₂ (min_le_right ..)
   have endLe : (2 * q + 2) * r ≤ 2 * mid * r :=
     Nat.mul_le_mul_right r (Nat.mul_le_mul_left 2 hmid)
@@ -2662,7 +2670,7 @@ private theorem LeafHits.left {D : AugDag} {K : DagCache} {r : ℕ} {stps : List
 private theorem LeafHits.right {D : AugDag} {K : DagCache} {r : ℕ} {stps : List PredStep}
     {tgt lo hi first last : ℕ} (hits : LeafHits D K r stps tgt lo hi first last) (mid : ℕ) :
     let n := 2 * mid * r
-    LeafHits D K r (.shift n :: stps) tgt (lo - n) (hi - n) (max first mid - mid) (last - mid) := by
+    LeafHits D K r (.shift n :: stps) tgt (lo - n) (hi - n) (first - mid) (last - mid) := by
   intro n q hq₁ hq₂
   obtain ⟨u, hu₁, hu₂, hlo, hhi, hev⟩ := hits (mid + q) (by omega) (by omega)
   have startEq : 2 * (mid + q) * r = n + 2 * q * r := by dsimp only [n]; ring
@@ -2693,6 +2701,25 @@ private structure SortSearch (D : AugDag) (K : DagCache) (idx r leaves : ℕ) : 
     ∃ j, D.argPrevPredDesc K D.allGates D.nodes.length fl bg idx stps tgt lo hi lim = .hit j
   truncated : SearchComplete D K idx r leaves
 
+-- Clipping a nonempty hit interval to one child may leave it empty at either
+-- endpoint. Then the prefix or suffix already pays for unrestricted search.
+private theorem SortSearch.clipped {D : AugDag} {K : DagCache} {idx r leaves : ℕ}
+    (search : SortSearch D K idx r leaves) (fl bg lim : ℕ)
+    {stps : List PredStep} {tgt lo hi first last : ℕ}
+    (hits : LeafHits D K r stps tgt lo hi first last)
+    (hfl : idx < fl) (hfln : fl ≤ D.nodes.length)
+    (hclip : first < last ∨ first = leaves ∨ last = 0) (hle : last ≤ leaves)
+    (hbg : 1 ≤ bg) (hpre : leafOverlapCount r lo hi 0 first ≤ bg)
+    (hsuf : leafOverlapCount r lo hi last leaves ≤ bg) :
+    D.argPrevPredDesc K D.allGates D.nodes.length fl bg idx stps tgt lo hi lim ≠ .unknown := by
+  rcases hclip with h | h | h
+  · exact search.truncated fl bg stps tgt lo hi lim first last hfl hfln h hle hits
+      (max_le hbg (max_le hpre hsuf))
+  · rw [h] at hpre
+    exact search.unrestricted fl bg stps tgt lo hi lim hfl hfln ((Nat.sub_le ..).trans hpre)
+  · rw [h] at hsuf
+    exact search.unrestricted fl bg stps tgt lo hi lim hfl hfln ((Nat.sub_le ..).trans hsuf)
+
 /-- Combine the three search guarantees across a parallel split. -/
 private theorem SortSearch.parallel {D : AugDag} (hD : D.ChildrenEarlier) {K : DagCache}
     {r midQ par sT sF : ℕ} (hr : 0 < r) (hmidPos : 0 < midQ)
@@ -2701,223 +2728,149 @@ private theorem SortSearch.parallel {D : AugDag} (hD : D.ChildrenEarlier) {K : D
     (hTsPos : 0 < K.arity sT) (hFsPos : 0 < K.arity sF)
     (left : SortSearch D K sT r midQ) (right : SortSearch D K sF r midQ) :
     SortSearch D K par r (2 * midQ) := by
-  have hltT : sT < par := hD.lt hparx (by simp [DagNode.children])
-  have hltF : sF < par := hD.lt hparx (by simp [DagNode.children])
+  have descend {fl : ℕ} (h : par < fl + 1) (hn : fl + 1 ≤ D.nodes.length) :
+      sT < fl ∧ sF < fl ∧ fl ≤ D.nodes.length :=
+    ⟨(hD.lt hparx (by simp [DagNode.children])).trans_le (Nat.le_of_lt_succ h),
+     (hD.lt hparx (by simp [DagNode.children])).trans_le (Nat.le_of_lt_succ h),
+     Nat.le_of_succ_le hn⟩
   set n := 2 * midQ * r
-  have hmid2 : midQ + midQ = 2 * midQ := by omega
-  have hsplitAll : ∀ lo hi, leafOverlapCount r lo hi 0 (2 * midQ) =
-      leafOverlapCount r lo hi 0 midQ + leafOverlapCount r lo hi midQ (2 * midQ) := fun lo hi =>
-    leafOverlapCount_split (Nat.zero_le midQ) (by omega)
-  have hshiftR : ∀ lo hi loQ hiQ,
-      leafOverlapCount r (lo - n) (hi - n) loQ hiQ =
-        leafOverlapCount r lo hi (midQ + loQ) (midQ + hiQ) := fun lo hi loQ hiQ =>
-    leafOverlapCount_shift
-  have hR_pos : ∀ lo hi, lo < n → n < hi → 1 ≤ leafOverlapCount r lo hi midQ (2 * midQ) := by
-    intro lo hi hlo hhi
-    exact leafOverlapCount_pos_of_mem (q := midQ) le_rfl (by omega)
-      (hlo.trans (Nat.mul_lt_mul_of_pos_right (by omega) hr)) hhi
-  have hL_pos : ∀ lo hi, lo < n → n < hi → 1 ≤ leafOverlapCount r lo hi 0 midQ := by
-    intro lo hi hlo hhi
-    refine leafOverlapCount_pos_of_mem (q := midQ - 1) (Nat.zero_le _) (by omega) ?_
-      (lt_of_le_of_lt (Nat.mul_le_mul_right r (by omega)) hhi)
-    rwa [show 2 * (midQ - 1) + 2 = 2 * midQ by omega]
-  have hLeft (lo hi first : ℕ) :
-      leafOverlapCount r lo (min hi n) first midQ = leafOverlapCount r lo hi first midQ :=
-    leafOverlapCount_min_hi le_rfl
-  have hRight (lo hi : ℕ) : leafOverlapCount r (lo - n) (hi - n) 0 midQ =
-      leafOverlapCount r lo hi midQ (2 * midQ) := by
-    simpa [hmid2] using hshiftR lo hi 0 midQ
+  have cutL : min (2 * midQ) midQ = midQ := by omega
+  have cutR : 2 * midQ - midQ = midQ := by omega
+  have prefixCount (lo hi q : ℕ) : leafOverlapCount r lo hi 0 q =
+      leafOverlapCount r lo (min hi n) 0 (min q midQ) +
+      leafOverlapCount r (lo - n) (hi - n) 0 (q - midQ) := by
+    simpa only [Nat.zero_min, Nat.zero_sub] using
+      leafOverlapCount_parallel (r := r) (lo := lo) (hi := hi) midQ (Nat.zero_le q)
+  have suffixCount (lo hi q : ℕ) (hq : q ≤ 2 * midQ) :
+      leafOverlapCount r lo hi q (2 * midQ) =
+        leafOverlapCount r lo (min hi n) (min q midQ) midQ +
+        leafOverlapCount r (lo - n) (hi - n) (q - midQ) midQ := by
+    simpa only [cutL, cutR] using
+      leafOverlapCount_parallel (r := r) (lo := lo) (hi := hi) midQ hq
+  have rightPos (lo hi : ℕ) (hlo : lo < n) (hhi : n < hi) :
+      1 ≤ leafOverlapCount r (lo - n) (hi - n) 0 midQ := by
+    refine leafOverlapCount_pos_of_mem (q := 0) le_rfl hmidPos ?_ ?_
+    · rw [Nat.sub_eq_zero_of_le hlo.le]
+      exact Nat.mul_pos (by omega) hr
+    · simpa using Nat.sub_pos_of_lt hhi
+  -- On a right miss we spend one unit before trying the left child. If its
+  -- suffix is nonempty, the right child contributes at least that unit.
+  have leftSuffix (lo hi last b : ℕ) (hlo : lo < n) (hhi : n < hi)
+      (hbg : leafOverlapCount r lo hi last (2 * midQ) ≤ b + 1) :
+      leafOverlapCount r lo (min hi n) (min last midQ) midQ ≤ b := by
+    rcases le_total midQ last with h | h
+    · simp [min_eq_right h, leafOverlapCount]
+    · rw [suffixCount lo hi last (by omega), Nat.sub_eq_zero_of_le h] at hbg
+      have := rightPos lo hi hlo hhi
+      omega
   refine ⟨?_, ?_, ?_⟩
   · intro fl bg stps tgt lo hi lim hfl hfln hbg
-    cases fl with
-    | zero => omega
-    | succ fl1 =>
-      unfold argPrevPredDesc
-      by_cases htriv : lim = 0 ∨ hi ≤ lo
-      · simp [htriv]
-      · simp only [htriv, ↓reduceIte, hparx]
-        by_cases hle : lim ≤ K.arity sT ∨ hi ≤ n
-        · rw [ite_eq_left hle]
-          have hL := hLeft lo hi 0
-          have hsp := hsplitAll lo hi
-          exact left.unrestricted fl1 bg stps tgt lo (min hi n) (min lim (K.arity sT))
-            (by omega) (by omega) (by omega)
-        · rw [ite_eq_right hle]
-          have hR := hRight lo hi
-          have hsp := hsplitAll lo hi
-          have hFne := right.unrestricted fl1 bg (.shift n :: stps) tgt (lo - n) (hi - n)
-            (lim - K.arity sT) (by omega) (by omega) (by omega)
-          cases hrF : D.argPrevPredDesc K D.allGates D.nodes.length fl1 bg sF
-              (.shift n :: stps) tgt (lo - n) (hi - n) (lim - K.arity sT) with
-          | hit j => simp
-          | unknown => exact absurd hrF hFne
-          | miss =>
-            dsimp only
-            by_cases hnl : n ≤ lo
-            · simp [hnl]
-            · rw [ite_eq_right hnl]
-              have hR1 := hR_pos lo hi (by omega) (by omega)
-              have hL1 := hL_pos lo hi (by omega) (by omega)
-              cases bg with
-              | zero => omega
-              | succ b' =>
-                dsimp only
-                have hL := hLeft lo hi 0
-                exact left.unrestricted fl1 b' stps tgt lo (min hi n) (K.arity sT)
-                  (by omega) (by omega) (by omega)
-  · intro fl bg stps tgt lo hi lim qHitLo qHitHi hfl hfln hqlt hqle hlim hhit hbg
-    rw [arity] at hlim
-    cases fl with
-    | zero => omega
-    | succ fl1 =>
-      have hloLtHi : lo < hi := by
-        obtain ⟨u, _, _, hlo, hhi, _⟩ := hhit qHitLo le_rfl hqlt; omega
-      have hnt : ¬ (lim = 0 ∨ hi ≤ lo) := by omega
-      unfold argPrevPredDesc
-      simp only [hnt, ↓reduceIte, hparx]
-      by_cases hhiN : hi ≤ n
-      · have hle : lim ≤ K.arity sT ∨ hi ≤ n := Or.inr hhiN
-        rw [ite_eq_left hle]
-        have hqHiLe : qHitHi ≤ midQ := by
-          by_contra hgt
-          obtain ⟨u, hu1, _, _, hhi, _⟩ := hhit (qHitHi - 1) (by omega) (by omega)
-          have hle1 : n ≤ 2 * (qHitHi - 1) * r := Nat.mul_le_mul_right r (by omega)
-          omega
-        have hL := hLeft lo hi qHitHi
-        have hmo := leafOverlapCount_mono (r := r) (lo := lo) (hi := hi) le_rfl
-          (show midQ ≤ 2 * midQ by omega) (loQ₁ := qHitHi) (loQ₂ := qHitHi)
-        have hminT : K.arity sT ≤ min lim (K.arity sT) := by omega
-        exact left.full fl1 bg stps tgt lo (min hi n) (min lim (K.arity sT)) qHitLo qHitHi
-          (by omega) (by omega) hqlt hqHiLe hminT
-          (fun q h1 h2 => hhit.left midQ q h1 (by omega))
-          (by omega)
-      · have hnotle : ¬ (lim ≤ K.arity sT ∨ hi ≤ n) := by omega
-        rw [ite_eq_right hnotle]
-        by_cases hmidLt : midQ < qHitHi
-        · have hRhi : leafOverlapCount r (lo - n) (hi - n) (qHitHi - midQ) midQ =
-              leafOverlapCount r lo hi qHitHi (2 * midQ) := by
-            rw [hshiftR, Nat.add_sub_of_le hmidLt.le, hmid2]
-          obtain ⟨j, hj⟩ := right.full fl1 bg (.shift n :: stps) tgt (lo - n) (hi - n)
-            (lim - K.arity sT) (max qHitLo midQ - midQ) (qHitHi - midQ)
-            (by omega) (by omega) (by omega) (by omega) (by omega)
-            (hhit.right midQ) (by omega)
-          rw [hj]; exact ⟨K.arity sT + j, rfl⟩
-        · have hqHiLe : qHitHi ≤ midQ := by omega
-          have hloLtN : lo < n := by
-            obtain ⟨u, _, hu2, hlo, _, _⟩ := hhit qHitLo le_rfl hqlt
-            have : (2 * qHitLo + 2) * r ≤ n := Nat.mul_le_mul_right r (by omega)
+    obtain _ | fl := fl
+    · omega
+    obtain ⟨hT, hF, hn⟩ := descend hfl hfln
+    rw [prefixCount lo hi (2 * midQ), cutL, cutR] at hbg
+    by_cases htriv : lim = 0 ∨ hi ≤ lo
+    · simp [argPrevPredDesc, htriv]
+    simp only [argPrevPredDesc, htriv, ↓reduceIte, hparx]
+    split
+    · exact left.unrestricted fl bg stps tgt lo (min hi n) (min lim (K.arity sT))
+        hT hn (by omega)
+    · have hFne := right.unrestricted fl bg (.shift n :: stps) tgt (lo - n) (hi - n)
+        (lim - K.arity sT) hF hn (by omega)
+      cases hres : D.argPrevPredDesc K D.allGates D.nodes.length fl bg sF
+          (.shift n :: stps) tgt (lo - n) (hi - n) (lim - K.arity sT) with
+      | hit _ => simp
+      | unknown => exact absurd hres hFne
+      | miss =>
+        dsimp only
+        split
+        · simp
+        · have hR := rightPos lo hi (by omega) (by omega)
+          have hL : 1 ≤ leafOverlapCount r lo (min hi n) 0 midQ := by
+            rw [min_eq_right (by omega : n ≤ hi)]
+            refine leafOverlapCount_pos_of_mem (q := midQ - 1) (Nat.zero_le _) (by omega) ?_
+              (Nat.mul_lt_mul_of_pos_right (by omega) hr)
+            rw [show 2 * (midQ - 1) + 2 = 2 * midQ by omega]
             omega
-          have hR_eq := hRight lo hi
-          have hsp := leafOverlapCount_split (r := r) (lo := lo) (hi := hi) (hiQ := 2 * midQ)
-            hqHiLe (by omega)
-          have hR1 := hR_pos lo hi hloLtN (by omega)
-          have hFne := right.unrestricted fl1 bg (.shift n :: stps) tgt (lo - n) (hi - n)
-            (lim - K.arity sT) (by omega) (by omega) (by omega)
-          cases hrF : D.argPrevPredDesc K D.allGates D.nodes.length fl1 bg sF
-              (.shift n :: stps) tgt (lo - n) (hi - n) (lim - K.arity sT) with
-          | hit j => exact ⟨K.arity sT + j, rfl⟩
-          | unknown => exact absurd hrF hFne
-          | miss =>
-            dsimp only
-            rw [ite_eq_right (show ¬ n ≤ lo by omega)]
-            cases bg with
-            | zero => omega
-            | succ b' =>
-              dsimp only
-              have hL := hLeft lo hi qHitHi
-              exact left.full fl1 b' stps tgt lo (min hi n) (K.arity sT) qHitLo qHitHi
-                (by omega) (by omega) hqlt hqHiLe le_rfl
-                (fun q h1 h2 => hhit.left midQ q h1 (by omega))
-                (by omega)
-  · intro fl bg stps tgt lo hi lim qHitLo qHitHi hfl hfln hqlt hqle hhit hbg
-    cases fl with
-    | zero => omega
-    | succ fl1 =>
-      unfold argPrevPredDesc
-      by_cases htriv : lim = 0 ∨ hi ≤ lo
-      · simp [htriv]
-      · simp only [htriv, ↓reduceIte, hparx]
-        by_cases hle : lim ≤ K.arity sT ∨ hi ≤ n
-        · rw [ite_eq_left hle]
-          by_cases hqLoGe : midQ ≤ qHitLo
-          · have hL := hLeft lo hi 0
-            have hmo := leafOverlapCount_mono (r := r) (lo := lo) (hi := hi) le_rfl hqLoGe
-              (loQ₁ := 0) (loQ₂ := 0)
-            exact left.unrestricted fl1 bg stps tgt lo (min hi n) (min lim (K.arity sT))
-              (by omega) (by omega) (by omega)
-          · have hLo : leafOverlapCount r lo (min hi n) 0 qHitLo =
-                leafOverlapCount r lo hi 0 qHitLo := leafOverlapCount_min_hi (by omega)
-            have hHi : leafOverlapCount r lo (min hi n) (min qHitHi midQ) midQ ≤
-                leafOverlapCount r lo hi qHitHi (2 * midQ) := by
-              rw [leafOverlapCount_min_hi le_rfl]
-              rcases le_total midQ qHitHi with h | h
-              · simp [min_eq_right h, leafOverlapCount]
-              · rw [min_eq_left h]
-                exact leafOverlapCount_mono le_rfl (by omega)
-            exact left.truncated fl1 bg stps tgt lo (min hi n) (min lim (K.arity sT)) qHitLo
-              (min qHitHi midQ) (by omega) (by omega) (by omega) (Nat.min_le_right _ _)
-              (hhit.left midQ) (by omega)
-        · rw [ite_eq_right hle]
-          -- The right search is safe whether or not the hit interval reaches it.
-          have hFne : D.argPrevPredDesc K D.allGates D.nodes.length fl1 bg sF
-              (.shift n :: stps) tgt (lo - n) (hi - n) (lim - K.arity sT) ≠ .unknown := by
-            by_cases hmidLt : midQ < qHitHi
-            · have hRhi : leafOverlapCount r (lo - n) (hi - n) (qHitHi - midQ) midQ =
-                  leafOverlapCount r lo hi qHitHi (2 * midQ) := by
-                rw [hshiftR, Nat.add_sub_of_le hmidLt.le, hmid2]
-              have hRlo : leafOverlapCount r (lo - n) (hi - n) 0 (max qHitLo midQ - midQ) ≤
-                  leafOverlapCount r lo hi 0 qHitLo := by
-                rw [hshiftR, Nat.add_zero, Nat.add_sub_of_le (le_max_right _ _)]
-                rcases le_total qHitLo midQ with h | h
-                · simp [max_eq_right h, leafOverlapCount]
-                · rw [max_eq_left h]
-                  exact leafOverlapCount_mono (Nat.zero_le _) le_rfl
-              exact right.truncated fl1 bg (.shift n :: stps) tgt (lo - n) (hi - n)
-                (lim - K.arity sT) (max qHitLo midQ - midQ) (qHitHi - midQ)
-                (by omega) (by omega) (by omega) (by omega)
-                (hhit.right midQ) (by omega)
-            · have hqHiLe : qHitHi ≤ midQ := by omega
-              have hR_eq := hRight lo hi
-              have hsp := leafOverlapCount_split (r := r) (lo := lo) (hi := hi) (hiQ := 2 * midQ)
-                hqHiLe (by omega)
-              exact right.unrestricted fl1 bg (.shift n :: stps) tgt (lo - n) (hi - n)
-                (lim - K.arity sT) (by omega) (by omega) (by omega)
-          cases hrF : D.argPrevPredDesc K D.allGates D.nodes.length fl1 bg sF
-              (.shift n :: stps) tgt (lo - n) (hi - n) (lim - K.arity sT) with
-          | hit j => simp
-          | unknown => exact absurd hrF hFne
-          | miss =>
-            dsimp only
-            by_cases hnl : n ≤ lo
-            · simp [hnl]
-            · rw [ite_eq_right hnl]
-              cases bg with
-              | zero => omega
-              | succ b' =>
-                dsimp only
-                by_cases hqLoLt : qHitLo < midQ
-                · have htail : leafOverlapCount r lo (min hi n) (min qHitHi midQ) midQ ≤ b' := by
-                    rw [leafOverlapCount_min_hi le_rfl]
-                    rcases le_total midQ qHitHi with h | h
-                    · rw [min_eq_right h]
-                      simp [leafOverlapCount]
-                    · rw [min_eq_left h]
-                      have := leafOverlapCount_split (r := r) (lo := lo) (hi := hi)
-                        (hiQ := 2 * midQ) h (by omega)
-                      have := hR_pos lo hi (by omega) (by omega)
-                      omega
-                  obtain ⟨j, hj⟩ := left.full fl1 b' stps tgt lo (min hi n) (K.arity sT)
-                    qHitLo (min qHitHi midQ) (by omega) (by omega) (by omega)
-                    (Nat.min_le_right _ _) le_rfl (hhit.left midQ)
-                    htail
-                  rw [hj]
-                  simp
-                · have hL := hLeft lo hi 0
-                  have hmo := leafOverlapCount_mono (r := r) (lo := lo) (hi := hi) le_rfl
-                    (show midQ ≤ qHitLo by omega) (loQ₁ := 0) (loQ₂ := 0)
-                  have hL1 := hL_pos lo hi (by omega) (by omega)
-                  exact left.unrestricted fl1 b' stps tgt lo (min hi n) (K.arity sT)
-                    (by omega) (by omega) (by omega)
+          obtain _ | b := bg
+          · omega
+          exact left.unrestricted fl b stps tgt lo (min hi n) (K.arity sT)
+            hT hn (by omega)
+  · intro fl bg stps tgt lo hi lim first last hfl hfln hlt hle hlim hits hbg
+    rw [arity] at hlim
+    obtain _ | fl := fl
+    · omega
+    obtain ⟨hT, hF, hn⟩ := descend hfl hfln
+    obtain ⟨u, hu, hu', hlu, hhu, _⟩ := hits first le_rfl hlt
+    have hnt : ¬ (lim = 0 ∨ hi ≤ lo) := by omega
+    simp only [argPrevPredDesc, hnt, ↓reduceIte, hparx]
+    have hsplit := suffixCount lo hi last hle
+    split
+    · have hfirst : first < midQ := by
+        by_contra! h
+        have : n ≤ 2 * first * r := Nat.mul_le_mul_right r (by omega)
+        omega
+      exact left.full fl bg stps tgt lo (min hi n) (min lim (K.arity sT)) _ _
+        hT hn (by omega) (min_le_right ..) (by omega)
+        (hits.left midQ) (by omega)
+    · by_cases hlast : midQ < last
+      · obtain ⟨j, hj⟩ := right.full fl bg (.shift n :: stps) tgt (lo - n) (hi - n)
+          (lim - K.arity sT) _ _ hF hn (by omega) (by omega) (by omega)
+          (hits.right midQ) (by omega)
+        rw [hj]
+        exact ⟨K.arity sT + j, rfl⟩
+      · have hlo : lo < n := hlu.trans_lt (hu'.trans_le (Nat.mul_le_mul_right r (by omega)))
+        rw [Nat.sub_eq_zero_of_le (le_of_not_gt hlast)] at hsplit
+        have hR := rightPos lo hi hlo (by omega)
+        have hFne := right.unrestricted fl bg (.shift n :: stps) tgt (lo - n) (hi - n)
+          (lim - K.arity sT) hF hn (by omega)
+        cases hres : D.argPrevPredDesc K D.allGates D.nodes.length fl bg sF
+            (.shift n :: stps) tgt (lo - n) (hi - n) (lim - K.arity sT) with
+        | hit j => exact ⟨K.arity sT + j, rfl⟩
+        | unknown => exact absurd hres hFne
+        | miss =>
+          dsimp only
+          rw [ite_eq_right (not_le.mpr hlo)]
+          obtain _ | b := bg
+          · omega
+          exact left.full fl b stps tgt lo (min hi n) (K.arity sT) _ _
+            hT hn (by omega) (min_le_right ..) le_rfl
+            (hits.left midQ) (by omega)
+  · intro fl bg stps tgt lo hi lim first last hfl hfln hlt hle hits hbg
+    obtain _ | fl := fl
+    · omega
+    obtain ⟨hT, hF, hn⟩ := descend hfl hfln
+    by_cases htriv : lim = 0 ∨ hi ≤ lo
+    · simp [argPrevPredDesc, htriv]
+    simp only [argPrevPredDesc, htriv, ↓reduceIte, hparx]
+    rw [max_le_iff, max_le_iff] at hbg
+    obtain ⟨hbudget, hpre, hsuf⟩ := hbg
+    have hp := (prefixCount lo hi first).ge.trans hpre
+    have hs := (suffixCount lo hi last hle).ge.trans hsuf
+    split
+    · exact left.clipped fl bg _ (hits.left midQ) hT hn (by omega) (min_le_right ..) hbudget
+        (Nat.le_of_add_right_le hp) (Nat.le_of_add_right_le hs)
+    · have hFne := right.clipped fl bg (lim - K.arity sT) (lo := lo - n) (hi := hi - n)
+        (hits.right midQ) hF hn (by omega) (by omega) hbudget
+        (Nat.le_of_add_left_le hp) (Nat.le_of_add_left_le hs)
+      cases hres : D.argPrevPredDesc K D.allGates D.nodes.length fl bg sF
+          (.shift n :: stps) tgt (lo - n) (hi - n) (lim - K.arity sT) with
+      | hit _ => simp
+      | unknown => exact absurd hres hFne
+      | miss =>
+        dsimp only
+        split
+        · simp
+        · obtain _ | b := bg
+          · omega
+          by_cases hfirst : first < midQ
+          · obtain ⟨j, hj⟩ := left.full fl b stps tgt lo (min hi n) (K.arity sT) _ _
+              hT hn (by omega) (min_le_right ..) le_rfl (hits.left midQ)
+              (leftSuffix lo hi last b (by omega) (by omega) hsuf)
+            simp [hj]
+          · rw [min_eq_right (le_of_not_gt hfirst)] at hp
+            exact left.unrestricted fl b stps tgt lo (min hi n) (K.arity sT)
+              hT hn (by omega)
 
 /-- For each sort direction, bound the search on the whole tree, on a full range
 with guaranteed hits, and on a truncated range with the same hits. -/

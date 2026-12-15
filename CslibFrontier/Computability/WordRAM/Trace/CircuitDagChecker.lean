@@ -50,89 +50,57 @@ theorem eval_payloadPinExpr (d k r : ℕ) (i : Fin (2 ^ d * r)) :
   rw [payloadPinExpr, eval_answerWiringExpr (2 ^ d)]
   rfl
 
+-- A read or command row takes only the final bit from an input wire.
+-- The tag, address and padding bits are constants.
+private theorem claimRow_inl {R a w offset o p : ℕ} {tag : Bool} {address : WireExpr}
+    (hR : 0 < R)
+    (hp : (SubstExpr.cond R 1 (.const tag)
+      (.cond R a (.bit address (a - 1) (WireExpr.modE R))
+        (.cond R w (.const false)
+          (.inp (.digits R (.affine 1 offset) (.affine 0 0)))))).eval o = .inl p) :
+    p = o / R + offset := by
+  have hmod := Nat.mod_lt o hR
+  rw [← Nat.mod_add_div o R] at hp
+  simp (disch := omega) only [SubstExpr.eval_cond_add_mul, SubstExpr.eval_inp,
+    SubstExpr.eval_bit, SubstExpr.eval_const, WireExpr.eval_digits_add_mul,
+    WireExpr.eval_affine, one_mul, zero_mul, Nat.add_zero] at hp
+  split_ifs at hp
+  exact (Sum.inl.inj hp).symm
+
 /-- Input-range bound for `DagWires.readTraceExpr`. -/
 theorem readTraceExpr_inl_lt (a w u n base o : ℕ)
     (ho : o < (u + n) * ((a + (w + 1)) + 1)) (p : ℕ)
     (hp : (DagWires.readTraceExpr a w u base).eval o = .inl p) :
     p < u * ((a + (w + 1)) + 1) + n := by
-  unfold DagWires.readTraceExpr at hp
-  dsimp only at hp
+  simp only [DagWires.readTraceExpr, SubstExpr.eval_cond 0, Nat.mod_zero] at hp
   set R := a + (w + 1) + 1
-  have hR : 0 < R := by omega
-  by_cases h1 : o < u * R
-  · rw [SubstExpr.eval_cond_zero_of_lt h1] at hp
-    simp only [SubstExpr.eval_inp, WireExpr.eval_affine, Sum.inl.injEq] at hp
+  have hR : 0 < R := Nat.succ_pos _
+  split at hp
+  · simp only [SubstExpr.eval_inp, WireExpr.eval_affine, Sum.inl.injEq] at hp
     omega
-  · have heq : o = u * R + (o - u * R) := by omega
-    rw [heq, SubstExpr.eval_cond_zero_add] at hp
-    set j := o - u * R
-    have hj : j < n * R := by
-      have : (u + n) * R = u * R + n * R := Nat.add_mul u n R
+  · have hq : (o - u * R) / R < n := by
+      rw [Nat.div_lt_iff_lt_mul hR]
+      rw [Nat.add_mul] at ho
       omega
-    have hq : j / R < n := by rwa [Nat.div_lt_iff_lt_mul hR]
-    have hjd : j = j % R + R * (j / R) := by have := Nat.div_add_mod j R; omega
-    have hjm : j % R < R := Nat.mod_lt j hR
-    by_cases hm0 : j % R < 1
-    · rw [SubstExpr.eval_cond, ite_eq_left hm0] at hp; cases hp
-    · rw [SubstExpr.eval_cond, ite_eq_right hm0] at hp
-      have hj1 : j - 1 = (j % R - 1) + R * (j / R) := by omega
-      rw [hj1] at hp
-      by_cases hma : j % R - 1 < a
-      · rw [SubstExpr.eval_cond_of_lt hma] at hp; cases hp
-      · have hj2 : j % R - 1 + R * (j / R) = a + (j % R - 1 - a) + R * (j / R) := by omega
-        rw [hj2, SubstExpr.eval_cond_add (by omega)] at hp
-        by_cases hmw : j % R - 1 - a < w
-        · rw [SubstExpr.eval_cond_of_lt hmw] at hp; cases hp
-        · have hj3 : j % R - 1 - a + R * (j / R) =
-              w + (j % R - 1 - a - w) + R * (j / R) := by omega
-          rw [hj3, SubstExpr.eval_cond_add (by omega)] at hp
-          simp only [SubstExpr.eval_inp] at hp
-          rw [WireExpr.eval_digits_add_mul (by omega)] at hp
-          simp only [WireExpr.eval_affine, Sum.inl.injEq] at hp
-          omega
+    rw [claimRow_inl hR hp]
+    omega
 
 /-- Input-range bound for `DagWires.commandExpr`. -/
 theorem commandExpr_inl_lt (a w d u n : ℕ) (srcE : WireExpr) (o : ℕ)
     (ho : o < (d + u) * ((a + (w + 1)) + 1) + n) (p : ℕ)
     (hp : (DagWires.commandExpr a w d u srcE).eval o = .inl p) :
     p < d + (u * ((a + (w + 1)) + 1) + n) := by
-  unfold DagWires.commandExpr at hp
-  dsimp only at hp
+  simp only [DagWires.commandExpr, SubstExpr.eval_cond 0, Nat.mod_zero] at hp
   set R := a + (w + 1) + 1
-  have hR : 0 < R := by omega
-  by_cases h1 : o < (d + u) * R
-  · rw [SubstExpr.eval_cond_zero_of_lt h1] at hp
-    by_cases h2 : o < d * R
-    · rw [SubstExpr.eval_cond_zero_of_lt h2] at hp
-      have hq : o / R < d := by rwa [Nat.div_lt_iff_lt_mul hR]
-      have hom : o % R < R := Nat.mod_lt o hR
-      by_cases hm0 : o % R < 1
-      · rw [SubstExpr.eval_cond, ite_eq_left hm0] at hp; cases hp
-      · rw [SubstExpr.eval_cond, ite_eq_right hm0] at hp
-        have ho1 : o - 1 = (o % R - 1) + R * (o / R) := by
-          have := Nat.div_add_mod o R; omega
-        rw [ho1] at hp
-        by_cases hma : o % R - 1 < a
-        · rw [SubstExpr.eval_cond_of_lt hma] at hp; cases hp
-        · have ho2 : o % R - 1 + R * (o / R) = a + (o % R - 1 - a) + R * (o / R) := by omega
-          rw [ho2, SubstExpr.eval_cond_add (by omega)] at hp
-          by_cases hmw : o % R - 1 - a < w
-          · rw [SubstExpr.eval_cond_of_lt hmw] at hp; cases hp
-          · have ho3 : o % R - 1 - a + R * (o / R) =
-                w + (o % R - 1 - a - w) + R * (o / R) := by omega
-            rw [ho3, SubstExpr.eval_cond_add (by omega)] at hp
-            simp only [SubstExpr.eval_inp] at hp
-            rw [WireExpr.eval_digits_add_mul (by omega)] at hp
-            simp only [WireExpr.eval_affine, Sum.inl.injEq] at hp
-            omega
-    · have heq : o = d * R + (o - d * R) := by omega
-      rw [heq, SubstExpr.eval_cond_zero_add] at hp
-      simp only [SubstExpr.eval_inp, WireExpr.eval_affine, Sum.inl.injEq] at hp
-      have hmul : (d + u) * R = d * R + u * R := Nat.add_mul d u R
-      omega
-  · have heq : o = (d + u) * R + (o - (d + u) * R) := by omega
-    rw [heq, SubstExpr.eval_cond_zero_add] at hp
-    simp only [SubstExpr.eval_inp, WireExpr.eval_affine, Sum.inl.injEq] at hp
+  have hR : 0 < R := Nat.succ_pos _
+  split_ifs at hp with h₁ h₂
+  · have hq : o / R < d := (Nat.div_lt_iff_lt_mul hR).2 h₂
+    rw [claimRow_inl (offset := 0) hR hp]
+    omega
+  · simp only [SubstExpr.eval_inp, WireExpr.eval_affine, Sum.inl.injEq] at hp
+    rw [Nat.add_mul] at h₁
+    omega
+  · simp only [SubstExpr.eval_inp, WireExpr.eval_affine, Sum.inl.injEq] at hp
     omega
 
 /-! ### `DagState` builders for memory checkers -/

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagWireClock
 public import CslibFrontier.Computability.WordRAM.Trace.AdviceRecords
+import CslibFrontier.Foundations.Data.List.Lookup
 import all CslibFrontier.Computability.WordRAM.Trace.RecordGeneration
 import all CslibFrontier.Computability.WordRAM.Trace.AdviceRecords
 
@@ -38,14 +39,24 @@ around the entries a computation needs.
 
 namespace Cslib.Circuits.Boolean.SubstExpr
 
+/-- A low-digit split changes the column within a row but never the row number.
+Keeping the two coordinates separate allows repeated splits of a record. -/
+theorem eval_cond_add_mul {R c col row : ℕ} {lo hi : SubstExpr} (hcol : col < R) :
+    (cond R c lo hi).eval (col + R * row) =
+      if col < c then lo.eval (col + R * row) else hi.eval (col - c + R * row) := by
+  rw [eval_cond, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hcol]
+  split
+  · rfl
+  · congr 1
+    omega
+
 /-- An advice node may read a slice of its word list instead of the whole list, at every
 argument whose word index lies in the slice. -/
 theorem eval_adv_slice {base len : ℕ} {full : List ℕ} {f : WireExpr} {c : ℕ} {g : WireExpr}
     {j : ℕ} (h₁ : base ≤ f.eval j) (h₂ : f.eval j < base + len) :
     (adv base ((full.drop base).take len) f c g).eval j = (adv 0 full f c g).eval j := by
-  simp only [eval_adv, Nat.sub_zero, List.getD_eq_getElem?_getD, List.getElem?_take,
-    List.getElem?_drop, ite_eq_left (show f.eval j - base < len by omega),
-    Nat.add_sub_cancel' h₁]
+  rw [eval_adv, eval_adv, Nat.sub_zero,
+    List.getD_take_drop full base (by omega : f.eval j - base < len), Nat.add_sub_of_le h₁]
 
 end Cslib.Circuits.Boolean.SubstExpr
 
@@ -87,15 +98,6 @@ theorem nondeg_adviceSubstExpr {a w : ℕ} (n : ℕ) (advice : List (Fin (2 ^ a)
     (adviceSubstExpr n advice).Nondeg := by
   simp [adviceSubstExpr, recordExpr, advicePrefixExpr, SubstExpr.Nondeg, Nondeg]
 
-private theorem val_lt_mul {n r : ℕ} (e : Fin n) (f : Fin r) : f.val + r * e.val < n * r :=
-  (finProdFinEquiv (e, f)).isLt
-
-private theorem highBits_testBit {a z : ℕ} (hz : z < 2 ^ a) (s : Fin a) :
-    BitString.highBits a z s = z.testBit (a - 1 - s) := by
-  rw [BitString.highBits_apply_testBit hz, Fin.val_rev]
-  congr 1
-  omega
-
 private theorem eval_recordExpr (d a w : ℕ) (j : Fin (BitonicSort.arity d *
     ((a + d) + ((a + (w + w)) + 1)))) :
     (recordExpr d a w).eval j = (Probe.recordSources d a w j).map Fin.val id := by
@@ -115,11 +117,9 @@ private theorem eval_recordExpr (d a w : ℕ) (j : Fin (BitonicSort.arity d *
       ring
     · rw [Fin.val_natAdd, SubstExpr.eval_cond_add (by omega),
         SubstExpr.eval_cond_of_lt s.isLt, Fin.append_right, SubstExpr.eval_bit,
-        eval_digits_add_mul (by omega), eval_digits_add_mul (by omega), hI, highBits_testBit hlt]
-      simp only [eval_affine]
-      rw [show 1 * (i : ℕ) + 0 + (0 * s + 0) = i by ring,
-        show 0 * (i : ℕ) + 0 + (1 * s + 0) = s by ring]
-      rfl
+        eval_digits_add_mul (by omega), eval_digits_add_mul (by omega), hI]
+      simp [eval_affine, BitString.highBits_apply_testBit hlt, Fin.val_rev, Nat.sub_sub,
+        Nat.add_comm]
   rw [Fin.val_natAdd, Fin.append_right, show a + d + (k : ℕ) + (a + d + (a + (w + w) + 1)) * i =
     a + (d + k) + (a + d + (a + (w + w) + 1)) * i by ring, SubstExpr.eval_cond_add (by omega),
     SubstExpr.eval_cond_add (by omega)]
@@ -203,11 +203,12 @@ private theorem eval_advicePrefixExpr {a w : ℕ} (advice : List (Fin (2 ^ a) ×
     ring
   rw [Fin.append_left, Fin.val_castAdd]
   have hlt : (b : ℕ) + (a + w + 1) * i₀ < (Z + advice.length) * (a + w + 1) :=
-    hL ▸ val_lt_mul i₀ b
+    hL ▸ (finProdFinEquiv (i₀, b)).isLt
   rw [SubstExpr.eval_cond_zero_of_lt hlt]
   by_cases hz : (i₀ : ℕ) < Z
-  · rw [SubstExpr.eval_cond_zero_of_lt (val_lt_mul (⟨i₀, hz⟩ : Fin Z) b), hget₁ i₀ hz,
-      probeBits_blank]
+  · have hblank : b.val + (a + w + 1) * i₀.val < Z * (a + w + 1) :=
+      (finProdFinEquiv ((⟨i₀, hz⟩ : Fin Z), b)).isLt
+    rw [SubstExpr.eval_cond_zero_of_lt hblank, hget₁ i₀ hz, probeBits_blank]
     rfl
   have hq : (i₀ : ℕ) - Z < advice.length := by
     have := i₀.isLt
@@ -226,19 +227,13 @@ private theorem eval_advicePrefixExpr {a w : ℕ} (advice : List (Fin (2 ^ a) ×
     SubstExpr.eval_cond_add (by omega), Probe.probeBits, Fin.cons_succ]
   refine Fin.addCases (fun s => ?_) (fun s => ?_) b
   · rw [Fin.val_castAdd, SubstExpr.eval_cond_of_lt s.isLt, Fin.append_left,
-      SubstExpr.eval_adv, eval_digits_add_mul (by omega), eval_digits_add_mul (by omega),
-      highBits_testBit advice[q].1.isLt]
-    simp only [eval_affine]
-    rw [show 1 * q + 0 + (0 * (s : ℕ) + 0) - 0 = q by ring_nf; omega,
-      show 0 * q + 0 + (1 * (s : ℕ) + 0) = s by ring]
-    simp [List.getD_eq_getElem?_getD, hq]
+      SubstExpr.eval_adv, eval_digits_add_mul (by omega), eval_digits_add_mul (by omega)]
+    simp [eval_affine, BitString.highBits_apply_testBit advice[q].1.isLt, Fin.val_rev,
+      Nat.sub_sub, Nat.add_comm, List.getD_eq_getElem?_getD, hq]
   · rw [Fin.val_natAdd, SubstExpr.eval_cond_add (by omega), Fin.append_right,
-      SubstExpr.eval_adv, eval_digits_add_mul (by omega), eval_digits_add_mul (by omega),
-      highBits_testBit advice[q].2.isLt]
-    simp only [eval_affine]
-    rw [show 1 * q + 0 + (0 * (s : ℕ) + 0) - 0 = q by ring_nf; omega,
-      show 0 * q + 0 + (1 * (s : ℕ) + 0) = s by ring]
-    simp [List.getD_eq_getElem?_getD, hq]
+      SubstExpr.eval_adv, eval_digits_add_mul (by omega), eval_digits_add_mul (by omega)]
+    simp [eval_affine, BitString.highBits_apply_testBit advice[q].2.isLt, Fin.val_rev,
+      Nat.sub_sub, Nat.add_comm, List.getD_eq_getElem?_getD, hq]
 
 private theorem eval_adviceSubstExpr {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w)))
     (n : ℕ) (j : Fin (BitonicSort.arity (Probe.depth advice.length n) *

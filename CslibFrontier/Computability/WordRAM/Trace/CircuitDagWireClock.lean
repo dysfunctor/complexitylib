@@ -268,14 +268,42 @@ private theorem realizes_writerInputs {r t c u w n : ℕ}
       (writerInputs (t * 3) _ c u w n (writerSourceIndex r w t))) :=
   realizes_wiring _ h fun j => eval_writerInputsExpr _ (eval_writerSourceExpr r w t) j
 
-private theorem val_lt_mul' {n r : ℕ} (e : Fin n) (f : Fin r) : f.val + r * e.val < n * r :=
-  (finProdFinEquiv (e, f)).isLt
-
-private theorem highBits_testBit {a z : ℕ} (hz : z < 2 ^ a) (s : Fin a) :
-    BitString.highBits a z s = z.testBit (a - 1 - s) := by
-  rw [BitString.highBits_apply_testBit hz, Fin.val_rev]
-  congr 1
-  omega
+-- Read and command rows have the same layout. Only their tag, address source
+-- and the location of the input bit differ.
+private theorem eval_claimRow {a w inputs : ℕ} (tag : Bool) (addr : Fin (2 ^ a))
+    (claim : Fin inputs) (row : ℕ) (src : WireExpr) (offset : ℕ)
+    (k : Fin ((a + (w + 1)) + 1))
+    (haddr : ∀ s : Fin a, src.eval (s.val + ((a + (w + 1)) + 1) * row) = addr.val)
+    (hclaim : row + offset = claim.val) :
+    let R := (a + (w + 1)) + 1
+    (SubstExpr.cond R 1 (.const tag)
+      (.cond R a (.bit src (a - 1) (modE R))
+        (.cond R w (.const false) (.inp (digits R (affine 1 offset) (affine 0 0)))))).eval
+        (k.val + R * row) =
+      (Fin.cons (α := fun _ => Fin inputs ⊕ Bool) (.inr tag) (Fin.append
+        (fun j : Fin a => .inr (BitString.highBits a addr j))
+        (fun j : Fin (w + 1) => if j = Fin.last w then .inl claim else .inr false)) k).map
+        Fin.val id := by
+  intro R
+  refine Fin.cases ?_ (fun k => ?_) k
+  · rw [Fin.val_zero, SubstExpr.eval_cond_of_lt (by omega)]
+    rfl
+  rw [Fin.val_succ, Nat.add_comm k.val 1, SubstExpr.eval_cond_add (by omega), Fin.cons_succ]
+  refine Fin.addCases (fun s => ?_) (fun s => ?_) k
+  · rw [Fin.val_castAdd, SubstExpr.eval_cond_of_lt s.isLt, Fin.append_left,
+      SubstExpr.eval_bit, haddr, eval_digits_add_mul (by omega)]
+    simp [eval_affine, BitString.highBits_apply_testBit addr.isLt, Fin.val_rev,
+      Nat.sub_sub, Nat.add_comm]
+  rw [Fin.val_natAdd, SubstExpr.eval_cond_add (by omega), Fin.append_right]
+  by_cases hs : s = Fin.last w
+  · subst s
+    rw [Fin.val_last, show w + R * row = w + 0 + R * row by rfl,
+      SubstExpr.eval_cond_add (by omega), ite_eq_left rfl, SubstExpr.eval_inp,
+      eval_digits_add_mul (by omega)]
+    simp [eval_affine, hclaim]
+  · have hw : s.val < w := by simpa using Fin.val_lt_last hs
+    rw [SubstExpr.eval_cond_of_lt hw, ite_eq_right hs]
+    rfl
 
 /-- The final reads' substitution `WriterPins.readSubstitution` for read addresses
 `addr i = base + i`, such as `writerReadAddress`. -/
@@ -291,38 +319,17 @@ theorem realizes_readSubstitution {D : Dag WireExpr SubstExpr F} {a w u n base :
     Equiv.symm_apply_apply, finProdFinEquiv_apply_val, readTraceExpr]
   refine Fin.addCases (fun p => ?_) (fun p => ?_) p
   · simp only [Fin.append_left, Fin.val_castAdd]
-    rw [SubstExpr.eval_cond_zero_of_lt (val_lt_mul' p k)]
+    have hpk := (finProdFinEquiv (p, k)).isLt
+    rw [finProdFinEquiv_apply_val] at hpk
+    rw [SubstExpr.eval_cond_zero_of_lt hpk]
     simp
   rw [Fin.append_right, Fin.val_natAdd, show (k : ℕ) + (a + (w + 1) + 1) * (u + p) =
     u * (a + (w + 1) + 1) + (k + (a + (w + 1) + 1) * p) by ring, SubstExpr.eval_cond_zero_add]
-  refine Fin.cases ?_ (fun k => ?_) k
-  · rw [Fin.val_zero, SubstExpr.eval_cond_of_lt (by omega)]
-    rfl
-  rw [Fin.val_succ, show (k : ℕ) + 1 + (a + (w + 1) + 1) * p = 1 + k + (a + (w + 1) + 1) * p by
-    ring, SubstExpr.eval_cond_add (by omega)]
-  simp only [readRowPins, Fin.cons_succ]
-  refine Fin.addCases (fun s => ?_) (fun s => ?_) k
-  · rw [Fin.val_castAdd, SubstExpr.eval_cond_of_lt s.isLt, Fin.append_left,
-      SubstExpr.eval_bit, eval_digits_add_mul (by omega), eval_digits_add_mul (by omega),
-      highBits_testBit (addr p).isLt, haddr]
-    simp only [eval_affine]
-    rw [show 1 * (p : ℕ) + base + (0 * s + 0) = base + p by ring,
-      show 0 * (p : ℕ) + 0 + (1 * s + 0) = s by ring]
-    rfl
-  rw [Fin.val_natAdd, SubstExpr.eval_cond_add (by omega), Fin.append_right]
-  by_cases hs : s = Fin.last w
-  · subst hs
-    rw [Fin.val_last, show w + (a + (w + 1) + 1) * p = w + 0 + (a + (w + 1) + 1) * p by ring,
-      SubstExpr.eval_cond_add (by omega), ite_eq_left rfl, SubstExpr.eval_inp,
-      eval_digits_add_mul (by omega)]
-    simp only [eval_affine, Sum.map_inl, Fin.val_natAdd]
-    congr 1
-    ring
-  · have hw : (s : ℕ) < w := by
-      have := Fin.val_lt_last hs
-      simpa using this
-    rw [SubstExpr.eval_cond_of_lt hw, ite_eq_right hs]
-    rfl
+  refine eval_claimRow false (addr p) (Fin.natAdd _ p) p _ _ k ?_ ?_
+  · intro s
+    rw [eval_digits_add_mul (by omega), haddr]
+    simp [eval_affine, Nat.add_comm]
+  · simp [Nat.add_comm]
 
 /-- The command writes' substitution `WriterPins.commandSubstitution` for command sources
 described by `srcE`, such as `writerSource` (described by `writerSourceExpr`). -/
@@ -350,34 +357,13 @@ theorem realizes_commandSubstitution {D : Dag WireExpr SubstExpr F} {a w d u n :
       finProdFinEquiv_apply_val]
     congr 1
     ring
-  rw [Fin.append_left, Fin.val_castAdd, SubstExpr.eval_cond_zero_of_lt (val_lt_mul' p k)]
-  refine Fin.cases ?_ (fun k => ?_) k
-  · rw [Fin.val_zero, SubstExpr.eval_cond_of_lt (by omega)]
-    rfl
-  rw [Fin.val_succ, show (k : ℕ) + 1 + (a + (w + 1) + 1) * p = 1 + k + (a + (w + 1) + 1) * p by
-    ring, SubstExpr.eval_cond_add (by omega), Fin.cons_succ]
-  refine Fin.addCases (fun s => ?_) (fun s => ?_) k
-  · rw [Fin.val_castAdd, SubstExpr.eval_cond_of_lt s.isLt, Fin.append_left,
-      SubstExpr.eval_bit, eval_comp, eval_digits_add_mul (by omega), eval_digits_add_mul (by omega),
-      highBits_testBit (src p).isLt]
-    simp only [eval_affine]
-    rw [show 1 * (p : ℕ) + 0 + (0 * s + 0) = p by ring,
-      show 0 * (p : ℕ) + 0 + (1 * s + 0) = s by ring, hsrc]
-    rfl
-  rw [Fin.val_natAdd, SubstExpr.eval_cond_add (by omega), Fin.append_right]
-  by_cases hs : s = Fin.last w
-  · subst hs
-    rw [Fin.val_last, show w + (a + (w + 1) + 1) * p = w + 0 + (a + (w + 1) + 1) * p by ring,
-      SubstExpr.eval_cond_add (by omega), ite_eq_left rfl, SubstExpr.eval_inp,
-      eval_digits_add_mul (by omega)]
-    simp only [eval_affine, Sum.map_inl, Fin.val_castAdd]
-    congr 1
-    ring
-  · have hw : (s : ℕ) < w := by
-      have := Fin.val_lt_last hs
-      simpa using this
-    rw [SubstExpr.eval_cond_of_lt hw, ite_eq_right hs]
-    rfl
+  have hpk := (finProdFinEquiv (p, k)).isLt
+  rw [finProdFinEquiv_apply_val] at hpk
+  rw [Fin.append_left, Fin.val_castAdd, SubstExpr.eval_cond_zero_of_lt hpk]
+  refine eval_claimRow true (src p) (Fin.castAdd _ p) p _ 0 k ?_ rfl
+  intro s
+  rw [eval_comp, eval_digits_add_mul (by omega)]
+  simpa [eval_affine] using hsrc p
 
 /-- The command writes of `augmentedGraphCircuit`: sources `writerSource`. -/
 theorem realizes_commandSubstitution_writerSource {D : Dag WireExpr SubstExpr F}
