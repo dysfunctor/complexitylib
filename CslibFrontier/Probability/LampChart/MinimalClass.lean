@@ -39,9 +39,14 @@ omit [Nonempty A] [Nonempty D] in
 private theorem compact_witnesses (G : RotationMap A D) (b : ℝ) : IsCompact (witnesses G b) := by
   apply isCompact_Icc.inter_right
   simp only [Set.ofPred_and, Set.ofPred_exists]
-  exact (isClosed_le (continuous_const.mul (continuous_profEnergy _)) continuous_profVar).inter
+  refine (isClosed_le ?_ ?_).inter
     (isClosed_iUnion_of_finite fun i => isClosed_iUnion_of_finite fun j =>
       isClosed_eq ((continuous_apply j).comp (continuous_apply i)) continuous_const)
+  · unfold profEnergy
+    fun_prop
+  · unfold profVar
+    simp only [Finset.expect_eq_sum_div_card]
+    fun_prop
 
 private theorem exists_witness {C : HadamardClass} (G : RotationMap A D) {b : ℝ}
     (h : ¬∀ i : Member C, G.HasPoincareBound i.Y (b + 1)) :

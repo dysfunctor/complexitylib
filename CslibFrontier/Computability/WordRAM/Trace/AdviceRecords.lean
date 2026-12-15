@@ -290,8 +290,8 @@ theorem adviceTraceCheck_uniform {α : Type} {enc : α ↪ List Bool} {a w n : �
       (unary_add' (hin.comp hx) (hb.ite' (const 1) (const 0))) (unary_sub' hi hp))
   unfold adviceTraceCheck
   exact Circuit.computableInPolyTime_code_comp (unary_to_binary.comp hin)
-    (traceCheck_uniform hd hrows ha hw)
-    (recordSubstitution_uniform (ρ := ρ) hd ha hw hin hrows hρ)
+    (traceCheck_uniform hrows ha hw)
+    (recordSubstitution_uniform (ρ := ρ) ha hw (unary_to_binary.comp hin) hrows hρ)
 
 open Circuits.Frontier
 

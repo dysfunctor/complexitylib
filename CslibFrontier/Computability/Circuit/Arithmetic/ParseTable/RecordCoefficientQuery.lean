@@ -113,7 +113,7 @@ private def tallyCompare : Code .exact 31 :=
   .seq (addressTallyCode.rename (low 23 8)) (ArrayCompare.code.rename (high 23 8))
 
 private def tailCode : Code .exact 35 :=
-  .seq (LeafProcessor.clearCode.rename (low 4 31)) (tallyCompare.rename (high 4 31))
+  .seq (ClearExact.code.rename (low 4 31)) (tallyCompare.rename (high 4 31))
 
 private abbrev tailReg (i : Fin 8) : Fin 35 := high 4 31 (high 23 8 i)
 private abbrev resultReg (i : Fin 8) : Fin 72 := high 37 35 (tailReg i)
@@ -135,9 +135,9 @@ theorem code_size : code.size = 136 := by
       (ArrayCompare.code.rename (high 23 8)).size = 55
     rw [Code.size_rename, Code.size_rename, addressTallyCode_size, ArrayCompare.code_size]
   have htail : tailCode.size = 60 := by
-    change (LeafProcessor.clearCode.rename (low 4 31)).size +
+    change (ClearExact.code.rename (low 4 31)).size +
       (tallyCompare.rename (high 4 31)).size = 60
-    rw [Code.size_rename, Code.size_rename, LeafProcessor.clearCode_size, hcmp]
+    rw [Code.size_rename, Code.size_rename, ClearExact.code_size, hcmp]
   have hr : reject.size = 1 := rfl
   change (LeafBatch.code.rename (low 37 35)).size +
     (reject.size + (tailCode.rename (high 37 35)).size + 2) = 136
@@ -148,7 +148,7 @@ private def tallyInput (L : Layout) (s n count : ℕ) (mem : ℕ → ℕ) : Data
     (ArrayCompare.initial L.parameters L.query (counterSpan (n * 2) s n) mem)
 
 private def tailInput (L : Layout) (s n count : ℕ) (mem : ℕ → ℕ) : Data 35 :=
-  join (LeafProcessor.clearInput L.parameters (counterSpan (n * 2) s n) mem)
+  join (ClearExact.input L.parameters (counterSpan (n * 2) s n) mem)
     (tallyInput L s n count mem)
 
 /-- Initialize the independent register banks for the chosen layout and dimensions. -/
@@ -171,7 +171,7 @@ private theorem tailInput_withMem (L : Layout) (s n count : ℕ) (mem mem' : ℕ
     withMem (tailInput L s n count mem) mem' = tailInput L s n count mem' := by
   have h := congrArg Data.regs (tallyInput_withMem L s n count mem mem')
   apply Data.ext
-  · simp only [tailInput, withMem, join, LeafProcessor.clearInput, ← h]
+  · simp only [tailInput, withMem, join, ClearExact.input, ← h]
   · rfl
 
 /-- The coefficient verifier starts on the caller's current memory. -/
@@ -281,8 +281,8 @@ private theorem tail_exec {s n w : ℕ} (L : Layout) (xs : List (Param (n * 2) s
   let span := counterSpan (n * 2) s n
   let d := tallyInput L s n xs.length mem
   let x := tailInput L s n xs.length mem
-  obtain ⟨a, ha, hclear⟩ := LeafProcessor.clear_exec L.parameters span mem hfit
-  have hview : x.comap (low 4 31) = LeafProcessor.clearInput L.parameters span mem := join_low _ _
+  obtain ⟨a, ha, hclear⟩ := ClearExact.exec L.parameters span mem hfit
+  have hview : x.comap (low 4 31) = ClearExact.input L.parameters span mem := join_low _ _
   rw [← hview] at ha
   have hfirst := ha.rename (Fin.castAdd_injective 4 31)
   have hnew : a.extend (low 4 31) x = join a d := join_extend_low _ _ _

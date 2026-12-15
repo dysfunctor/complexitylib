@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.MinorPrice
 import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Vandermonde
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.WeightedSum
 
 /-!
 # The transport price of a factorized minor table

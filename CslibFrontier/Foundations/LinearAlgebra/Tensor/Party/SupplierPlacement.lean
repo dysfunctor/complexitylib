@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Placed
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierConsolidation
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierProductPrice
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierZero
 
 /-!
 # Exterior supplier values in a spectral space

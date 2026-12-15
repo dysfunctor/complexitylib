@@ -97,16 +97,15 @@ theorem PricedSpace.price_zeroFace_le (P : PricedSpace K Y)
     omega
   let D := ∑ i, d i
   have hcover : s.BorderCoveredBy D fun _ : Unit => t := by
-    refine ⟨fun _ i (a b : t.Index i) => if b = a then X ^ (w i a + d i).toNat else 0,
+    refine ⟨fun _ => LocalMap.select (fun i a => X ^ (w i a + d i).toNat) (fun _ a => a),
       fun (x : ∀ i, t.Index i) k hk => ?_⟩
     have hdeg : ((∑ i, (w i (x i) + d i).toNat : ℕ) : ℤ) = ∑ i, w i (x i) + D := by
       simp only [D, Nat.cast_sum, ← sum_add_distrib]
       exact sum_congr rfl fun i _ => Int.toNat_of_nonneg (hd i (x i))
     rw [Fintype.sum_unique]
-    change (localApply (fun i (a b : t.Index i) => if b = a then X ^ (w i a + d i).toNat else 0)
-      (fun y => C (t.entry y)) x).coeff k = _
-    rw [localApply_map (fun i a => X ^ (w i a + d i).toNat) (fun _ a => a), prod_pow_eq_pow_sum,
-      mul_comm, coeff_C_mul_X_pow]
+    change ((LocalMap.select (fun i a => X ^ (w i a + d i).toNat) (fun _ a => a) :
+      LocalMap K[X] t.Index t.Index).eval (fun y => C (t.entry y)) x).coeff k = _
+    rw [LocalMap.eval_select, prod_pow_eq_pow_sum, mul_comm, coeff_C_mul_X_pow]
     by_cases hx : t.entry x = 0
     · simp [s, hx]
     have := hw x hx

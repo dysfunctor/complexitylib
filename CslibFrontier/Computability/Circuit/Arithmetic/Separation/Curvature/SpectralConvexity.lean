@@ -51,13 +51,13 @@ theorem SpectralPoint.log_push_le_of_interval {J I : Type} [Fintype J] [Decidabl
   have hR (l : Fin 2) : 0 ≤ R l := by fin_cases l <;> simp [R, hr, hr']
   have hpos (p : I → J) : 0 < F (push p T) :=
     zero_lt_one.trans_le (F.toUpperFunctional.one_le (push_entry_ne_zero p hy))
-  obtain ⟨G, hG, hwire, hkeep, hT⟩ := F.exists_extend_keep R hR
-    (by simp [R, Fin.sum_univ_two]) σ (push m T) (hpos m)
+  obtain ⟨G, hG, hwire, hkeep⟩ := F.exists_extend_keep R hR
+    (by simp [R, Fin.sum_univ_two]) σ
   obtain ⟨X, _, _, f, _, hf⟩ :=
     Circuits.Arithmetic.Separation.Curvature.exists_completeCAT0Space_of_isPrice
       (isPrice_wireExponent G)
-  have hdist (p q : J) : dist (f (Sum.inl p)) (f (Sum.inl q)) = F.wireExponent p q :=
-    (hf _ _).trans (hkeep p q)
+  have hdist (p q : J) : dist (f (Sum.inl p)) (f (Sum.inl q)) = F.wireExponent p q := by
+    rw [hf, ← G.pull_wireExponent, hkeep]
   have hzero (i : I) : G.wireExponent (Sum.inl (m i)) (Sum.inr i) = 0 := by
     have h₁ := hwire (Sum.inl (a i)) (Sum.inr i)
     have h₂ := hwire (Sum.inr i) (Sum.inl (b i))
@@ -74,7 +74,7 @@ theorem SpectralPoint.log_push_le_of_interval {J I : Type} [Fintype J] [Decidabl
   have hmove := G.apply_push_le (Sum.inl ∘ m) Sum.inr T
   simp only [Function.comp_apply, hzero, Real.rpow_zero, prod_const_one, one_mul] at hmove
   have hkeepT : G (push (Sum.inl ∘ m) T) = F (push m T) :=
-    (G.congr (antisymmRel_push_push Sum.inl m T)).symm.trans hT
+    (G.congr (antisymmRel_push_push Sum.inl m T)).symm.trans (by rw [← G.pull_apply, hkeep])
   rw [hkeepT] at hmove
   have hnew := hG (push Sum.inr T)
   have hcomp (q : I → J) : F (push (Sum.elim id q) (push Sum.inr T)) = F (push q T) :=

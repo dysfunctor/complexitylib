@@ -59,7 +59,8 @@ theorem cast_card_binaryProcessorColumn
   · apply Finset.sum_congr rfl
     intro pair _
     dsimp only [choices]
-    rw [Nat.cast_mul, coeff_wiringPolynomial, Int.cast_natCast, Nat.card_eq_fintype_card,
+    rw [Nat.cast_mul, wiringPolynomial, coeff_contraction_eq_card_records, Int.cast_natCast,
+      Nat.card_eq_fintype_card,
       Fintype.card_coe]
 
 end Cslib.Circuits.Arithmetic.ParseTable

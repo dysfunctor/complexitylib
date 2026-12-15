@@ -49,12 +49,12 @@ def partyEntry {u : ℕ} (old : Demand → ℕ) (z : Demand → Fin (S.resolutio
 
 variable {X T L : Type} [AddGroup T] [Fintype X] [Fintype T] [Fintype L]
     [DecidableEq X] [DecidableEq T] [DecidableEq L] {d : ℕ} {G : Geometry X T L d}
-    (O : G.BundleOrder) (w : Dart X T L d → ℕ) (hd : 0 < d)
+    (O : G.BundleOrder) (w : Dart X T L d → ℕ)
 
 open scoped Classical in
 /-- A grid expanding the physical half-wires expands every choice of old tensors into
 exact packed vertex tensors, with the same public grid directions for all tensors. -/
-theorem Expands.network (hexp : S.Expands O w hd) :
+theorem Expands.network (hexp : S.Expands O w) :
     let old := O.demandAt w
     let u (m : G.Motif) := gridCopies (old m) S.resolution S.power
     ∃ z : G.Motif → Demand → Fin (S.resolution + 1),
@@ -71,7 +71,7 @@ theorem Expands.network (hexp : S.Expands O w hd) :
           let h : ∀ e : Shared first, 0 < keptCount d out first e := fun e => by
             simpa [keptCount, e.property] using pos e.val
           ∑ bits : (a : G.PaddedSlot first out) → BitString (G.paddedWidth widths a),
-            ∏ v, packedTensor O w hd widths h next original
+            ∏ v, packedTensor O w widths h next original
               (fun m => S.partyEntry (old m) (z m) (fits m) (k m).val) v
               (fun a => bits a.val) := by
   classical
@@ -90,7 +90,7 @@ theorem Expands.network (hexp : S.Expands O w hd) :
   let term (x : (a : OldPosition X T L d) → G.OldArgs w a) (k : (m : G.Motif) → I m) :=
     ∑ bits : (a : G.PaddedSlot (first k) out) → BitString (G.paddedWidth (fun m => (k m).width) a),
       ∏ v, G.localTable (fun m => (k m).width) (h k) next
-        (partyMaps O w hd _ (mapAt k) x) v (fun a => bits a.val)
+        (partyMaps O w _ (mapAt k) x) v (fun a => bits a.val)
   have hx (x : (a : OldPosition X T L d) → G.OldArgs w a) :
       (∏ e, PortRefresh.tie (R := K) (srcField x e)
         (G.move.symm_apply_apply e ▸ dstField x (G.move e))) = ∑ k, term x k :=
@@ -102,6 +102,6 @@ theorem Expands.network (hexp : S.Expands O w hd) :
   intro k _
   simp only [term, mul_sum]
   rw [sum_comm]
-  exact sum_congr rfl fun bits _ => sum_packedTensor O w hd _ (h k) next original (mapAt k) bits
+  exact sum_congr rfl fun bits _ => sum_packedTensor O w _ (h k) next original (mapAt k) bits
 
 end Cslib.Circuits.Frontier.ShrinkPacking.ShrinkGrid

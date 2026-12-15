@@ -58,7 +58,6 @@ open Cslib.Circuits.Frontier.PortRefresh.BundlePlan
 open Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock
 open Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeDecidingGraph.Block
 open Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ButterflyRoot
-open RecordWords
 open Turing.MultiTapeTM
 
 /-! ### Part 1: Polynomial bounds in `S` and linear bounds in `B` -/
@@ -573,7 +572,7 @@ private theorem lin_decision_bank {α K D : Type} [Fintype D] {B S : α → ℕ}
         (f x).raw (refreshCopies a nodes (f x).suffix) (refreshDemands a nodes (f x).suffix)
         T.portRate (fun _ => 0)).regs) := by
     dsimp only [RefreshNumbering.NativeGraphAdmission.initial, NativeShape.initial,
-      LeafProcessor.clearInput, NativeRegionScan.initial, NativeGridCopies.initial,
+      ClearExact.input, NativeRegionScan.initial, NativeGridCopies.initial,
       NativeDemandTable.initial, NativeAdmissionLoop.initial, NativeAdmissionLoop.Layout.row,
       NativeTableAdmission.initial, NativeRegionAdmission.initial, NativeScore.initial,
       refreshCopies, refreshDemands, refreshArrays, NativeRefreshDecoder.layout,
@@ -583,7 +582,7 @@ private theorem lin_decision_bank {α K D : Type} [Fintype D] {B S : α → ℕ}
     dsimp only [FrameLayout.refreshWords, FrameLayout.work, workspace,
       NativePortTables.handoffInitial, NativePortTables.initial, NativePortTables.writerInput,
       NativeShape.handoffInitial, NativeShape.initial, NativeShape.scanArrays,
-      LeafProcessor.clearInput, NativeRegionScan.initial, NativeGridCopies.initial,
+      ClearExact.input, NativeRegionScan.initial, NativeGridCopies.initial,
       NativeIndexedPayload.handoffInitial, NativeIndexedPayload.initial,
       NativeIndexedPayload.copyRegs, NativeSelectedHeaders.initial, NativeHandoff.initial,
       NativeWidths.initial, NativeRoute.initial, NativeOrdered.banks]

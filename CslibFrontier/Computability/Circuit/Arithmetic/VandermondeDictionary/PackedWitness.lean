@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.PackedEntry
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.PackingFormat
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Softplus
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 
 /-!
@@ -137,7 +138,8 @@ private theorem retained_price_of_star {K X : Type} [Field K] [Infinite K] [Pseu
       (Real.log_nonneg (by linarith [Real.exp_pos (-|θ j| / 1)])))
   have hw' : (3 : ℝ) * d ≤ w := by exact_mod_cast hw
   have hdpos : 0 < (d : ℝ) := Nat.cast_pos.mpr (NeZero.pos d)
-  apply (packedVandermonde_witness_at_scales S 0 ξ u o hu θ hb (4 * w) (by positivity)
+  apply (packedVandermonde_witness_at_scales S.toPricedSpace 0 ξ u o (fun i => (hu i).le) θ hb
+    (4 * w)
     (d * budget θ b 1 - 3 * d) (by linarith) ?_).2
   rw [sum_slot_softplus θ] at hstar
   let shift := (d : ℝ) * ∑ j, max (θ j) 0

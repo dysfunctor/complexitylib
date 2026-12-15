@@ -83,7 +83,7 @@ def demandWord (reads : ContractionReads (step.Records v) K)
     BitString (targetWidth (term.order.demandAt (step.inputNetwork N).width m.motif) m.party) :=
   let x := extendArgs a
   reads.field (step.partyKey v m (.inr (.inl ()))) _
-    (term.order.fieldsAt (step.inputNetwork N).width term.degree_pos
+    (term.order.fieldsAt (step.inputNetwork N).width
       (srcField x) (dstField x) m.motif m.party)
 
 /-- Read each exact-width supply word at its party argument key. -/

@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRefreshShapeHandoff
-import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordLeafProcessor
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeIndexedRefreshHandoff
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeIndexedRefreshPayload
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRefreshShape
@@ -27,7 +26,6 @@ public section
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering.NativeShape
 
 open WordRAM PlacementTable
-open Cslib.Circuits.Arithmetic.ParseTable.RecordWords
 
 /-- Public bound on every initialized word, including the old width bound plus one. -/
 @[expose] def wordEnvelope (T : NativeHandoff.Arrays) (n p r restored edges B s W : ℕ) : ℕ :=

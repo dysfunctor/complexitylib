@@ -34,7 +34,7 @@ variable {k K R : Type*} [Field k] [Field K] [Algebra k K] [IsAlgClosed K]
 
 /-- In a field larger than the cumulative root exclusions at each step, the compressed
 chart cuts yield a dominant curve through a chosen point of the original finite fiber. -/
-theorem exists_compressed_cut_curve (hn : 1 ≤ n) (z : Fin h → R) (hz : AlgebraicIndependent k z)
+theorem exists_compressed_cut_curve (z : Fin h → R) (hz : AlgebraicIndependent k z)
     (hdim : Algebra.trdeg k R ≤ h) (f : DegreeIndex m n ⊕ Fin b → R)
     (hfin : {x : R →ₐ[k] K | ∀ i, x (f i) = 0}.Finite) (M : Ideal R) [M.IsMaximal]
     (hM : ∀ i, f i ∈ M) (v : Fin h → k)
@@ -52,8 +52,8 @@ theorem exists_compressed_cut_curve (hn : 1 ≤ n) (z : Fin h → R) (hz : Algeb
   have := (Module.finite_iff_krullDimLE_zero k _).mp
     (Ideal.finite_quotient_of_finite_geometric_fiber f hfin)
   have := Algebra.krullDimLE_of_trdeg_le hdim
-  obtain ⟨a, ha⟩ := exists_zero_dimensional_weightedCuts f (cutExponent_injective hn)
-    (cutExponent_le hn) hcard
+  obtain ⟨a, ha⟩ := exists_zero_dimensional_weightedCuts f cutExponent_injective
+    cutExponent_le hcard
   have hD := (Module.finite_iff_krullDimLE_zero k _).mpr ha
   refine ⟨a, hD, ?_⟩
   let D := weightedCut f cutExponent ∘ a
@@ -91,7 +91,7 @@ theorem chartPointForms_fiber_subsingleton (P : R →ₐ[k] k) (y : DegreeIndex 
 
 /-- At a rational point of the generated chart, take its coordinate hyperplanes for the
 auxiliary cuts. Compression and deformation then produce a curve through the point. -/
-theorem exists_compressed_cut_curve_at_point (hn : 1 ≤ n) (P : R →ₐ[k] k) (y : DegreeIndex m n → R)
+theorem exists_compressed_cut_curve_at_point (P : R →ₐ[k] k) (y : DegreeIndex m n → R)
     (z : Fin h → R) (hz : AlgebraicIndependent k z) (hdim : Algebra.trdeg k R ≤ h)
     (hgen : Algebra.adjoin k (Set.range (Sum.elim y z)) = ⊤) (v : Fin h → k)
     (hcard : ∀ j < h, ∀ a : Fin j → k,
@@ -105,7 +105,7 @@ theorem exists_compressed_cut_curve_at_point (hn : 1 ≤ n) (P : R →ₐ[k] k) 
           Transcendental k (Ideal.Quotient.mk p X) ∧ Algebra.trdeg k (Polynomial R ⧸ p) = 1 := by
   have := RingHom.ker_isMaximal_of_surjective P.toRingHom
     (fun a => ⟨algebraMap k R a, P.commutes _⟩)
-  apply exists_compressed_cut_curve (K := AlgebraicClosure k) hn z hz hdim _
+  apply exists_compressed_cut_curve (K := AlgebraicClosure k) z hz hdim _
     (chartPointForms_fiber_subsingleton P y z hgen _).finite _ _ v hcard
   intro i
   change P (chartPointForms P y z i) = 0

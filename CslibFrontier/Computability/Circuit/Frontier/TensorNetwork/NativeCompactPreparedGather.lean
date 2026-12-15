@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedRequestFrames
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedDescriptors
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedSourceLoop
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRefreshPaddingTape
 
 /-!
 # Run the packed prepared source requests and gather the actual values

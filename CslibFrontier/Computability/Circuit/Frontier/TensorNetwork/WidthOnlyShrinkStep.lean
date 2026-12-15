@@ -85,7 +85,6 @@ theorem weighted_shrink_widthOnly (S : ShrinkGrid K) (expands : S.ExpandsAll)
   let source : ShrinkVertexStep A (level false) := atLayout false
   let input := inputNumbering A G read old
   let wP : Dart (Fin n) (Fin k → ZMod 2) (BitString r) d → ℕ := fun e => w (input.edges.symm e)
-  have hd : 0 < d := by dsimp [d]; positivity
   let O := ShrinkVertexStep.relativeBundleOrder G
   let tag := cyclicTag (tagNumbers k)
   have hP : Fintype.card (OldPosition (Fin n) (Fin k → ZMod 2) (BitString r) d) =
@@ -97,7 +96,7 @@ theorem weighted_shrink_widthOnly (S : ShrinkGrid K) (expands : S.ExpandsAll)
     positivity
   let num := source.motifAt
   obtain ⟨z, dirs, fi, inhabited, lay, -, spec⟩ :=
-    S.physical_children_words_widthOnly hd O wP (expands O wP hd) tag num pos rate hp
+    S.physical_children_words_widthOnly O wP (expands O wP) tag num pos rate hp
   let I := S.WordAssignments O wP z num
   let width (i : I) (m : G.Motif) := (S.decodeGuesses O wP z num i m).width
   let idx : S.GuessIndex _ I :=

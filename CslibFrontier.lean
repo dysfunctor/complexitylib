@@ -20,7 +20,6 @@ public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.Workspace
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.PolyTime
 public import CslibFrontier.Computability.Complexity.Classes.ModP.GapP
 public import CslibFrontier.DataStructure.Linear.RangeQueries
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierDirectSum
 public import CslibFrontier.Probability.Freedman
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.UnboundedCircuitSpace.BlockScanner
 public import CslibFrontier.Computability.Complexity.FineGrained.PlanarSAT

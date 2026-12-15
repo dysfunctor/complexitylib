@@ -60,10 +60,10 @@ def BundleOrder.abWords (x : (u : OldPosition X T L d) → G.OldArgs w u)
     if outgoing then srcField x a else G.move.symm_apply_apply a ▸ dstField x (G.move a)
 
 /-- The true demand argument is the balanced slice of the true thick half-words. -/
-theorem BundleOrder.fieldsAt_ab (hd : 0 < d)
+theorem BundleOrder.fieldsAt_ab
     (x : (u : OldPosition X T L d) → G.OldArgs w u) (m : G.Motif) (outgoing : Bool) :
     (⟨targetWidth (O.demandAt w m) (abParty outgoing),
-      O.fieldsAt w hd (srcField x) (dstField x) m (abParty outgoing)⟩ : PreparedWord) =
+      O.fieldsAt w (srcField x) (dstField x) m (abParty outgoing)⟩ : PreparedWord) =
       ⟨_, bundlePieces (O.abWidths w m) (by have := (O.motifOrder.symm m).snd.isLt; omega)
         (O.abWords w x m outgoing) (O.motifOrder.symm m).snd⟩ := by
   cases outgoing <;> rfl
@@ -215,10 +215,10 @@ theorem abDemand_bit (partyEq : m.party = abParty outgoing) (b : Fin (targetWidt
       ⟨(chunks) piece, sliceAtWidth (chunks) (Fin.sum_balancedBlockSize (tape).extent hs)
         ((tape).pack (oldWords)) piece⟩ := by
     change (⟨targetWidth old m.party,
-      term.order.fieldsAt wide term.degree_pos (srcField (extendArgs h.1))
+      term.order.fieldsAt wide (srcField (extendArgs h.1))
         (dstField (extendArgs h.1)) m.motif m.party⟩ : PreparedWord) = _
     rw [partyEq]
-    exact Geometry.BundleOrder.fieldsAt_ab term.order wide term.degree_pos (extendArgs h.1)
+    exact Geometry.BundleOrder.fieldsAt_ab term.order wide (extendArgs h.1)
       m.motif outgoing
   have transfer (u v : PreparedWord) (eq : u = v) (a : Fin u.1) (c : Fin v.1)
       (index : a.val = c.val) : u.2 a = v.2 c := by

@@ -39,38 +39,38 @@ def demandAt (m : G.Motif) : Demand → ℕ :=
   O.demandWidths w bi.1 bi.2
 
 /-- Both demand strings at all six parties of the actual motif. -/
-def fieldsAt (hd : 0 < d) (src : (e : Dart X T L d) → BitString (w e))
+def fieldsAt (src : (e : Dart X T L d) → BitString (w e))
     (dst : (z : Dart X T L d) → BitString (w (G.move.symm z))) (m : G.Motif) :
     TargetFields (O.demandAt w m) :=
   let bi := O.motifOrder.symm m
-  O.exterior w hd src dst bi.1 bi.2
+  O.exterior w src dst bi.1 bi.2
 
 variable [Fintype X] [Fintype T] [Fintype L] [DecidableEq X] [DecidableEq T] [DecidableEq L]
     {R : Type*} [CommSemiring R]
 
 omit [DecidableEq X] [DecidableEq T] [DecidableEq L] in
 /-- All physical CD identifiers recover the old wire tensor in their actual placement order. -/
-theorem demand_kernel_at (hd : 0 < d) (src : (e : Dart X T L d) → BitString (w e))
+theorem demand_kernel_at (src : (e : Dart X T L d) → BitString (w e))
     (dst : (z : Dart X T L d) → BitString (w (G.move.symm z))) :
-    (∏ m, demandKernel (R := R) (O.demandAt w m) (O.fieldsAt w hd src dst m)) =
+    (∏ m, demandKernel (R := R) (O.demandAt w m) (O.fieldsAt w src dst m)) =
       ∏ e, tie (src e) (G.move.symm_apply_apply e ▸ dst (G.move e)) := by
   classical
   let factor (bi : Bundle X T L d × Fin (3 * quarter d)) :=
-    demandKernel (R := R) (O.demandWidths w bi.1 bi.2) (O.exterior w hd src dst bi.1 bi.2)
+    demandKernel (R := R) (O.demandWidths w bi.1 bi.2) (O.exterior w src dst bi.1 bi.2)
   change (∏ m, factor (O.motifOrder.symm m)) = _
   rw [O.motifOrder.symm.prod_comp factor, Fintype.prod_prod_type]
-  exact O.demand_kernel w hd src dst
+  exact O.demand_kernel w src dst
 
 open scoped Classical in
 /-- Expand a list of one-motif identities into the physical contraction of the
 regularized graph, using the energy-minimizing common layout for each joint term. -/
-theorem expand_wires (hd : 0 < d) (out : ℕ) (next : Equiv.Perm T)
+theorem expand_wires (out : ℕ) (next : Equiv.Perm T)
     (positive : ∀ e, 0 < slotCount (2 ^ (2 * d + 1) * d) d out e)
     (src : (e : Dart X T L d) → BitString (w e))
     (dst : (z : Dart X T L d) → BitString (w (G.move.symm z)))
     (I : G.Motif → Type) [∀ m, Fintype (I m)] (width : (m : G.Motif) → I m → Supply → ℕ)
     (F : (m : G.Motif) → (k : I m) → (p : Party) → SourceFields (width m k) p → R)
-    (oneMotif : ∀ m, demandKernel (O.demandAt w m) (O.fieldsAt w hd src dst m) =
+    (oneMotif : ∀ m, demandKernel (O.demandAt w m) (O.fieldsAt w src dst m) =
       ∑ k, contract (width m k) (F m k)) :
     (∏ e, tie (R := R) (src e) (G.move.symm_apply_apply e ▸ dst (G.move e))) =
       ∑ k : (m : G.Motif) → I m,
@@ -81,7 +81,7 @@ theorem expand_wires (hd : 0 < d) (out : ℕ) (next : Equiv.Perm T)
         ∑ bits : (a : G.PaddedSlot first out) → BitString (G.paddedWidth widths a),
           ∏ v, G.localTable widths h next (fun m => F m (k m)) v (fun a => bits a.val) := by
   classical
-  rw [← O.demand_kernel_at w hd src dst]
+  rw [← O.demand_kernel_at w src dst]
   simp_rw [oneMotif]
   rw [Fintype.prod_sum]
   exact sum_congr rfl fun k _ => G.contract_localTable _ _ _ _

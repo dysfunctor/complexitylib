@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierThreshold
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierDirectSum
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierTransport
 
 /-!
 # Exterior values on a cone of sites
@@ -145,7 +145,6 @@ homogeneity and convexity of tensor prices and the common-list diminishing-incre
     val_shift := fun A lab h t => S.supplierValue_shift A lab h t
     val_prod := fun A B a b h h' => by
       simpa only [value_classical_eq] using S.supplierValue_productSummands A B a b h h'
-    val_pi := fun A lab h => by simpa only [value_classical_eq] using S.supplierValue_pi A lab h
     val_submod := ?_ }
   intro H _ _ _ α β γ _ _ _ A a B b D d hA hAB
   unfold HasDiminishingIncrements at hs

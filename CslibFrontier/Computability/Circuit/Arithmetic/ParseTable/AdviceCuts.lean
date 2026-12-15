@@ -43,7 +43,7 @@ scalar data taken from the specified coefficient field. -/
 can be chosen over the advice field. The geometric center is chosen on the resulting
 finite intersection. Every displacement gives a dominant curve through that center. -/
 theorem exists_advice_cut_curve_of_fiber_ideal [IsDomain R] [Algebra.FiniteType k R] [IsAlgClosed k]
-    [Fintype (DegreeIndex m n)] (hn : 1 ≤ n) (φ : E →+* k) (z : Fin h → R)
+    [Fintype (DegreeIndex m n)] (φ : E →+* k) (z : Fin h → R)
     (hz : AlgebraicIndependent k z) (hdim : Algebra.trdeg k R ≤ h)
     (o : DegreeIndex m n → R) (c : DegreeIndex m n → E)
     (hgen : Algebra.adjoin k (Set.range (Sum.elim o z)) = ⊤)
@@ -88,7 +88,7 @@ theorem exists_advice_cut_curve_of_fiber_ideal [IsDomain R] [Algebra.FiniteType 
     (Ideal.finite_quotient_of_finite_geometric_fiber f hzero)
   have := Algebra.krullDimLE_of_trdeg_le hdim
   obtain ⟨a, ha₀⟩ := exists_zero_dimensional_weightedCuts (k := E) f
-    (cutExponent_injective hn) (cutExponent_le hn) (hsize b hb w)
+    cutExponent_injective cutExponent_le (hsize b hb w)
   have ha := (Module.finite_iff_krullDimLE_zero k _).mpr ha₀
   refine ⟨b, hb, w, a, ξ, ho, hw, ha, fun v => ?_⟩
   let D (i : Fin h) := weightedCut f cutExponent (φ (a i))
@@ -118,7 +118,7 @@ theorem exists_advice_cut_curve_of_fiber_ideal [IsDomain R] [Algebra.FiniteType 
 can be chosen over the advice field. The geometric center is chosen on the resulting
 finite intersection. Every displacement gives a dominant curve through that center. -/
 theorem exists_advice_cut_curve [IsDomain R] [Algebra.FiniteType k R] [IsAlgClosed k]
-    [Fintype (DegreeIndex m n)] (hn : 1 ≤ n) (φ : E →+* k) (z : Fin h → R)
+    [Fintype (DegreeIndex m n)] (φ : E →+* k) (z : Fin h → R)
     (hz : AlgebraicIndependent k z) (hdim : Algebra.trdeg k R ≤ h)
     (o : DegreeIndex m n → R) (c : DegreeIndex m n → E)
     (hgen : Algebra.adjoin k (Set.range (Sum.elim o z)) = ⊤)
@@ -139,7 +139,7 @@ theorem exists_advice_cut_curve [IsDomain R] [Algebra.FiniteType k R] [IsAlgClos
         let g (i : Fin h) := Polynomial.C (D i) + Polynomial.X *
           Polynomial.C (z i - algebraMap k R (φ (v i)))
         HasDominantCurve k R _ g (RingHom.ker ξ.toRingHom) := by
-  exact exists_advice_cut_curve_of_fiber_ideal hn φ z hz hdim o c hgen _ le_rfl
+  exact exists_advice_cut_curve_of_fiber_ideal φ z hz hdim o c hgen _ le_rfl
     Ideal.le_radical hp hrel hsize
 
 end Cslib.Circuits.Arithmetic.ParseTable

@@ -120,7 +120,7 @@ theorem NativeReplay.admit_iff :
 theorem NativeReplay.exec (code : Actor r) (L : NativeOccurrenceReplay.Layout)
     (claim : ℕ) (mem : ℕ → ℕ) {w : ℕ}
     (hOrder : L.inputsEnd ≤ L.counters) (hClaim : claim + k ≤ L.inputsEnd)
-    (hEnd : Fits w (L.counters + k)) (hOne : Fits w 1) (hReg : 0 < r)
+    (hEnd : Fits w (L.counters + k)) (hOne : Fits w 1)
     (hFrames : L.frames + r * replay.rows.length ≤ L.inputsEnd)
     (hReady : ∀ row ∈ replay.rows, ∀ m, (∀ a < L.inputsEnd, m a = mem a) →
       (∀ j : Fin k, Fits w (m (L.counters + j.val) + row.copies)) → Runs code L w row m)
@@ -135,7 +135,7 @@ theorem NativeReplay.exec (code : Actor r) (L : NativeOccurrenceReplay.Layout)
       (∀ j : Fin k, y.mem (L.counters + j.val) = eval.claim v bank h bits j) ∧
       ∀ a, a < L.inputsEnd ∨ L.counters + k ≤ a → y.mem a = mem a := by
   obtain ⟨y, run, small, admit, counters, frame⟩ := Checked.exec code L claim replay.rows mem
-    hOrder hClaim hEnd hOne hFrames hReg hReady hWords hCap
+    hOrder hClaim hEnd hOne hFrames hReady hWords hCap
   refine ⟨y, run, small, ?_, ?_, frame⟩
   · simpa only [replay.admit_iff, replay.count_eq_claim] using admit
   · simpa only [replay.count_eq_claim] using counters

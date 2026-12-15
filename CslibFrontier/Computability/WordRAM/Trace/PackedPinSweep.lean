@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.PackedPinRecord
 import all CslibFrontier.Computability.WordRAM.Trace.PackedPinRecord
+import all CslibFrontier.Computability.WordRAM.Trace.CheckerPinBits
 import all CslibFrontier.Computability.WordRAM.Trace.CheckerPins
 import all CslibFrontier.Computability.WordRAM.Trace.PackedAddress
 import CslibFrontier.Computability.WordRAM.CountingLoop
@@ -292,7 +293,7 @@ private theorem next (w : ℕ) (L : Layout) (kinds : Fin L.count → Kind) (m : 
     rw [hx.capacity, hx.width]) htag
   rw [hx.base, hx.width, hx.head, hx.vertex] at hview
   obtain ⟨withPins, hExec, hLive, hTable, hFrame⟩ := packedVertexCode_exec w (kinds i)
-    L.wordBase L.n L.head i.val x.mem hn hhead hword (hcount.of_le i.isLt.le) hmask
+    L.wordBase L.n L.head i.val x.mem hn hhead hword hmask
     (pinAddress_fits w L.wordBase L.n L.head L.count i hn hhead hspace)
   let middle := withPins.extend work prepared
   have hm : ExecWithin w (packedVertexCode.rename work) prepared middle 88 :=

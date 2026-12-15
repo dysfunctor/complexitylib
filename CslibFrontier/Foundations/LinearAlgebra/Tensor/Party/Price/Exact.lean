@@ -228,7 +228,7 @@ private theorem image_pair (a b : X) : (univ : Finset (Fin 2)).image ![a, b] = {
 
 /-- The logarithmic price of a unit tensor is its support rate times the logarithm of
 the unit size, including supports of zero rate. -/
-private theorem delta_mul_log_unit {I : Type} [Fintype I] [DecidableEq I] [Nonempty I] (z : I → X)
+theorem delta_mul_log_unit {I : Type} [Fintype I] [DecidableEq I] [Nonempty I] (z : I → X)
     (n : ℕ) (hn : 1 ≤ n) : S.delta (univ.image z) * Real.log (S.point z (unit K I n)) =
       S.delta (univ.image z) * Real.log n := by
   rcases (S.delta_nonneg (univ.image z)).eq_or_lt with h | h

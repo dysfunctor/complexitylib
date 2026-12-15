@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryP
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Computability.WordRAM.Record
+import CslibFrontier.Computability.WordRAM.RegisterLoad
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!

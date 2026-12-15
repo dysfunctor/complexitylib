@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.BinomialPrice
 public import CslibFrontier.Probability.SitePairLaw
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SpanningRecovery
+import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierRank
 import Mathlib.Topology.Separation.Connected
 import Mathlib.Topology.Connected.PathConnected
 

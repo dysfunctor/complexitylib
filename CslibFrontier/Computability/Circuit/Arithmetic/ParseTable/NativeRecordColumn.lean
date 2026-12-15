@@ -58,7 +58,7 @@ theorem card_completedChoices {A : Type*} [Fintype A] {w s n p : ℕ}
     (hq : ∀ a, Fits w (ν a)) (clock : ℕ) (ht : pathTicks w s n (2 * n - 1) p ≤ clock) :
     Nat.card (CompletedChoices w clock word ν) = (wiringRecords s word ν).card := by
   have h := coeff_eq_sum_completed word ν hm hw hn hs hp hc hstride hq clock ht
-  rw [coeff_wiringPolynomial] at h
+  rw [wiringPolynomial, coeff_contraction_eq_card_records] at h
   simp only [traceCount_true, ← card_completedEntryChoice, ← Nat.cast_sum] at h
   rw [CompletedChoices, Nat.card_sigma]
   exact_mod_cast h.symm

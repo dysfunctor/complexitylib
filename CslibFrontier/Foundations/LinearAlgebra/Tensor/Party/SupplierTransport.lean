@@ -57,6 +57,17 @@ theorem supplierValue_map {I H : Type} [Fintype I] [DecidableEq I] [AddCommGroup
   rw [S.supplierValue_eq_enumeration e, S.supplierValue_eq_enumeration e]
   exact supplierExteriorValue_map u (A ∘ e) _ _ _
 
+/-- A simultaneous equivalence of the parties and of the target preserves the exterior value. -/
+theorem supplierValue_equiv {I J H : Type} [Fintype I] [DecidableEq I] [Fintype J]
+    [DecidableEq J] [AddCommGroup H] [Module K H] [FiniteDimensional K H]
+    (e : I ≃ J) (u : E ≃ₗ[K] H) (A : I → Submodule K E) (B : J → Submodule K H)
+    (lab : J → X × ℝ) (h : ∀ i, (A i).map u.toLinearMap = B (e i)) :
+    S.supplierValue A (lab ∘ e) = S.supplierValue B lab := by
+  rw [← S.supplierValue_map u A, funext h]
+  change S.supplierValue (B ∘ e) (lab ∘ e) = _
+  rw [S.supplierValue_comp (B ∘ e) lab e]
+  exact finiteSupplierExteriorValue_reindex e B (S.point (Prod.fst ∘ lab)) _ (Prod.snd ∘ lab)
+
 /-- Increasing biases at fixed sites cannot lower the value. -/
 theorem supplierValue_mono_bias {I : Type} [Fintype I] [DecidableEq I]
     (A : I → Submodule K E) (l l' : I → X × ℝ)

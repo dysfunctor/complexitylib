@@ -608,7 +608,8 @@ theorem card_wiringRecords_padDiagramFamily_eq_freeCoefficientClock_mod_two
   rw [card_wiringRecords_padDiagramFamily_mod_two Dg (le_add_left hL) hm w0 sz ν]
   have hrec := card_wiringRecords_freeWord F ν
   rw [← free_coeff_cast_eq_coefficientClock (R := ZMod 2) F ν (by omega) hhigh hdeg hop hf hq
-    clock ht adviceC ha cap hmem cmpC controlC aluC, coeff_wiringPolynomial, Int.cast_natCast, hrec]
+    clock ht adviceC ha cap hmem cmpC controlC aluC, wiringPolynomial,
+    coeff_contraction_eq_card_records, Int.cast_natCast, hrec]
   unfold Dg verifierDiagram F augmentedFreeDiagram
   rfl
 

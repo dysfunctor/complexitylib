@@ -162,8 +162,7 @@ theorem exec {w s n k p : ℕ} (L : Layout) (h : L.Valid w s n k p)
   have hsep : L.records + 6 * k * p ≤ stackBase L s n := by
     rw [Nat.mul_comm (6 * k) p]
     exact h.records_le.trans hL
-  obtain ⟨y, ey, hb, hy, hm⟩ := Forest.exec (m := n * 2) raw mem hn hs h.processors_fits
-    hin hsep hc
+  obtain ⟨y, ey, hb, hy, hm⟩ := Forest.exec (m := n * 2) raw mem hn hs hin hsep hc
   let regs := (CoefficientQuery.initial L s n k p mem).regs
   let yz := y.data (n * 2) s n k (stackBase L s n)
   have hl (a : ℕ) (ha : a < L.leaves) : y.inner.mem a = mem a := hm a (Or.inl (ha.trans_le hL))
@@ -226,14 +225,14 @@ theorem exec {w s n k p : ℕ} (L : Layout) (h : L.Valid w s n k p)
   fun i j f => (BitString.equivFin w (z i j f)).val
 
 /-- Membership in the checked wiring records, unfolded into the three checks. -/
-private theorem mem_wiringRecords_iff {A P : Type*} [Fintype A] [Fintype P] {s n : ℕ}
+private theorem mem_checkedRecords_iff {A P : Type*} [Fintype A] [Fintype P] {s n : ℕ}
     (word : A → P → Fin n → Bool) (ν : Param (n * 2) s n →₀ ℕ) (a : A)
     (rows : P → Fin (2 * n - 1) → Param (n * 2) s n) :
-    (a, rows) ∈ wiringRecords s word ν ↔
+    (a, rows) ∈ checkedRecords (fun a i => parseExponent (word a i)) ν ↔
       (∀ i, scan [⟨n, Fin.last s⟩] (List.ofFn (rows i)) = some [] ∧
         inputHistogram (List.ofFn (rows i)) = parseExponent (word a i)) ∧
         ∑ i, Multiset.toFinsupp (List.ofFn (rows i) : Multiset _) = ν := by
-  simp only [wiringRecords, checkedRecords, Finset.mem_filter, Finset.mem_univ, true_and]
+  simp only [checkedRecords, Finset.mem_filter, Finset.mem_univ, true_and]
 
 /-- The physical verifier's acceptance predicate is the one used by the exact coefficient count. -/
 theorem matches_iff_accepts {A : Type*} [Fintype A] {s n p w : ℕ}
@@ -243,10 +242,10 @@ theorem matches_iff_accepts {A : Type*} [Fintype A] {s n p w : ℕ}
   rw [accepts_iff_encoded]
   constructor
   · rintro ⟨rows, enc, parses, hmatch, total⟩
-    exact ⟨rows, enc, (mem_wiringRecords_iff _ _ _ _).mpr
+    exact ⟨rows, enc, (mem_checkedRecords_iff _ _ _ _).mpr
       ⟨fun i => ⟨parses i, hmatch i⟩, total⟩⟩
   · rintro ⟨rows, enc, admissible⟩
-    obtain ⟨hrow, total⟩ := (mem_wiringRecords_iff _ _ _ _).mp admissible
+    obtain ⟨hrow, total⟩ := (mem_checkedRecords_iff _ _ _ _).mp admissible
     exact ⟨rows, enc, fun i => (hrow i).1, fun i => (hrow i).2, total⟩
 
 /-- A bounded native execution whose primary output register is one. -/

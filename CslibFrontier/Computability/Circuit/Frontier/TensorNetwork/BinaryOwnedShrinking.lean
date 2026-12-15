@@ -62,7 +62,7 @@ noncomputable def termEvaluation :
     OwnedEvaluation N (step.outputNumbering.network term.network) step.place where
   read v old bits := term.evaluateWith (step.outputNumbering.nodes.symm v)
     (fun a _ u => old ((step.fiberEquiv v).symm u) (step.originalArguments N v u (a u)))
-    (fun a y m => partyMaps term.order (step.inputNetwork N).width term.degree_pos term.width
+    (fun a y m => partyMaps term.order (step.inputNetwork N).width term.width
       term.entry (extendArgs a) m.motif m.party
         (step.geometry.localMapInput term.width term.kept_pos
           (cyclicTag (tagNumbers (tagBits (2 ^ j)))) _
@@ -77,14 +77,14 @@ noncomputable def termEvaluation :
     let maps (a : step.geometry.FiberArgs (step.inputNetwork N).width step.layout physical)
         (y : step.geometry.LocalPrivateFields step.layout term.width physical)
         (m : step.geometry.LocalMap step.layout physical) :=
-      partyMaps term.order (step.inputNetwork N).width term.degree_pos term.width term.entry
+      partyMaps term.order (step.inputNetwork N).width term.width term.entry
         (extendArgs a) m.motif m.party
         (step.geometry.localMapInput term.width term.kept_pos
           (cyclicTag (tagNumbers (tagBits (2 ^ j)))) physical args y m)
     have hOld (a y u) : (step.geometry.inputTensor (step.inputNetwork N) u.val) (a u) =
         old a y u := rfl
     have physicalTensor : (step.outputNumbering.network term.network).tensor v bits =
-        packedTensor term.order (step.inputNetwork N).width term.degree_pos term.width
+        packedTensor term.order (step.inputNetwork N).width term.width
           term.kept_pos _ (step.geometry.inputTensor (step.inputNetwork N)) term.entry
           physical args := rfl
     have hEval := term.packedTensor_eq_evaluateWith physical args old maps hOld (fun _ _ _ => rfl)

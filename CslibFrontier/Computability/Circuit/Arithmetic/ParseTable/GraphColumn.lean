@@ -380,7 +380,7 @@ theorem exists_binary_column_of_signed_coefficient_closure {L₀ : Type*}
   let L := AlgebraicClosure (ZMod p)
   obtain ⟨j, P, _, hP⟩ := hpoint L
   obtain ⟨a, v, _, q, hq, _, ht, _, x, _, heq, hJ, _, _, hcenter⟩ :=
-    exists_compressed_graph_curve_nonsingular hn j P
+    exists_compressed_graph_curve_nonsingular j P
   let : q.IsPrime := hq.isPrime
   let : CommRing (Polynomial (graphChartEval L m s n j).range) := inferInstance
   let C₀ := Polynomial (graphChartEval L m s n j).range ⧸ q

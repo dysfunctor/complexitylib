@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Geometry.CAT0.PowerMidpoint
 public import CslibFrontier.Foundations.Geometry.CAT0.TableSubclass
+import CslibFrontier.Foundations.Geometry.CAT0.MidpointGrid
 
 /-!
 # Realizing power-realizable tables inside the power-realizable subclass

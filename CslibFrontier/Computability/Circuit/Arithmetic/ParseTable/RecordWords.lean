@@ -34,23 +34,6 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable
 
-section Wiring
-
-variable {n : ℕ} {A P : Type*} [Fintype A] [Fintype P]
-
-/-- The checked record arrays for the processor words supplied by a wiring. -/
-noncomputable abbrev wiringRecords (s : ℕ) (word : A → P → Fin n → Bool)
-    (ν : Param (n * 2) s n →₀ ℕ) :=
-  checkedRecords (fun a p => parseExponent (word a p)) ν
-
-/-- A wiring coefficient counts the accepted arrays before binary encoding. -/
-theorem coeff_wiringPolynomial (s : ℕ) (word : A → P → Fin n → Bool)
-    (ν : Param (n * 2) s n →₀ ℕ) :
-    (wiringPolynomial s word).coeff ν = (wiringRecords s word ν).card :=
-  coeff_contraction_eq_card_records (fun a p => parseExponent (word a p)) ν
-
-end Wiring
-
 namespace RecordWords
 
 variable {m s n : ℕ}
@@ -145,7 +128,7 @@ def Accepts (s w : ℕ) (word : A → P → Fin n → Bool) (ν : Param (n * 2) 
     (z : A × (P → Fin (2 * n - 1) → Fin 6 → BitString w)) : Prop :=
   (∀ i j, (decodeBits (n * 2) s n w (z.2 i j)).isSome) ∧
     (z.1, fun i j => (decodeBits _ s n w (z.2 i j)).getD (placeholder _ _ _)) ∈
-      wiringRecords s word ν
+      checkedRecords (fun a p => parseExponent (word a p)) ν
 
 /-- Admission of raw bit records supplies a decoded array satisfying all three wiring checks.
 Conversely any such array accounts for the original bit certificate. -/
@@ -154,7 +137,7 @@ theorem accepts_iff_encoded (w : ℕ) (word : A → P → Fin n → Bool)
     (z : A × (P → Fin (2 * n - 1) → Fin 6 → BitString w)) :
     Accepts s w word ν z ↔ ∃ rows : P → Fin (2 * n - 1) → Param (n * 2) s n,
       (∀ i j, encode (rows i j) = fun f => (BitString.equivFin w (z.2 i j f)).val) ∧
-        (z.1, rows) ∈ wiringRecords s word ν := by
+        (z.1, rows) ∈ checkedRecords (fun a p => parseExponent (word a p)) ν := by
   constructor
   · rintro ⟨hd, h⟩
     refine ⟨_, fun i j => encode_of_decode ?_, h⟩
@@ -172,7 +155,7 @@ the coefficient formula. In particular unused fields introduce no extra paths. -
 noncomputable def wiringEquiv (w : ℕ) (hm : n * 2 ≤ 2 ^ w) (hs : s < 2 ^ w)
     (word : A → P → Fin n → Bool)
     (ν : Param (n * 2) s n →₀ ℕ) :
-    ↥(wiringRecords s word ν) ≃ {z // Accepts s w word ν z} :=
+    ↥(checkedRecords (fun a p => parseExponent (word a p)) ν) ≃ {z // Accepts s w word ν z} :=
   let hn : n < 2 ^ w := by omega
   let hw (j : Fin (2 * n - 1)) : 1 < 2 ^ w := by have := j.isLt; omega
   let E (j : Fin (2 * n - 1)) := bitsEquiv w hm hs hn (hw j)
@@ -207,7 +190,7 @@ theorem coeff_eq_card_bit_records (w : ℕ) (hm : n * 2 ≤ 2 ^ w) (hs : s < 2 ^
     (word : A → P → Fin n → Bool)
     (ν : Param (n * 2) s n →₀ ℕ) :
     (wiringPolynomial s word).coeff ν = (Nat.card {z // Accepts s w word ν z} : ℤ) := by
-  rw [coeff_wiringPolynomial,
+  rw [wiringPolynomial, coeff_contraction_eq_card_records,
     ← Nat.card_congr (wiringEquiv w hm hs word ν)]
   simp
 

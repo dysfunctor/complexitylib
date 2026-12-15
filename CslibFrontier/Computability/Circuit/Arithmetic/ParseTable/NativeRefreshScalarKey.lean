@@ -157,7 +157,7 @@ theorem exec_digits {w : ℕ} (e : Entry S v) (baseAddr table counters dst : ℕ
   have lookup : mem (table + (key S v shape e).val) = (number e.parameter).val :=
     (hTableRead _).trans (tableWord_key S v shape number e)
   exact NativeScalar.exec_numbered_digits e.term (digits S v shape e) (number e.parameter)
-    baseAddr table counters dst mem (Nat.pow_pos (by decide : 0 < 2))
+    baseAddr table counters dst mem
     hCoords hTable hCounters hRead lookup
 
 end Cslib.RotationMap.NativeRefreshScalar

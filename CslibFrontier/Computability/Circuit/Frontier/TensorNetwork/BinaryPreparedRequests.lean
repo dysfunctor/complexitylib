@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedSourceGather
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedCDSource
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRefreshPaddingTape
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedMixedGather
 
 /-!

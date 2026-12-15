@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.ExteriorStar
+import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierRank
 
 /-!
 # Finite approximations to a site flag

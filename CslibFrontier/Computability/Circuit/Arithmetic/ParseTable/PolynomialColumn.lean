@@ -85,7 +85,7 @@ theorem exists_binary_column_of_polynomial_branch [Finite κ] (B : Module.Basis 
   refine ⟨u, hbound.trans ?_, ?_⟩
   · have hcard := Fintype.card_congr eParam
     rw [Fintype.card_fin] at hcard
-    have h := e.poleBound_tests_le B g hj ht hs hHilb H
+    have h := e.poleBound_tests_le B g hj ht.le hs hHilb H
     rw [hcard] at h
     exact Nat.mul_le_mul_left _ h
   · simpa only [hprod] using hcol

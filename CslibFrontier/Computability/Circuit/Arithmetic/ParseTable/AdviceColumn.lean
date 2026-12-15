@@ -63,7 +63,7 @@ theorem exists_binary_column_of_marked_graph_cut_budget
   have hp : outputFiberIdeal o (ιF ∘ c) ≠ ⊤ :=
     outputFiberIdeal_ne_top o (ιF ∘ c) P₀ (fun i => (hP₀ i).trans (hc i).symm)
   obtain ⟨ℓ, _, w, a, P, ho, hw, hfin, _⟩ :=
-    exists_advice_cut_curve_of_fiber_ideal hn ιF z hz hdim o c hgen _ Ideal.le_radical le_rfl
+    exists_advice_cut_curve_of_fiber_ideal ιF z hz hdim o c hgen _ Ideal.le_radical le_rfl
       (fun htop => hp (Ideal.radical_eq_top.mp htop)) (by
       intro r _ w π y hdep
       obtain ⟨P, hP, hv, hd⟩ := graphChart_projected_fiber_relation (n * 2) s n hn j ιF

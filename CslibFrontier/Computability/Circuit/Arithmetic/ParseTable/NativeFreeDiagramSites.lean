@@ -691,7 +691,8 @@ theorem card_wiringRecords_diagramWords_eq_freeCoefficientClock {R₀ : Type} [C
     rw [Equiv.symm_apply_apply]
   have hrec0 := card_wiringRecords_freeWord F₀ ν
   rw [← free_coeff_cast_eq_coefficientClock (R := R₀) F ν (by omega) hhigh hdeg hop hf hq
-    clock ht adviceC ha cap hmem cmpC controlC aluC, coeff_wiringPolynomial, Int.cast_natCast,
+    clock ht adviceC ha cap hmem cmpC controlC aluC, wiringPolynomial,
+    coeff_contraction_eq_card_records, Int.cast_natCast,
     hcard, hrec0]
   rfl
 

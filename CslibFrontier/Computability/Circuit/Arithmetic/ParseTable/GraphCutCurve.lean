@@ -109,7 +109,7 @@ point, using the original parse-table parameter index for every equation. -/
 
 /-- A rational point on any standard graph chart lies on a dominant curve from exactly the
 encoded weighted cuts when the coefficient field covers all component exclusions. -/
-theorem hasCompressedGraphCurve_of_card [Fintype (DegreeIndex m n)] (hn : 1 ≤ n)
+theorem hasCompressedGraphCurve_of_card [Fintype (DegreeIndex m n)]
     (j : Option (Param m s n)) (P : (graphChartEval k m s n j).range →ₐ[k] k) (v : Param m s n → k)
     (hcard : ∀ l < Fintype.card (Param m s n), ∀ a : Fin l → k,
       let I := span (Set.range (weightedCut (graphPointForms k m s n j P) cutExponent ∘ a))
@@ -125,7 +125,7 @@ theorem hasCompressedGraphCurve_of_card [Fintype (DegreeIndex m n)] (hn : 1 ≤ 
   have hgen : Algebra.adjoin k (Set.range (Sum.elim y z)) = ⊤ := by
     simpa only [Set.Sum.elim_range, z, EquivLike.range_comp, y] using
       adjoin_graphChart_coordinates k m s n j
-  obtain ⟨a, ha, p, hp, hpm, htr, hdim⟩ := exists_compressed_cut_curve_at_point hn P y z hz
+  obtain ⟨a, ha, p, hp, hpm, htr, hdim⟩ := exists_compressed_cut_curve_at_point P y z hz
     (trdeg_graphChart_le k m s n j) hgen (v ∘ E.symm) hcard
   refine ⟨a ∘ E, ?_⟩
   let D := weightedCut (graphPointForms k m s n j P) cutExponent ∘ a
@@ -143,10 +143,10 @@ theorem hasCompressedGraphCurve_of_card [Fintype (DegreeIndex m n)] (hn : 1 ≤ 
 
 /-- In particular, over an infinite field every rational graph point admits the finite
 compressed cut intersection and its deformed curve for every displacement. -/
-theorem hasCompressedGraphCurve_of_infinite [Infinite k] [Fintype (DegreeIndex m n)] (hn : 1 ≤ n)
+theorem hasCompressedGraphCurve_of_infinite [Infinite k] [Fintype (DegreeIndex m n)]
     (j : Option (Param m s n)) (P : (graphChartEval k m s n j).range →ₐ[k] k)
     (v : Param m s n → k) : HasCompressedGraphCurve k m s n j P v := by
-  apply hasCompressedGraphCurve_of_card k m s n hn j P v
+  apply hasCompressedGraphCurve_of_card k m s n j P v
   intro l hl a
   rw [ENat.card_eq_top_of_infinite]
   exact ENat.natCast_lt_top _
@@ -168,6 +168,6 @@ theorem exists_prime_with_compressed_graph_curve {L : Type*} [Field L] [CharZero
   obtain ⟨p, hp, hb, hpE, hpoint⟩ := exists_prime_with_graph_point m s n E hn hE c hc
   refine ⟨p, hp, hb, hpE, fun K _ _ _ => ?_⟩
   obtain ⟨j, ξ, _, hc⟩ := hpoint K
-  exact ⟨j, ξ, hc, hasCompressedGraphCurve_of_infinite K m s n hn j ξ⟩
+  exact ⟨j, ξ, hc, hasCompressedGraphCurve_of_infinite K m s n j ξ⟩
 
 end Cslib.Circuits.Arithmetic.ParseTable

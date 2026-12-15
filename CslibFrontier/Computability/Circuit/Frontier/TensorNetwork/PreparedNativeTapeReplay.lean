@@ -115,7 +115,7 @@ theorem tapeReplay_exec {w : ℕ} (hr : 0 < r) (actor : Actor r)
       exact (agrees a ha).trans (preserved a hg hp hf)
   obtain ⟨checked, checkRun, bit, accept, counts, checkFrame⟩ :=
     NativeReplay.exec eval v bank h bits replay actor L claim prepared.mem hCounters hClaimEnd
-      hEnd hOne hr
+      hEnd hOne
       (hClaim.trans (by omega)) (fun row inRows m agree => hActors row inRows m (inputs m agree))
       frames hCap
   obtain ⟨y, run, view⟩ := Frames.append_exec prepareRun checkRun
@@ -154,7 +154,7 @@ theorem tapeReplayTicks_le (fieldWidth paddedWidth rowClock : ℕ)
     omega
   have combine : 7 * (r * replay.rows.length) + (rowClock + 2 * r + 5) * replay.rows.length =
       (rowClock + 9 * r + 5) * replay.rows.length := by ring
-  rw [Checked.ticks_eq, NativeOccurrenceReplay.ticks_eq]
+  unfold Checked.ticks NativeOccurrenceReplay.ticks
   omega
 
 end Cslib.Circuits.Frontier.ShrinkPacking.PreparedContraction

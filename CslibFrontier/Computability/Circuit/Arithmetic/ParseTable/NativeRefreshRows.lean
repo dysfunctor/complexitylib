@@ -120,7 +120,7 @@ theorem rows_exec {w u k extra : ℕ} (L : RowsLayout extra) (shape : Shape S v 
       ((hTableRead _).trans (tableWord_key S v shape number (entry i)))
   obtain ⟨b, lookup, hEntries, secondFrame⟩ := NativeScalarRows.exec_columns L.lookup 1 0
     (fun i => (entry i).term.val) (fun i => (entry i).term) (fun i => digits S v shape (entry i))
-    (fun i => number (entry i).parameter) z.mem (Nat.pow_pos (by decide : 0 < 2))
+    (fun i => number (entry i).parameter) z.mem
     (fun _ => by simp only [one_mul, Nat.add_zero])
     (hNumbers.trans ((Nat.le_add_right ..).trans hRows)) hRows
     (hTable.trans ((Nat.le_add_right ..).trans hRows)) hOutput hCounters numeric hRead tableCell

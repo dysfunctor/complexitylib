@@ -34,7 +34,6 @@ theorem hilbertFunction_le_of_jacobian (g : ι → MvPolynomial (Option ι) k) {
     e.hilbertFunction N ≤ (d + 1) ^ (Fintype.card ι + 1) * (N + Fintype.card ι + 1) := by
   let := e.constants.toAlgebra
   unfold hilbertFunction
-  rw [LaurentSeries.coordinateFiltration]
   apply curve_filtration_le_linear e.values g hd
   · intro i
     exact (e.evaluate_polynomialAmbient _).symm.trans (hg i)
@@ -54,7 +53,7 @@ theorem poleBound_tests_le_of_jacobian [Finite k] {β : Type*} [Fintype β]
       (LaurentSeries.derivative κ e.parameter / e.jacobian (polynomialAmbient ∘ g))) ≤
         max 1 ((d + 1) ^ (Fintype.card ι + 1) *
           ((Fintype.card ι + 2) * H + ∑ j, (g j).totalDegree)) := by
-  apply e.poleBound_tests_le B g hJ ht hs (C := (d + 1) ^ (Fintype.card ι + 1) *
+  apply e.poleBound_tests_le B g hJ ht.le hs (C := (d + 1) ^ (Fintype.card ι + 1) *
     (Fintype.card ι + 1)) _ H
   intro N
   simpa only [← Nat.mul_add, Nat.add_assoc] using e.hilbertFunction_le_of_jacobian g hd hg hJ N

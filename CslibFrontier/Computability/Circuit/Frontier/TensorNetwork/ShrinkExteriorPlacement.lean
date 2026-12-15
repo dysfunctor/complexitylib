@@ -61,13 +61,13 @@ def AgreeAt (first : Bool) (v : Position X T L) (w : Dart X T L d → ℕ)
 
 /-- Each party's actual exterior field uses only old half-wires placed at that site.
 This includes AB slices crossing the boundaries between consecutive thick wires. -/
-theorem exterior_congr_at (hd : 0 < d) (first : Bool) (w : Dart X T L d → ℕ)
+theorem exterior_congr_at (first : Bool) (w : Dart X T L d → ℕ)
     (s s' : (e : Dart X T L d) → BitString (w e))
     (t t' : (z : Dart X T L d) → BitString (w (G.move.symm z)))
     (b : Bundle X T L d) (i : Fin (3 * quarter d)) (p : Party)
     (agree : AgreeAt (G := G) first (G.roleSite first (O.motif b i).val (site first p)) w
       s s' t t') :
-    O.exterior w hd s t b i p = O.exterior w hd s' t' b i p := by
+    O.exterior w s t b i p = O.exterior w s' t' b i p := by
   let m := (O.motif b i).val
   let v := G.roleSite first m (site first p)
   let incoming (tt : (z : Dart X T L d) → BitString (w (G.move.symm z))) (e : Dart X T L d) :

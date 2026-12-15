@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EntryCheck
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EntryWordRAM
 public import CslibFrontier.Computability.WordRAM.ExactMemoryWindow.BoolCall
-import CslibFrontier.Computability.WordRAM.Multiword.Exact.Core
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
@@ -198,53 +197,8 @@ theorem exists_rawTorusEntry_wordRAM :
             a.accepts.toNat ticks :=
   computableInPolyTime_RawTorusEntry_accepts.exists_exactWordRAM_bool
 
-/-- The same raw checker runs as a local register block in a polynomial scratch window.
-The surrounding program's memory is preserved at every address outside that window. -/
-theorem exists_rawTorusEntry_scratch :
-    ∃ (r : ℕ) (c : Cslib.WordRAM.Code .exact (r + 2)) (out : Fin (r + 2)) (T L : ℕ → ℕ),
-      PolynomiallyBounded T ∧ PolynomiallyBounded L ∧
-      ∀ (a : RawTorusEntry) W b (x : Cslib.WordRAM.Data (r + 2)),
-        let n := (encRawTorusEntry a).length
-        let input := (encRawTorusEntry a).map Bool.toNat
-        Cslib.WordRAM.Fits W (b + L n) →
-        x.regs Cslib.WordRAM.ExactMemoryWindow.base = b →
-        (∀ i : Fin r, x.regs (i.castAdd 2) = 0) →
-        (∀ j < L n, x.mem (b + j) = (Cslib.WordRAM.Data.init input : Cslib.WordRAM.Data r).mem j) →
-        ∃ y, Cslib.WordRAM.ExecWithin W c x y (T n) ∧ y.regs out = a.accepts.toNat ∧
-          ∀ j, j < b ∨ b + L n ≤ j → y.mem j = x.mem j :=
-  by
-    obtain ⟨r, c, out, T, L, hT, hL, run⟩ :=
-      computableInPolyTime_RawTorusEntry_accepts.exists_exactWordRAM_bool_window
-    exact ⟨r, c, out, T, L, hT, hL, fun a W b x hfit => run a W b x hfit.le⟩
-
-/-- A uniform upper bound on the raw input length gives one fixed scratch reservation
-and clock for every query satisfying that bound. -/
-theorem exists_rawTorusEntry_scratch_of_length_le :
-    ∃ (r : ℕ) (c : Cslib.WordRAM.Code .exact (r + 2)) (out : Fin (r + 2)) (T L : ℕ → ℕ),
-      PolynomiallyBounded T ∧ PolynomiallyBounded L ∧
-      ∀ (a : RawTorusEntry) (U W b : ℕ) (x : Cslib.WordRAM.Data (r + 2)),
-        let input := (encRawTorusEntry a).map Bool.toNat
-        (encRawTorusEntry a).length ≤ U →
-        Cslib.WordRAM.Fits W (b + L U) →
-        x.regs Cslib.WordRAM.ExactMemoryWindow.base = b →
-        (∀ i : Fin r, x.regs (i.castAdd 2) = 0) →
-        (∀ j < L U, x.mem (b + j) = (Cslib.WordRAM.Data.init input : Cslib.WordRAM.Data r).mem j) →
-        ∃ y, Cslib.WordRAM.ExecWithin W c x y (T U) ∧ y.regs out = a.accepts.toNat ∧
-          ∀ j, j < b ∨ b + L U ≤ j → y.mem j = x.mem j := by
-  obtain ⟨r, code, out, T, L, hT, hL, he⟩ := exists_rawTorusEntry_scratch
-  obtain ⟨c, d, hbound⟩ := exists_timeSpace_bound hT hL
-  let limit := fun n : ℕ => c * (n + 1) ^ d
-  have hlimit : PolynomiallyBounded limit := .of_forall_le c d fun _ => le_rfl
-  refine ⟨r, code, out, limit, limit, hlimit, hlimit, ?_⟩
-  intro a U W b x input hU hfit hbase hzero hmem
-  obtain ⟨ht, hl⟩ := hbound hU
-  obtain ⟨y, hy, hout, hframe⟩ := he a W b x (hfit.of_le (Nat.add_le_add_left hl b))
-    hbase hzero (fun j hj => hmem j (hj.trans_le hl))
-  exact ⟨y, hy.mono ht, hout, fun j hj =>
-    hframe j (hj.imp_right ((Nat.add_le_add_left hl b).trans ·))⟩
-
-/-- The public caller may reuse the register bank. Resetting it is part of the
-native instruction budget, and the entire calculation stays inside the reserved window. -/
+/-- A uniform input length bound gives a fixed scratch reservation and clock.
+The window program initializes its own registers and preserves all outside memory. -/
 theorem exists_rawTorusEntry_scratch_call :
     ∃ (r : ℕ) (code : Cslib.WordRAM.Code .exact (r + 2)) (out : Fin (r + 2)) (T L : ℕ → ℕ),
       PolynomiallyBounded T ∧ PolynomiallyBounded L ∧
@@ -256,24 +210,18 @@ theorem exists_rawTorusEntry_scratch_call :
         (∀ j < L U, x.mem (b + j) = (Cslib.WordRAM.Data.init input : Cslib.WordRAM.Data r).mem j) →
         ∃ y, Cslib.WordRAM.ExecWithin W code x y (T U) ∧ y.regs out = a.accepts.toNat ∧
           ∀ j, j < b ∨ b + L U ≤ j → y.mem j = x.mem j := by
-  obtain ⟨r, code, out, T, L, hT, hL, he⟩ := exists_rawTorusEntry_scratch_of_length_le
-  let bank := List.ofFn (Fin.castAdd 2 : Fin r → Fin (r + 2))
-  refine ⟨r, .seq (Cslib.WordRAM.Multiword.Exact.clearCode bank) code, out,
-    fun U => bank.length + T U, L, (PolynomiallyBounded.const bank.length).add hT, hL, ?_⟩
+  obtain ⟨r, code, out, T, L, hT, hL, he⟩ :=
+    computableInPolyTime_RawTorusEntry_accepts.exists_exactWordRAM_bool_window
+  obtain ⟨c, d, hbound⟩ := exists_timeSpace_bound hT hL
+  let limit := fun n : ℕ => c * (n + 1) ^ d
+  have hlimit : PolynomiallyBounded limit := .of_forall_le c d fun _ => le_rfl
+  refine ⟨r, code, out, limit, limit, hlimit, hlimit, ?_⟩
   intro a U W b x input hU hfit hbase hmem
-  obtain ⟨y, hy, zero, hm, keep⟩ :=
-    Cslib.WordRAM.Multiword.Exact.exec_clearCode (w := W) bank x
-  have hb : y.regs Cslib.WordRAM.ExactMemoryWindow.base =
-      x.regs Cslib.WordRAM.ExactMemoryWindow.base := by
-    apply keep
-    intro h
-    obtain ⟨i, hi⟩ := List.mem_ofFn.mp h
-    exact i.isLt.ne (congrArg Fin.val hi)
-  have hr (i : Fin r) : y.regs (i.castAdd 2) = 0 :=
-    zero _ (List.mem_ofFn.mpr ⟨i, rfl⟩)
-  obtain ⟨z, hz, hout, hframe⟩ := he a U W b y hU hfit (hb.trans hbase) hr
-    (fun j hj => (congrFun hm (b + j)).trans (hmem j hj))
-  exact ⟨z, hy.seq hz, hout, fun j hj => (hframe j hj).trans (congrFun hm j)⟩
+  obtain ⟨ht, hl⟩ := hbound hU
+  obtain ⟨y, hy, hout, hframe⟩ := he a W b x (hfit.of_le (Nat.add_le_add_left hl b)).le
+    hbase (fun j hj => hmem j (hj.trans_le hl))
+  exact ⟨y, hy.mono ht, hout, fun j hj =>
+    hframe j (hj.imp_right ((Nat.add_le_add_left hl b).trans ·))⟩
 
 /-- A per-axis word passes exactly when it is a canonical nonzero residue vector
 and the support check returns an exponent fitting the powering wires. -/

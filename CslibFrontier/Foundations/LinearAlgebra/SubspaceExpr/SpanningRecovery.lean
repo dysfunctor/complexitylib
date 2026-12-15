@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierThreshold
 import Mathlib.LinearAlgebra.Finsupp.VectorSpace
+import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierRank
+import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierSubmodFamily
 
 /-!
 # Recovery for spanning supplier lists

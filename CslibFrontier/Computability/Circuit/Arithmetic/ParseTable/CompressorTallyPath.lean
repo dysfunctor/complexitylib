@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeEn
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.FlatEndpoint
-import CslibFrontier.Computability.WordRAM.Multiword.Exact.Core
 import CslibFrontier.Computability.WordRAM.ScratchInput
 import CslibFrontier.Computability.WordRAM.ExactMemoryWindow.BoolCall
 import CslibFrontier.Foundations.Data.BitString.Binary
@@ -121,15 +120,13 @@ private theorem exists_exactWordRAM_bool_frame {α : Type*} {f : α → Bool} {e
   obtain ⟨r, evaluate, out, T, S, hT, hS, hevaluate⟩ := h.exists_exactWordRAM_bool_window
   let reserve (n : ℕ) := S n + n + 1
   let span (n : ℕ) := n + 1 + reserve n
-  let bank := List.ofFn (Fin.castAdd 2 : Fin r → Fin (r + 2))
-  let time (n : ℕ) := (9 * reserve n + 8) + (1 + (bank.length + T n))
+  let time (n : ℕ) := (9 * reserve n + 8) + (1 + T n)
   let ib : Fin 8 → Fin (8 + (r + 2)) := Fin.castAdd (r + 2)
   let eb : Fin (r + 2) → Fin (8 + (r + 2)) := Fin.natAdd 8
   let code (start n : ℕ) :=
     let dst := start + n + 1
     ((ScratchInput.fromAddresses start dst (reserve n)).rename ib).seq
-      (((Code.op (.const ExactMemoryWindow.base dst)).seq
-        ((Multiword.Exact.clearCode bank).seq evaluate)).rename eb)
+      (((Code.op (.const ExactMemoryWindow.base dst)).seq evaluate).rename eb)
   refine ⟨8 + (r + 2), code, eb out, time, span, ?_, ?_, ?_, ?_, ?_⟩
   · unfold time reserve
     fun_prop
@@ -159,29 +156,17 @@ private theorem exists_exactWordRAM_bool_frame {α : Type*} {f : α → Bool} {e
     have hBase : Fits w dst := hDst.of_le (Nat.le_add_right _ _)
     have hSetup : ExecWithin (B := .exact) w (.op (.const ExactMemoryWindow.base dst))
         (y.comap eb) yy 1 := ExecWithin.const hBase
-    obtain ⟨z, hz, zero, hm, keep⟩ := Multiword.Exact.exec_clearCode (w := w) bank yy
-    have hKeepBase : z.regs ExactMemoryWindow.base = dst := by
-      rw [keep, show yy.regs ExactMemoryWindow.base = dst by simp [yy]]
-      intro h
-      obtain ⟨i, hi⟩ := List.mem_ofFn.mp h
-      exact i.isLt.ne (congrArg Fin.val hi)
-    have hRegs (i : Fin r) : z.regs (i.castAdd 2) = 0 :=
-      zero _ (List.mem_ofFn.mpr ⟨i, rfl⟩)
     have hge : S n ≤ reserve n := by dsimp [reserve]; omega
-    obtain ⟨v, hv, hOut, hKeep⟩ := hevaluate a w dst z
+    obtain ⟨v, hv, hOut, hKeep⟩ := hevaluate a w dst yy
       (hDst.of_le (Nat.add_le_add_left hge dst)).le
-      hKeepBase hRegs (fun j hj => by
-        rw [congrFun hm (dst + j)]
+      (by simp [yy]) (fun j hj => by
         change y.mem (dst + j) = _
         rw [hym, ScratchInput.installPrefix_read (hj.trans_le hge)]
         rfl)
     have hEval : ∃ v, ExecWithin w
-        ((Code.op (.const ExactMemoryWindow.base dst)).seq
-          ((Multiword.Exact.clearCode bank).seq evaluate)) (y.comap eb) v
-          (1 + (bank.length + T n)) ∧
+        ((Code.op (.const ExactMemoryWindow.base dst)).seq evaluate) (y.comap eb) v (1 + T n) ∧
         v.regs out = (f a).toNat ∧ (∀ j, j < dst ∨ dst + S n ≤ j → v.mem j = y.mem j) := by
-      exact ⟨v, hSetup.seq (hz.seq hv), hOut,
-        fun j hj => (hKeep j hj).trans (congrFun hm j)⟩
+      exact ⟨v, hSetup.seq hv, hOut, hKeep⟩
     obtain ⟨u, hu, huPost, _⟩ := ExecWithin.rename_post
       (Fin.natAdd_injective (r + 2) 8) hEval
     refine ⟨u, hy.seq hu, huPost.1, ?_⟩

@@ -129,17 +129,17 @@ theorem localTable_eq_localMaps
 open scoped Classical in
 /-- The actual packed tensor is a sum over its own old and private fields.
 Each factor uses the old vertex or party occurrence given by its address. -/
-theorem packedTensor_eq_localMaps (O : G.BundleOrder) (w : Dart X T L d → ℕ) (hd : 0 < d)
+theorem packedTensor_eq_localMaps (O : G.BundleOrder) (w : Dart X T L d → ℕ)
     (original : (u : OldPosition X T L d) → G.OldArgs w u → R)
     (F : (m : G.Motif) → (p : Party) → BitString (targetWidth (O.demandAt w m) p) →
       SourceFields (width m) p → R) :
     letI := fiberEnumeration (G := G) (w := w) first v
-    packedTensor O w hd width pos next original F v z =
+    packedTensor O w width pos next original F v z =
       contractLocalFactors
         (fun (a : G.FiberArgs w first v) (_ : G.LocalPrivateFields first width v)
           (u : {u // G.relocate first u = v}) => original u.val (a u))
         (fun a y (m : G.LocalMap first v) =>
-          partyMaps O w hd width F (extendArgs a) m.motif m.party
+          partyMaps O w width F (extendArgs a) m.motif m.party
             (G.localMapInput width pos next v z y m)) := by
   classical
   unfold packedTensor contractLocalFactors
@@ -152,8 +152,6 @@ structure PackedTerm (G : Geometry X T L d) (N : G.InputNetwork R)
     (first : Bool) (out : ℕ) (next : Equiv.Perm T) where
   /-- The bundle order used when reading the original demand arguments. -/
   order : G.BundleOrder
-  /-- The incoming degree is positive. -/
-  degree_pos : 0 < d
   /-- The announced supply fields of each motif. -/
   width : G.Motif → Supply → ℕ
   /-- Every shared field has a positive number of subdivisions. -/
@@ -171,7 +169,7 @@ variable {G} {N : G.InputNetwork R} {next : Equiv.Perm T}
 def network : WidthNetwork (G.paddedEnd (out := out) next first true)
     (G.paddedEnd next first false) R :=
   WidthNetwork.ofLocal (G.paddedWidth term.width)
-    (packedTensor term.order N.width term.degree_pos term.width term.kept_pos next
+    (packedTensor term.order N.width term.width term.kept_pos next
       (G.inputTensor N) term.entry)
 
 open scoped Classical in
@@ -196,15 +194,15 @@ theorem packedTensor_eq_evaluateWith (v : Position X T L)
     (maps : G.FiberArgs N.width first v → G.LocalPrivateFields first term.width v →
       G.LocalMap first v → R)
     (ho : ∀ a y u, G.inputTensor N u.val (a u) = old a y u)
-    (hm : ∀ a y m, partyMaps term.order N.width term.degree_pos term.width term.entry
+    (hm : ∀ a y m, partyMaps term.order N.width term.width term.entry
         (extendArgs a) m.motif m.party (G.localMapInput term.width term.kept_pos next v z y m) =
       maps a y m) :
-    packedTensor term.order N.width term.degree_pos term.width term.kept_pos next
+    packedTensor term.order N.width term.width term.kept_pos next
       (G.inputTensor N) term.entry v z = term.evaluateWith v old maps := by
   classical
   let := fiberEnumeration (G := G) (w := N.width) first v
   exact (G.packedTensor_eq_localMaps term.width term.kept_pos next v z
-    term.order N.width term.degree_pos (G.inputTensor N) term.entry).trans
+    term.order N.width (G.inputTensor N) term.entry).trans
     (contractLocalFactors_congr ho hm)
 
 end PackedTerm

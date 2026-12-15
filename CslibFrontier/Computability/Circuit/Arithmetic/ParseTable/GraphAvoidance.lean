@@ -91,7 +91,7 @@ theorem hasDominantCurve_of_finite_graph_weightedCuts [Fintype (DegreeIndex m n)
 /-- A rational point on any chart has a curve from exactly the compressed weighted
 cuts whose time-dominant component avoids the boundary at its generic point. -/
 theorem exists_compressed_graph_curve_off_boundary [Infinite k] [Fintype (DegreeIndex m n)]
-    (hn : 1 ≤ n) (j : Option (Param m s n)) (P : (graphChartEval k m s n j).range →ₐ[k] k) :
+    (j : Option (Param m s n)) (P : (graphChartEval k m s n j).range →ₐ[k] k) :
     let R := ↥(graphChartEval k m s n j).range
     letI : CommRing (Polynomial R) := inferInstance
     ∃ (a v : Param m s n → k),
@@ -104,7 +104,7 @@ theorem exists_compressed_graph_curve_off_boundary [Infinite k] [Fintype (Degree
           Transcendental k (Ideal.Quotient.mk p (Polynomial.X : Polynomial R)) ∧
           Algebra.trdeg k (Polynomial R ⧸ p) = 1 ∧
           Polynomial.C (graphChartBoundary j) ∉ p := by
-  obtain ⟨a, hfin, _⟩ := hasCompressedGraphCurve_of_infinite k m s n hn j P (fun _ => 0)
+  obtain ⟨a, hfin, _⟩ := hasCompressedGraphCurve_of_infinite k m s n j P (fun _ => 0)
   let D := weightedCut (graphPointForms k m s n j P) cutExponent ∘ a
   obtain ⟨v, hv⟩ := exists_graph_displacement_avoiding j D
     (Polynomial.C_ne_zero.mpr (graphChartBoundary_ne_zero j))

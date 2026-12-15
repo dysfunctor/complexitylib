@@ -18,7 +18,7 @@ import CslibFrontier.Foundations.Analysis.PositiveLinearMap.RootMeanSquare
 
 **[OpenAI2026HamiltonianPermanent, Lemma 6.3].** Smoothing a placement of words by resampling
 (`Cslib.CAT0.Smoothing.smooth`) does not increase the mean squares of its one-coordinate profiles
-(`Cslib.CAT0.GridLaw.profE_energy_smooth_le`, `Cslib.CAT0.GridLaw.V_one_smooth_le`), bounds
+(`Cslib.CAT0.GridLaw.profE_energy_smooth_le`), bounds
 their `(2 + η)`-th moments (`Cslib.CAT0.GridLaw.profE_moment_smooth_le`) and keeps most of the pair
 variance (`Cslib.CAT0.GridLaw.sqrt_pv_univ_le_smooth`).
 
@@ -34,7 +34,7 @@ graphs.
 
 ## Main results
 
-* `Cslib.CAT0.GridLaw.profE_energy_smooth_le`, `Cslib.CAT0.GridLaw.V_one_smooth_le`,
+* `Cslib.CAT0.GridLaw.profE_energy_smooth_le`,
   `Cslib.CAT0.GridLaw.profE_moment_smooth_le`, `Cslib.CAT0.GridLaw.sqrt_pv_univ_le_smooth`.
 
 ## References
@@ -67,20 +67,6 @@ theorem profE_energy_smooth_le (hK' : 0 < K') (w : A → A → ℝ) (hw : ∀ a 
   exact Finset.sum_le_sum fun a _ => Finset.sum_le_sum fun b _ =>
     mul_le_mul_of_nonneg_left
       (expect_dist_smooth_update_sq_le (K := K) (K' := K') (by omega) f i a b) (hw a b)
-
-omit [DecidableEq A] [Nonempty A] in
-/-- **Smoothing does not increase `V₁`.** -/
-theorem V_one_smooth_le (hK' : 0 < K') (f : (Fin p → A) → Y) :
-    (single hY (smooth K K' f)).V 1 ≤ (single hY f).V 1 := by
-  rw [V_one_eq_profE, V_one_eq_profE, profE_single, profE_single]
-  refine Finset.expect_le_expect fun i _ => ?_
-  rw [Finset.expect_comm, Finset.expect_comm (s := univ) (t := univ)
-    (f := fun x a => 𝔼 b, prof f i x a b ^ 2)]
-  refine Finset.expect_le_expect fun a _ => ?_
-  rw [Finset.expect_comm, Finset.expect_comm (s := univ) (t := univ)
-    (f := fun x b => prof f i x a b ^ 2)]
-  exact Finset.expect_le_expect fun b _ =>
-    expect_dist_smooth_update_sq_le (K := K) (K' := K') (by omega) f i a b
 
 omit [DecidableEq A] [Nonempty A] in
 /-- **Moments of the smoothed profiles.** -/
@@ -226,7 +212,6 @@ theorem false_of_graphs {ι : Type*} (X : ι → Type) [∀ i, MetricSpace (X i)
     exact hN.trans (Nat.cast_le.mpr hNA)
   obtain ⟨hsize, hmargin⟩ := max_le_iff.mp hℓ
   set c₃ : ℝ := n ^ 3 * Fintype.card Dg
-  have hc₃ : 0 < c₃ := by positivity
   set h₀ := ℓ / (8 * C₂ * (1 + L))
   have budget : b + 2 ≤ h₀ / 16 := by
     unfold h₀
@@ -261,20 +246,9 @@ theorem false_of_graphs {ι : Type*} (X : ι → Type) [∀ i, MetricSpace (X i)
     rw [this]
     linarith only [sq_nonneg (1 - keep ^ 2), hη0]
   set Mq : ℝ := n ^ 2 * c₃ ^ ((2 + η) / 2)
-  have hMq : 0 ≤ Mq := by positivity
-  set R := (Mq + 1) ^ (1 / η)
-  have hR : 0 < R := by positivity
-  have hRη : R ^ (2 + η - 2) = Mq + 1 := by
-    rw [add_sub_cancel_left, ← Real.rpow_mul (by positivity), one_div_mul_cancel hη0.ne',
-      Real.rpow_one]
-  have hp : b * 1 + 1 + Mq / R ^ (2 + η - 2) < h₀ / 4 / 4 := by
-    rw [hRη]
-    have : Mq / (Mq + 1) < 1 := (div_lt_one (by positivity)).mpr (lt_add_one _)
-    linarith only [this, budget]
-  -- the placements
-  refine false_of_placements (M := M) (energyW G) (energyW_nonneg G) (C₀ := b) (κ := 1)
-    (R := R) (q := 2 + η) (h := h₀ / 4) (C := c₃) (E₀ := 1) (Mq := Mq) hb one_pos hR
-    (by linarith) hc₃.le (by positivity) hp (fun p hp0 => ?_) (fun ρ hρ => hpow ρ hρ hρ.nonneg) heuc
+  refine false_of_placements (M := M) (energyW G) (energyW_nonneg G) (C₀ := b)
+    (q := 2 + η) (h := h₀ / 4) (E₀ := 1) (Mq := Mq) hb (by linarith only [hη0])
+    (by linarith only [budget]) (fun p hp0 => ?_) (fun ρ hρ => hpow ρ hρ hρ.nonneg) heuc
   have : NeZero p := ⟨hp0.ne'⟩
   obtain ⟨k, g, hg⟩ := exists_large_ratio (p := p) G hno hsize
   rw [mul_div_assoc] at hg
@@ -284,7 +258,7 @@ theorem false_of_graphs {ι : Type*} (X : ι → Type) [∀ i, MetricSpace (X i)
   have singletons (i : Fin p) : pv f' {i} ≤ c₃ := by
     simpa only [hE', mul_one] using pv_singleton_le G hG f' i
   -- smooth
-  refine ⟨Y', inferInstance, hY', Smoothing.smooth K 1 f', ?_, ?_, ?_, ?_⟩
+  refine ⟨Y', inferInstance, hY', Smoothing.smooth K 1 f', ?_, ?_, ?_⟩
   · -- the pair variance
     have hs := sqrt_pv_univ_le_smooth (K := K) one_pos f'
     have hd : (1 - keep) * ∑ i, pv f' {i} ≤ p * h₀ / 16 := by
@@ -302,11 +276,6 @@ theorem false_of_graphs {ι : Type*} (X : ι → Type) [∀ i, MetricSpace (X i)
     rw [← Real.sqrt_le_sqrt_iff (pv_nonneg _ _), ← mul_div_assoc,
       Real.sqrt_div (by positivity), show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
     linarith only [hs, Real.sqrt_le_sqrt hpv'.le, hsd]
-  · -- `V₁`
-    refine (V_one_smooth_le hY' one_pos f').trans ?_
-    rw [V_one_eq_profE, profE_single]
-    exact Finset.expect_le Finset.univ_nonempty fun i _ => by
-      simpa only [pv_singleton_eq] using singletons i
   · -- the energy
     refine (profE_energy_smooth_le hY' one_pos (energyW G) (energyW_nonneg G) f').trans
       (le_of_eq ?_)

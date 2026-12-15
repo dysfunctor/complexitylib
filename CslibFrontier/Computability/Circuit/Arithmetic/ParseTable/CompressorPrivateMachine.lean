@@ -25,7 +25,7 @@ import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorS
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorScalarScatter
 import all CslibFrontier.Computability.WordRAM.StridedColumn
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PayloadWidthCheck
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordLeafProcessor
+import all CslibFrontier.Computability.WordRAM.ClearExact
 import all CslibFrontier.Computability.WordRAM.ArrayCompare
 import all CslibFrontier.Computability.WordRAM.RecordTally
 import all CslibFrontier.Computability.WordRAM.PackedFieldScan

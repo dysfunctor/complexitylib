@@ -370,11 +370,14 @@ theorem mixed_exec {w k : ℕ} (L : Layout) (xs : List (MixedOccurrence k))
         mem (L.counters + e.val) + mixedCount xs e) ∧
       ∀ a, a < L.inputsEnd ∨ L.counters + k ≤ a → y.mem a = mem a := by
   obtain ⟨ready, words⟩ := replay_inputs L xs mem hReady hImages hWords
+  have hFit : Fits w (L.frames + 377 * xs.length) :=
+    hEnd.of_le (hFrames.trans (hOrder.trans (Nat.le_add_right ..)))
   obtain ⟨y, run, bit, accept, counts, frame⟩ :=
-    NativeOccurrenceReplay.exec shrinkActor L.replay (xs.map shrinkRow) mem hOrder hEnd
-      (by rw [List.length_map]; exact hFrames) (by decide) ready words
+    NativeOccurrenceReplay.exec shrinkActor L.replay (xs.map shrinkRow) mem
+      (by rw [List.length_map]; exact hFit)
+      (by rw [List.length_map]; exact hFrames) ready words
       (fun e => by rw [List.map_map]; exact hCap e)
-  simp only [List.length_map, NativeOccurrenceReplay.ticks_eq, List.map_map] at run
+  simp only [List.length_map, NativeOccurrenceReplay.ticks, List.map_map] at run
   rw [List.forall_mem_map] at accept
   simp only [NativeOccurrenceReplay.count, List.map_map] at counts
   exact ⟨y, run, bit, accept, counts, frame⟩
@@ -470,10 +473,10 @@ theorem mixed_exec {w k : ℕ} (L : Layout) (claim : ℕ) (xs : List (MixedOccur
   obtain ⟨ready, words⟩ := replay_inputs L xs mem hReady hImages hWords
   obtain ⟨y, run, bit, accept, counts, frame⟩ :=
     NativeOccurrenceReplay.Checked.exec shrinkActor L.replay claim (xs.map shrinkRow) mem
-      hOrder hClaim hEnd hOne (by rw [List.length_map]; exact hFrames) (by decide) ready words
+      hOrder hClaim hEnd hOne (by rw [List.length_map]; exact hFrames) ready words
       (by rw [List.map_map]; exact hCap)
-  simp only [List.length_map, NativeOccurrenceReplay.Checked.ticks_eq,
-    NativeOccurrenceReplay.ticks_eq, List.map_map] at run
+  simp only [List.length_map, NativeOccurrenceReplay.Checked.ticks,
+    NativeOccurrenceReplay.ticks, List.map_map] at run
   simp only [List.forall_mem_map, NativeOccurrenceReplay.count, List.map_map] at accept counts
   exact ⟨y, run, bit, accept, counts, frame⟩
 

@@ -91,8 +91,8 @@ rows determines each layout and each child width independently of the input tens
 theorem physical_children_words_widthOnly {K X T L : Type} [Field K] [AddGroup T]
     {d count : ℕ} {G : Geometry X T L d} [Fintype X] [Fintype T] [Fintype L]
     [DecidableEq X] [DecidableEq T] [DecidableEq L] (S : ShrinkGrid K)
-    {j : ℕ} (hd : 0 < d) (O : G.BundleOrder)
-    (w : Dart X T L d → ℕ) (expands : S.Expands O w hd) (pad : Equiv.Perm T)
+    {j : ℕ} (O : G.BundleOrder)
+    (w : Dart X T L d → ℕ) (expands : S.Expands O w) (pad : Equiv.Perm T)
     (num : Fin count ≃ G.Motif)
     (pos : ∀ e, 0 < slotCount (2 ^ (2 * d + 1) * d) d (2 ^ j) e)
     {ρ C : ℝ} (bound : BundleOrder.PhysicalBound S.rate S.allowance ρ C d j)
@@ -118,7 +118,7 @@ theorem physical_children_words_widthOnly {K X T L : Type} [Field K] [AddGroup T
           (child row).width e ≤ (W + 1) * S.fieldFactor) := by
   classical
   obtain ⟨z, dirs, ⟨payload⟩, layout, hlayout, spec⟩ :=
-    S.physical_children_widthOnly hd O w expands pad pos bound hp
+    S.physical_children_widthOnly O w expands pad pos bound hp
   let decode := S.decodeGuesses O w z num
   let := Fintype.ofEquiv _ decode.symm
   refine ⟨z, dirs, inferInstance, ⟨decode.symm payload⟩, layout ∘ decode,
@@ -136,8 +136,8 @@ theorem physical_children_words_widthOnly {K X T L : Type} [Field K] [AddGroup T
 open scoped Classical in
 /-- Physical rows give a complete sum, indexed without multiplicities or nonzero filters.
 The same child and term realize the value, the actual guessed words, and the resource bounds. -/
-theorem physical_children_words {j : ℕ} (hd : 0 < d) (O : G.BundleOrder) (N : G.InputNetwork K)
-    (expands : S.Expands O N.width hd) (pad : Equiv.Perm T) (num : Fin count ≃ G.Motif)
+theorem physical_children_words {j : ℕ} (O : G.BundleOrder) (N : G.InputNetwork K)
+    (expands : S.Expands O N.width) (pad : Equiv.Perm T) (num : Fin count ≃ G.Motif)
     (pos : ∀ e, 0 < slotCount (2 ^ (2 * d + 1) * d) d (2 ^ j) e)
     {ρ C : ℝ} (bound : BundleOrder.PhysicalBound S.rate S.allowance ρ C d j)
     (hp : 0 < Fintype.card (OldPosition X T L d)) :
@@ -158,7 +158,7 @@ theorem physical_children_words {j : ℕ} (hd : 0 < d) (O : G.BundleOrder) (N : 
           (child row).width e ≤ (W + 1) * S.fieldFactor) ∧
         Nonempty Rows := by
   obtain ⟨z, direction, fi, inhabited, layout, _, expand⟩ :=
-    S.physical_children_words_widthOnly hd O N.width expands pad num pos bound hp
+    S.physical_children_words_widthOnly O N.width expands pad num pos bound hp
   obtain ⟨child, _, value, kernels, terms, energy, widths⟩ := expand N rfl
   exact ⟨z, direction, fi, layout, child, value, kernels, terms, energy, widths, inhabited⟩
 

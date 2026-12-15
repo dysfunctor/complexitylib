@@ -106,8 +106,8 @@ abbrev JointPayload (O : G.BundleOrder) (w : Dart X T L d → ℕ)
 open scoped Classical in
 /-- Choose grid directions, legal payloads, layouts and child widths before seeing the
 input tensors. Every network with widths `w` expands over this same nonempty index. -/
-theorem physical_children_widthOnly {j : ℕ} (hd : 0 < d) (O : G.BundleOrder)
-    (w : Dart X T L d → ℕ) (expands : S.Expands O w hd) (pad : Equiv.Perm T)
+theorem physical_children_widthOnly {j : ℕ} (O : G.BundleOrder)
+    (w : Dart X T L d → ℕ) (expands : S.Expands O w) (pad : Equiv.Perm T)
     (pos : ∀ e, 0 < slotCount (2 ^ (2 * d + 1) * d) d (2 ^ j) e)
     {ρ C : ℝ} (bound : BundleOrder.PhysicalBound S.rate S.allowance ρ C d j)
     (hp : 0 < Fintype.card (OldPosition X T L d)) :
@@ -159,7 +159,7 @@ theorem physical_children_widthOnly {j : ℕ} (hd : 0 < d) (O : G.BundleOrder)
   intro N hN
   subst hN
   let term (i : I) : G.PackedTerm N (first i) (2 ^ j) pad :=
-    ⟨O, hd, widths i, keep i, entry i⟩
+    ⟨O, widths i, keep i, entry i⟩
   let child (i : I) : G.OutputNetwork (first i) (2 ^ j) pad K := (term i).network
   refine ⟨child, fun _ => rfl, ?_,
     fun i => ⟨S.kernelWidths O N.width z i fits (first i) (2 ^ j)⟩, ?_, ?_, ?_⟩
@@ -178,8 +178,8 @@ theorem physical_children_widthOnly {j : ℕ} (hd : 0 < d) (O : G.BundleOrder)
 open scoped Classical in
 /-- The actual joint payload is the index of each summand. Its eight fields at each motif
 are the selected physical payload lengths, even when the resulting contraction vanishes. -/
-theorem physical_children_indexed {j : ℕ} (hd : 0 < d) (O : G.BundleOrder)
-    (N : G.InputNetwork K) (expands : S.Expands O N.width hd) (pad : Equiv.Perm T)
+theorem physical_children_indexed {j : ℕ} (O : G.BundleOrder)
+    (N : G.InputNetwork K) (expands : S.Expands O N.width) (pad : Equiv.Perm T)
     (pos : ∀ e, 0 < slotCount (2 ^ (2 * d + 1) * d) d (2 ^ j) e)
     {ρ C : ℝ} (bound : BundleOrder.PhysicalBound S.rate S.allowance ρ C d j)
     (hp : 0 < Fintype.card (OldPosition X T L d)) :
@@ -198,15 +198,15 @@ theorem physical_children_indexed {j : ℕ} (hd : 0 < d) (O : G.BundleOrder)
       (∀ W, (∀ e, N.width e ≤ W) → ∀ i e, (child i).width e ≤ (W + 1) * S.fieldFactor) ∧
       Nonempty I := by
   obtain ⟨z, direction, inhabited, layout, _, expand⟩ :=
-    S.physical_children_widthOnly hd O N.width expands pad pos bound hp
+    S.physical_children_widthOnly O N.width expands pad pos bound hp
   obtain ⟨child, _, value, kernels, terms, energy, widths⟩ := expand N rfl
   exact ⟨z, direction, layout, child, value, kernels, terms, energy, widths, inhabited⟩
 
 open scoped Classical in
 /-- One old tensor network expands to physical children, with the same child satisfying
 both the contraction identity and the bounds needed at the next recursion level. -/
-theorem physical_children_ordered {j : ℕ} (hd : 0 < d) (O : G.BundleOrder)
-    (N : G.InputNetwork K) (expands : S.Expands O N.width hd) (pad : Equiv.Perm T)
+theorem physical_children_ordered {j : ℕ} (O : G.BundleOrder)
+    (N : G.InputNetwork K) (expands : S.Expands O N.width) (pad : Equiv.Perm T)
     (pos : ∀ e, 0 < slotCount (2 ^ (2 * d + 1) * d) d (2 ^ j) e)
     {ρ C : ℝ} (bound : BundleOrder.PhysicalBound S.rate S.allowance ρ C d j)
     (hp : 0 < Fintype.card (OldPosition X T L d)) :
@@ -221,7 +221,7 @@ theorem physical_children_ordered {j : ℕ} (hd : 0 < d) (O : G.BundleOrder)
       ∀ W, (∀ e, N.width e ≤ W) → ∀ i e, (child i).width e ≤ (W + 1) * S.fieldFactor := by
   classical
   obtain ⟨z, _, layout, child, value, hist, terms, energy, widths, _⟩ :=
-    S.physical_children_indexed hd O N expands pad pos bound hp
+    S.physical_children_indexed O N expands pad pos bound hp
   refine ⟨S.JointPayload O N.width z, inferInstance, layout, child, value, hist, ?_, energy, widths⟩
   intro i
   obtain ⟨term, eq, order, lay, data, _⟩ := terms i
@@ -230,8 +230,8 @@ theorem physical_children_ordered {j : ℕ} (hd : 0 < d) (O : G.BundleOrder)
 open scoped Classical in
 /-- One old tensor network expands to physical children, with the same child satisfying
 both the contraction identity and the bounds needed at the next recursion level. -/
-theorem physical_children {j : ℕ} (hd : 0 < d) (O : G.BundleOrder)
-    (N : G.InputNetwork K) (expands : S.Expands O N.width hd) (pad : Equiv.Perm T)
+theorem physical_children {j : ℕ} (O : G.BundleOrder)
+    (N : G.InputNetwork K) (expands : S.Expands O N.width) (pad : Equiv.Perm T)
     (pos : ∀ e, 0 < slotCount (2 ^ (2 * d + 1) * d) d (2 ^ j) e)
     {ρ C : ℝ} (bound : BundleOrder.PhysicalBound S.rate S.allowance ρ C d j)
     (hp : 0 < Fintype.card (OldPosition X T L d)) :
@@ -244,7 +244,7 @@ theorem physical_children {j : ℕ} (hd : 0 < d) (O : G.BundleOrder)
       (∀ i, (child i).energy ≤ ρ * N.energy + C * (Fintype.card (OldPosition X T L d) : ℝ) ^ 2) ∧
       ∀ W, (∀ e, N.width e ≤ W) → ∀ i e, (child i).width e ≤ (W + 1) * S.fieldFactor := by
   obtain ⟨I, fi, layout, child, value, hist, terms, energy, widths⟩ :=
-    S.physical_children_ordered hd O N expands pad pos bound hp
+    S.physical_children_ordered O N expands pad pos bound hp
   refine ⟨I, fi, layout, child, value, hist, ?_, energy, widths⟩
   intro i
   obtain ⟨term, same, _, _, grid⟩ := terms i

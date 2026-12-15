@@ -180,17 +180,24 @@ theorem exists_lamp_placement {n : ℕ} [NeZero n] {r : ℕ → ℕ} {ι : Type}
         ∑ g, ∑ g', dist (z (ref θ₀ g)) (z (ref θ₀ g')) ^ 2 := by
   have : Nonempty (Member M.toHadamardClass) := M.nonempty
   have hne : ∀ i : Member M.toHadamardClass, Nonempty i.Y := fun i => i.ne
-  have href : Function.Injective (ref (n := n) (r := r) (M := Ml) θ₀) := fun g g' h =>
-    congrArg State.lamps h
+  have hedge : 1 < Fintype.card (Fin Ml → Batch n r 0) →
+      ∃ u v : State n r ι P Ml, Adj u v := by
+    intro hcard
+    obtain ⟨g, g', hg⟩ := Fintype.one_lt_card_iff.mp hcard
+    obtain heq | ⟨w, _, hw⟩ := (reflTransGen_adj (ref θ₀ g) (ref θ₀ g')).cases_tail
+    · exact (hg (congrArg State.lamps heq.symm)).elim
+    · exact ⟨_, _, hw⟩
   have hcost : ∀ u v : State n r ι P Ml, Adj u v → 1 ≤ cost σ rep typ cf cb cS cl u v ∧
       cost σ rep typ cf cb cS cl u v ≤ cS := fun u v _ =>
     one_le_cost_le (σ := σ) (rep := rep) (typ := typ) hcf hfb hbS h1l hlS u v
-  exact Cslib.Probability.MarkovChain.Lamp.exists_lampPlacement_of_rate
+  refine Cslib.Probability.MarkovChain.Lamp.exists_lampPlacement_of_rate
     (X := fun i : Member M.toHadamardClass => i.Y) M.noPorts M.scale M.prod
-    (ref θ₀) href Adj (cost σ rep typ cf cb cS cl) (fun u v h => adj_symm h) cost_symm
-    reflTransGen_adj hcost State.lamps (fun g g' h => h) (by positivity)
+    (ref θ₀) Adj (cost σ rep typ cf cb cS cl) (fun u v h => adj_symm h) (fun u v _ => cost_symm u v)
+    hedge hcost State.lamps (fun g g' h => h) (by positivity)
     (fun α hαs hαadj m => blockEntropy_padded_le σ rep typ hcf hC hb hF hL hl
-      (fun u v h => zero_le_one.trans (hcost u v h).1) (ref θ₀) α hαs hαadj m) hN
+      (fun u v h => zero_le_one.trans (hcost u v h).1) (ref θ₀) α hαs hαadj m) ?_
+  have : 0 ≤ cS := zero_le_one.trans (h1l.trans hlS)
+  exact le_trans (by gcongr; norm_num) hN
 
 end LampClass
 

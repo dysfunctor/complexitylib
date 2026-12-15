@@ -57,7 +57,7 @@ open scoped Classical in
 /-- The physical expansion for one geometry and arbitrary widths. The direction and
 fit of each actual demand are chosen before any exterior fields are supplied. -/
 def Expands [Fintype X] [Fintype T] [Fintype L] [DecidableEq X] [DecidableEq T] [DecidableEq L]
-    (O : G.BundleOrder) (w : Dart X T L d → ℕ) (hd : 0 < d) : Prop :=
+    (O : G.BundleOrder) (w : Dart X T L d → ℕ) : Prop :=
   let old := O.demandAt w
   let u (m : G.Motif) := gridCopies (old m) S.resolution S.power
   ∃ z : G.Motif → Demand → Fin (S.resolution + 1),
@@ -76,7 +76,7 @@ def Expands [Fintype X] [Fintype T] [Fintype L] [DecidableEq X] [DecidableEq T] 
             simpa [keptCount, e.property] using pos e.val
           let F (m : G.Motif) := packedLocalMap (s := S.power) (S.shape (z m)).width
             (fun e => S.power * (z m e).val) (fun e => ((k m).val e).val) (S.scalar (z m))
-            (targetSlices (u := u m) (old m) _ (O.fieldsAt w hd src dst m))
+            (targetSlices (u := u m) (old m) _ (O.fieldsAt w src dst m))
           ∑ bits : (a : G.PaddedSlot first out) → BitString (G.paddedWidth widths a),
             ∏ v, G.localTable widths h next F v (fun a => bits a.val)
 
@@ -95,7 +95,7 @@ def Solves {R : Type} [CommRing R] (a : (z : Demand → Fin (S.resolution + 1)) 
 def ExpandsAll : Prop :=
   ∀ {X T L : Type} [AddGroup T] [Fintype X] [Fintype T] [Fintype L]
     [DecidableEq X] [DecidableEq T] [DecidableEq L] {d : ℕ} {G : Geometry X T L d}
-    (O : G.BundleOrder) (w : Dart X T L d → ℕ) (hd : 0 < d), S.Expands O w hd
+    (O : G.BundleOrder) (w : Dart X T L d → ℕ), S.Expands O w
 
 /-- The resolution, power, shapes, slope and additive allowance can be fixed before
 a second field is chosen. Any solution of the same equations in that field supplies
@@ -112,7 +112,7 @@ theorem exists_portable (K : Type) [Field K] {H : ℝ} (hH : 31 / 16 < H) :
   choose scalar hscalar using fun z => (base z).2
   let S : ShrinkGrid K := ⟨B, n, shape, scalar, rate, A⟩
   refine ⟨S, hB, hn, hr, hR, fun z => (base z).1, hscalar, ?_⟩
-  intro R _ coeff solve X T L _ _ _ _ _ _ _ d G O w hd
+  intro R _ coeff solve X T L _ _ _ _ _ _ _ d G O w
   let old := O.demandAt w
   let u (m : G.Motif) := gridCopies (old m) B n
   choose z hz fits convert using fun m : G.Motif => convertAll (old m)
@@ -126,8 +126,8 @@ theorem exists_portable (K : Type) [Field K] {H : ℝ} (hH : 31 / 16 < H) :
   let table (m : G.Motif) (v : PayloadVector (u m) (shape (z m)).bound) :=
     packedLocalMap (s := n) (shape (z m)).width (fun e => n * (z m e).val)
       (fun e => (v e).val) (coeff (z m))
-      (targetSlices (u := u m) (old m) _ (O.fieldsAt w hd src dst m))
-  apply O.expand_wires w hd out next pos src dst I (fun _ k => k.width) (fun m k => table m k.val)
+      (targetSlices (u := u m) (old m) _ (O.fieldsAt w src dst m))
+  apply O.expand_wires w out next pos src dst I (fun _ k => k.width) (fun m k => table m k.val)
   intro m
   rw [convert m R (coeff (z m)) (solve (z m)) _ (fun _ => true)]
   simp_rw [← contract_eq_absorb]
@@ -144,7 +144,7 @@ theorem exists_expanding (K : Type) [Field K] {H : ℝ} (hH : 31 / 16 < H) :
           ((S.shape z).equation (fun e => S.power * (z e).val) x) = 0) ∧
       ∀ {X T L : Type} [AddGroup T] [Fintype X] [Fintype T] [Fintype L]
         [DecidableEq X] [DecidableEq T] [DecidableEq L] {d : ℕ} {G : Geometry X T L d}
-        (O : G.BundleOrder) (w : Dart X T L d → ℕ) (hd : 0 < d), S.Expands O w hd := by
+        (O : G.BundleOrder) (w : Dart X T L d → ℕ), S.Expands O w := by
   obtain ⟨S, hB, hn, hr, hR, hc, hs, h⟩ := exists_portable K hH
   refine ⟨S, hB, hn, hr, hR, fun z => ⟨hc z, hs z⟩, ?_⟩
   exact h K S.scalar hs

@@ -172,14 +172,14 @@ theorem expect_integral_two_mul_le {Ω : Type*} [Fintype Ω] {K' : Ω → ℝ �
 /-- The second moment of the centered insertion sums, averaged over orders, at a threshold where
 the indicators are centered. -/
 theorem expect_pos_part_avg_le (hD : D.dim (PPExpr.top : PPExpr K J Unit) = 1)
-    (H' : Fin N → PPExpr K J Unit) {c ε v : ℝ} (hc0 : 0 ≤ c) (hc1 : c ≤ 1) (hε : 0 ≤ ε)
+    (H' : Fin N → PPExpr K J Unit) {c ε v : ℝ} (hc0 : 0 ≤ c) (hc1 : c ≤ 1)
     (hv : 0 < v)
     (hcenter : ∀ Q : FlagCompletion D, 𝔼 i, (FlagCompletion.insertionSpace D).pair Q
       (Flag.centeredInd H' D c i ()) ≤ ε * dist Q (FlagCompletion.insertionSpace D).base)
     (g : ℝ → ℝ) (hg : ∀ x, g x ≤ x ^ 2 / (4 * v)) :
     𝔼 π : Equiv.Perm (Fin N), (Flag.prefixFlag H' π c N le_rfl).expect D g ≤
       (√(5 * N) + ε * N) ^ 2 / (4 * v) := by
-  have h := Flag.expect_sq_prefixFlag_le H' D c hD.le hc0 hc1 hε hcenter
+  have h := Flag.expect_sq_prefixFlag_le H' D c hD.le hc0 hc1 hcenter
   calc 𝔼 π : Equiv.Perm (Fin N), (Flag.prefixFlag H' π c N le_rfl).expect D g
       ≤ 𝔼 π : Equiv.Perm (Fin N),
           (Flag.prefixFlag H' π c N le_rfl).expect D (fun x => x ^ 2) / (4 * v) :=
@@ -203,7 +203,7 @@ theorem antitoneOn_rankLoss_of_mono {N b : ℕ} (H : Fin N → ℝ → PPExpr K 
 /-- A positive threshold measures rank loss and a negative one measures missing dimension.
 Both errors are positive parts at distance `b / 2 ^ j` from the centered insertion sum. -/
 private theorem dyadic_rank_gap_le (hD : D.dim (PPExpr.top : PPExpr K J Unit) = 1)
-    (hNb : N = 2 * b) (hb : 0 < b) {ε : ℝ} (hε : 0 ≤ ε) (j : ℕ) (positive : Bool)
+    (hNb : N = 2 * b) (hb : 0 < b) {ε : ℝ} (j : ℕ) (positive : Bool)
     (H : Fin N → PPExpr K J Unit)
     (rank : Equiv.Perm (Fin N) → ℝ)
     (hrank : ∀ π, ∑ k : Fin b, D.dim (thresholds (m := b) (fun i => H (π i)) k) - 1 ≤ rank π)
@@ -248,7 +248,7 @@ private theorem dyadic_rank_gap_le (hD : D.dim (PPExpr.top : PPExpr K J Unit) = 
     · simpa only [g, σ, one_mul, ↓reduceIte] using rankLoss_le_excess D hbN π H c _ (hrank π)
   refine (Finset.expect_le_expect (fun π _ => per π)).trans ?_
   rw [Finset.expect_add_distrib, Fintype.expect_const]
-  have avg := expect_pos_part_avg_le D hD H hc.1 hc.2 hε hv hcenter g bound
+  have avg := expect_pos_part_avg_le D hD H hc.1 hc.2 hv hcenter g bound
   refine (add_le_add_right avg 1).trans ?_
   rw [hN]
   dsimp only [v]
@@ -262,7 +262,7 @@ dyadic thresholds `± M / 2^j`, `1 ≤ j ≤ L`, some pairwise distinct paramete
 loss on `[0, 2M]` and integrated missing dimension on `[-2M, 0]` at most
 `2 M (3 + (L + 2) (√(5N) + ε N)² / (2N))`, `N = 2b`. -/
 theorem exists_vandermonde_rankLoss_le [Infinite K] (hD : D.dim (PPExpr.top : PPExpr K J Unit) = 1)
-    {N b : ℕ} (hNb : N = 2 * b) (hb : 0 < b) {M ε : ℝ} (hM : 0 < M) (hε : 0 ≤ ε) {L : ℕ}
+    {N b : ℕ} (hNb : N = 2 * b) (hb : 0 < b) {M ε : ℝ} (hM : 0 < M) {L : ℕ}
     (hL : 1 ≤ L) (hNL : (N : ℝ) ≤ 2 ^ L) (H : Fin N → ℝ → PPExpr K J Unit)
     (hanti : ∀ t : Fin N → K,
       AntitoneOn (fun s => ∑ i, D.dim (H i s) - vandRank D b H t s) (Ici 0) ∧
@@ -315,7 +315,7 @@ theorem exists_vandermonde_rankLoss_le [Infinite K] (hD : D.dim (PPExpr.top : PP
       have h := hdimπ π (sign, ⟨j - 1, by omega⟩)
       rw [hu] at h
       simpa only [t, Function.comp_def, Equiv.symm_apply_apply] using h
-    have h := dyadic_rank_gap_le D hD hNb hb hε j sign (fun i => H i u)
+    have h := dyadic_rank_gap_le D hD hNb hb j sign (fun i => H i u)
       (fun π => vandRank D b H (t π) u) hrank (hcenter j hj hjL σ hσ)
     cases sign <;> simpa only [Kp, Km, u, σ, Bool.false_eq_true, ↓reduceIte, neg_one_mul,
       one_mul] using h
@@ -339,7 +339,7 @@ over `[-T, 0]` are at most `2 M (3 + (L + 2) (√(5N) + ε N)² / (2N)) + (N + b
 `T ≥ 2M`. -/
 theorem exists_vandermonde_rankLoss_le_of_tails [Infinite K]
     (hD : D.dim (PPExpr.top : PPExpr K J Unit) = 1)
-    {N b : ℕ} (hNb : N = 2 * b) (hb : 0 < b) {M ε : ℝ} (hM : 0 < M) (hε : 0 ≤ ε) {L : ℕ}
+    {N b : ℕ} (hNb : N = 2 * b) (hb : 0 < b) {M ε : ℝ} (hM : 0 < M) {L : ℕ}
     (hL : 1 ≤ L) (hNL : (N : ℝ) ≤ 2 ^ L) (H : Fin N → ℝ → PPExpr K J Unit)
     (hanti : ∀ t : Fin N → K,
       AntitoneOn (fun s => ∑ i, D.dim (H i s) - vandRank D b H t s) (Ici 0) ∧
@@ -355,7 +355,7 @@ theorem exists_vandermonde_rankLoss_le_of_tails [Infinite K]
         (∫ s in (0 : ℝ)..T, ((b : ℝ) - vandRank D b H t (-s))) ≤
           2 * (M * (1 + 2 * 1 + (L + 2) * ((√(5 * (N : ℝ)) + ε * N) ^ 2 / (2 * (N : ℝ))))) +
             (N + b) * Real.exp (-M) := by
-  obtain ⟨t, ht, hbound⟩ := exists_vandermonde_rankLoss_le D hD hNb hb hM hε hL hNL H hanti
+  obtain ⟨t, ht, hbound⟩ := exists_vandermonde_rankLoss_le D hD hNb hb hM hL hNL H hanti
     hcenter
   refine ⟨t, ht, fun T hT => ?_⟩
   set Kp : ℝ → ℝ := fun s => ∑ i, D.dim (H i s) - vandRank D b H t s

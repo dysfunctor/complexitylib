@@ -124,6 +124,7 @@ theorem exists_diagonal_agreement (d : Desc) :
     dsimp only
     have heq := hinner pair.1 (h1.trans hT) (h2.trans hT) (h3.trans hT)
       (fun j => pair.2.val (param j))
-    rw [Int.cast_mul, Int.cast_natCast, ← heq, coeff_wiringPolynomial, Int.cast_natCast, mul_comm]
+    rw [Int.cast_mul, Int.cast_natCast, ← heq, wiringPolynomial,
+      coeff_contraction_eq_card_records, Int.cast_natCast, mul_comm]
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob

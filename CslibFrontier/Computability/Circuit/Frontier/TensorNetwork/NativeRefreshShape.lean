@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRefreshRegionScan
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRefreshGridCopies
-import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordLeafProcessor
+public import CslibFrontier.Computability.WordRAM.ClearExact
 
 /-!
 # The physical refresh shape from the exact terminal graph
@@ -24,17 +24,15 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering.Nati
 
 open WordRAM ShrinkVertexStep NativeIndexedPayload PlacementTable
 
-open Cslib.Circuits.Arithmetic.ParseTable.RecordWords
-
 /-- Four clear registers, fifteen scan registers and eight copy-count registers. -/
 def code : Code .exact 27 :=
   NativeOrdered.followedBy
-    (NativeOrdered.followedBy LeafProcessor.clearCode NativeRegionScan.code) NativeGridCopies.code
+    (NativeOrdered.followedBy ClearExact.code NativeRegionScan.code) NativeGridCopies.code
 
 /-- The three bank configurations are public and depend only on tape bases and parameters. -/
 def initial (T : NativeRegionScan.Arrays) (copies n p r B s : ℕ) (mem : ℕ → ℕ) : Data 27 :=
   NativeOrdered.banks
-    (NativeOrdered.banks (LeafProcessor.clearInput T.maxima (n * 2 ^ r) mem)
+    (NativeOrdered.banks (ClearExact.input T.maxima (n * 2 ^ r) mem)
       (NativeRegionScan.initial T n p r mem).regs)
     (NativeGridCopies.initial T.maxima copies (n * 2 ^ r) B s mem).regs
 
@@ -80,9 +78,9 @@ theorem exec {w : ℕ} (T : NativeRegionScan.Arrays) (copies B s W : ℕ) (mem :
         (a < copies ∨ copies + n * 2 ^ r ≤ a) → y.mem a = mem a := by
   let blocks := n * 2 ^ r
   have maxRoom := room.of_le (before.trans (Nat.le_add_right ..))
-  obtain ⟨a, clearRun, cleared⟩ := LeafProcessor.clear_exec T.maxima blocks mem maxRoom
-  have clearWithin : ExecWithin w LeafProcessor.clearCode
-      (LeafProcessor.clearInput T.maxima blocks mem) a (4 * blocks + 2) :=
+  obtain ⟨a, clearRun, cleared⟩ := ClearExact.exec T.maxima blocks mem maxRoom
+  have clearWithin : ExecWithin w ClearExact.code
+      (ClearExact.input T.maxima blocks mem) a (4 * blocks + 2) :=
     ⟨_, le_rfl, clearRun⟩
   have clearFrame (b : ℕ) (out : b < T.maxima ∨ T.maxima + blocks ≤ b) : a.mem b = mem b := by
     rw [cleared, memory_clear_outside _ _ _ _ out]

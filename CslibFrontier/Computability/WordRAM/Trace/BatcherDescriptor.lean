@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.BatcherFeed
 public import CslibFrontier.Computability.Circuit.Boolean.Sorting.LayerEncoding
+import CslibFrontier.Computability.Circuit.Boolean.Comparison.KeyEncoding
 import all CslibFrontier.Computability.WordRAM.Trace.DescriptorRelocation
 import all CslibFrontier.Computability.WordRAM.Trace.BatcherFeed
 import all CslibFrontier.Computability.Circuit.Encoding.Combinators

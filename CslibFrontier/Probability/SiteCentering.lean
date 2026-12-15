@@ -289,7 +289,7 @@ theorem exists_vandermonde_deficit_le_of_site_prices [Infinite K] (W : AdditiveS
       Logistic.measure.real (Set.Ioi t) := by
     rw [hatom, Measure.real, Logistic.measure_Ioi, ENNReal.toReal_ofReal
       (Real.sigmoid_nonneg _)]
-  apply W.exists_vandermonde_deficit_le (fun i => y (slots i).1) θ hNb hb hM (by positivity)
+  apply W.exists_vandermonde_deficit_le (fun i => y (slots i).1) θ hNb hb hM
     hL hNL _ _ _ (fun t ht => ⟨hprice.tendsto_rootVal_sub W _ _,
       hprice.tendsto_rootVal W _ _ (iSup_colSub_vandMat t ht (by omega))⟩)
   · intro i
@@ -314,7 +314,7 @@ theorem exists_vandermonde_deficit_le_of_site_prices [Infinite K] (W : AdditiveS
       rw [pow_succ]
       field_simp
     have hcent := FlagCompletion.sum_pair_nonpos (D := W.toDimCalculus) W.siteLimit
-      (Real.sqrt_pos.mpr Logistic.integral_sq_pos) (W.dist_siteLimit_of_pair_prices hprice)
+      (W.dist_siteLimit_of_pair_prices hprice)
       W.siteLimit_tip y hbar Q
     simpa only [he, colAtom, FlagCompletion.insertionSpace] using
       W.mean_centeredInd_le_of_site_centering slots y hM hs hq θ hθ hlaw Q hcent

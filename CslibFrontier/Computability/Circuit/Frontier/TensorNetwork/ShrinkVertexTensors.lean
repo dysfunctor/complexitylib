@@ -96,7 +96,7 @@ theorem sum_relocate (first : Bool) (original : (u : OldPosition X T L d) → G.
   simp only [eqv, Equiv.piCongrFiberwise_apply, Equiv.refl_apply]
   rw [Fintype.prod_fiberwise (G.relocate first) (fun u => original u (x u))]
 
-variable (O : G.BundleOrder) (hd : 0 < d)
+variable (O : G.BundleOrder)
 
 omit [Fintype X] [Fintype T] [Fintype L] in
 /-- Replacing off-site old half-wires by zero preserves the exterior field read by
@@ -105,11 +105,11 @@ theorem fieldsAt_extend (first : Bool) (m : G.Motif) (p : Party)
     (x : (u : OldPosition X T L d) → G.OldArgs w u) :
     let v := G.roleSite first m (site first p)
     let y := extendArgs (fun a : {u // G.relocate first u = v} => x a.val)
-    O.fieldsAt w hd (srcField x) (dstField x) m p =
-      O.fieldsAt w hd (srcField y) (dstField y) m p := by
+    O.fieldsAt w (srcField x) (dstField x) m p =
+      O.fieldsAt w (srcField y) (dstField y) m p := by
   let bi := O.motifOrder.symm m
   have hm : (O.motif bi.1 bi.2).val = m := O.motifOrder.apply_symm_apply m
-  apply exterior_congr_at O hd first w _ _ _ _ bi.1 bi.2 p
+  apply exterior_congr_at O first w _ _ _ _ bi.1 bi.2 p
   rw [hm]
   exact local_agree first _ x
 

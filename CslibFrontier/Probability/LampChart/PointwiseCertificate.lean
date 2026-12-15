@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Geometry.PointwiseCertificate
 public import CslibFrontier.Probability.LampChart.ProductTheorem
+import CslibFrontier.Probability.MarkovChain.LampPlacement
 
 /-!
 # The pointwise supplier certificate in an ambient class without ports

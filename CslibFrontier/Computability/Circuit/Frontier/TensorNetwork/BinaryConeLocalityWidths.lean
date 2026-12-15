@@ -112,7 +112,7 @@ theorem rec_heq {α : Sort*} {β : α → Sort*} {a b : α} (h : a = b) (x : β 
 
 /-- **Width-local exterior fields.** The exterior field of a party read at a position depends
 only on the widths and old half-wires of the darts at that position. -/
-theorem exterior_heq_at (O : G.BundleOrder) (hd : 0 < d) (first : Bool)
+theorem exterior_heq_at (O : G.BundleOrder) (first : Bool)
     {w w' : Dart X T L d → ℕ}
     (src : (e : Dart X T L d) → BitString (w e))
     (dst : (z : Dart X T L d) → BitString (w (G.move.symm z)))
@@ -123,7 +123,7 @@ theorem exterior_heq_at (O : G.BundleOrder) (hd : 0 < d) (first : Bool)
     (hw : G.WidthsAgreeAt first v w w')
     (hs : ∀ e, G.place first e = v → HEq (src e) (src' e))
     (ht : ∀ z, G.place first z = v → HEq (dst z) (dst' z)) :
-    HEq (O.exterior w hd src dst b i p) (O.exterior w' hd src' dst' b i p) := by
+    HEq (O.exterior w src dst b i p) (O.exterior w' src' dst' b i p) := by
   let m := (O.motif b i).val
   have hin (e) (h : G.place first (G.move e) = v) :
       HEq (G.move.symm_apply_apply e ▸ dst (G.move e) : BitString (w e))
@@ -173,7 +173,7 @@ theorem exterior_heq_at (O : G.BundleOrder) (hd : 0 < d) (first : Bool)
   | n => exact HEq.rfl
 
 /-- **Width-local exterior fields of a motif.** -/
-theorem fieldsAt_heq (O : G.BundleOrder) (hd : 0 < d) (first : Bool)
+theorem fieldsAt_heq (O : G.BundleOrder) (first : Bool)
     {w w' : Dart X T L d → ℕ}
     (src : (e : Dart X T L d) → BitString (w e))
     (dst : (z : Dart X T L d) → BitString (w (G.move.symm z)))
@@ -183,10 +183,10 @@ theorem fieldsAt_heq (O : G.BundleOrder) (hd : 0 < d) (first : Bool)
     (hv : G.roleSite first m (site first p) = v) (hw : G.WidthsAgreeAt first v w w')
     (hs : ∀ e, G.place first e = v → HEq (src e) (src' e))
     (ht : ∀ z, G.place first z = v → HEq (dst z) (dst' z)) :
-    HEq (O.fieldsAt w hd src dst m p) (O.fieldsAt w' hd src' dst' m p) := by
+    HEq (O.fieldsAt w src dst m p) (O.fieldsAt w' src' dst' m p) := by
   let bi := O.motifOrder.symm m
   have hm : (O.motif bi.1 bi.2).val = m := O.motifOrder.apply_symm_apply m
-  exact exterior_heq_at O hd first src dst src' dst' bi.1 bi.2 p (by rw [hm]; exact hv) hw hs ht
+  exact exterior_heq_at O first src dst src' dst' bi.1 bi.2 p (by rw [hm]; exact hv) hw hs ht
 
 variable [DecidableEq X] [DecidableEq T] [DecidableEq L]
 
@@ -285,7 +285,7 @@ agree if the input widths agree on the darts of the old positions it owns, the m
 at the motifs with a site at it, the old tensors on the owned positions agree after transporting
 their arguments, the party maps at its sites agree on transported arguments, and the incident
 slot strings agree. Widths elsewhere may differ. -/
-theorem packedTensor_eq_of_widthLocal (O : G.BundleOrder) (hd : 0 < d) {first : Bool}
+theorem packedTensor_eq_of_widthLocal (O : G.BundleOrder) {first : Bool}
     {out : ℕ} (pos : ∀ e : Shared first, 0 < keptCount d out first e) (next : Equiv.Perm T)
     {w w' : Dart X T L d → ℕ} {width width' : G.Motif → Supply → ℕ}
     (original : (u : OldPosition X T L d) → G.OldArgs w u → R)
@@ -306,11 +306,11 @@ theorem packedTensor_eq_of_widthLocal (O : G.BundleOrder) (hd : 0 < d) {first : 
       (s : SourceFields (width m) p) (s' : SourceFields (width' m) p),
       HEq x x' → (∀ e, HEq (s e) (s' e)) → F m p x s = F' m p x' s')
     (hz : ∀ a, HEq (z a) (z' a)) :
-    packedTensor O w hd width pos next original F v z =
-      packedTensor O w' hd width' pos next original' F' v z' := by
+    packedTensor O w width pos next original F v z =
+      packedTensor O w' width' pos next original' F' v z' := by
   classical
-  refine (G.packedTensor_eq_localMaps width pos next v z O w hd original F).trans
-    (Eq.trans ?_ (G.packedTensor_eq_localMaps width' pos next v z' O w' hd original' F').symm)
+  refine (G.packedTensor_eq_localMaps width pos next v z O w original F).trans
+    (Eq.trans ?_ (G.packedTensor_eq_localMaps width' pos next v z' O w' original' F').symm)
   unfold contractLocalFactors
   refine sum_equiv_any (fiberArgsEquiv hw) _ _ fun a =>
     sum_equiv_any (localPrivateEquiv hwidth) _ _ fun y => ?_
@@ -319,7 +319,7 @@ theorem packedTensor_eq_of_widthLocal (O : G.BundleOrder) (hd : 0 < d) {first : 
   · beta_reduce
     unfold partyMaps
     exact maps m.motif m.party m.roleSite_eq _ _ _ _
-      (fieldsAt_heq O hd first _ _ _ _ m.motif m.party m.roleSite_eq hw
+      (fieldsAt_heq O first _ _ _ _ m.motif m.party m.roleSite_eq hw
         (srcField_extend_heq hw a) (dstField_extend_heq hw a))
       (localMapInput_heq pos next v hwidth z z' hz y m)
 
@@ -388,8 +388,8 @@ theorem SelectedGridTerm.tensor_eq_of_widthLocal {N N' : G.InputNetwork K} {firs
     (ha : ∀ e, G.paddedEnd next first true e = v ∨ G.paddedEnd next first false e = v →
       HEq (a e) (a' e)) :
     term.network.tensor v a = term'.network.tensor v a' := by
-  obtain ⟨o, dp, wd, kp, en⟩ := term
-  obtain ⟨o', dp', wd', kp', en'⟩ := term'
+  obtain ⟨o, wd, kp, en⟩ := term
+  obtain ⟨o', wd', kp', en'⟩ := term'
   change o = o' at horder
   subst horder
   have hdir (m : G.Motif) (s) (hm : G.roleSite first m s = v) :
@@ -401,7 +401,7 @@ theorem SelectedGridTerm.tensor_eq_of_widthLocal {N N' : G.InputNetwork K} {firs
       (congrArg (fun old => gridCopies old S.resolution S.power) (hdemand m s hm))
       (congrArg (fun z => (S.shape z).bound) (hdir m s hm)) _ _ (choices m s hm)).trans
         (data'.width_eq m).symm)
-  refine packedTensor_eq_of_widthLocal o dp kp next _ _ en en' v _ _ hw hwidth
+  refine packedTensor_eq_of_widthLocal o kp next _ _ en en' v _ _ hw hwidth
     (fun u hu b => owners u hu _ _ fun e he => oldAssignment_heq hw ⟨u, hu⟩ b e he)
     (fun m p hm x x' s s' hx hs => ?_) (fun e => ha e.val e.property)
   refine (data.entry_eq m p x s).trans (Eq.trans ?_ (data'.entry_eq m p x' s').symm)

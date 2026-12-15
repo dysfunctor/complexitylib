@@ -42,7 +42,6 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.Native
 
 open WordRAM Geometry SixPartyLayout ShrinkVertexStep NativeBlock LayoutExpression
 open RefreshNumbering PortRefresh BundlePlan
-open Cslib.Circuits.Arithmetic.ParseTable.RecordWords
 
 variable {K D α : Type} [Fintype D] (T : BlockTables K D)
   {A : Subsemiring (α → ℕ)} {f : α → FrameLayout}
@@ -85,7 +84,7 @@ private theorem scan_forms (n : Word A (fun x => (f x).nodes T))
   obtain ⟨_, _, _, count, _, widths, routes⟩ := arena
   have span : Dimension A (fun x => T.port + (f x).suffix) := (Dimension.literal T.port).add r
   dsimp only [RefreshNumbering.NativeGraphAdmission.initial, NativeShape.initial,
-    LeafProcessor.clearInput, NativeRegionScan.initial, NativeGridCopies.initial,
+    ClearExact.input, NativeRegionScan.initial, NativeGridCopies.initial,
     NativeDemandTable.initial, NativeAdmissionLoop.initial, NativeAdmissionLoop.Layout.row,
     NativeTableAdmission.initial, NativeRegionAdmission.initial, NativeScore.initial,
     refreshCopies, refreshDemands, refreshArrays, middleBound, NativeRefreshDecoder.layout,
@@ -102,7 +101,7 @@ private theorem writer_forms (n : Word A (fun x => (f x).nodes T))
   dsimp only [FrameLayout.refreshWords, FrameLayout.work, workspace,
     NativePortTables.handoffInitial, NativePortTables.initial, NativePortTables.writerInput,
     NativeShape.handoffInitial,
-    NativeShape.initial, NativeShape.scanArrays, LeafProcessor.clearInput, NativeRegionScan.initial,
+    NativeShape.initial, NativeShape.scanArrays, ClearExact.input, NativeRegionScan.initial,
     NativeGridCopies.initial, NativeIndexedPayload.handoffInitial, NativeIndexedPayload.initial,
     NativeIndexedPayload.copyRegs, NativeSelectedHeaders.initial, NativeHandoff.initial,
     NativeWidths.initial, NativeRoute.initial, NativeOrdered.banks]

@@ -96,7 +96,7 @@ theorem derivative_parameter_ne_zero [DecidableEq ι] {p : ℕ} [Fact p.Prime]
       mul_zero, sum_const_zero]
   obtain ⟨s, hsK, ho⟩ := hs
   have hn : s ≠ 0 := by rintro rfl; simp at ho
-  obtain ⟨P, Q, hQ, he⟩ := e.exists_polynomial_fraction hsK hn
+  obtain ⟨P, Q, hQ, he⟩ := e.exists_polynomial_fraction hsK
   have hzero : δ s = 0 := by
     change ev P / ev Q = s at he
     have h := congrArg (fun v : κ⸨X⸩ => δ v) ((div_eq_iff hQ).mp he)

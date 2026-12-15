@@ -200,14 +200,15 @@ wiring polynomial modulo two. -/
 theorem card_wiringRecords_padFamily_mod_two (s : ℕ) (e : B ↪ A)
     (word : B → P → Fin n → Bool) (w0 : P → Fin n → Bool)
     (h : Even (Fintype.card A - Fintype.card B)) (ν : Param (n * 2) s n →₀ ℕ) :
-    ((wiringRecords s (padFamily e word w0) ν).card : ZMod 2) =
-      (wiringRecords s word ν).card := by
+    ((checkedRecords (fun a i => parseExponent (padFamily e word w0 a i)) ν).card : ZMod 2) =
+      (checkedRecords (fun a i => parseExponent (word a i)) ν).card := by
   let f (w : P → Fin n → Bool) : ℤ := (∏ i, coord (n * 2) s n (parseExponent (w i))).coeff ν
-  have hpad : ((wiringRecords s (padFamily e word w0) ν).card : ℤ) =
-      ∑ a, f (padFamily e word w0 a) := by
-    rw [← coeff_wiringPolynomial, wiringPolynomial, MvPolynomial.coeff_sum]
-  have hword : ((wiringRecords s word ν).card : ℤ) = ∑ b, f (word b) := by
-    rw [← coeff_wiringPolynomial, wiringPolynomial, MvPolynomial.coeff_sum]
+  have hpad : ((checkedRecords (fun a i => parseExponent (padFamily e word w0 a i)) ν).card :
+      ℤ) = ∑ a, f (padFamily e word w0 a) := by
+    rw [← coeff_contraction_eq_card_records, MvPolynomial.coeff_sum]
+  have hword : ((checkedRecords (fun a i => parseExponent (word a i)) ν).card : ℤ) =
+      ∑ b, f (word b) := by
+    rw [← coeff_contraction_eq_card_records, MvPolynomial.coeff_sum]
   rw [← Int.cast_natCast, hpad, sum_padFamily_mod_two e word w0 f h, ← hword, Int.cast_natCast]
 
 end Padding

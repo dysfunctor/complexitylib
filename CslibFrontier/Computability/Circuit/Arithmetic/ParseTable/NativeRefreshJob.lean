@@ -27,7 +27,7 @@ namespace Cslib.RotationMap.NativeRefreshJob
 
 open Cslib.WordRAM PartyTensor Cslib.Circuits.Frontier.SixPartyLayout
 open Cslib.Circuits.Frontier.PortRefresh
-open NativeRefreshScalar Cslib.Circuits.Arithmetic.ParseTable.RecordWords
+open NativeRefreshScalar
 
 /-- Register count of the admitted digit and scalar scans. -/
 abbrev scanRegs (extra : ℕ) := (extra + 1) * 21 + 26

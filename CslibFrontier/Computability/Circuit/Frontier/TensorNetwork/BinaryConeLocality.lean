@@ -238,7 +238,7 @@ variable {X T L : Type} {d : ℕ} [AddGroup T] {G : Geometry X T L d}
 /-- **One shrinking level, locality of the packed tensor.** At fixed widths and layout, the
 packed tensor at a position reads the old tensors only at the positions it owns, and the party
 maps only at the motif sites placed at it. -/
-theorem packedTensor_eq_of_local (O : G.BundleOrder) (w : Dart X T L d → ℕ) (hd : 0 < d)
+theorem packedTensor_eq_of_local (O : G.BundleOrder) (w : Dart X T L d → ℕ)
     {first : Bool} {out : ℕ} (width : G.Motif → Supply → ℕ)
     (pos : ∀ e : Shared first, 0 < keptCount d out first e) (next : Equiv.Perm T)
     (original original' : (u : OldPosition X T L d) → G.OldArgs w u → R)
@@ -248,11 +248,11 @@ theorem packedTensor_eq_of_local (O : G.BundleOrder) (w : Dart X T L d → ℕ) 
       BitString (G.paddedWidth width a.val))
     (owners : ∀ u, G.relocate first u = v → original u = original' u)
     (maps : ∀ m p, G.roleSite first m (site first p) = v → F m p = F' m p) :
-    packedTensor O w hd width pos next original F v z =
-      packedTensor O w hd width pos next original' F' v z := by
+    packedTensor O w width pos next original F v z =
+      packedTensor O w width pos next original' F' v z := by
   classical
-  refine (G.packedTensor_eq_localMaps width pos next v z O w hd original F).trans
-    (Eq.trans ?_ (G.packedTensor_eq_localMaps width pos next v z O w hd original' F').symm)
+  refine (G.packedTensor_eq_localMaps width pos next v z O w original F).trans
+    (Eq.trans ?_ (G.packedTensor_eq_localMaps width pos next v z O w original' F').symm)
   unfold contractLocalFactors
   refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun y _ => congrArg₂ (· * ·)
     (Finset.prod_congr rfl fun u _ => ?_) (Finset.prod_congr rfl fun m _ => ?_)
@@ -307,13 +307,13 @@ theorem SelectedGridTerm.tensor_heq_of_local {N N' : G.InputNetwork K} {first : 
   obtain ⟨w', tn', ln'⟩ := N'
   change w = w' at hw
   subst hw
-  obtain ⟨o, dp, wd, kp, en⟩ := term
-  obtain ⟨o', dp', wd', kp', en'⟩ := term'
+  obtain ⟨o, wd, kp, en⟩ := term
+  obtain ⟨o', wd', kp', en'⟩ := term'
   change o = o' at horder
   change wd = wd' at hwidth
   subst horder hwidth
   refine heq_of_eq (funext fun a => ?_)
-  refine packedTensor_eq_of_local o w dp wd kp next _ _ en en' v _ (fun u hu => ?_)
+  refine packedTensor_eq_of_local o w wd kp next _ _ en en' v _ (fun u hu => ?_)
     (fun m p hm => ?_)
   · funext args
     exact congrFun (eq_of_heq (owners u hu)) _

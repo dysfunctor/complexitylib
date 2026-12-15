@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeOccurrenceReplay
 public import CslibFrontier.Computability.WordRAM.ArrayCompare
+public import CslibFrontier.Computability.WordRAM.ClearExact
 import CslibFrontier.Computability.WordRAM.RegisterFrame
-
 
 /-!
 # Verify the dense exponent claim of a mixed occurrence tape
@@ -25,7 +25,6 @@ public section
 namespace Cslib.Circuits.Frontier.SixPartyLayout.NativeOccurrenceReplay.Checked
 
 open Cslib.WordRAM
-open Cslib.Circuits.Arithmetic.ParseTable.RecordWords
 
 variable {r k : ℕ}
 
@@ -46,13 +45,13 @@ private def joint : Code .exact (registers r) :=
 
 /-- The same fixed verifier checks the complete physical row tape and public claim. -/
 def code (A : Actor r) : Code .exact (registers r) :=
-  .seq (LeafProcessor.clearCode.rename clearBank) <|
+  .seq (ClearExact.code.rename clearBank) <|
   .seq ((NativeOccurrenceReplay.code A).rename scanBank) <|
   .seq (ArrayCompare.code.rename compareBank) joint
 
 /-- The counter region, register-frame start, and dense claim address are public inputs. -/
 def initial (L : Layout) (claim count k : ℕ) (mem : ℕ → ℕ) : Data (registers r) :=
-  ⟨fun i => Fin.addCases (LeafProcessor.clearInput L.counters k mem).regs
+  ⟨fun i => Fin.addCases (ClearExact.input L.counters k mem).regs
     (Fin.addCases (NativeOccurrenceReplay.initial (r := r) L.frames count mem).regs
       (ArrayCompare.initial L.counters claim k mem).regs) i, mem⟩
 
@@ -92,19 +91,15 @@ private theorem compare_inj : (compareBank (r := r)).Injective :=
   (Fin.natAdd_injective _ _).comp (Fin.natAdd_injective _ _)
 
 /-- The clear and comparison clocks on top of the actual mixed visit costs. -/
-def ticks {k : ℕ} (xs : List (Row r k)) (bankSize : ℕ) : ℕ :=
+@[expose] def ticks {k : ℕ} (xs : List (Row r k)) (bankSize : ℕ) : ℕ :=
   NativeOccurrenceReplay.ticks xs + 14 * bankSize + 5
-
-/-- The two extra passes depend only on the bank size. -/
-theorem ticks_eq (xs : List (Row r k)) (bankSize : ℕ) :
-    ticks xs bankSize = NativeOccurrenceReplay.ticks xs + 14 * bankSize + 5 := by rfl
 
 /-- Clear the common bank, execute mixed rows and compare the global claim
 with the exact accumulated exponents. Every pass uses the existing fixed code. -/
 theorem exec {w k : ℕ} (A : Actor r) (L : Layout) (claim : ℕ) (xs : List (Row r k))
     (mem : ℕ → ℕ) (hOrder : L.inputsEnd ≤ L.counters) (hClaim : claim + k ≤ L.inputsEnd)
     (hEnd : Fits w (L.counters + k)) (hOne : Fits w 1)
-    (hFrames : L.frames + r * xs.length ≤ L.inputsEnd) (hReg : 0 < r)
+    (hFrames : L.frames + r * xs.length ≤ L.inputsEnd)
     (hReady : ∀ o ∈ xs, ∀ m, (∀ a < L.inputsEnd, m a = mem a) →
       (∀ j : Fin k, Fits w (m (L.counters + j.val) + o.copies)) → Runs A L w o m)
     (hWords : ∀ (i : Fin xs.length) (j : Fin r),
@@ -117,14 +112,14 @@ theorem exec {w k : ℕ} (A : Actor r) (L : Layout) (claim : ℕ) (xs : List (Ro
       (∀ e : Fin k, y.mem (L.counters + e.val) = count xs e) ∧
       ∀ a, a < L.inputsEnd ∨ L.counters + k ≤ a → y.mem a = mem a := by
   let x : Data (registers r) := initial L claim xs.length k mem
-  have hClearView : x.comap clearBank = LeafProcessor.clearInput L.counters k mem := by
+  have hClearView : x.comap clearBank = ClearExact.input L.counters k mem := by
     apply Data.ext
     · funext i
       simp only [x, initial, Data.comap_regs, Fin.addCases_left]
     · rfl
-  obtain ⟨a, ha, haMem⟩ := LeafProcessor.clear_exec L.counters k mem hEnd
+  obtain ⟨a, ha, haMem⟩ := ClearExact.exec L.counters k mem hEnd
   let z := a.extend clearBank x
-  have clearRun : ExecWithin w (LeafProcessor.clearCode.rename clearBank) x z (4 * k + 2) :=
+  have clearRun : ExecWithin w (ClearExact.code.rename clearBank) x z (4 * k + 2) :=
     ExecWithin.rename (Fin.castAdd_injective 4 ((r + 5) + 8)) (hClearView.symm ▸ ha.within)
   have hFrameClear (p : ℕ) (hp : p < L.inputsEnd ∨ L.counters + k ≤ p) : z.mem p = mem p := by
     change a.mem p = mem p
@@ -147,7 +142,8 @@ theorem exec {w k : ℕ} (A : Actor r) (L : Layout) (claim : ℕ) (xs : List (Ro
     rw [Nat.mul_succ] at width
     rw [hFrameClear _ (Or.inl (by omega)), hWords i j]
   obtain ⟨b, hb, hbBit, hbVerdict, hbCounts, hbFrame⟩ :=
-    NativeOccurrenceReplay.exec A L xs z.mem hOrder hEnd hFrames hReg
+    NativeOccurrenceReplay.exec A L xs z.mem
+      (hEnd.of_le (hFrames.trans (hOrder.trans (Nat.le_add_right ..)))) hFrames
       (fun o ho m hm cap => hReady o ho m
         (fun p hp => (hm p hp).trans (hFrameClear p (Or.inl hp))) cap)
       hFrameWords (fun e => by rw [hZero, Nat.zero_add]; exact hCap)

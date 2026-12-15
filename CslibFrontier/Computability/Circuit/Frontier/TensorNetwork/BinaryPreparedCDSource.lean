@@ -53,10 +53,10 @@ theorem cdDart_owner (m : G.Motif) (atC first : Bool) :
 variable (O : G.BundleOrder) (w : Dart X T L d → ℕ)
 
 /-- In the demand's field tuple, the CD input is a single physical half-wire. -/
-theorem BundleOrder.fieldsAt_cd (hd : 0 < d) (x : (u : OldPosition X T L d) → G.OldArgs w u)
+theorem BundleOrder.fieldsAt_cd (x : (u : OldPosition X T L d) → G.OldArgs w u)
     (m : G.Motif) (atC : Bool) :
     (⟨targetWidth (O.demandAt w m) (cdParty atC),
-      O.fieldsAt w hd (srcField x) (dstField x) m (cdParty atC)⟩ : PreparedWord) =
+      O.fieldsAt w (srcField x) (dstField x) m (cdParty atC)⟩ : PreparedWord) =
       if G.cdIncoming m atC then ⟨w (G.move.symm (G.move m.val)), dstField x (G.move m.val)⟩
       else ⟨w m.val, srcField x m.val⟩ := by
   let q := O.motifOrder.symm m
@@ -224,10 +224,10 @@ theorem sourceWord_cdHalf (partyEq : m.party = cdParty atC) :
         ⟨w (step.geometry.move.symm (step.geometry.move m.motif.val)),
           dstField x (step.geometry.move m.motif.val)⟩
       else ⟨w m.motif.val, srcField x m.motif.val⟩ := by
-    change (⟨targetWidth old m.party, term.order.fieldsAt w term.degree_pos (srcField x)
+    change (⟨targetWidth old m.party, term.order.fieldsAt w (srcField x)
       (dstField x) m.motif m.party⟩ : PreparedWord) = _
     rw [partyEq]
-    exact Geometry.BundleOrder.fieldsAt_cd term.order w term.degree_pos x m.motif atC
+    exact Geometry.BundleOrder.fieldsAt_cd term.order w x m.motif atC
   rw [demand]
   have reads := step.sourceWord_orientedHalf v (step.geometry.cdDart m.motif atC)
     N term S grid h bits (step.geometry.cdIncoming m.motif atC) assigned

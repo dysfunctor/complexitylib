@@ -85,9 +85,9 @@ modulo two. -/
 theorem card_wiringRecords_padDiagramFamily_mod_two (Dg : BitString K → Diagram p n L)
     (hk : 1 ≤ K + L) (h : K + L ≤ m) (w0 : Fin p → Fin n → Bool) (sz : ℕ)
     (ν : Param (n * 2) sz n →₀ ℕ) :
-    ((wiringRecords sz (padDiagramFamily Dg h w0) ν).card : ZMod 2) =
-      (wiringRecords sz (fun a : (Σ _ : BitString K, BitString L) => LinkerWords.word (Dg a.1) a.2)
-        ν).card :=
+    ((checkedRecords (fun a i => parseExponent (padDiagramFamily Dg h w0 a i)) ν).card : ZMod 2) =
+      (checkedRecords (fun (a : Σ _ : BitString K, BitString L) i =>
+        parseExponent (LinkerWords.word (Dg a.1) a.2 i)) ν).card :=
   card_wiringRecords_padFamily_mod_two sz _ _ _ (even_card_sub_sigmaBits hk h) ν
 
 end Padding
@@ -96,6 +96,7 @@ end Cslib.WordRAM.RegisterTrace.Compiler.VerifierDiagram
 
 namespace Cslib.WordRAM.Probe.NativeTraceCheck
 
+open Circuits.Arithmetic.ParseTable
 open Circuits Circuits.Boolean Turing.MultiTapeTM Turing.MultiTapeTM.Universal
 open RegisterTrace RegisterTrace.Jobs RegisterTrace.Jobs.Writer
 open RegisterTrace.Compiler RegisterTrace.Compiler.PairSweep RegisterTrace.Compiler.VerifierDiagram
@@ -186,11 +187,10 @@ theorem exists_verifierDiagram_publicCount_padded (d : Desc) :
             (fun out => (out.bind (JobPath.accepted n.sqrt)).elim 0
               (privateWeight n d))).sum : ℤ) ∧
         ∀ (sz : ℕ) (ν : Circuits.Arithmetic.ParseTable.Param (n * 2) sz n →₀ ℕ),
-          ((Circuits.Arithmetic.ParseTable.wiringRecords sz (padDiagramFamily Dg hm w0) ν).card :
-              ZMod 2) =
-            (Circuits.Arithmetic.ParseTable.wiringRecords sz
-              (fun a : (Σ _ : BitString _, BitString _) => LinkerWords.word (Dg a.1) a.2)
-              ν).card := by
+          ((checkedRecords (fun a i => parseExponent (padDiagramFamily Dg hm w0 a i)) ν).card :
+            ZMod 2) =
+            (checkedRecords (fun (a : Σ _ : BitString _, BitString _) i =>
+              parseExponent (LinkerWords.word (Dg a.1) a.2 i)) ν).card := by
   obtain ⟨checker, processor, T, hc, hp, h1, h2, h3, hmain⟩ := exists_verifierDiagram_publicCount d
   refine ⟨checker, processor, T, hc, hp, h1, h2, h3, ?_⟩
   intro emit addr sel cmp family alu r w n t p s advice dst h hT ht hw hwo hpf hs ha hn hh hpp
