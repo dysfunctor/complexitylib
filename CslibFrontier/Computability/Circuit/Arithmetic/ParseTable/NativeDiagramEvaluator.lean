@@ -27,68 +27,91 @@ public section
 namespace Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked
 open Cslib.WordRAM Cslib.WordRAM.RegisterTrace.Compiler LinkerWords NativeVerifier Filter Real
 
+section Image
+
+variable {p n links s : ℕ} (w k : ℕ) (endpoint : Fin links × Fin 2 → Slot p n)
+  (literal : Slot p n → Bool) (ν : Param (n * 2) s n →₀ ℕ)
+
+/-- Place two endpoint pairs per link over the blank record fields. Allowing repeated endpoints
+also covers the self-links used for free exterior sites. -/
+@[expose] def diagramImage (a : ℕ) : ℕ :=
+  if h : a / 4 < links then
+    let u : Fin links × Fin 2 := (⟨a / 4, h⟩, ⟨(a / 2) % 2, Nat.mod_lt _ (by decide)⟩)
+    if a % 2 = 0 then (endpoint u).1.val else (endpoint u).2.val
+  else
+    let blank : RawCertificate p k w := fun _ _ _ _ => false
+    inputMemory (rawWords blank) (fun i j => literal (i, j)) ν a
+
+/-- The low bit of an address selects the processor or the offset of the endpoint. -/
+theorem diagramImage.coordinate (u : Fin links × Fin 2) (i : Fin 2) :
+    diagramImage w k endpoint literal ν (0 + 4 * u.1.val + 2 * u.2.val + i.val) =
+      if i.val = 0 then (endpoint u).1.val else (endpoint u).2.val := by
+  let a := 0 + 4 * u.1.val + 2 * u.2.val + i.val
+  have h₁ : a / 4 = u.1.val := by dsimp only [a]; omega
+  have h₂ : (a / 2) % 2 = u.2.val := by dsimp only [a]; omega
+  have hi : a % 2 = i.val := by dsimp only [a]; omega
+  change diagramImage w k endpoint literal ν a = _
+  simp [diagramImage, h₁, h₂, hi, u.1.isLt]
+
+/-- Beyond the endpoint records the original verifier image is unchanged. -/
+theorem diagramImage.rest (a : ℕ) (ha : 4 * links ≤ a) :
+    diagramImage w k endpoint literal ν a =
+      inputMemory (rawWords (fun _ _ _ _ => false : RawCertificate p k w))
+        (fun i j => literal (i, j)) ν a := by
+  rw [diagramImage, dite_eq_right (show ¬ a / 4 < links by omega)]
+
+/-- The endpoint coordinates fit in the same word width as the rest of the image. -/
+theorem diagramImage.fits (hp : Fits w p) (hn : Fits w n)
+    (hc : Fits w (space s n k p)) (hstride : Fits w (6 * (k + 1)))
+    (hq : ∀ a, Fits w (ν a)) (a : ℕ) : Fits w (diagramImage w k endpoint literal ν a) := by
+  unfold diagramImage
+  split
+  · split
+    · exact hp.of_le (endpoint _).1.isLt.le
+    · exact hn.of_le (endpoint _).2.isLt.le
+  · exact (initial_bounded _ _ _ hp hc hstride hq).2 a
+
+/-- Once the record area covers the endpoint tape, wires read the original template. -/
+theorem diagramImage.wire (hk : 4 * links ≤ p * k * 6) (i : Fin p) (j : Fin n) :
+    diagramImage w k endpoint literal ν (p * k * 6 + i.val * n + j.val) =
+      (literal (i, j)).toNat := by
+  rw [diagramImage.rest w k endpoint literal ν _ (by omega)]
+  exact inputMemory_wire _ _ _ _ _
+
+/-- The packed query follows the unaltered template. -/
+theorem diagramImage.query (hk : 4 * links ≤ p * k * 6) (x : Param (n * 2) s n) :
+    diagramImage w k endpoint literal ν
+      (p * k * 6 + p * n + (counterIndex (n * 2) s n x).val) = ν x := by
+  rw [diagramImage.rest w k endpoint literal ν _ (by omega)]
+  exact inputMemory_query _ _ _ _
+
+/-- The diagram leaves all addresses above the query untouched. -/
+theorem diagramImage.zero (hk : 4 * links ≤ p * k * 6) (a : ℕ)
+    (ha : p * k * 6 + (p * n + counterSpan (n * 2) s n) ≤ a) :
+    diagramImage w k endpoint literal ν a = 0 := by
+  rw [diagramImage.rest w k endpoint literal ν _ (by omega)]
+  exact inputMemory_of_cells_le _ _ _ _ ha
+
+end Image
+
 /-- The physical initial image for a diagram. The first four words of each pair in the
 certificate workspace carry its two endpoint coordinates until the random records overwrite
 them. The input, query and remaining scratch use the contiguous verifier layout. -/
 @[expose] def diagramInput {p n links s : ℕ} (w k : ℕ) (D : Diagram p n links)
     (ν : Param (n * 2) s n →₀ ℕ) (a : ℕ) : ℕ :=
-  if h : a / 4 < links then
-    let u : Fin links × Fin 2 := (⟨a / 4, h⟩, ⟨(a / 2) % 2, Nat.mod_lt _ (by decide)⟩)
-    if a % 2 = 0 then (D.endpoint u).1.val else (D.endpoint u).2.val
-  else
-    let blank : RawCertificate p k w := fun _ _ _ _ => false
-    inputMemory (rawWords blank) (fun i j => D.literal (i, j)) ν a
+  diagramImage w k D.endpoint D.literal ν a
 
 private theorem diagramInput_tape {p n links s : ℕ} (w k : ℕ) (D : Diagram p n links)
-    (ν : Param (n * 2) s n →₀ ℕ) : EndpointTape D 0 (diagramInput w k D ν) := by
-  constructor <;> intro u
-  · let a := 0 + 4 * u.1.val + 2 * u.2.val
-    have h₁ : a / 4 = u.1.val := by
-      dsimp [a]
-      have := u.2.isLt
-      omega
-    have h₂ : (a / 2) % 2 = u.2.val := by
-      dsimp [a]
-      have := u.2.isLt
-      omega
-    have he : a % 2 = 0 := by
-      dsimp [a]
-      omega
-    change diagramInput w k D ν a = _
-    simp [diagramInput, h₁, h₂, he, u.1.isLt]
-  · let a := 0 + 4 * u.1.val + 2 * u.2.val + 1
-    have h₁ : a / 4 = u.1.val := by
-      dsimp [a]
-      have := u.2.isLt
-      omega
-    have h₂ : (a / 2) % 2 = u.2.val := by
-      dsimp [a]
-      have := u.2.isLt
-      omega
-    have he : a % 2 ≠ 0 := by
-      dsimp [a]
-      omega
-    change diagramInput w k D ν a = _
-    simp [diagramInput, h₁, h₂, he, u.1.isLt]
-
-private theorem diagramInput_rest {p n links s : ℕ} (w k : ℕ) (D : Diagram p n links)
-    (ν : Param (n * 2) s n →₀ ℕ) (a : ℕ) (ha : 4 * links ≤ a) :
-    diagramInput w k D ν a = inputMemory (rawWords (fun _ _ _ _ => false : RawCertificate p k w))
-      (fun i j => D.literal (i, j)) ν a := by
-  have h : ¬a / 4 < links := by omega
-  simp [diagramInput, h]
+    (ν : Param (n * 2) s n →₀ ℕ) : EndpointTape D 0 (diagramInput w k D ν) :=
+  ⟨fun u => diagramImage.coordinate w k D.endpoint D.literal ν u 0,
+    fun u => diagramImage.coordinate w k D.endpoint D.literal ν u 1⟩
 
 /-- All words of the canonical endpoint, literal, query and workspace image fit. -/
 theorem diagramInput_fits {w s n p links k : ℕ} (D : Diagram p n links)
     (ν : Param (n * 2) s n →₀ ℕ) (hp : Fits w p) (hn : Fits w n)
     (hc : Fits w (space s n k p)) (hstride : Fits w (6 * (k + 1)))
-    (hq : ∀ a, Fits w (ν a)) (a : ℕ) : Fits w (diagramInput w k D ν a) := by
-  unfold diagramInput
-  split
-  · split
-    · exact hp.of_le (Nat.le_of_lt (D.endpoint _).1.isLt)
-    · exact hn.of_le (Nat.le_of_lt (D.endpoint _).2.isLt)
-  · exact (initial_bounded _ _ _ hp hc hstride hq).2 a
+    (hq : ∀ a, Fits w (ν a)) (a : ℕ) : Fits w (diagramInput w k D ν a) :=
+  diagramImage.fits w k D.endpoint D.literal ν hp hn hc hstride hq a
 
 /-- The actual packed program counts the coefficient from a completely specified diagram
 image, under numerical width and clock bounds and a word-sized query. -/
@@ -101,7 +124,6 @@ theorem coeff_eq_diagram_count {w s n p links : ℕ} (D : Diagram p n links)
     (wiringPolynomial s (word D)).coeff ν = (traceCount w s n (2 * n - 1) p links 0 clock
       (diagramInput w (2 * n - 1) D ν) true : ℤ) := by
   let k := 2 * n - 1
-  let L := packedLayout s n k p
   let mem := diagramInput w k D ν
   change Fits w (space s n k p + p * k + p + 6 * (k + 1) + s + 2 * n + 2) at hfit
   have hp : Fits w p := hfit.of_le (by omega)
@@ -111,20 +133,12 @@ theorem coeff_eq_diagram_count {w s n p links : ℕ} (D : Diagram p n links)
   have hn : Fits w n := hfit.of_le (by omega)
   have h₁ : Fits w 1 := hfit.of_le (by omega)
   have h₂ : Fits w (n * 2) := hfit.of_le (by omega)
-  have hsplt : 4 * links ≤ L.wires := endpoint_tape_le D hnpos
+  have hsplt := endpoint_tape_le D hnpos
   have hx := diagramInput_fits D ν hp hn hc hstride hq
   apply coeff_eq_completed D ν mem 0 clock h₂.le h₁ hp hc hstride hs hn hq hx
-    (diagramInput_tape _ _ _ _) (by simpa using hsplt) ?_ ?_ ht
-  · intro a _
-    rw [show mem (address L.wires a) = _ from diagramInput_rest w k D ν _ (by
-      unfold address
-      omega)]
-    exact inputMemory_wire _ _ _ _ _
-  · intro a
-    have hqbase : L.wires ≤ L.query := Nat.le_add_right _ _
-    rw [show mem (L.query + (counterIndex (n * 2) s n a).val) = _ from
-      diagramInput_rest w k D ν _ (by omega)]
-    exact inputMemory_query _ _ _ _
+    (diagramInput_tape _ _ _ _) ((Nat.zero_add _).le.trans hsplt) ?_ ?_ ht
+  · exact fun a _ => diagramImage.wire w k D.endpoint D.literal ν hsplt a.1 a.2
+  · exact diagramImage.query w k D.endpoint D.literal ν hsplt
 
 /-- Uniform native coefficient extraction at any clock covering the required work. For every
 well-formed diagram in the reservation and every degree-bounded query, the canonical

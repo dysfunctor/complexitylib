@@ -248,6 +248,17 @@ theorem matches_iff_accepts {A : Type*} [Fintype A] {s n p w : ℕ}
     obtain ⟨hrow, total⟩ := (mem_checkedRecords_iff _ _ _ _).mp admissible
     exact ⟨rows, enc, fun i => (hrow i).1, fun i => (hrow i).2, total⟩
 
+/-- The coefficient counts exactly the physical witness pairs satisfying the record checks. -/
+theorem coeff_eq_card_matches {A : Type*} [Fintype A] {s n p : ℕ} (w : ℕ)
+    (hm : n * 2 ≤ 2 ^ w) (hs : s < 2 ^ w) (word : A → Fin p → Fin n → Bool)
+    (ν : Param (n * 2) s n →₀ ℕ) :
+    (wiringPolynomial s word).coeff ν =
+      (Nat.card {z : A × (Fin p → Fin (2 * n - 1) → Fin 6 → BitString w) //
+        Matches (rawWords z.2) (word z.1) ν} : ℤ) := by
+  rw [coeff_eq_card_bit_records w hm hs]
+  exact congrArg Nat.cast (Nat.card_congr (Equiv.subtypeEquivRight fun z =>
+    (matches_iff_accepts word ν z).symm))
+
 /-- A bounded native execution whose primary output register is one. -/
 @[expose] def Admits (w : ℕ) (x : Data 97) (T : ℕ) : Prop :=
   ∃ y, ExecWithin w code x y T ∧ y.regs 13 = 1
@@ -269,13 +280,13 @@ theorem coeff_eq_card_native {A : Type*} [Fintype A] {w n s p : ℕ}
     (wiringPolynomial s word).coeff ν =
       (Nat.card {z // Admits w (initial L s n (2 * n - 1) p (mem z))
         (ticks s n (2 * n - 1) p)} : ℤ) := by
-  rw [coeff_eq_card_bit_records w hm hs]
+  rw [coeff_eq_card_matches w hm hs]
   apply congrArg Nat.cast
   apply Nat.card_congr
   refine Equiv.subtypeEquivRight (fun z => ?_)
   obtain ⟨y, ⟨t, ht, e⟩, _, hval, _⟩ := exec L layout (rawWords z.2) (word z.1) ν
     (mem z) hn hs hc (hin z) (hbits z) (hq z)
-  rw [← matches_iff_accepts, ← hval]
+  rw [← hval]
   constructor
   · exact fun h => ⟨y, ⟨t, ht, e⟩, h⟩
   · rintro ⟨y', ⟨_, _, e'⟩, hy'⟩

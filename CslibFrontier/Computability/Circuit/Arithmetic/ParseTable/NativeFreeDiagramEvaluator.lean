@@ -11,8 +11,6 @@ public import CslibFrontier.Computability.WordRAM.Trace.LinkerWords.FreeDiagram
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeWiringClaimEvaluation
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalLiteralWindow
 public import CslibFrontier.Computability.WordRAM.Trace.VerifierDiagramMain
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLinkedRecordPath
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRecordInput
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalCoefficient
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeWiringClaimEvaluation
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedWiring
@@ -50,27 +48,11 @@ variable {p n links free s : ℕ} (w k : ℕ) (F : FreeDiagram p n links free)
 self-linked exterior site coordinates in `[4*links, 4*(links+free))`, blanks up to `p * k * 6`,
 the unperturbed template literals in `[p*k*6, p*k*6 + p*n)`, and the dense monomial query `ν`. -/
 @[expose] def freeDiagramInput (a : ℕ) : ℕ :=
-  if h : a / 4 < links + free then
-    let u : Fin (links + free) × Fin 2 := (⟨a / 4, h⟩, ⟨(a / 2) % 2, Nat.mod_lt _ (by decide)⟩)
-    if a % 2 = 0 then (F.endpointSlot u).1.val else (F.endpointSlot u).2.val
-  else
-    let blank : RawCertificate p k w := fun _ _ _ _ => false
-    inputMemory (rawWords blank) (fun i j => F.diagram.literal (i, j)) ν a
+  diagramImage w k F.endpointSlot F.diagram.literal ν a
 
-theorem freeDiagramInput_tape : F.EndpointTape 0 (freeDiagramInput w k F ν) := by
-  constructor <;> intro u
-  · let a := 0 + 4 * u.1.val + 2 * u.2.val
-    have h₁ : a / 4 = u.1.val := by dsimp [a]; have := u.2.isLt; omega
-    have h₂ : (a / 2) % 2 = u.2.val := by dsimp [a]; have := u.2.isLt; omega
-    have he : a % 2 = 0 := by dsimp [a]; omega
-    change freeDiagramInput w k F ν a = _
-    simp [freeDiagramInput, h₁, h₂, he, u.1.isLt]
-  · let a := 0 + 4 * u.1.val + 2 * u.2.val + 1
-    have h₁ : a / 4 = u.1.val := by dsimp [a]; have := u.2.isLt; omega
-    have h₂ : (a / 2) % 2 = u.2.val := by dsimp [a]; have := u.2.isLt; omega
-    have he : a % 2 ≠ 0 := by dsimp [a]; omega
-    change freeDiagramInput w k F ν a = _
-    simp [freeDiagramInput, h₁, h₂, he, u.1.isLt]
+theorem freeDiagramInput_tape : F.EndpointTape 0 (freeDiagramInput w k F ν) :=
+  ⟨fun u => diagramImage.coordinate w k F.endpointSlot F.diagram.literal ν u 0,
+    fun u => diagramImage.coordinate w k F.endpointSlot F.diagram.literal ν u 1⟩
 
 theorem freeDiagramInput_of_div_lt_links (a : ℕ) (ha : a / 4 < links) :
     freeDiagramInput w k F ν a =
@@ -78,7 +60,8 @@ theorem freeDiagramInput_of_div_lt_links (a : ℕ) (ha : a / 4 < links) :
       if a % 2 = 0 then (F.diagram.endpoint u).1.val else (F.diagram.endpoint u).2.val := by
   have hlt : a / 4 < links + free := by omega
   have hcast : (⟨a / 4, hlt⟩ : Fin (links + free)) = Fin.castAdd free ⟨a / 4, ha⟩ := rfl
-  simp only [freeDiagramInput, hlt, ↓reduceDIte, hcast, FreeDiagram.endpointSlot_castAdd]
+  simp only [freeDiagramInput, diagramImage, hlt, ↓reduceDIte, hcast,
+    FreeDiagram.endpointSlot_castAdd]
 
 theorem freeDiagramInput_of_div_site (a : ℕ) (hlo : links ≤ a / 4) (hhi : a / 4 < links + free) :
     freeDiagramInput w k F ν a =
@@ -86,54 +69,38 @@ theorem freeDiagramInput_of_div_site (a : ℕ) (hlo : links ≤ a / 4) (hhi : a 
       if a % 2 = 0 then site.1.val else site.2.val := by
   have hnat : (⟨a / 4, hhi⟩ : Fin (links + free)) = Fin.natAdd links ⟨a / 4 - links, by omega⟩ := by
     ext; dsimp; omega
-  simp only [freeDiagramInput, hhi, ↓reduceDIte, hnat, FreeDiagram.endpointSlot_natAdd]
+  simp only [freeDiagramInput, diagramImage, hhi, ↓reduceDIte, hnat,
+    FreeDiagram.endpointSlot_natAdd]
 
 theorem freeDiagramInput_rest (a : ℕ) (ha : 4 * (links + free) ≤ a) :
     freeDiagramInput w k F ν a =
       inputMemory (rawWords (fun _ _ _ _ => false : RawCertificate p k w))
-        (fun i j => F.diagram.literal (i, j)) ν a := by
-  have h : ¬ a / 4 < links + free := by omega
-  simp only [freeDiagramInput, h, ↓reduceDIte]
+        (fun i j => F.diagram.literal (i, j)) ν a :=
+  diagramImage.rest w k F.endpointSlot F.diagram.literal ν a ha
 
 theorem freeDiagramInput_blank (a : ℕ) (ha : 4 * (links + free) ≤ a) (hb : a < p * k * 6) :
     freeDiagramInput w k F ν a = 0 := by
   rw [freeDiagramInput_rest w k F ν a ha]
-  have hc : a < p * k * 6 + (p * n + counterSpan (n * 2) s n) := by omega
-  unfold inputMemory
-  simp only [hc, ↓reduceDIte]
-  have he : (⟨a, hc⟩ : Fin (p * k * 6 + (p * n + counterSpan (n * 2) s n))) =
-      Fin.castAdd (p * n + counterSpan (n * 2) s n) (⟨a, hb⟩ : Fin (p * k * 6)) := rfl
-  unfold image
-  rw [he, Fin.append_left]
-  simp [rawWords]
+  exact inputMemory_blank _ _ _ hb
 
 theorem freeDiagramInput_literal (hk : 4 * (links + free) ≤ p * k * 6) (i : Fin p) (j : Fin n) :
     freeDiagramInput w k F ν (p * k * 6 + i.val * n + j.val) =
-      (F.diagram.literal (i, j)).toNat := by
-  rw [freeDiagramInput_rest w k F ν _ (by omega)]
-  exact inputMemory_wire _ (fun i j => F.diagram.literal (i, j)) ν i j
+      (F.diagram.literal (i, j)).toNat :=
+  diagramImage.wire w k F.endpointSlot F.diagram.literal ν hk i j
 
 theorem freeDiagramInput_query (hk : 4 * (links + free) ≤ p * k * 6) (x : Param (n * 2) s n) :
-    freeDiagramInput w k F ν (p * k * 6 + p * n + (counterIndex (n * 2) s n x).val) = ν x := by
-  rw [freeDiagramInput_rest w k F ν _ (by omega)]
-  exact inputMemory_query _ (fun i j => F.diagram.literal (i, j)) ν x
+    freeDiagramInput w k F ν (p * k * 6 + p * n + (counterIndex (n * 2) s n x).val) = ν x :=
+  diagramImage.query w k F.endpointSlot F.diagram.literal ν hk x
 
 theorem freeDiagramInput_of_cells_le (hk : 4 * (links + free) ≤ p * k * 6) (a : ℕ)
     (ha : p * k * 6 + (p * n + counterSpan (n * 2) s n) ≤ a) :
-    freeDiagramInput w k F ν a = 0 := by
-  rw [freeDiagramInput_rest w k F ν _ (by omega)]
-  have hn : ¬ a < cells s n k p := by unfold cells; omega
-  simp only [inputMemory, hn, ↓reduceDIte]
+    freeDiagramInput w k F ν a = 0 :=
+  diagramImage.zero w k F.endpointSlot F.diagram.literal ν hk a ha
 
 theorem freeDiagramInput_fits (hp : Fits w p) (hn : Fits w n)
     (hc : Fits w (space s n k p)) (hstride : Fits w (6 * (k + 1)))
-    (hq : ∀ a, Fits w (ν a)) (a : ℕ) : Fits w (freeDiagramInput w k F ν a) := by
-  unfold freeDiagramInput
-  split
-  · split
-    · exact hp.of_le (Nat.le_of_lt (F.endpointSlot _).1.isLt)
-    · exact hn.of_le (Nat.le_of_lt (F.endpointSlot _).2.isLt)
-  · exact (initial_bounded _ _ _ hp hc hstride hq).2 a
+    (hq : ∀ a, Fits w (ν a)) (a : ℕ) : Fits w (freeDiagramInput w k F ν a) :=
+  diagramImage.fits w k F.endpointSlot F.diagram.literal ν hp hn hc hstride hq a
 
 end Input
 
@@ -152,31 +119,11 @@ theorem free_traceCount_eq {w s n k p links free : ℕ} (F : FreeDiagram p n lin
     (ht : pathTicks w s n k p (links + free) ≤ clock) (wanted : Bool) :
     traceCount w s n k p (links + free) src clock mem wanted = Nat.card
       {ab : BitString (links + free) × RawCertificate p k w //
-        Matches (rawWords ab.2) (F.word ab.1) ν ↔ wanted = true} := by
-  classical
-  let e := certificateEquiv p k w
-  let accept (bits : BitString (links + free)) (z : Fin (p * k * 6) → BitString w) :=
-    decide (Matches (rawWords (e z)) (F.word bits) ν)
-  have hcard : Fintype.card (Fin (p * k * 6) → BitString w) = 2 ^ (w * (p * k * 6)) := by
-    simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, pow_mul]
-  have hclock : LinkerWords.ticks (links + free) +
-      (PackedWords.ticks w (p * k * 6) + NativeVerifier.ticks s n k p) + 1 ≤ clock := by
-    unfold pathTicks NativeVerifier.pathTicks at ht
-    omega
-  have hx := tailInput_bounded ν mem hp hc hstride hq hmem
-  have hh := F.linked_completed_count tailCode tailOut w src (packedLayout s n k p).wires
-    (PackedWords.ticks w (p * k * 6) + NativeVerifier.ticks s n k p) (w * (p * k * 6))
-    (w * (p * k * 6)) clock (tailInput w s n k p mem) accept hcard hsep (wire_end_fit hc) hn
-    (hstride.of_le (by omega)) hx htape hclock
-    (fun bits => by
-      obtain ⟨he, hd⟩ := suffix_exec ν mem (F.word bits) F.endpointSlot hn hs hp hc
-        (F.install_word _ mem hlit bits) (F.install_unlinked _ mem bits) hquery
-      exact ⟨he.mono (fun _ h => h.1) le_rfl le_rfl, hd⟩) wanted
-  unfold traceCount program start
-  rw [hh]
-  apply Nat.card_congr
-  refine ((Equiv.refl _).prodCongr e).subtypeEquiv (fun z => ?_)
-  cases wanted <;> simp [accept]
+        Matches (rawWords ab.2) (F.word ab.1) ν ↔ wanted = true} :=
+  traceCount_eq_of_install ν mem src clock F.word F.endpointSlot (F.install _ mem)
+    (F.install_injective _ mem) hp hc hstride hs hn hq hmem hsep hquery ht wanted
+    (F.exec w src _ mem hsep (hc.of_le (packedLayout_query_le_space ..)) htape)
+    (F.install_word _ mem hlit) (F.install_unlinked _ mem)
 
 /-- The combined wiring-polynomial coefficient over all link and free-exterior assignments equals
 the completed-trace count of the unchanged 115-register program. -/
@@ -189,9 +136,7 @@ theorem free_coeff_eq_diagram_count {w s n p links free : ℕ} (F : FreeDiagram 
     (wiringPolynomial s F.word).coeff ν =
       (traceCount w s n (2 * n - 1) p (links + free) 0 clock
         (freeDiagramInput w (2 * n - 1) F ν) true : ℤ) := by
-  classical
   let k := 2 * n - 1
-  let L := packedLayout s n k p
   let mem := freeDiagramInput w k F ν
   change Fits w (space s n k p + p * k + p + 6 * (k + 1) + s + 2 * n + 2) at hfit
   have hp : Fits w p := hfit.of_le (by omega)
@@ -199,31 +144,15 @@ theorem free_coeff_eq_diagram_count {w s n p links free : ℕ} (F : FreeDiagram 
   have hstride : Fits w (6 * (k + 1)) := hfit.of_le (by omega)
   have hs : Fits w s := hfit.of_le (by omega)
   have hn : Fits w n := hfit.of_le (by omega)
-  have h₁ : Fits w 1 := hfit.of_le (by omega)
   have h₂ : Fits w (n * 2) := hfit.of_le (by omega)
-  have hsplt : 4 * (links + free) ≤ L.wires := F.endpoint_tape_le hnpos
+  have hsplt := F.endpoint_tape_le hnpos
   have hx := freeDiagramInput_fits w k F ν hp hn hc hstride hq
   rw [free_traceCount_eq F ν mem 0 clock hp hc hstride hs hn hq hx
-      (freeDiagramInput_tape w k F ν) (by simpa using hsplt) ?_ ?_ ht true,
-    coeff_eq_card_bit_records w h₂.le hs]
-  · apply congrArg Nat.cast
-    apply Nat.card_congr
-    apply Equiv.subtypeEquivRight
-    intro ab
-    simp only [iff_true]
-    exact (matches_iff_accepts _ _ _).symm
-  · intro a _
-    dsimp only [mem]
-    rw [freeDiagramInput_rest w k F ν (address L.wires a) (by unfold address; omega)]
-    exact inputMemory_wire _ _ _ _ _
-  · intro a
-    have hqbase : (packedLayout s n k p).wires ≤ (packedLayout s n k p).query :=
-      Nat.le_add_right _ _
-    dsimp only [mem]
-    rw [freeDiagramInput_rest w k F ν _ (by
-      change 4 * (links + free) ≤ (packedLayout s n k p).wires at hsplt
-      omega)]
-    exact inputMemory_query _ _ _ _
+      (freeDiagramInput_tape w k F ν) ((Nat.zero_add _).le.trans hsplt) ?_ ?_ ht true,
+    coeff_eq_card_matches w h₂.le hs]
+  · simp only [iff_true, k]
+  · exact fun a _ => freeDiagramInput_literal w k F ν hsplt a.1 a.2
+  · exact freeDiagramInput_query w k F ν hsplt
 
 /-- The combined `FreeDiagram` wiring records have the same cardinality as the `(τ, β)` sigma
 family of `assignedDiagram`. -/
@@ -294,14 +223,8 @@ section Clock
 budget, so all existing border-clock asymptotics carry over unchanged. -/
 theorem free_pathTicks_le_double {p n links free : ℕ} (F : FreeDiagram p n links free)
     (w s k : ℕ) :
-    pathTicks w s n k p (links + free) ≤ NativeVerifier.pathTicks w s n k (2 * p) + 2 := by
-  have hl := Nat.mul_le_mul_left 20 F.links_add_free_le
-  unfold pathTicks LinkerWords.ticks NativeVerifier.pathTicks PackedWords.ticks
-  rw [ticks_eq, ticks_eq]
-  have a := Nat.zero_le ((7 * w + 9) * (p * k * 6))
-  have b := Nat.zero_le (104 * k * p)
-  have c := Nat.zero_le (2 * n * p)
-  nlinarith only [hl, a, b, c, Nat.zero_le (60 * p)]
+    pathTicks w s n k p (links + free) ≤ NativeVerifier.pathTicks w s n k (2 * p) + 2 :=
+  pathTicks_le_double_of_links_le F.links_add_free_le w s k
 
 /-- Border clock and word width theorem for `FreeDiagram`s. -/
 theorem exists_free_linked_large_clock {b : ℝ} (hb : 0 < b) (processors : ℕ → ℕ)
@@ -315,28 +238,11 @@ theorem exists_free_linked_large_clock {b : ℝ} (hb : 0 < b) (processors : ℕ 
           ∀ p ≤ R * processors w, ∀ {links free : ℕ}, FreeDiagram p n links free →
             pathTicks w s n k p (links + free) + aux (s + n + w) ≤ ⌈(R : ℝ) * (n : ℝ) ^ (1 + b)⌉₊ ∧
             Fits w (space s n k p + p * k + p + 6 * (k + 1) + s + 2 * n + 2) := by
-  obtain ⟨ρ, pos, small, H⟩ :=
-    exists_large_clock_with_width hb (fun x => 2 * processors x) (by fun_prop)
+  obtain ⟨ρ, pos, small, H⟩ := exists_large_clock_of_links_le hb processors hp
   refine ⟨ρ, pos, small, fun σ hs hσ aux haux => ?_⟩
-  filter_upwards [H σ hs hσ (fun M => aux M + 2) (by fun_prop)] with n ht
-  let R : ℕ := 2 ^ ⌈(n : ℝ) ^ ρ⌉₊
-  let w := ⌈20 * logb 2 ((n : ℝ) * R)⌉₊
-  let s := ⌊(2 : ℝ) ^ ((n : ℝ) ^ σ)⌋₊
-  let k := 2 * n - 1
-  change ∀ p ≤ R * processors w, ∀ {links free : ℕ}, FreeDiagram p n links free → _ ∧ _
-  intro p hp links free F
-  have hproc : 2 * p ≤ R * (2 * processors w) := by
-    rw [show R * (2 * processors w) = 2 * (R * processors w) by ring]
-    omega
-  obtain ⟨hc, hw⟩ := ht (2 * p) hproc
-  have he := free_pathTicks_le_double F w s k
-  change NativeVerifier.pathTicks w s n k (2 * p) + (aux (s + n + w) + 2) ≤ _ at hc
-  change pathTicks w s n k p (links + free) + aux (s + n + w) ≤ _ ∧ Fits w _
-  refine ⟨by omega, hw.of_le ?_⟩
-  change space s n k p + p * k + p + 6 * (k + 1) + s + 2 * n + 2 ≤
-    space s n k (2 * p) + (2 * p) * k + 2 * p + 6 * (k + 1) + s + 2 * n + 2
-  simp only [space_eq]
-  gcongr <;> omega
+  filter_upwards [H σ hs hσ aux haux] with n clock
+  intro R w s k p hproc links free F
+  exact clock p hproc (links + free) F.links_add_free_le
 
 end Clock
 
@@ -347,31 +253,16 @@ theorem freeDiagram_start_bounded {w s n p links free : ℕ} (F : FreeDiagram p 
     (hf : Fits w (space s n (2 * n - 1) p + p * (2 * n - 1) + p +
       6 * ((2 * n - 1) + 1) + s + 2 * n + 2)) (hq : ∀ a, Fits w (ν a)) :
     (start w s n (2 * n - 1) p (links + free) 0
-      (freeDiagramInput w (2 * n - 1) F ν)).Bounded w := by
-  let k := 2 * n - 1
-  have hc : Fits w (space s n k p) := hf.of_le (by dsimp [k]; omega)
-  have hn : Fits w n := hf.of_le (by omega)
-  have hp : Fits w p := hf.of_le (by omega)
-  have hstride : Fits w (6 * (k + 1)) := hf.of_le (by dsimp [k]; omega)
-  apply linkedInput_bounded (p := p) 0 _
-  · change 0 + 4 * (links + free) ≤ p * (2 * n - 1) * 6
-    simpa only [Nat.zero_add] using F.endpoint_tape_le hnpos
-  · exact wire_end_fit hc
-  · exact hn
-  · exact hf.of_le (by omega)
-  · exact tailInput_bounded ν _ hp hc hstride hq
-      (freeDiagramInput_fits w k F ν hp hn hc hstride hq)
+      (freeDiagramInput w (2 * n - 1) F ν)).Bounded w :=
+  diagramImage.start_bounded F.endpointSlot F.diagram.literal ν (F.endpoint_tape_le hnpos) hf hq
 
 theorem freeDiagram_zero_after {p n links free s : ℕ} (w : ℕ) (F : FreeDiagram p n links free)
     (ν : Param (n * 2) s n →₀ ℕ) (hn : 0 < n) {a : ℕ}
     (ha : adviceLength s n (2 * n - 1) p ≤ a) :
     (start w s n (2 * n - 1) p (links + free) 0
       (freeDiagramInput w (2 * n - 1) F ν)).mem a = 0 := by
-  change freeDiagramInput w (2 * n - 1) F ν a = 0
-  have he := F.endpoint_tape_le hn
-  have hi : ¬ a / 4 < links + free := by unfold adviceLength at ha; omega
-  simp only [freeDiagramInput, hi, ↓reduceDIte, inputMemory]
-  exact dite_eq_right (Nat.not_lt.mpr ha)
+  rw [← start_replace_mem (mem := fun _ => 0)]
+  exact freeDiagramInput_of_cells_le w (2 * n - 1) F ν (F.endpoint_tape_le hn) a ha
 
 /-- Literal initialization for the unchanged 115-register program on a `FreeDiagram`. -/
 theorem exists_freeDiagram_advice {w s n p links free : ℕ} (F : FreeDiagram p n links free)

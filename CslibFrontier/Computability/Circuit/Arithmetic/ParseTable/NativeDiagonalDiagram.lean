@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeFreeDiagramWindow
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedBoundaryColumn
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CharTwoColumnResources
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLinkedRecordPath
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRecordClock
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 
@@ -141,10 +140,7 @@ theorem diagonal_start_regs
     dsimp only
     rw [hsize, hcount]
     rfl
-  rw [heq]
-  unfold start
-  rw [← tailInput_replace_mem wc sz n (2 * n - 1) R mem (fun _ => 0)]
-  rfl
+  rw [heq, ← start_replace_mem (mem := fun _ => 0)]
 
 /-- Uniform capacities for every monomial query of the given diagram. The three numeric
 bounds are the parser, workspace and literal-tape bounds in the diagonal reservation. -/

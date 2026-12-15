@@ -40,6 +40,18 @@ address stream, shared parameter bank and the preorder stack. -/
 /-- Total number of memory cells, including the largest pending stack. -/
 @[expose] def space (s n k p : ℕ) := stackBase (packedLayout s n k p) s n + 2 * (1 + k)
 
+/-- The wire array ends at the dense query, before all the scratch regions. -/
+theorem packedLayout_query_le_space (s n k p : ℕ) :
+    (packedLayout s n k p).query ≤ space s n k p := by
+  dsimp only [space, stackBase, packedLayout]
+  omega
+
+/-- The guessed words occupy the initial segment before the wires. -/
+theorem records_fit {w s n k p : ℕ} (h : Fits w (space s n k p)) :
+    Fits w (0 + p * k * 6) :=
+  h.of_le ((Nat.zero_add _).le.trans
+    ((Nat.le_add_right _ (p * n)).trans (packedLayout_query_le_space s n k p)))
+
 /-- The packed layout satisfies the native checker's separation and capacity bounds. -/
 theorem packedLayout_valid {s n k p w : ℕ} (h : Fits w (space s n k p)) (hp : Fits w p) :
     (packedLayout s n k p).Valid w s n k p := by
@@ -47,8 +59,7 @@ theorem packedLayout_valid {s n k p w : ℕ} (h : Fits w (space s n k p)) (hp : 
   · change 0 + p * (6 * k) ≤ p * k * 6 + p * n + _
     rw [Nat.mul_comm 6 k, ← Nat.mul_assoc, Nat.zero_add]
     omega
-  · change p * k * 6 + p * n ≤ p * k * 6 + p * n + _
-    omega
+  · exact Nat.le_add_right _ _
   · exact le_rfl
   · exact le_rfl
   · exact le_rfl
@@ -76,6 +87,22 @@ private theorem read_image {s n k p : ℕ} (rows : Fin p → Fin k → Fin 6 →
     (words : Fin p → Fin n → Bool) (ν : Param (n * 2) s n →₀ ℕ)
     (j : Fin (cells s n k p)) :
     inputMemory rows words ν j.val = image rows words ν j := by simp [inputMemory, j.isLt]
+
+/-- Until the record area is populated, every certificate field reads as zero. -/
+theorem inputMemory_blank {s n k p w : ℕ} (words : Fin p → Fin n → Bool)
+    (ν : Param (n * 2) s n →₀ ℕ) (a : ℕ) (ha : a < p * k * 6) :
+    inputMemory (rawWords (p := p) (k := k) (w := w) fun _ _ _ _ => false) words ν a = 0 := by
+  let i : Fin (p * k * 6) := ⟨a, ha⟩
+  change inputMemory _ words ν (Fin.castAdd (p * n + counterSpan (n * 2) s n) i).val = 0
+  rw [read_image, image, Fin.append_left]
+  simp [rawWords]
+
+/-- The region beyond the packed query is untouched. -/
+theorem inputMemory_of_cells_le {s n k p : ℕ} (rows : Fin p → Fin k → Fin 6 → ℕ)
+    (words : Fin p → Fin n → Bool) (ν : Param (n * 2) s n →₀ ℕ) (a : ℕ)
+    (ha : p * k * 6 + (p * n + counterSpan (n * 2) s n) ≤ a) :
+    inputMemory rows words ν a = 0 := by
+  rw [inputMemory, dite_eq_right (Nat.not_lt.mpr ha)]
 
 /-- Read one field of one processor's raw certificate. -/
 theorem inputMemory_record {s n k p : ℕ} (rows : Fin p → Fin k → Fin 6 → ℕ)

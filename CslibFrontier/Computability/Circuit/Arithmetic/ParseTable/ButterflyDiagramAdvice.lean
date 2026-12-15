@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.ButterflyCoefficient
 public import CslibFrontier.Computability.WordRAM.Trace.AdviceRecords
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLinkedRecordPath
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRecordInput
 
 /-!
 # Literal initialization of the coefficient program on the butterfly
@@ -47,11 +45,8 @@ theorem start_zero_after {p n links s : ℕ} (w : ℕ) (D : Diagram p n links)
     (ν : Param (n * 2) s n →₀ ℕ) (hn : 0 < n) {a : ℕ}
     (ha : adviceLength s n (2 * n - 1) p ≤ a) :
     (start w s n (2 * n - 1) p links 0 (diagramInput w (2 * n - 1) D ν)).mem a = 0 := by
-  change diagramInput w (2 * n - 1) D ν a = 0
-  have he := endpoint_tape_le D hn
-  have hi : ¬ a / 4 < links := by unfold adviceLength at ha; omega
-  simp only [diagramInput, hi, ↓reduceDIte, inputMemory]
-  exact dite_eq_right (Nat.not_lt.mpr ha)
+  rw [← start_replace_mem (mem := fun _ => 0)]
+  exact diagramImage.zero w (2 * n - 1) D.endpoint D.literal ν (endpoint_tape_le D hn) a ha
 
 /-- Load the first m words by ascending literal addresses, starting with blank memory. -/
 def literalAdvice {w : ℕ} (m : ℕ) (hm : m ≤ 2 ^ w) (v : ℕ → ℕ) (hb : ∀ a, Fits w (v a)) :

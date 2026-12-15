@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDiagramEvaluator
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyTraceCount
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLinkedRecordPath
 
 /-!
 # The larger-clock coefficient through the closed memory butterfly
@@ -31,24 +30,27 @@ namespace Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked
 open Cslib.WordRAM Cslib.WordRAM.RegisterTrace.BinaryChoice
 open Cslib.WordRAM.RegisterTrace.Compiler LinkerWords
 
+/-- The linker and verifier banks fit for any endpoint image that ends in the record area. -/
+theorem diagramImage.start_bounded {w s n k p links : ℕ}
+    (endpoint : Fin links × Fin 2 → Slot p n) (literal : Slot p n → Bool)
+    (ν : Param (n * 2) s n →₀ ℕ) (hsep : 4 * links ≤ p * k * 6)
+    (hf : Fits w (NativeVerifier.space s n k p + p * k + p + 6 * (k + 1) + s + 2 * n + 2))
+    (hq : ∀ a, Fits w (ν a)) :
+    (start w s n k p links 0 (diagramImage w k endpoint literal ν)).Bounded w := by
+  have hc : Fits w (NativeVerifier.space s n k p) := hf.of_le (by omega)
+  have hn : Fits w n := hf.of_le (by omega)
+  have hp : Fits w p := hf.of_le (by omega)
+  have hstride : Fits w (6 * (k + 1)) := hf.of_le (by omega)
+  exact NativeLinked.start_bounded ν _ 0 links hp hc hstride hn hq
+    (diagramImage.fits w k endpoint literal ν hp hn hc hstride hq) ((Nat.zero_add _).le.trans hsep)
+
 /-- The full 115-register state for a diagram fits the prescribed larger word width. -/
 theorem diagram_start_bounded {w s n p links : ℕ} (D : Diagram p n links)
     (ν : Param (n * 2) s n →₀ ℕ) (hnpos : 0 < n)
     (hf : Fits w (NativeVerifier.space s n (2 * n - 1) p + p * (2 * n - 1) + p +
       6 * ((2 * n - 1) + 1) + s + 2 * n + 2)) (hq : ∀ a, Fits w (ν a)) :
-    (start w s n (2 * n - 1) p links 0 (diagramInput w (2 * n - 1) D ν)).Bounded w := by
-  let k := 2 * n - 1
-  have hc : Fits w (NativeVerifier.space s n k p) := hf.of_le (by dsimp [k]; omega)
-  have hn : Fits w n := hf.of_le (by omega)
-  have hp : Fits w p := hf.of_le (by omega)
-  have hstride : Fits w (6 * (k + 1)) := hf.of_le (by dsimp [k]; omega)
-  apply linkedInput_bounded (p := p) 0 _
-  · change 0 + 4 * links ≤ p * (2 * n - 1) * 6
-    simpa only [Nat.zero_add] using endpoint_tape_le D hnpos
-  · exact wire_end_fit hc
-  · exact hn
-  · exact hf.of_le (by omega)
-  · exact tailInput_bounded ν _ hp hc hstride hq (diagramInput_fits D ν hp hn hc hstride hq)
+    (start w s n (2 * n - 1) p links 0 (diagramInput w (2 * n - 1) D ν)).Bounded w :=
+  diagramImage.start_bounded D.endpoint D.literal ν (endpoint_tape_le D hnpos) hf hq
 
 /-- Exact coefficient identity for the actual program, with closed degree-four memory
 networks and the native local transition generator. The physical table shape is chosen

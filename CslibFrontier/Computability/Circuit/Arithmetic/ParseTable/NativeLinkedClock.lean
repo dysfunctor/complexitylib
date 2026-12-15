@@ -164,15 +164,43 @@ namespace Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked
 open Cslib.WordRAM Cslib.WordRAM.RegisterTrace.Compiler Cslib.WordRAM.GuessFrame
 open NativeVerifier Filter Real
 
-private theorem linked_le_double {p n links : ℕ} (D : LinkerWords.Diagram p n links) (w s k : ℕ) :
+/-- Each endpoint record, including a repeated site, fits the doubled-processor budget
+when at most one record is used per slot. -/
+theorem pathTicks_le_double_of_links_le {p n links : ℕ} (count : links ≤ p * n) (w s k : ℕ) :
     pathTicks w s n k p links ≤ NativeVerifier.pathTicks w s n k (2 * p) + 2 := by
-  have hl := Nat.mul_le_mul_left 10 (links_le D)
+  have hl := Nat.mul_le_mul_left 20 count
   unfold pathTicks LinkerWords.ticks NativeVerifier.pathTicks PackedWords.ticks
   rw [ticks_eq, ticks_eq]
-  have a := Nat.zero_le ((7 * w + 9) * (p * k * 6))
-  have b := Nat.zero_le (104 * k * p)
-  have c := Nat.zero_le (12 * n * p)
-  nlinarith only [hl, a, b, c, Nat.zero_le (60 * p)]
+  linarith only [hl, Nat.zero_le ((7 * w + 9) * (p * k * 6)), Nat.zero_le (104 * k * p),
+    Nat.zero_le (2 * n * p), Nat.zero_le (60 * p)]
+
+/-- The clock and word width depend only on the number of endpoint records. -/
+theorem exists_large_clock_of_links_le {b : ℝ} (hb : 0 < b) (processors : ℕ → ℕ)
+    (hp : PolynomiallyBounded processors) : ∃ ρ : ℝ, 0 < ρ ∧ ρ < b ∧
+      ∀ σ : ℝ, 0 < σ → σ < ρ → ∀ aux : ℕ → ℕ, PolynomiallyBounded aux →
+        ∀ᶠ n : ℕ in atTop,
+          let R := 2 ^ ⌈(n : ℝ) ^ ρ⌉₊
+          let w := ⌈20 * logb 2 ((n : ℝ) * (R : ℕ))⌉₊
+          let s := ⌊(2 : ℝ) ^ ((n : ℝ) ^ σ)⌋₊
+          let k := 2 * n - 1
+          ∀ p ≤ R * processors w, ∀ links ≤ p * n,
+            pathTicks w s n k p links + aux (s + n + w) ≤ ⌈(R : ℝ) * (n : ℝ) ^ (1 + b)⌉₊ ∧
+            Fits w (space s n k p + p * k + p + 6 * (k + 1) + s + 2 * n + 2) := by
+  obtain ⟨ρ, pos, small, H⟩ :=
+    exists_large_clock_with_width hb (fun x => 2 * processors x) (by fun_prop)
+  refine ⟨ρ, pos, small, fun σ hs hσ aux haux => ?_⟩
+  filter_upwards [H σ hs hσ (fun M => aux M + 2) (by fun_prop)] with n ht
+  intro R w s k p hproc links count
+  have twice : 2 * p ≤ R * (2 * processors w) := by
+    rw [Nat.mul_left_comm R]
+    exact Nat.mul_le_mul_left 2 hproc
+  obtain ⟨hc, hw⟩ := ht (2 * p) twice
+  refine ⟨?_, hw.of_le ?_⟩
+  · apply le_trans _ hc
+    rw [Nat.add_comm _ 2, ← Nat.add_assoc]
+    exact Nat.add_le_add_right (pathTicks_le_double_of_links_le count w s k) _
+  · simp only [space_eq]
+    gcongr <;> omega
 
 /-- The executable coefficient program, including the binary choices at all paired slots,
 fits the manuscript's larger clock and word width simultaneously. The result applies to
@@ -188,27 +216,10 @@ theorem exists_linked_large_clock {b : ℝ} (hb : 0 < b) (processors : ℕ → �
           ∀ p ≤ R * processors w, ∀ {links : ℕ}, LinkerWords.Diagram p n links →
             pathTicks w s n k p links + aux (s + n + w) ≤ ⌈(R : ℝ) * (n : ℝ) ^ (1 + b)⌉₊ ∧
             Fits w (space s n k p + p * k + p + 6 * (k + 1) + s + 2 * n + 2) := by
-  obtain ⟨ρ, pos, small, H⟩ :=
-    exists_large_clock_with_width hb (fun x => 2 * processors x) (by fun_prop)
+  obtain ⟨ρ, pos, small, H⟩ := exists_large_clock_of_links_le hb processors hp
   refine ⟨ρ, pos, small, fun σ hs hσ aux haux => ?_⟩
-  filter_upwards [H σ hs hσ (fun M => aux M + 2) (by fun_prop)] with n ht
-  let R : ℕ := 2 ^ ⌈(n : ℝ) ^ ρ⌉₊
-  let w := ⌈20 * logb 2 ((n : ℝ) * R)⌉₊
-  let s := ⌊(2 : ℝ) ^ ((n : ℝ) ^ σ)⌋₊
-  let k := 2 * n - 1
-  change ∀ p ≤ R * processors w, ∀ {links : ℕ}, LinkerWords.Diagram p n links → _ ∧ _
-  intro p hp links D
-  have hproc : 2 * p ≤ R * (2 * processors w) := by
-    rw [show R * (2 * processors w) = 2 * (R * processors w) by ring]
-    omega
-  obtain ⟨hc, hw⟩ := ht (2 * p) hproc
-  have he := linked_le_double D w s k
-  change NativeVerifier.pathTicks w s n k (2 * p) + (aux (s + n + w) + 2) ≤ _ at hc
-  change pathTicks w s n k p links + aux (s + n + w) ≤ _ ∧ Fits w _
-  refine ⟨by omega, hw.of_le ?_⟩
-  change space s n k p + p * k + p + 6 * (k + 1) + s + 2 * n + 2 ≤
-    space s n k (2 * p) + (2 * p) * k + 2 * p + 6 * (k + 1) + s + 2 * n + 2
-  simp only [space_eq]
-  gcongr <;> omega
+  filter_upwards [H σ hs hσ aux haux] with n clock
+  intro R w s k p hproc links D
+  exact clock p hproc links ((Nat.le_mul_of_pos_right _ (by decide : 0 < 2)).trans (links_le D))
 
 end Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked

@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.Butterfl
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDiagramEvaluator
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRetainedBucketBody
 public import CslibFrontier.Computability.WordRAM.Trace.VerifierDiagramRows
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRecordInput
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRetainedBucketBody
 import all CslibFrontier.Computability.WordRAM.Trace.NativeRectangleDiagram
 import all CslibFrontier.Computability.WordRAM.Trace.NativeRectangleTerminal
@@ -114,46 +113,29 @@ theorem diagramInput_of_div_lt_links (a : ℕ) (ha : a / 4 < links) :
     diagramInput w k D ν a =
       let u : Fin links × Fin 2 := (⟨a / 4, ha⟩, ⟨(a / 2) % 2, Nat.mod_lt _ (by decide)⟩)
       if a % 2 = 0 then (D.endpoint u).1.val else (D.endpoint u).2.val := by
-  simp only [diagramInput, ha, ↓reduceDIte]
-
-private theorem diagramInput_of_links_le (a : ℕ) (ha : 4 * links ≤ a) :
-    diagramInput w k D ν a = inputMemory (rawWords (fun _ _ _ _ => false : RawCertificate p k w))
-      (fun i j => D.literal (i, j)) ν a := by
-  have h : ¬a / 4 < links := by omega
-  simp only [diagramInput, h, ↓reduceDIte]
+  simp only [diagramInput, diagramImage, ha, ↓reduceDIte]
 
 /-- Between the endpoints and the literal region the blank record words are zero. -/
 theorem diagramInput_blank (a : ℕ) (ha : 4 * links ≤ a) (hb : a < p * k * 6) :
     diagramInput w k D ν a = 0 := by
-  rw [diagramInput_of_links_le w k D ν a ha]
-  have hc : a < p * k * 6 + (p * n + counterSpan (n * 2) s n) := by omega
-  unfold inputMemory
-  simp only [hc, ↓reduceDIte]
-  have he : (⟨a, hc⟩ : Fin (p * k * 6 + (p * n + counterSpan (n * 2) s n))) =
-      Fin.castAdd (p * n + counterSpan (n * 2) s n) (⟨a, hb⟩ : Fin (p * k * 6)) := rfl
-  unfold image
-  rw [he, Fin.append_left]
-  simp [rawWords]
+  rw [diagramInput, diagramImage.rest w k D.endpoint D.literal ν a ha]
+  exact inputMemory_blank _ _ _ hb
 
 /-- The literal region holds one bit of the literal template per cell, row by row. -/
 theorem diagramInput_literal (hk : 4 * links ≤ p * k * 6) (i : Fin p) (j : Fin n) :
-    diagramInput w k D ν (p * k * 6 + i.val * n + j.val) = (D.literal (i, j)).toNat := by
-  rw [diagramInput_of_links_le w k D ν _ (by omega)]
-  exact inputMemory_wire _ (fun i j => D.literal (i, j)) ν i j
+    diagramInput w k D ν (p * k * 6 + i.val * n + j.val) = (D.literal (i, j)).toNat :=
+  diagramImage.wire w k D.endpoint D.literal ν hk i j
 
 /-- The query region holds the target exponent of every parameter in mixed-radix order. -/
 theorem diagramInput_query (hk : 4 * links ≤ p * k * 6) (x : Param (n * 2) s n) :
-    diagramInput w k D ν (p * k * 6 + p * n + (counterIndex (n * 2) s n x).val) = ν x := by
-  rw [diagramInput_of_links_le w k D ν _ (by omega)]
-  exact inputMemory_query _ (fun i j => D.literal (i, j)) ν x
+    diagramInput w k D ν (p * k * 6 + p * n + (counterIndex (n * 2) s n x).val) = ν x :=
+  diagramImage.query w k D.endpoint D.literal ν hk x
 
 /-- Above the query region the image is zero. -/
 theorem diagramInput_of_cells_le (hk : 4 * links ≤ p * k * 6) (a : ℕ)
     (ha : p * k * 6 + (p * n + counterSpan (n * 2) s n) ≤ a) :
-    diagramInput w k D ν a = 0 := by
-  rw [diagramInput_of_links_le w k D ν _ (by omega)]
-  have hn : ¬a < cells s n k p := by unfold cells; omega
-  simp only [inputMemory, hn, ↓reduceDIte]
+    diagramInput w k D ν a = 0 :=
+  diagramImage.zero w k D.endpoint D.literal ν hk a ha
 
 end Ranges
 
