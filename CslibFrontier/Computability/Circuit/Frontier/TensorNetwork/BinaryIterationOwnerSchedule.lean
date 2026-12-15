@@ -89,12 +89,8 @@ theorem prependShrinking_space {port suffix n final : ℕ} {js : List ℕ}
   induction hist generalizing offset with
   | nil => exact (Nat.zero_mul _).symm ▸ Nat.le_add_right ..
   | @cons n j js A B C step rest ih =>
-    let after := (n * 2 ^ tagBits (2 ^ j)) * 2 ^ laneBits port suffix js
     let before := n * 2 ^ shrinkBits j (laneBits port suffix js)
-    have gain : after ≤ before := by
-      change _ ≤ n * 2 ^ shrinkBits j (laneBits port suffix js)
-      rw [shrink_positions]
-      exact Nat.le_mul_of_pos_right _ (by positivity)
+    have gain := shrink_positions_le n j (laneBits port suffix js)
     change (prependShrinking rest rows (offset + 1) later).space + before ≤
       later.space + (js.length + 1) * before
     rw [Nat.add_mul, Nat.one_mul, ← Nat.add_assoc]

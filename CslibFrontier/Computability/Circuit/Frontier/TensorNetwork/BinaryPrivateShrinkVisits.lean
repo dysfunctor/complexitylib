@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeS
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryIterationPrivateCharge
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryIterationOwnerSchedule
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinarySelectedFiberCharge
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryVertexHistory
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOwnerSchedule
 
 /-!
@@ -154,14 +153,9 @@ theorem SelectedShrinks.visits_suffix (S : ShrinkGrid K) {port suffix final : �
       (prependShrinking hist rows offset next) := by
   induction selection generalizing offset with
   | nil => exact fun _ member => False.elim (List.not_mem_nil member)
-  | @cons n j js A B C step tail N M words term order layout grid stored later ih =>
-    let after := prependShrinking tail rows (offset + 1) next
-    let head : ShrinkVisit S final :=
-      ⟨n, j, laneBits port suffix js, 2 ^ js.headD port, A, B, step, N, term,
-        grid, order, rows offset, after⟩
+  | cons _ _ _ _ _ _ ih =>
+    erw [SelectedShrinks.visits]
     intro visit member
-    change visit ∈ head :: later.visits S rows (offset + 1) next at member
-    change visit.path.Suffix (Path.cons (.shrink step (rows offset)) after)
     rcases List.mem_cons.mp member with rfl | inTail
     · exact .here
     · exact .earlier _ (ih (offset + 1) next visit inTail)
@@ -180,14 +174,9 @@ theorem SelectedShrinks.visits_privateBits (S : ShrinkGrid K) {port suffix final
       selection.privateBits S rows offset next v := by
   induction selection generalizing offset with
   | nil => rfl
-  | @cons n j js A B C step tail N M words term order layout grid stored later ih =>
-    let after := prependShrinking tail rows (offset + 1) next
-    let head : ShrinkVisit S final :=
-      ⟨n, j, laneBits port suffix js, 2 ^ js.headD port, A, B, step, N, term,
-        grid, order, rows offset, after⟩
-    change (((head :: later.visits S rows (offset + 1) next).map (·.privateBits v)).sum) =
-      head.privateBits v + later.privateBits S rows (offset + 1) next v
-    rw [List.map_cons, List.sum_cons, ih (offset + 1) next]
+  | cons _ _ _ _ _ _ ih =>
+    erw [SelectedShrinks.visits, List.map_cons, List.sum_cons, ih (offset + 1) next]
+    rfl
 
 /-- Each selected step contributes one visit. Its full child ordinal range fits in the
 mask storage of the corresponding old level. -/
@@ -208,41 +197,14 @@ theorem SelectedShrinks.visit_bounds (S : ShrinkGrid K) {port suffix final : ℕ
     refine ⟨rfl, ?_⟩
     simpa only [SelectedShrinks.visits, prependShrinking, List.map_nil, List.sum_nil, Nat.zero_add]
       using! Nat.le_refl next.space
-  | @cons n j js A B C step tail N M words term order layout grid stored later ih =>
-    let after := prependShrinking tail rows (offset + 1) next
-    let head : ShrinkVisit S final :=
-      ⟨n, j, laneBits port suffix js, 2 ^ js.headD port, A, B, step, N, term,
-        grid, order, rows offset, after⟩
-    let rest := later.visits S rows (offset + 1) next
-    change (head :: rest).length = (j :: js).length ∧
-      ((head :: rest).map ShrinkVisit.sites).sum + next.space ≤
-        after.space + n * 2 ^ shrinkBits j (laneBits port suffix js)
+  | @cons n j js _ _ _ _ _ _ _ _ _ _ _ _ _ _ ih =>
     obtain ⟨count, bound⟩ := ih (offset + 1) next
-    have gain : head.sites ≤ n * 2 ^ shrinkBits j (laneBits port suffix js) := by
-      rw [shrink_positions]
-      exact Nat.le_mul_of_pos_right _ (by positivity)
-    refine ⟨congrArg (· + 1) count, ?_⟩
-    have total : (rest.map ShrinkVisit.sites).sum + next.space ≤ after.space := bound
-    change head.sites + (rest.map ShrinkVisit.sites).sum + next.space ≤
-      after.space + n * 2 ^ shrinkBits j (laneBits port suffix js)
-    exact (Nat.add_assoc ..).le.trans ((Nat.add_le_add gain total).trans_eq (Nat.add_comm ..))
-
-private theorem shrinkSuffix {port suffix n final : ℕ} {js : List ℕ}
-    {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
-    {C : Level (beforeRefresh js n) (2 ^ port) (port + suffix)}
-    (hist : ShrinkVertexHistory port suffix js A C) (rows : ℕ → ℕ) (offset : ℕ)
-    (next : Path (beforeRefresh js n * 2 ^ (port + suffix)) final) :
-    next.Suffix (prependShrinking hist rows offset next) := by
-  induction hist generalizing offset with
-  | nil => exact .here
-  | cons step rest ih => exact .earlier _ (ih (offset + 1) next)
-
-private theorem Path.Suffix.comp {n m k final : ℕ}
-    {a : Path n final} {b : Path m final} {c : Path k final}
-    (h₁ : a.Suffix b) (h₂ : b.Suffix c) : a.Suffix c := by
-  induction h₂ with
-  | here => exact h₁
-  | earlier step rest ih => exact .earlier step ih
+    dsimp only
+    erw [SelectedShrinks.visits, List.length_cons, List.map_cons, List.sum_cons]
+    refine ⟨congrArg Nat.succ count, ?_⟩
+    rw [Nat.add_assoc]
+    exact (Nat.add_le_add (shrink_positions_le n j (laneBits port suffix js)) bound).trans_eq
+      (Nat.add_comm ..)
 
 variable {D : Type} [Fintype D] [DecidableEq D] {B : BlockTables K D}
 
@@ -276,41 +238,21 @@ theorem exact_private_visit_bounds (valid : B.Valid) {r n t : ℕ}
       shrink.visit_bounds B.grid rows offset next
     let rbits := refreshPrivateBits block.middle choice.middle B.graph valid.portOrder
       valid.loopless B.slots after v
-    have refSuffix : after.Suffix next := .earlier ref .here
-    have suffix : after.Suffix (iteration (t := t + 1) (n := n) (.cons block rest) rows offset) :=
-      refSuffix.comp (shrinkSuffix block.shrinking rows offset next)
     refine ⟨first ++ later, ?_, ⟨rbits + refreshBits, ?_⟩, ?_, ?_⟩
     · intro visit mem
       rcases List.mem_append.mp mem with early | late
       · exact shrink.visits_suffix B.grid rows offset next visit early
-      · exact (visitProof visit late).comp suffix
-    · let charge (visit : ShrinkVisit B.grid (B.outputBases t (B.nextBases n) * 2 ^ r)) :=
-        visit.privateBits v
-      change ((first ++ later).map charge).sum + (rbits + refreshBits) = bits
-      rw [List.map_append, List.sum_append]
+      · exact (visitProof visit late).trans (iteration_tail_suffix block rest rows offset)
+    · erw [List.map_append, List.sum_append]
       have firstBits := shrink.visits_privateBits B.grid rows offset next v
-      change (first.map charge).sum = _ at firstBits
-      have exactLength : bits = shrink.privateBits B.grid rows offset next v + rbits + tailBits :=
-        eq
-      rw [firstBits, exactLength]
-      change (later.map charge).sum + refreshBits = tailBits at charged
-      omega
-    · change (first ++ later).length = (t + 1) * B.degrees.length
-      rw [List.length_append]
-      change first.length = B.degrees.length at firstLength
-      rw [firstLength, laterLength, Nat.succ_mul]
-      exact Nat.add_comm _ _
-    · let sites (visit : ShrinkVisit B.grid (B.outputBases t (B.nextBases n) * 2 ^ r)) :=
-        visit.sites
-      change ((first ++ later).map sites).sum ≤
-        (iteration (t := t + 1) (n := n) (.cons block rest) rows offset).space
-      rw [List.map_append, List.sum_append]
-      have bound : (first.map ShrinkVisit.sites).sum + next.space ≤
-          (iteration (t := t + 1) (n := n) (.cons block rest) rows offset).space :=
-        firstSites
-      have tail : (later.map ShrinkVisit.sites).sum ≤ after.space := laterSites
+      erw [show (first.map (·.privateBits v)).sum = _ from firstBits, eq, ← charged]
+      dsimp only [rbits, next, after, ref]
+      ac_rfl
+    · erw [List.length_append, show first.length = _ from firstLength, laterLength, Nat.succ_mul]
+      exact Nat.add_comm ..
+    · erw [List.map_append, List.sum_append]
       have continuation : after.space ≤ next.space := Nat.le_add_right _ _
-      exact (Nat.add_le_add_left (tail.trans continuation) _).trans bound
+      exact (Nat.add_le_add_left (laterSites.trans continuation) _).trans firstSites
 
 /-- Obtain the weighted history's chronological shrinking visits and exact guess length. -/
 theorem exact_private_visits (valid : B.Valid) {r n t : ℕ}

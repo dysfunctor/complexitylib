@@ -29,6 +29,12 @@ open Geometry PortRefresh RotationMap
 /-- A shrinking level consumes a mask, a slot and a tag before the given suffix. -/
 abbrev shrinkBits (j r : ℕ) := (2 * 2 ^ j + 1) + (j + (tagBits (2 ^ j) + r))
 
+/-- A shrinking step never increases the number of physical positions. -/
+theorem shrink_positions_le (n j r : ℕ) :
+    (n * 2 ^ tagBits (2 ^ j)) * 2 ^ r ≤ n * 2 ^ shrinkBits j r := by
+  rw [shrink_positions]
+  exact Nat.le_mul_of_pos_right _ (by positivity)
+
 /-- Read the three shrinking coordinates and the unchanged suffix of the input lane. -/
 abbrev readShrinkLane (j r : ℕ) :=
   split (2 * 2 ^ j + 1) j (tagBits (2 ^ j)) r
