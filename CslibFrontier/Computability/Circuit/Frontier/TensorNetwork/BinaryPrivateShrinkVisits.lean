@@ -43,9 +43,9 @@ theorem grid_term_eq {S : ShrinkGrid K} {n j r out : ℕ}
     (words : ∀ m e, ((ga.choice m).val e).val = ((gb.choice m).val e).val) :
     a = b ∧ HEq ga gb := by
   cases a with
-  | mk oa _ wa _ fa =>
+  | mk oa wa _ fa =>
     cases b with
-    | mk ob _ wb _ fb =>
+    | mk ob wb _ fb =>
       change oa = ob at ord
       subst ob
       cases ga with
