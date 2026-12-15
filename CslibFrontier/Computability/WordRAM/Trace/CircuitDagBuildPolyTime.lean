@@ -591,18 +591,6 @@ private theorem answerWiringExpr_polyTime {h width : γ → ℕ}
   unfold answerWiringExpr
   by_cases hwx : width x = 0 <;> simp [hwx]
 
-private theorem payloadPinExpr_polyTime {k r : γ → ℕ}
-    (hk : ComputableInPolyTime k encIn encNat)
-    (hr : ComputableInPolyTime r encIn encNat) :
-    ComputableInPolyTime (fun x => payloadPinExpr (k x) (r x)) encIn eWireExpr := by
-  have hnz := wireExpr_digits_polyTime hr
-    (wireExpr_affine_polyTime (binary_add' hk hr) hk) wireExpr_idE_polyTime
-  have hres := (binary_beq' hr (const 0)).ite wireExpr_idE_polyTime hnz
-  refine hres.of_enc_eq fun x => ?_
-  congr 1
-  unfold payloadPinExpr
-  by_cases hrx : r x = 0 <;> simp [hrx]
-
 private theorem rowPinsExpr_polyTime {q n ticks : γ → ℕ}
     (hq : ComputableInPolyTime q encIn encNat)
     (hn : ComputableInPolyTime n encIn encNat)
@@ -1981,7 +1969,7 @@ private theorem buildTraceCheck_polyTime {s : γ → DagState} {d a w : γ → �
     (comparator_prefix_code_polyTime true hkU hrU)
     (comparator_prefix_code_polyTime false hkU hrU) hd
   obtain ⟨hs2, hpin⟩ := pushNode hs1
-    (augNode_wire_polyTime hinp h2dr (payloadPinExpr_polyTime hkB hrB))
+    (augNode_wire_polyTime hinp h2dr (answerWiringExpr_polyTime hkB hrB))
   obtain ⟨hs3, hmid⟩ := pushNode hs2 (augNode_comp_polyTime hinp hpin hsrt)
   obtain ⟨hs4, hop⟩ := pushNode hs3
     (augNode_leaf_polyTime (const 2)

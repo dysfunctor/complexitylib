@@ -34,30 +34,21 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler
 
 open Circuits Circuits.Boolean Jobs Probe
 open BitonicSort (arity)
-open WireExpr (idE shiftE affine digits cond)
 
 /-! ### Wire expression for `Probe.payloadPin` and input bounds for clock substitutions -/
 
-/-- Wire expression for `Probe.payloadPin d k r`. -/
-def payloadPinExpr (k r : ℕ) : WireExpr :=
-  if r = 0 then idE else digits r (affine (k + r) k) idE
+/-- `Probe.payloadPin` skips the key of each record just as the answer wiring skips its header. -/
+def payloadPinExpr (k r : ℕ) : WireExpr := answerWiringExpr k r
 
-theorem nondeg_payloadPinExpr (k r : ℕ) : (payloadPinExpr k r).Nondeg := by
-  unfold payloadPinExpr
-  split_ifs with hr
-  · simp [WireExpr.Nondeg]
-  · simp [WireExpr.Nondeg]; omega
+theorem nondeg_payloadPinExpr (k r : ℕ) : (payloadPinExpr k r).Nondeg :=
+  nondeg_answerWiringExpr k r
 
 theorem eval_payloadPinExpr (d k r : ℕ) (i : Fin (2 ^ d * r)) :
     (payloadPinExpr k r).eval i.val =
       (let u := finProdFinEquiv.symm i
        finProdFinEquiv ((BitonicSort.finArityEquiv d).symm u.1, Fin.natAdd k u.2)).val := by
-  have hr : r ≠ 0 := by intro h0; have := i.isLt; simp [h0] at this
-  have hval := Probe.payloadPin_val d k r i
-  change (payloadPinExpr k r).eval i.val = (Probe.payloadPin d k r i).val
-  rw [hval]
-  simp only [payloadPinExpr, ite_eq_right hr, WireExpr.eval]
-  ring
+  rw [payloadPinExpr, eval_answerWiringExpr (2 ^ d)]
+  rfl
 
 /-- Input-range bound for `DagWires.readTraceExpr`. -/
 theorem readTraceExpr_inl_lt (a w u n base o : ℕ)

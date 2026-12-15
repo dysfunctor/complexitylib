@@ -202,6 +202,17 @@ theorem eval_answerWiringExpr (n h width : ℕ) (i : Fin (n * width)) :
   simp only [WireExpr.eval_affine]
   ring
 
+/-- Skipping the fixed-width header of each record preserves payload order. -/
+theorem strictMono_answerWiringExpr (h width : ℕ) : StrictMono (answerWiringExpr h width).eval := by
+  intro a b hab
+  by_cases hw : width = 0
+  · simpa only [answerWiringExpr, hw, ↓reduceIte, WireExpr.eval, one_mul, Nat.add_zero] using hab
+  have hd : h * (a / width) ≤ h * (b / width) := Nat.mul_le_mul_left h (Nat.div_le_div_right hab.le)
+  have ha := Nat.mod_add_div a width
+  have hb := Nat.mod_add_div b width
+  simp only [answerWiringExpr, ite_eq_right hw, WireExpr.eval, Nat.add_mul, one_mul]
+  omega
+
 /-- Substitution expression for `compactLookup w ticks p`.
 Encodes the ROM of size `2 ^ pcBits p.length` in four word lists (`opcode`, `a`, `b`, `c`) via
 `SubstExpr.bitLsb` and `SubstExpr.advLsb`. -/
