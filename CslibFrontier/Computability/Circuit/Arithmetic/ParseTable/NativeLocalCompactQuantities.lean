@@ -813,66 +813,60 @@ noncomputable def emitShrinkHistoryWidth {port suffix : ℕ} :
         (3 * quarter (2 ^ j))) i) c)
       prog
 
-theorem emitShrinkHistoryWidth_prefix {port suffix : ℕ} :
-    ∀ {js : List ℕ} {n : ℕ}
-      {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
-      {C : Level (beforeRefresh js n) (2 ^ port) (port + suffix)}
-      (hist : ShrinkVertexHistory port suffix js A C) (res power s a : ℕ)
-      (wReg : ℕ → ℕ → ℕ) (rowReg : Fin (guessRows port suffix js n) → Fin 8 → ℕ)
-      (prog : List CompactReg),
-      prog <+: (emitShrinkHistoryWidth hist res power s a wReg rowReg prog).2
-  | _, _, _, _, .nil _, _, _, _, _, _, _, _ => emitReg_prefix ..
-  | _ :: _, _, _, _, .cons step _, _, _, 0, a, _, _, prog => by
-    change prog <+: (match decodeArc _ _ _ a with
-      | none => emitReg prog (.const 0)
-      | some arc => step.emitArcWidth _ _ arc _ _ prog).2
-    cases decodeArc _ _ _ a with
-    | none => exact emitReg_prefix ..
-    | some arc => exact step.emitArcWidth_prefix ..
-  | _ :: _, _, _, _, .cons _ rest, _, _, s + 1, a, _, _, _ =>
-    emitShrinkHistoryWidth_prefix rest ..
+/-- Every halo lookup extends the current program by at most five registers and
+returns a valid index in the resulting program. -/
+private structure WidthEmission (prog : List CompactReg) (out : ℕ × List CompactReg) : Prop where
+  isPrefix : prog <+: out.2
+  index_lt : out.1 < out.2.length
+  length_le : out.2.length ≤ prog.length + 5
 
-theorem emitShrinkHistoryWidth_lt {port suffix : ℕ} :
-    ∀ {js : List ℕ} {n : ℕ}
-      {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
-      {C : Level (beforeRefresh js n) (2 ^ port) (port + suffix)}
-      (hist : ShrinkVertexHistory port suffix js A C) (res power s a : ℕ)
-      (wReg : ℕ → ℕ → ℕ) (rowReg : Fin (guessRows port suffix js n) → Fin 8 → ℕ)
-      (prog : List CompactReg),
-      (emitShrinkHistoryWidth hist res power s a wReg rowReg prog).1 <
-        (emitShrinkHistoryWidth hist res power s a wReg rowReg prog).2.length
-  | _, _, _, _, .nil _, _, _, _, _, _, _, _ => emitReg_lt ..
-  | _ :: _, _, _, _, .cons step _, _, _, 0, a, _, _, prog => by
-    change (match decodeArc _ _ _ a with
-      | none => emitReg prog (.const 0)
-      | some arc => step.emitArcWidth _ _ arc _ _ prog).1 <
-      (match decodeArc _ _ _ a with
-        | none => emitReg prog (.const 0)
-        | some arc => step.emitArcWidth _ _ arc _ _ prog).2.length
-    cases decodeArc _ _ _ a with
-    | none => exact emitReg_lt ..
-    | some arc => exact step.emitArcWidth_lt ..
-  | _ :: _, _, _, _, .cons _ rest, _, _, s + 1, a, _, _, _ =>
-    emitShrinkHistoryWidth_lt rest ..
+private theorem WidthEmission.single (prog : List CompactReg) (reg : CompactReg) :
+    WidthEmission prog (emitReg prog reg) :=
+  ⟨emitReg_prefix .., emitReg_lt .., by simp [emitReg]⟩
 
-theorem emitShrinkHistoryWidth_length_le {port suffix : ℕ} :
+private theorem emitShrinkHistoryWidth_spec {port suffix : ℕ} :
     ∀ {js : List ℕ} {n : ℕ}
       {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
       {C : Level (beforeRefresh js n) (2 ^ port) (port + suffix)}
       (hist : ShrinkVertexHistory port suffix js A C) (res power s a : ℕ)
       (wReg : ℕ → ℕ → ℕ) (rowReg : Fin (guessRows port suffix js n) → Fin 8 → ℕ)
       (prog : List CompactReg),
-      (emitShrinkHistoryWidth hist res power s a wReg rowReg prog).2.length ≤ prog.length + 5
-  | _, _, _, _, .nil _, _, _, _, _, _, _, _ => by simp [emitShrinkHistoryWidth, emitReg]
+      WidthEmission prog (emitShrinkHistoryWidth hist res power s a wReg rowReg prog)
+  | _, _, _, _, .nil _, _, _, _, _, _, _, _ => WidthEmission.single ..
   | _ :: _, _, _, _, .cons step _, _, _, 0, a, _, _, prog => by
-    change (match decodeArc _ _ _ a with
+    change WidthEmission prog (match decodeArc _ _ _ a with
       | none => emitReg prog (.const 0)
-      | some arc => step.emitArcWidth _ _ arc _ _ prog).2.length ≤ prog.length + 5
+      | some arc => step.emitArcWidth _ _ arc _ _ prog)
     cases decodeArc _ _ _ a with
-    | none => simp [emitReg]
-    | some arc => exact step.emitArcWidth_length_le ..
+    | none => exact WidthEmission.single ..
+    | some arc =>
+      exact ⟨step.emitArcWidth_prefix .., step.emitArcWidth_lt .., step.emitArcWidth_length_le ..⟩
   | _ :: _, _, _, _, .cons _ rest, _, _, s + 1, a, _, _, _ =>
-    emitShrinkHistoryWidth_length_le rest ..
+    emitShrinkHistoryWidth_spec rest ..
+
+section ShrinkWidth
+
+variable {port suffix : ℕ} {js : List ℕ} {n : ℕ}
+  {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
+  {C : Level (beforeRefresh js n) (2 ^ port) (port + suffix)}
+  (hist : ShrinkVertexHistory port suffix js A C) (res power s a : ℕ)
+  (wReg : ℕ → ℕ → ℕ) (rowReg : Fin (guessRows port suffix js n) → Fin 8 → ℕ)
+  (prog : List CompactReg)
+
+theorem emitShrinkHistoryWidth_prefix :
+    prog <+: (emitShrinkHistoryWidth hist res power s a wReg rowReg prog).2 :=
+  (emitShrinkHistoryWidth_spec hist res power s a wReg rowReg prog).isPrefix
+
+theorem emitShrinkHistoryWidth_lt :
+    (emitShrinkHistoryWidth hist res power s a wReg rowReg prog).1 <
+      (emitShrinkHistoryWidth hist res power s a wReg rowReg prog).2.length :=
+  (emitShrinkHistoryWidth_spec hist res power s a wReg rowReg prog).index_lt
+
+theorem emitShrinkHistoryWidth_length_le :
+    (emitShrinkHistoryWidth hist res power s a wReg rowReg prog).2.length ≤ prog.length + 5 :=
+  (emitShrinkHistoryWidth_spec hist res power s a wReg rowReg prog).length_le
+
+end ShrinkWidth
 
 theorem emitShrinkHistoryWidth_sound {S : ShrinkGrid K} {port suffix : ℕ} :
     ∀ {js : List ℕ} {n : ℕ}
@@ -994,61 +988,47 @@ noncomputable def VertexIteration.emitPosWidth :
     else
       emitPosWidth rest b s a (fun q' => qMap q'.lift) prog
 
-theorem VertexIteration.emitPosWidth_prefix :
+private theorem VertexIteration.emitPosWidth_spec :
     ∀ {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
       {F : Level (T.outputBases k n) T.degree r} (history : VertexIteration T r k L F)
       (b s a : ℕ) (qMap : T.HaloQuantity r k n → ℕ) (prog : List CompactReg),
-      prog <+: (history.emitPosWidth v e b s a qMap prog).2
-  | 0, _, _, _, .nil _, _, _, _, _, _ => emitReg_prefix ..
-  | _ + 1, _, _, _, .cons _ _, 0, 0, _, _, _ => emitReg_prefix ..
+      WidthEmission prog (history.emitPosWidth v e b s a qMap prog)
+  | 0, _, _, _, .nil _, _, _, _, _, _ => WidthEmission.single ..
+  | _ + 1, _, _, _, .cons _ _, 0, 0, _, _, _ => WidthEmission.single ..
   | _ + 1, _, _, _, .cons block _, 0, s + 1, a, _, _ =>
-    emitShrinkHistoryWidth_prefix block.shrinking ..
+    emitShrinkHistoryWidth_spec block.shrinking ..
   | _ + 1, _, _, _, .cons block rest, b + 1, s, a, qMap, prog => by
-    change prog <+: (if b = 0 ∧ s = 0 then _ else emitPosWidth v e rest b s a _ prog).2
-    split_ifs
+    change WidthEmission prog
+      (if b = 0 ∧ s = 0 then _ else emitPosWidth v e rest b s a _ prog)
+    split
     · cases decodeArc _ _ _ a with
-      | none => exact emitReg_prefix ..
-      | some arc => exact RefreshNumbering.emitRestoredArcWidth_prefix ..
-    · exact emitPosWidth_prefix rest ..
+      | none => exact WidthEmission.single ..
+      | some arc =>
+        exact ⟨RefreshNumbering.emitRestoredArcWidth_prefix ..,
+          RefreshNumbering.emitRestoredArcWidth_lt ..,
+          (RefreshNumbering.emitRestoredArcWidth_length_le ..).trans (by omega)⟩
+    · exact emitPosWidth_spec rest ..
+
+section PosWidth
+
+variable {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
+  {F : Level (T.outputBases k n) T.degree r} (history : VertexIteration T r k L F)
+  (b s a : ℕ) (qMap : T.HaloQuantity r k n → ℕ) (prog : List CompactReg)
+
+theorem VertexIteration.emitPosWidth_prefix :
+    prog <+: (history.emitPosWidth v e b s a qMap prog).2 :=
+  (history.emitPosWidth_spec v e b s a qMap prog).isPrefix
 
 theorem VertexIteration.emitPosWidth_lt :
-    ∀ {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
-      {F : Level (T.outputBases k n) T.degree r} (history : VertexIteration T r k L F)
-      (b s a : ℕ) (qMap : T.HaloQuantity r k n → ℕ) (prog : List CompactReg),
-      (history.emitPosWidth v e b s a qMap prog).1 <
-        (history.emitPosWidth v e b s a qMap prog).2.length
-  | 0, _, _, _, .nil _, _, _, _, _, _ => emitReg_lt ..
-  | _ + 1, _, _, _, .cons _ _, 0, 0, _, _, _ => emitReg_lt ..
-  | _ + 1, _, _, _, .cons block _, 0, s + 1, a, _, _ =>
-    emitShrinkHistoryWidth_lt block.shrinking ..
-  | _ + 1, _, _, _, .cons block rest, b + 1, s, a, qMap, prog => by
-    change (if b = 0 ∧ s = 0 then _ else emitPosWidth v e rest b s a _ prog).1 <
-      (if b = 0 ∧ s = 0 then _ else emitPosWidth v e rest b s a _ prog).2.length
-    split_ifs
-    · cases decodeArc _ _ _ a with
-      | none => exact emitReg_lt ..
-      | some arc => exact RefreshNumbering.emitRestoredArcWidth_lt ..
-    · exact emitPosWidth_lt rest ..
+    (history.emitPosWidth v e b s a qMap prog).1 <
+      (history.emitPosWidth v e b s a qMap prog).2.length :=
+  (history.emitPosWidth_spec v e b s a qMap prog).index_lt
 
 theorem VertexIteration.emitPosWidth_length_le :
-    ∀ {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
-      {F : Level (T.outputBases k n) T.degree r} (history : VertexIteration T r k L F)
-      (b s a : ℕ) (qMap : T.HaloQuantity r k n → ℕ) (prog : List CompactReg),
-      (history.emitPosWidth v e b s a qMap prog).2.length ≤ prog.length + 5
-  | 0, _, _, _, .nil _, _, _, _, _, _ => by simp [emitPosWidth, emitReg]
-  | _ + 1, _, _, _, .cons _ _, 0, 0, _, _, prog => by
-    change (emitReg prog (.const 0)).2.length ≤ prog.length + 5
-    simp [emitReg]
-  | _ + 1, _, _, _, .cons block _, 0, s + 1, a, _, _ =>
-    emitShrinkHistoryWidth_length_le block.shrinking ..
-  | _ + 1, _, _, _, .cons block rest, b + 1, s, a, qMap, prog => by
-    change (if b = 0 ∧ s = 0 then _ else emitPosWidth v e rest b s a _ prog).2.length ≤
-      prog.length + 5
-    split_ifs
-    · cases decodeArc _ _ _ a with
-      | none => simp [emitReg]
-      | some arc => exact (RefreshNumbering.emitRestoredArcWidth_length_le ..).trans (by omega)
-    · exact emitPosWidth_length_le rest ..
+    (history.emitPosWidth v e b s a qMap prog).2.length ≤ prog.length + 5 :=
+  (history.emitPosWidth_spec v e b s a qMap prog).length_le
+
+end PosWidth
 
 theorem VertexIteration.emitPosWidth_sound :
     ∀ {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
@@ -1171,54 +1151,36 @@ noncomputable def VertexIteration.emitQuantity {k n : ℕ}
   | .width 0 0 a => emitReg prog (.const (widthNum N a))
   | .width b s a => history.emitPosWidth v e b s a qMap prog
 
-theorem VertexIteration.emitQuantity_prefix {k n : ℕ}
-    {L : Level n T.degree (T.inputLanes r k)} {F : Level (T.outputBases k n) T.degree r}
-    (history : VertexIteration T r k L F) (N : L.Network K) (Wd : ℕ)
-    (x : Fin (T.outputBases k n) × BitString r) (q : T.HaloQuantity r k n)
-    (qMap : T.HaloQuantity r k n → ℕ) (prog : List CompactReg) :
-    prog <+: (history.emitQuantity v e N Wd x q qMap prog).2 := by
-  cases q with
-  | word _ => exact emitReg_prefix ..
-  | width b s a =>
-    cases b with
-    | zero =>
-      cases s with
-      | zero => exact emitReg_prefix ..
-      | succ s => exact history.emitPosWidth_prefix v e 0 (s + 1) a qMap prog
-    | succ b => exact history.emitPosWidth_prefix v e (b + 1) s a qMap prog
+section Quantity
 
-theorem VertexIteration.emitQuantity_lt {k n : ℕ}
-    {L : Level n T.degree (T.inputLanes r k)} {F : Level (T.outputBases k n) T.degree r}
-    (history : VertexIteration T r k L F) (N : L.Network K) (Wd : ℕ)
-    (x : Fin (T.outputBases k n) × BitString r) (q : T.HaloQuantity r k n)
-    (qMap : T.HaloQuantity r k n → ℕ) (prog : List CompactReg) :
+variable {k n : ℕ}
+  {L : Level n T.degree (T.inputLanes r k)} {F : Level (T.outputBases k n) T.degree r}
+  (history : VertexIteration T r k L F) (N : L.Network K) (Wd : ℕ)
+  (x : Fin (T.outputBases k n) × BitString r) (q : T.HaloQuantity r k n)
+  (qMap : T.HaloQuantity r k n → ℕ) (prog : List CompactReg)
+
+private theorem VertexIteration.emitQuantity_spec :
+    WidthEmission prog (history.emitQuantity v e N Wd x q qMap prog) := by
+  unfold emitQuantity
+  split
+  · exact WidthEmission.single ..
+  · exact WidthEmission.single ..
+  · exact history.emitPosWidth_spec ..
+
+theorem VertexIteration.emitQuantity_prefix :
+    prog <+: (history.emitQuantity v e N Wd x q qMap prog).2 :=
+  (history.emitQuantity_spec v e N Wd x q qMap prog).isPrefix
+
+theorem VertexIteration.emitQuantity_lt :
     (history.emitQuantity v e N Wd x q qMap prog).1 <
-      (history.emitQuantity v e N Wd x q qMap prog).2.length := by
-  cases q with
-  | word _ => exact emitReg_lt ..
-  | width b s a =>
-    cases b with
-    | zero =>
-      cases s with
-      | zero => exact emitReg_lt ..
-      | succ s => exact history.emitPosWidth_lt v e 0 (s + 1) a qMap prog
-    | succ b => exact history.emitPosWidth_lt v e (b + 1) s a qMap prog
+      (history.emitQuantity v e N Wd x q qMap prog).2.length :=
+  (history.emitQuantity_spec v e N Wd x q qMap prog).index_lt
 
-theorem VertexIteration.emitQuantity_length_le {k n : ℕ}
-    {L : Level n T.degree (T.inputLanes r k)} {F : Level (T.outputBases k n) T.degree r}
-    (history : VertexIteration T r k L F) (N : L.Network K) (Wd : ℕ)
-    (x : Fin (T.outputBases k n) × BitString r) (q : T.HaloQuantity r k n)
-    (qMap : T.HaloQuantity r k n → ℕ) (prog : List CompactReg) :
-    (history.emitQuantity v e N Wd x q qMap prog).2.length ≤ prog.length + 5 := by
-  cases q with
-  | word _ => simp [emitQuantity, emitReg]
-  | width b s a =>
-    cases b with
-    | zero =>
-      cases s with
-      | zero => simp [emitQuantity, emitReg]
-      | succ s => exact history.emitPosWidth_length_le v e 0 (s + 1) a qMap prog
-    | succ b => exact history.emitPosWidth_length_le v e (b + 1) s a qMap prog
+theorem VertexIteration.emitQuantity_length_le :
+    (history.emitQuantity v e N Wd x q qMap prog).2.length ≤ prog.length + 5 :=
+  (history.emitQuantity_spec v e N Wd x q qMap prog).length_le
+
+end Quantity
 
 open Classical in
 /-- Fold `emitQuantity` over a list of halo quantities, updating `qMap`. -/
@@ -1448,74 +1410,79 @@ noncomputable def VertexIteration.emitDepartureArc :
     (VertexIteration.cons block rest).emitPosWidth v e (k + 1) 0
       (ShrinkVertexStep.arcNumber _ _ _ ((x.1, d), x.2)) qMap prog
 
+section Departures
+
+variable {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
+  {F : Level (T.outputBases k n) T.degree r}
+  (history : VertexIteration T r k L F) (N : L.Network K)
+  (x : Fin (T.outputBases k n) × BitString r) (qMap : T.HaloQuantity r k n → ℕ)
+
+/-- A terminal departure is a constant or a width lookup at the last block. -/
+theorem VertexIteration.emitDepartureArc_spec (d : Fin T.degree) (prog : List CompactReg) :
+    let out := history.emitDepartureArc v e N x qMap d prog
+    prog <+: out.2 ∧ out.1 < out.2.length ∧ out.2.length ≤ prog.length + 5 := by
+  have h : WidthEmission prog (history.emitDepartureArc v e N x qMap d prog) := by
+    cases history with
+    | nil => exact WidthEmission.single ..
+    | cons => exact VertexIteration.emitPosWidth_spec ..
+  exact ⟨h.isPrefix, h.index_lt, h.length_le⟩
+
+/-- Emit the requested departures in order, retaining the index of each width register. -/
+noncomputable def VertexIteration.emitDepartureArcs (ds : List (Fin T.degree))
+    (prog : List CompactReg) : List CompactReg × List ℕ :=
+  ds.foldl (fun acc d =>
+    let r := history.emitDepartureArc v e N x qMap d acc.1
+    (r.2, acc.2 ++ [r.1])) (prog, [])
+
+/-- Subsequent emissions use only the program, so the first index stays at the front. -/
+theorem VertexIteration.emitDepartureArcs_cons (d : Fin T.degree) (ds : List (Fin T.degree))
+    (prog : List CompactReg) :
+    history.emitDepartureArcs v e N x qMap (d :: ds) prog =
+      let head := history.emitDepartureArc v e N x qMap d prog
+      let tail := history.emitDepartureArcs v e N x qMap ds head.2
+      (tail.1, head.1 :: tail.2) := by
+  let head := history.emitDepartureArc v e N x qMap d prog
+  dsimp only [emitDepartureArcs, List.foldl_cons]
+  exact List.foldl_hom (fun a : List CompactReg × List ℕ => (a.1, head.1 :: a.2))
+    (init := (head.2, [])) (fun _ _ => rfl)
+
+/-- The departure loop extends its input by at most five registers per arc and returns one
+index per arc. -/
+theorem VertexIteration.emitDepartureArcs_spec (ds : List (Fin T.degree))
+    (prog : List CompactReg) :
+    let out := history.emitDepartureArcs v e N x qMap ds prog
+    prog <+: out.1 ∧ out.1.length ≤ prog.length + 5 * ds.length ∧ out.2.length = ds.length := by
+  induction ds generalizing prog with
+  | nil => exact ⟨List.prefix_refl _, le_rfl, rfl⟩
+  | cons d ds ih =>
+    rw [emitDepartureArcs_cons]
+    obtain ⟨head, _, added⟩ := history.emitDepartureArc_spec v e N x qMap d prog
+    obtain ⟨tail, size, count⟩ := ih (history.emitDepartureArc v e N x qMap d prog).2
+    refine ⟨head.trans tail, size.trans ?_, congrArg Nat.succ count⟩
+    rw [List.length_cons]
+    omega
+
 /-- Append the `T.degree` terminal departure widths as the **very last `T.degree` registers** of
 the program (emitting a final `.sum [r_d]` block of length `T.degree`). -/
-noncomputable def VertexIteration.appendDepartureWidths {k n : ℕ}
-    {L : Level n T.degree (T.inputLanes r k)} {F : Level (T.outputBases k n) T.degree r}
-    (history : VertexIteration T r k L F) (N : L.Network K)
-    (x : Fin (T.outputBases k n) × BitString r)
-    (qMap : T.HaloQuantity r k n → ℕ) (prog : List CompactReg) : List CompactReg :=
-  let step : List CompactReg × List ℕ :=
-    (List.finRange T.degree).foldl
-      (fun acc d =>
-        let (rd, p1) := history.emitDepartureArc v e N x qMap d acc.1
-        (p1, acc.2 ++ [rd]))
-      (prog, [])
+noncomputable def VertexIteration.appendDepartureWidths (prog : List CompactReg) :
+    List CompactReg :=
+  let step := history.emitDepartureArcs v e N x qMap (List.finRange T.degree) prog
   step.1 ++ step.2.map fun r => CompactReg.sum [r]
 
-theorem VertexIteration.appendDepartureWidths_prefix {k n : ℕ}
-    {L : Level n T.degree (T.inputLanes r k)} {F : Level (T.outputBases k n) T.degree r}
-    (history : VertexIteration T r k L F) (N : L.Network K)
-    (x : Fin (T.outputBases k n) × BitString r)
-    (qMap : T.HaloQuantity r k n → ℕ) (prog : List CompactReg) :
+theorem VertexIteration.appendDepartureWidths_prefix (prog : List CompactReg) :
     prog <+: history.appendDepartureWidths v e N x qMap prog := by
-  have hfold : ∀ (ds : List (Fin T.degree)) (p : List CompactReg) (rs : List ℕ),
-      p <+: (ds.foldl (fun acc d =>
-        let res := history.emitDepartureArc v e N x qMap d acc.1
-        (res.2, acc.2 ++ [res.1])) (p, rs)).1 := by
-    intro ds
-    induction ds with
-    | nil => intro p rs; exact List.prefix_refl p
-    | cons d ds ih =>
-      intro p rs
-      have h1 : p <+: (history.emitDepartureArc v e N x qMap d p).2 := by
-        cases history with
-        | nil _ => exact emitReg_prefix ..
-        | cons _ _ => exact VertexIteration.emitPosWidth_prefix ..
-      exact h1.trans (ih _ _)
-  unfold appendDepartureWidths
-  exact (hfold (List.finRange T.degree) prog []).trans (List.prefix_append _ _)
+  obtain ⟨hp, _, _⟩ := history.emitDepartureArcs_spec v e N x qMap (List.finRange T.degree) prog
+  exact hp.trans (List.prefix_append _ _)
 
-theorem VertexIteration.appendDepartureWidths_length_le {k n : ℕ}
-    {L : Level n T.degree (T.inputLanes r k)} {F : Level (T.outputBases k n) T.degree r}
-    (history : VertexIteration T r k L F) (N : L.Network K)
-    (x : Fin (T.outputBases k n) × BitString r)
-    (qMap : T.HaloQuantity r k n → ℕ) (prog : List CompactReg) :
+theorem VertexIteration.appendDepartureWidths_length_le (prog : List CompactReg) :
     (history.appendDepartureWidths v e N x qMap prog).length ≤ prog.length + 6 * T.degree := by
-  have hfold : ∀ (ds : List (Fin T.degree)) (p : List CompactReg) (rs : List ℕ),
-      let res := ds.foldl (fun acc d =>
-        let r := history.emitDepartureArc v e N x qMap d acc.1
-        (r.2, acc.2 ++ [r.1])) (p, rs)
-      res.1.length ≤ p.length + 5 * ds.length ∧ res.2.length = rs.length + ds.length := by
-    intro ds
-    induction ds with
-    | nil => intro p rs; simp
-    | cons d ds ih =>
-      intro p rs
-      have h1 : (history.emitDepartureArc v e N x qMap d p).2.length ≤ p.length + 5 := by
-        cases history with
-        | nil _ => simp [emitDepartureArc, emitReg]
-        | cons _ _ => exact VertexIteration.emitPosWidth_length_le ..
-      obtain ⟨hl, hr⟩ := ih (history.emitDepartureArc v e N x qMap d p).2
-        (rs ++ [(history.emitDepartureArc v e N x qMap d p).1])
-      dsimp only [List.foldl_cons] at hl hr ⊢
-      simp only [List.length_cons, List.length_append, List.length_nil] at hl hr ⊢
-      omega
-  obtain ⟨hl, hr⟩ := hfold (List.finRange T.degree) prog []
-  unfold appendDepartureWidths
-  simp only [List.length_append, List.length_map, List.length_finRange, List.length_nil,
-    Nat.zero_add] at hl hr ⊢
+  obtain ⟨_, size, count⟩ :=
+    history.emitDepartureArcs_spec v e N x qMap (List.finRange T.degree) prog
+  simp only [appendDepartureWidths, List.length_append, List.length_map, count,
+    List.length_finRange] at size ⊢
   omega
+
+end Departures
 
 /-- Every dependency of terminal departure arc `((x.1, d), x.2)` at block `k + 1` is already
 listed in `history.quantities v e ∅ {x}`. -/
@@ -1532,57 +1499,13 @@ theorem VertexIteration.deps_departure_mem_quantities :
       (ShrinkVertexStep.arcNumber (T.nextBases n) T.degree (T.inputLanes r 0) ((x.1, d), x.2)) at hp
     unfold refreshDeps at hp
     rw [decodeArc_arcNumber] at hp
-    dsimp only at hp
-    set y := ((RefreshNumbering.output block.middle T.graph v.portOrder v.loopless
-      T.slots).edges.symm ((x.1, d), x.2)).1.1
-    have hy : y ∈ block.regions ∅ {x} := by
-      have hsrc := (RefreshNumbering.output block.middle T.graph v.portOrder v.loopless
-        T.slots).source_eq
-        ((RefreshNumbering.output block.middle T.graph v.portOrder v.loopless T.slots).edges.symm
-          ((x.1, d), x.2))
-      rw [Equiv.apply_symm_apply] at hsrc
-      have hy_eq : y = ((RefreshNumbering.output block.middle T.graph v.portOrder v.loopless
-          T.slots).nodes.symm x).1 := by
-        have hnode := congrArg
-          (fun z => ((RefreshNumbering.output block.middle T.graph v.portOrder v.loopless
-            T.slots).nodes.symm z).1) hsrc
-        have hnode' : ((RefreshNumbering.output block.middle T.graph v.portOrder v.loopless
-            T.slots).nodes.symm x).1 = y := by
-          change ((RefreshNumbering.output block.middle T.graph v.portOrder v.loopless
-            T.slots).nodes.symm x).1 = _ at hnode
-          simpa only [Equiv.symm_apply_apply] using hnode
-        exact hnode'.symm
-      rw [hy_eq]
-      exact block.mem_regions_of_mem (Set.mem_singleton x)
-    rcases List.mem_append.mp hp with hp | hp
-    · obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hp
-      obtain ⟨a', ha', rfl⟩ := mem_arcNums.mp ha
-      refine (VertexIteration.mem_quantities v e (.cons block (.nil _)) ∅ {x} _).mpr (Or.inr ?_)
-      simp only [VertexIteration.widthList, VertexIteration.need]
-      refine List.mem_append_left _ (List.mem_map.mpr ⟨(T.degrees.length, _), ?_, rfl⟩)
-      exact block.shrinking.length_mem_widthList
-        (arcNumber_mem_arcNums (block.regionArcs_subset_midArcs hy ha'))
-    · obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hp
-      obtain ⟨⟨p', dir'⟩, _, rfl⟩ := List.mem_map.mp hw
-      refine (VertexIteration.mem_quantities v e (.cons block (.nil _)) ∅ {x} _).mpr (Or.inl ?_)
-      refine List.mem_map_of_mem
-        ((VertexIteration.mem_wordList v e (.cons block (.nil _)) ∅ {x} _).mpr ?_)
-      refine Or.inl ⟨_, Or.inr ⟨(y, p', dir'), ⟨?_, Set.mem_univ _⟩, rfl⟩, rfl⟩
-      exact hy
+    exact SelectedBlocks.blockListed_mem_quantities e
+      (refreshKeys_blockListed (Set.mem_singleton x) hp)
   | k + 1, n, L, F, .cons block rest, x, d, p, hp => by
     simp only [VertexIteration.deps, Nat.add_eq_zero_iff, one_ne_zero, and_false, false_and,
       ite_false] at hp
     obtain ⟨p', hp', rfl⟩ := List.mem_map.mp hp
-    have ih := deps_departure_mem_quantities rest x d hp'
-    rcases (rest.mem_quantities v e ∅ {x} p').mp ih with h | h
-    · obtain ⟨w, hw, rfl⟩ := List.mem_map.mp h
-      have hw' := (rest.mem_wordList v e ∅ {x} w).mp hw
-      refine ((VertexIteration.cons block rest).mem_quantities v e ∅ {x} _).mpr (Or.inl ?_)
-      refine List.mem_map_of_mem
-        (((VertexIteration.cons block rest).mem_wordList v e ∅ {x} _).mpr ?_)
-      exact Or.inr ⟨w, hw', rfl⟩
-    · refine ((VertexIteration.cons block rest).mem_quantities v e ∅ {x} _).mpr (Or.inr ?_)
-      exact List.mem_append_right _ (List.mem_map_of_mem h)
+    exact SelectedBlocks.lift_mem_quantities e (deps_departure_mem_quantities rest x d hp')
 
 /-- Helper: stage `(k, 0)` width of a depth-`k` `SelectedBlocks` equals `output.width`. -/
 theorem SelectedBlocks.widthAt_terminal :
@@ -1628,15 +1551,12 @@ theorem VertexIteration.runCompactRegs_appendDepartureWidths {k n W Wd : ℕ}
     exact h2.trans ((le_max_left _ _).trans hmax)
   have hemit : ∀ (d : Fin T.degree) (p : List CompactReg), prog <+: p →
       let r := history.emitDepartureArc v e N x qMap d p
-      r.1 < r.2.length ∧
       (runCompactRegs bound input r.2).getD r.1 0 = M.width ((x.1, d), x.2) := by
     intro d p hp
     cases sel with
     | nil N tape =>
-      refine ⟨emitReg_lt .., ?_⟩
       exact getD_runCompactRegs_append_last rfl (hMle d)
     | @cons k' _ _ _ _ block rest _ _ _ _ choice words shrinking later =>
-      refine ⟨VertexIteration.emitPosWidth_lt .., ?_⟩
       have hwidth := SelectedBlocks.widthAt_terminal v
         (SelectedBlocks.cons choice words shrinking later) ((x.1, d), x.2)
       rw [← hwidth]
@@ -1650,107 +1570,44 @@ theorem VertexIteration.runCompactRegs_appendDepartureWidths {k n W Wd : ℕ}
       cases q' with
       | word w => exact (hwordMax w).trans (le_max_right ..)
       | width b' s' a' => exact (hwMax b' s' a').trans (le_max_left ..)
-  have hfold : ∀ (ds : List (Fin T.degree)) (p : List CompactReg) (rs : List ℕ),
-      prog <+: p →
-      let res := ds.foldl (fun acc d =>
-        let r := history.emitDepartureArc v e N x qMap d acc.1
-        (r.2, acc.2 ++ [r.1])) (p, rs)
-      p <+: res.1 ∧ res.2.length = rs.length + ds.length ∧
-      (∀ i (hi : i < ds.length),
-        res.2.getD (rs.length + i) 0 < res.1.length ∧
-        (runCompactRegs bound input res.1).getD (res.2.getD (rs.length + i) 0) 0 =
-          M.width ((x.1, ds[i]), x.2)) := by
+  have hfold : ∀ (ds : List (Fin T.degree)) (p : List CompactReg), prog <+: p →
+      let res := history.emitDepartureArcs v e N x qMap ds p
+      ∀ i (hi : i < ds.length),
+        res.2.getD i 0 < res.1.length ∧
+        (runCompactRegs bound input res.1).getD (res.2.getD i 0) 0 =
+          M.width ((x.1, ds[i]), x.2) := by
     intro ds
     induction ds with
-    | nil =>
-      intro p rs _
-      exact ⟨List.prefix_refl p, by simp, fun i hi => absurd hi (Nat.not_lt_zero i)⟩
+    | nil => exact fun _ _ i hi => absurd hi (Nat.not_lt_zero i)
     | cons d ds ih =>
-      intro p rs hp
-      have h1_pref : p <+: (history.emitDepartureArc v e N x qMap d p).2 := by
-        cases history with
-        | nil _ => exact emitReg_prefix ..
-        | cons _ _ => exact VertexIteration.emitPosWidth_prefix ..
-      have h1 := hemit d p hp
-      set p1 := (history.emitDepartureArc v e N x qMap d p).2
-      set r1 := (history.emitDepartureArc v e N x qMap d p).1
-      obtain ⟨h2_pref, h2_len, h2_vals⟩ := ih p1 (rs ++ [r1]) (hp.trans h1_pref)
-      refine ⟨h1_pref.trans h2_pref, (by
-        dsimp only [List.foldl_cons]
-        rw [h2_len]
-        simp only [List.length_append, List.length_cons, List.length_nil]
-        omega), fun i hi => ?_⟩
-      cases i with
-      | zero =>
-        have hpref_rs : ∀ (l : List (Fin T.degree)) (q : List CompactReg) (acc : List ℕ),
-            acc <+: (l.foldl (fun a d' =>
-              let r := history.emitDepartureArc v e N x qMap d' a.1
-              (r.2, a.2 ++ [r.1])) (q, acc)).2 := by
-          intro l
-          induction l with
-          | nil => intro _ acc; exact List.prefix_refl acc
-          | cons _ l' ihl => intro _ acc; exact (List.prefix_append acc _).trans (ihl _ _)
-        have hp' := hpref_rs ds p1 (rs ++ [r1])
-        have hget : (ds.foldl (fun acc d' =>
-              let r := history.emitDepartureArc v e N x qMap d' acc.1
-              (r.2, acc.2 ++ [r.1])) (p1, rs ++ [r1])).2.getD (rs.length + 0) 0 = r1 := by
-          have hlt : rs.length + 0 < (rs ++ [r1]).length := by simp
-          rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hlt.trans_le hp'.length_le),
-            Option.getD_some, ← List.IsPrefix.getElem hp' hlt]
-          simp [List.getElem_append_right]
-        dsimp only [List.foldl_cons]
-        rw [hget]
-        exact ⟨h1.1.trans_le h2_pref.length_le,
-          (getD_runCompactRegs_of_prefix h2_pref h1.1).trans h1.2⟩
-      | succ i' =>
-        have hi' : i' < ds.length := by simpa using hi
-        have hv := h2_vals i' hi'
-        dsimp only [List.foldl_cons]
-        have hidx_eq : rs.length + (i' + 1) = (rs ++ [r1]).length + i' := by simp; omega
-        rw [hidx_eq]
-        exact hv
-  obtain ⟨hpref_f, hlen_f, hvals_f⟩ := hfold (List.finRange T.degree) prog []
-    (List.prefix_refl prog)
-  set step := (List.finRange T.degree).foldl
-    (fun acc d =>
-      let r := history.emitDepartureArc v e N x qMap d acc.1
-      (r.2, acc.2 ++ [r.1])) (prog, [])
-  have hstepLen : step.2.length = T.degree := by simpa using hlen_f
-  unfold appendDepartureWidths
-  dsimp only
-  refine ⟨by rw [List.length_append, List.length_map, hstepLen]; exact Nat.le_add_left ..,
-    fun d => ?_⟩
-  have hlenTot : (step.1 ++ step.2.map fun r => CompactReg.sum [r]).length =
-      step.1.length + T.degree := by simp [hstepLen]
-  have hidx : (step.1 ++ step.2.map fun r => CompactReg.sum [r]).length - T.degree + d.val =
-      step.1.length + d.val := by omega
-  rw [hidx]
-  have hlt : step.1.length + d.val < (step.1 ++ step.2.map fun r => CompactReg.sum [r]).length := by
-    omega
-  rw [getD_runCompactRegs bound input _ hlt]
-  have hget : (step.1 ++ step.2.map fun r => CompactReg.sum [r])[step.1.length + d.val]'hlt =
-      CompactReg.sum [step.2.getD d.val 0] := by
-    rw [List.getElem_append_right (Nat.le_add_right step.1.length d.val)]
-    simp only [Nat.add_sub_cancel_left, List.getElem_map]
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
-  rw [hget]
-  have htake : step.1 <+: (step.1 ++ step.2.map fun r => CompactReg.sum [r]).take
-      (step.1.length + d.val) := by
-    refine ⟨(step.2.map fun r => CompactReg.sum [r]).take d.val, ?_⟩
-    simp [List.take_append]
-  have hv := hvals_f d.val (by simp)
-  have hval_d : step.2.getD d.val 0 < step.1.length ∧
+      intro p hp
+      rw [emitDepartureArcs_cons]
+      let head := history.emitDepartureArc v e N x qMap d p
+      obtain ⟨first, valid, _⟩ := history.emitDepartureArc_spec v e N x qMap d p
+      obtain ⟨tail, _, _⟩ := history.emitDepartureArcs_spec v e N x qMap ds head.2
+      dsimp only
+      rintro (_ | i) hi
+      · exact ⟨valid.trans_le tail.length_le,
+          (getD_runCompactRegs_of_prefix tail valid).trans (hemit d p hp)⟩
+      · exact ih head.2 (hp.trans first) i (Nat.lt_of_succ_lt_succ hi)
+  have hvals_f := hfold (List.finRange T.degree) prog (List.prefix_refl prog)
+  let step := history.emitDepartureArcs v e N x qMap (List.finRange T.degree) prog
+  obtain ⟨_, _, count⟩ := history.emitDepartureArcs_spec v e N x qMap (List.finRange T.degree) prog
+  have hstepLen : step.2.length = T.degree := count.trans List.length_finRange
+  simp only [appendDepartureWidths, List.length_append, List.length_map, count,
+    List.length_finRange, Nat.add_sub_cancel]
+  refine ⟨Nat.le_add_left .., fun d => ?_⟩
+  have hd : d.val < step.2.length := d.isLt.trans_eq hstepLen.symm
+  have hval : step.2.getD d.val 0 < step.1.length ∧
       (runCompactRegs bound input step.1).getD (step.2.getD d.val 0) 0 =
         M.width ((x.1, d), x.2) := by
-    simpa [List.getElem_finRange] using hv
-  have heval : (CompactReg.sum [step.2.getD d.val 0]).evalRaw input
-      (runCompactRegs bound input
-        ((step.1 ++ step.2.map fun r => CompactReg.sum [r]).take (step.1.length + d.val))) =
-      M.width ((x.1, d), x.2) := by
-    simp only [CompactReg.evalRaw, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
-      Nat.add_zero]
-    rw [getD_runCompactRegs_of_prefix htake hval_d.1, hval_d.2]
-  rw [heval, min_eq_right (hMle d)]
+    simpa [List.getElem_finRange] using hvals_f d.val (by simp)
+  refine getD_runCompactRegs_append_at (by simpa only [List.length_map] using hd) ?_ (hMle d)
+  intro rs agree
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hd, Option.getD_some] at hval
+  simp only [List.getElem_map, CompactReg.evalRaw, List.map_cons, List.map_nil,
+    List.sum_cons, List.sum_nil, Nat.add_zero]
+  exact (agree _ hval.1).trans hval.2
 
 end BlockTables
 

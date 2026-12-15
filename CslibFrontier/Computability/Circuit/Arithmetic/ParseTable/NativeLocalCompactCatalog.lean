@@ -99,6 +99,23 @@ theorem bounded_register_of_prefix {bound : ℕ} {input : List Bool}
     k < progFull.length ∧ (runCompactRegs bound input progFull).getD k 0 = v ∧ v ≤ limit :=
   ⟨h.1.trans_le hp.length_le, (getD_runCompactRegs_of_prefix hp h.1).trans h.2.1, h.2.2⟩
 
+/-- An instruction in an appended batch may use the values of any register in the
+original program. Its index is the old length plus its position in the batch. -/
+theorem getD_runCompactRegs_append_at {bound : ℕ} {input : List Bool}
+    {prog batch : List CompactReg} {i v : ℕ} (hi : i < batch.length)
+    (hval : ∀ rs : List ℕ,
+      (∀ k < prog.length, rs.getD k 0 = (runCompactRegs bound input prog).getD k 0) →
+      batch[i].evalRaw input rs = v)
+    (hle : v ≤ bound) :
+    (runCompactRegs bound input (prog ++ batch)).getD (prog.length + i) 0 = v := by
+  have hlt : prog.length + i < (prog ++ batch).length := by simpa using hi
+  have pref : prog <+: (prog ++ batch).take (prog.length + i) :=
+    List.prefix_take_iff.mpr ⟨List.prefix_append .., Nat.le_add_right ..⟩
+  rw [getD_runCompactRegs bound input _ hlt,
+    List.getElem_append_right (Nat.le_add_right prog.length i)]
+  simp only [Nat.add_sub_cancel_left]
+  rw [hval _ (fun k hk => getD_runCompactRegs_of_prefix pref hk), min_eq_right hle]
+
 /-- Reading a register emitted with uncapped value `v ≤ bound` returns `v`. -/
 theorem getD_runCompactRegs_append_last {bound : ℕ} {input : List Bool}
     {prog : List CompactReg} {g : CompactReg} {v : ℕ}
@@ -200,32 +217,20 @@ theorem emitBalancedOffset_val {bound : ℕ} {input : List Bool}
       Packing.offset (Fin.balancedBlockSize total parts) id ⟨idx, hidx⟩ := by
   let partRegs := (List.range idx).map fun k => CompactReg.balanced totalReg parts k
   let prog1 := prog ++ partRegs
+  have partition (i : Fin parts) :=
+    (Packing.offset_add_le_sum (Fin.balancedBlockSize total parts) id i).trans_eq
+      (Fin.sum_balancedBlockSize total (Nat.zero_lt_of_lt hidx))
   have hpart : ∀ k (hk : k < idx),
       (runCompactRegs bound input prog1).getD (prog.length + k) 0 =
         Fin.balancedBlockSize total parts ⟨k, hk.trans hidx⟩ := by
     intro k hk
-    have hlt : prog.length + k < prog1.length := by simp [prog1, partRegs]; omega
-    rw [getD_runCompactRegs bound input prog1 hlt]
-    have hget : prog1[prog.length + k] = CompactReg.balanced totalReg parts k := by
-      simp [prog1, partRegs, List.getElem_append_right (Nat.le_add_right prog.length k)]
-    rw [hget]
-    have htake : prog <+: prog1.take (prog.length + k) := by
-      refine ⟨partRegs.take k, ?_⟩
-      simp [prog1, List.take_append]
-    have hreg : (runCompactRegs bound input (prog1.take (prog.length + k))).getD totalReg 0 =
-        total := by
-      rw [getD_runCompactRegs_of_prefix htake htot, htval]
-    have heval : (CompactReg.balanced totalReg parts k).evalRaw input
-        (runCompactRegs bound input (prog1.take (prog.length + k))) =
-        Fin.balancedBlockSize total parts ⟨k, hk.trans hidx⟩ := by
-      dsimp only [CompactReg.evalRaw, Fin.balancedBlockSize]
-      rw [hreg]
-    rw [heval]
     have hle : Fin.balancedBlockSize total parts ⟨k, hk.trans hidx⟩ ≤ total :=
-      (Finset.single_le_sum (f := Fin.balancedBlockSize total parts)
-        (fun _ _ => Nat.zero_le _) (Finset.mem_univ ⟨k, hk.trans hidx⟩)).trans
-        (Fin.sum_balancedBlockSize total (Nat.zero_lt_of_lt hidx)).le
-    exact min_eq_right (hle.trans hbd)
+      (Nat.le_add_left ..).trans (partition ⟨k, hk.trans hidx⟩)
+    refine getD_runCompactRegs_append_at (by simpa [partRegs] using hk) ?_ (hle.trans hbd)
+    intro rs agree
+    simp only [partRegs, List.getElem_map, List.getElem_range, CompactReg.evalRaw]
+    rw [agree _ htot, htval]
+    rfl
   have hsumEq :
       (((List.range idx).map (prog.length + ·)).map
         ((runCompactRegs bound input prog1).getD · 0)).sum =
@@ -240,11 +245,8 @@ theorem emitBalancedOffset_val {bound : ℕ} {input : List Bool}
       simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn]
       exact hpart i (by simpa using hi)
     rw [hcongr, List.sum_ofFn, Packing.offset_id_eq_sum]
-  have hsumLe : Packing.offset (Fin.balancedBlockSize total parts) id ⟨idx, hidx⟩ ≤ total := by
-    have hsum := Fin.sum_balancedBlockSize total (Nat.zero_lt_of_lt hidx)
-    have hadd := (Packing.offset_add_le_sum (Fin.balancedBlockSize total parts) id
-      ⟨idx, hidx⟩).trans_eq hsum
-    omega
+  have hsumLe : Packing.offset (Fin.balancedBlockSize total parts) id ⟨idx, hidx⟩ ≤ total :=
+    (Nat.le_add_right ..).trans (partition ⟨idx, hidx⟩)
   unfold emitBalancedOffset
   exact getD_runCompactRegs_append_last
     (by simpa [CompactReg.evalRaw, partRegs, prog1] using hsumEq) (hsumLe.trans hbd)

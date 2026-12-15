@@ -78,20 +78,10 @@ theorem getD_runCompactRegs_emitFinRegs_at {m bound : ℕ} {input : List Bool}
     (hle : val ≤ bound) :
     (runCompactRegs bound input (emitFinRegs f prog).2).getD ((emitFinRegs f prog).1 i) 0 =
       val := by
-  have hlt : prog.length + i.val < (prog ++ List.ofFn f).length := by simp [i.isLt]
   change (runCompactRegs bound input (prog ++ List.ofFn f)).getD (prog.length + i.val) 0 = val
-  rw [getD_runCompactRegs bound input _ hlt]
-  have hget : (prog ++ List.ofFn f)[prog.length + i.val]'hlt = f i := by
-    rw [List.getElem_append_right (Nat.le_add_right prog.length i.val)]
-    simp
-  rw [hget]
-  have hpref : prog <+: (prog ++ List.ofFn f).take (prog.length + i.val) := by
-    refine ⟨(List.ofFn f).take i.val, ?_⟩
-    simp [List.take_append]
-  have heq : (f i).evalRaw input
-      (runCompactRegs bound input ((prog ++ List.ofFn f).take (prog.length + i.val))) = val :=
-    hval _ fun k hk => getD_runCompactRegs_of_prefix hpref hk
-  rw [heq, min_eq_right hle]
+  refine getD_runCompactRegs_append_at (by simp) ?_ hle
+  intro rs agree
+  simpa using hval rs agree
 
 theorem getD_runCompactRegs_emitFinRegs {m bound : ℕ} {input : List Bool}
     {prog : List CompactReg} (f : Fin m → CompactReg) (val : Fin m → ℕ)
@@ -772,70 +762,35 @@ theorem VertexIteration.appendDepartureWidths_bounded {T : BlockTables K D} (v :
     | cons block rest =>
       exact VertexIteration.emitPosWidth_bounded v e (.cons block rest) _ 0 _ qMap p hpp hq
         (by omega) (by omega)
-  have hfold : ∀ (ds : List (Fin T.degree)) (p : List CompactReg) (rs : List ℕ),
+  have hfold : ∀ (ds : List (Fin T.degree)) (p : List CompactReg),
       (∀ g ∈ p, g.Bounded M L B_bits) →
-      (∀ r' ∈ rs, r' ≤ M) →
-      (ds.foldl (fun acc d =>
-        let r := history.emitDepartureArc v e N x qMap d acc.1
-        (r.2, acc.2 ++ [r.1])) (p, rs)).1.length + 7 ≤ M →
-      (∀ g ∈ (ds.foldl (fun acc d =>
-        let r := history.emitDepartureArc v e N x qMap d acc.1
-        (r.2, acc.2 ++ [r.1])) (p, rs)).1, g.Bounded M L B_bits) ∧
-      (∀ r' ∈ (ds.foldl (fun acc d =>
-        let r := history.emitDepartureArc v e N x qMap d acc.1
-        (r.2, acc.2 ++ [r.1])) (p, rs)).2, r' ≤ M) := by
+      let step := history.emitDepartureArcs v e N x qMap ds p
+      step.1.length + 7 ≤ M →
+      (∀ g ∈ step.1, g.Bounded M L B_bits) ∧ ∀ r ∈ step.2, r ≤ M := by
     intro ds
     induction ds with
-    | nil => intro p rs hpp hrs _; exact ⟨hpp, hrs⟩
+    | nil => exact fun p hp _ => ⟨hp, fun _ h => by cases h⟩
     | cons d ds ih =>
-      intro p rs hpp hrs hlen
-      have hpref1 : p <+: (history.emitDepartureArc v e N x qMap d p).2 := by
-        cases history with
-        | nil _ => exact emitReg_prefix ..
-        | cons _ _ => exact VertexIteration.emitPosWidth_prefix ..
-      have hlt1 : (history.emitDepartureArc v e N x qMap d p).1 <
-          (history.emitDepartureArc v e N x qMap d p).2.length := by
-        cases history with
-        | nil _ => exact emitReg_lt ..
-        | cons _ _ => exact VertexIteration.emitPosWidth_lt ..
-      have hpref2 : ∀ (l : List (Fin T.degree)) (q : List CompactReg) (acc : List ℕ),
-          q <+: (l.foldl (fun a d' =>
-            let r := history.emitDepartureArc v e N x qMap d' a.1
-            (r.2, a.2 ++ [r.1])) (q, acc)).1 := by
-        intro l
-        induction l with
-        | nil => intro q acc; exact List.prefix_refl q
-        | cons d' l' ihl =>
-          intro q acc
-          have h1 : q <+: (history.emitDepartureArc v e N x qMap d' q).2 := by
-            cases history with
-            | nil _ => exact emitReg_prefix ..
-            | cons _ _ => exact VertexIteration.emitPosWidth_prefix ..
-          exact h1.trans (ihl _ _)
-      have hlen1 : (history.emitDepartureArc v e N x qMap d p).2.length + 7 ≤ M := by
-        have h2 := (hpref2 ds (history.emitDepartureArc v e N x qMap d p).2
-          (rs ++ [(history.emitDepartureArc v e N x qMap d p).1])).length_le
-        dsimp only [List.foldl_cons] at hlen h2
-        omega
-      have hbd1 := hemit_bd d p hpp (by have := hpref1.length_le; omega)
-      refine ih _ (rs ++ [(history.emitDepartureArc v e N x qMap d p).1]) hbd1 (fun r' hr' => ?_)
-        hlen
-      rcases List.mem_append.mp hr' with h | h
-      · exact hrs r' h
-      · rcases List.mem_singleton.mp h with rfl
-        omega
+      intro p hpp
+      rw [VertexIteration.emitDepartureArcs_cons]
+      dsimp only
+      intro hlen
+      let head := history.emitDepartureArc v e N x qMap d p
+      obtain ⟨first, valid, _⟩ := history.emitDepartureArc_spec v e N x qMap d p
+      obtain ⟨tail, _, _⟩ := history.emitDepartureArcs_spec v e N x qMap ds head.2
+      have room := (Nat.add_le_add_right tail.length_le 7).trans hlen
+      have hbd := hemit_bd d p hpp ((Nat.add_le_add_right first.length_le 7).trans room)
+      obtain ⟨bounded, small⟩ := ih head.2 hbd hlen
+      exact ⟨bounded, List.forall_mem_cons.mpr
+        ⟨valid.le.trans ((Nat.le_add_right _ 7).trans room), small⟩⟩
+  let step := history.emitDepartureArcs v e N x qMap (List.finRange T.degree) prog
+  have hstepLen : step.1.length + 7 ≤ M := by
+    have pref : step.1 <+: history.appendDepartureWidths v e N x qMap prog :=
+      List.prefix_append _ _
+    exact (Nat.add_le_add_right pref.length_le 7).trans ((le_max_left ..).trans hM)
+  obtain ⟨hbd_s, hrs_s⟩ := hfold (List.finRange T.degree) prog hp hstepLen
   unfold VertexIteration.appendDepartureWidths
   dsimp only
-  set step := (List.finRange T.degree).foldl (fun acc d =>
-    let r := history.emitDepartureArc v e N x qMap d acc.1
-    (r.2, acc.2 ++ [r.1])) (prog, [])
-  have hstepLen : step.1.length + 7 ≤ M := by
-    have h1 : step.1.length ≤
-        (history.appendDepartureWidths v e N x qMap prog).length := by
-      unfold VertexIteration.appendDepartureWidths; simp [step]
-    omega
-  obtain ⟨hbd_s, hrs_s⟩ :=
-    hfold (List.finRange T.degree) prog [] hp (fun _ h => by cases h) hstepLen
   intro g hg
   rcases List.mem_append.mp hg with h | h
   · exact hbd_s g h
