@@ -11389,6 +11389,7 @@ public import CslibFrontier.Probability.PMF.Subsingleton
 public import CslibFrontier.Crypto.Computational.MLDSA.RandomXof
 public import CslibFrontier.Foundations.Topology.Path
 public import CslibFrontier.Computability.Circuit.Monotone.KrichevskiiThreshold
+public import CslibFrontier.Computability.WordRAM.ExactMemoryWindow.BoolCall
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Input
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.TransformsTapes
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.BoundaryAppendAcceptance
