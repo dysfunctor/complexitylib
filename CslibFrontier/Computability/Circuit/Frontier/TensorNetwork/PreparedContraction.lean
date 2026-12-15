@@ -123,28 +123,16 @@ def identity (N : WidthNetwork src dst K) (A : V → Type) : PreparedContraction
   mapValue_eq _ _ _ m := m.elim
   prepare _ _ _ _ := none
   correct v bits := by
-    classical
-    let : Fintype {u : V // id u = v} := Fintype.ofFinite _
-    let h : Unit ≃ {u : V // id u = v} :=
-      ⟨fun _ => ⟨v, rfl⟩, fun _ => (), fun _ => rfl,
-        fun u => Subtype.ext u.property.symm⟩
-    simp only [Fintype.sum_unique, Fintype.prod_empty, mul_one]
-    have eq := Fintype.prod_equiv h (fun _ => N.tensor v bits)
-      (fun u => N.tensor u.val bits) (fun _ => rfl)
-    simpa only [Fintype.prod_unique] using eq
+    let : Unique {u : V // id u = v} := Unique.subtypeEq v
+    simp only [Fintype.sum_unique, Fintype.prod_empty, Fintype.prod_unique, mul_one]
+    rfl
 
 /-- The original fiber is the dependent union of all intermediate owner fibers. -/
 def composeFiber (first : V → W) (last : W → U) (v : U) :
     {u : V // (last ∘ first) u = v} ≃
-      (mid : {z : W // last z = v}) × {u : V // first u = mid.val} where
-  toFun u := ⟨⟨first u.val, u.property⟩, ⟨u.val, rfl⟩⟩
-  invFun x := ⟨x.2.val, (congrArg last x.2.property).trans x.1.property⟩
-  left_inv _ := rfl
-  right_inv := by
-    rintro ⟨⟨mid, hmid⟩, u, hu⟩
-    dsimp only at hu
-    subst mid
-    rfl
+      (mid : {z : W // last z = v}) × {u : V // first u = mid.val} :=
+  (Equiv.sigmaSubtypeFiberEquivSubtype first (p := fun u => (last ∘ first) u = v)
+    (q := fun z => last z = v) fun _ => Iff.rfl).symm
 
 /-- Expand the two hidden sums and combine the products using the actual fibers. -/
 theorem compose_correct

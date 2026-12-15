@@ -120,38 +120,28 @@ namespace VertexPlacement
 
 open Finset
 
-private def compFiber {X Y Z : Type} (f : X → Y) (g : Y → Z) (z : Z) :
-    {x // (g ∘ f) x = z} ≃ (Σ y : {y // g y = z}, {x // f x = y.val}) where
-  toFun x := ⟨⟨f x.val, x.property⟩, ⟨x.val, rfl⟩⟩
-  invFun
-    | ⟨y, x, hx⟩ => ⟨x, (congrArg g hx).trans y.property⟩
-  left_inv _ := rfl
-  right_inv := by
-    rintro ⟨⟨y, hy⟩, x, hx⟩
-    dsimp only at hx
-    subst y
-    rfl
+/-- A uniform placement multiplies the size of each fiber of the following map.
+The following map need not itself have uniform fibers. -/
+theorem card_comp_fiber {X Y Z : Type} [Finite X] [Finite Y] {f : X → Y}
+    {a : ℕ} (hf : ∀ y, Nat.card {x // f x = y} = a) (g : Y → Z) (z : Z) :
+    Nat.card {x // (g ∘ f) x = z} = a * Nat.card {y // g y = z} := by
+  classical
+  let := Fintype.ofFinite {y // g y = z}
+  rw [← Nat.card_congr (Equiv.sigmaSubtypeFiberEquivSubtype f (q := fun y => g y = z)
+    (p := fun x => (g ∘ f) x = z) fun _ => Iff.rfl), Nat.card_sigma]
+  simp only [hf, sum_const, card_univ, Nat.nsmul_eq_mul, Nat.card_eq_fintype_card, Nat.mul_comm]
 
 /-- Composing two uniform vertex placements multiplies their exact multiplicities. -/
 theorem card_comp {X Y Z : Type} [Finite X] [Finite Y] {f : X → Y} {g : Y → Z}
     {a b : ℕ} (hf : ∀ y, Nat.card {x // f x = y} = a)
     (hg : ∀ z, Nat.card {y // g y = z} = b) (z : Z) :
     Nat.card {x // (g ∘ f) x = z} = a * b := by
-  classical
-  let := Fintype.ofFinite {y // g y = z}
-  rw [Nat.card_congr (compFiber f g z), Nat.card_sigma]
-  simp only [hf, sum_const, card_univ, Nat.nsmul_eq_mul, ← Nat.card_eq_fintype_card,
-    hg, Nat.mul_comm]
+  rw [card_comp_fiber hf, hg]
 
 /-- An equivalence places exactly one original tensor at each target position. -/
 theorem card_equiv {X Y : Type} (e : X ≃ Y) (v : Y) : Nat.card {u // e u = v} = 1 := by
-  let fiber : {u // e u = v} ≃ Unit :=
-    { toFun := fun _ => ()
-      invFun := fun _ => ⟨e.symm v, e.apply_symm_apply v⟩
-      left_inv := fun u => Subtype.ext (e.injective
-        ((e.apply_symm_apply v).trans u.property.symm))
-      right_inv := fun _ => rfl }
-  simp [Nat.card_congr fiber, Nat.card_eq_fintype_card]
+  exact Nat.card_eq_one_iff_exists.mpr ⟨⟨e.symm v, e.apply_symm_apply v⟩,
+    fun u => Subtype.ext (e.eq_symm_apply.mpr u.property)⟩
 
 end VertexPlacement
 
