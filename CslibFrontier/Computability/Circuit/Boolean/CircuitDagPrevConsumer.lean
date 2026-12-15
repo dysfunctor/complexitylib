@@ -871,20 +871,11 @@ theorem outSupportDesc_spec {D : Dag WireExpr SubstExpr F}
         simp only [DagNode.eval, List.length_map, List.length_range] at ho
         simp only [DagNode.eval, getElem?_map_range, ho, ↓reduceIte, Option.some.injEq] at hwo
         have hinl := hB.2.2.2.2.2.2.2 i n m ρ hx o ho
-        split_ifs with hwn hwn1
-        · rcases hr : ρ.eval o with p | b
-          · have := hinl p hr
-            simp [dagSubstWire, hr] at hwo; omega
-          · cases b
-            · exact ρ.constSupport_spec ho hr
-            · simp [dagSubstWire, hr] at hwo; omega
-        · rcases hr : ρ.eval o with p | b
-          · have := hinl p hr
-            simp [dagSubstWire, hr] at hwo; omega
-          · cases b
-            · simp [dagSubstWire, hr] at hwo; omega
-            · exact ρ.constSupport_spec ho hr
-        · exact ⟨Nat.zero_le _, ho⟩
+        rw [← hwo, SubstExpr.subst_eq_eval]
+        rcases hr : ρ.eval o with p | b
+        · have hp := hinl p hr
+          simp [dagSubstWire, hp.ne, (hp.trans (Nat.lt_succ_self _)).ne, ho]
+        · cases b <;> simpa [dagSubstWire] using ρ.constSupport_spec ho hr
       | comp n d c =>
         simp only [outSupportDesc, hx]
         rcases hxd : D.nodes[d]? with _ | xd
@@ -1096,38 +1087,28 @@ theorem replicateWire_eq_iff {n sc k q u w : ℕ} (hq : q < k) (hu : u < n + sc)
     replicateWire n sc k q u = w ↔
       (w < k * n ∧ 0 < n ∧ q = w / n ∧ u = w % n) ∨
       (k * n ≤ w ∧ 0 < sc ∧ q = (w - k * n) / sc ∧ u = n + (w - k * n) % sc) := by
-  unfold replicateWire
-  split_ifs with hun
-  · have hwn : q * n + u < k * n := by
-      have : (q + 1) * n ≤ k * n := Nat.mul_le_mul_right n hq
-      rw [Nat.add_mul, Nat.one_mul] at this; omega
-    constructor
-    · intro heq; subst heq
-      left
-      have hn : 0 < n := by omega
-      refine ⟨hwn, hn, ?_, ?_⟩
-      · rw [Nat.mul_comm q n, Nat.mul_add_div hn, Nat.div_eq_of_lt hun, Nat.add_zero]
-      · rw [Nat.mul_comm q n, Nat.mul_add_mod, Nat.mod_eq_of_lt hun]
-    · rintro (⟨_, hn, rfl, rfl⟩ | ⟨hge, _⟩)
-      · exact (Nat.div_add_mod' w n).trans (by ring)
-      · omega
-  · have hus : u - n < sc := by omega
-    have hsc : 0 < sc := by omega
-    constructor
-    · intro heq; subst heq
-      right
-      refine ⟨by omega, hsc, ?_, ?_⟩
-      · rw [show k * n + q * sc + (u - n) - k * n = sc * q + (u - n) by
-            rw [Nat.mul_comm q sc]; omega,
-          Nat.mul_add_div hsc, Nat.div_eq_of_lt hus, Nat.add_zero]
-      · rw [show k * n + q * sc + (u - n) - k * n = sc * q + (u - n) by
-            rw [Nat.mul_comm q sc]; omega,
-          Nat.mul_add_mod, Nat.mod_eq_of_lt hus]; omega
-    · rintro (⟨_, hn, _, hu'⟩ | ⟨hge, _, rfl, rfl⟩)
-      · have := Nat.mod_lt w hn; omega
-      · have hdm := Nat.div_add_mod' (w - k * n) sc
-        have : n + (w - k * n) % sc - n = (w - k * n) % sc := by omega
-        omega
+  constructor
+  · rintro rfl
+    unfold replicateWire
+    split_ifs with h
+    · have bit := Nat.zero_lt_of_lt h
+      refine Or.inl ⟨?_, bit, ?_⟩
+      · rw [Nat.mul_comm q]
+        exact Nat.mul_add_lt_mul_of_lt_of_lt hq h
+      · rw [eq_comm (a := q), eq_comm (a := u), Nat.div_mod_unique bit]
+        exact ⟨by ac_rfl, h⟩
+    · have slot : u - n < sc := by omega
+      rw [Nat.add_assoc]
+      refine Or.inr ⟨Nat.le_add_right _ _, Nat.zero_lt_of_lt slot, ?_⟩
+      rw [Nat.add_sub_cancel_left]
+      have parts : (q * sc + (u - n)) / sc = q ∧ (q * sc + (u - n)) % sc = u - n :=
+        (Nat.div_mod_unique (Nat.zero_lt_of_lt slot)).mpr ⟨by ac_rfl, slot⟩
+      rw [parts.1, parts.2, Nat.add_sub_of_le (le_of_not_gt h)]
+      exact ⟨rfl, rfl⟩
+  · rintro (⟨_, hn, rfl, rfl⟩ | ⟨hw, _, rfl, rfl⟩)
+    · rw [replicateWire, ite_eq_left (Nat.mod_lt _ hn), Nat.div_add_mod']
+    · rw [replicateWire, ite_eq_right (Nat.not_lt_of_le (Nat.le_add_right _ _)),
+        Nat.add_sub_cancel_left, Nat.add_assoc, Nat.div_add_mod', Nat.add_sub_of_le hw]
 
 private theorem outPreimagesCollect_spec {P : ℕ → ℕ → Prop}
     {f : ℕ → Option (List ℕ)} (hf : ∀ o os, f o = some os → ∀ x, x ∈ os ↔ P o x) :
@@ -1139,16 +1120,12 @@ private theorem outPreimagesCollect_spec {P : ℕ → ℕ → Prop}
     subst h; simp
   | o :: rest, res, h, x => by
     simp only [outPreimagesCollect] at h
-    cases h1 : f o with
-    | none => simp [h1] at h
-    | some xs =>
-      cases h2 : outPreimagesCollect f rest with
-      | none => simp [h1, h2] at h
-      | some ys =>
-        simp only [h1, h2, Option.some.injEq] at h
-        subst h
-        rw [List.mem_append, hf o xs h1, outPreimagesCollect_spec hf rest ys h2]
-        simp
+    split at h
+    · rename_i xs ys hx hy
+      obtain rfl := Option.some.inj h
+      rw [List.mem_append, hf o xs hx, outPreimagesCollect_spec hf rest ys hy]
+      simp
+    · contradiction
 
 theorem dagPrefix_succ (q : List (Op × List ℕ) × List ℕ → ℕ)
     (B : ℕ → List (Op × List ℕ) × List ℕ) (t : ℕ) :
@@ -1232,75 +1209,42 @@ theorem outPreimagesDesc_spec {D : Dag WireExpr SubstExpr F}
         simp [DagNode.eval]
       | wire n m f =>
         simp only [outPreimagesDesc, hx, Option.some.injEq] at hres
-        subst hres
+        subst os
         simp only [DagNode.eval, WireExpr.mem_preimages, List.length_map, List.length_range,
           getElem?_map_range, WireExpr.wire_eq_eval]
-        constructor
-        · rintro ⟨h1, h2⟩; exact ⟨h1, by simp [h1, h2]⟩
-        · rintro ⟨h1, h2⟩
-          simp only [h1, ↓reduceIte, Option.some.injEq] at h2
-          exact ⟨h1, h2⟩
+        exact and_congr_right fun ho => by simp [ho]
       | subst n m ρ =>
         simp only [outPreimagesDesc, hx] at hres
-        split_ifs at hres with hwn
-        · simp only [Option.some.injEq] at hres
-          subst hres
+        split at hres
+        · rename_i hw
+          obtain rfl := Option.some.inj hres
           simp only [DagNode.eval, SubstExpr.mem_preimages, List.length_map, List.length_range,
             getElem?_map_range, SubstExpr.subst_eq_eval]
-          constructor
-          · rintro ⟨h1, h2⟩; exact ⟨h1, by simp [h1, h2, dagSubstWire]⟩
-          · rintro ⟨h1, h2⟩
-            simp only [h1, ↓reduceIte, Option.some.injEq] at h2
-            rcases hr : ρ.eval o with p | b
-            · simp only [dagSubstWire, hr, Sum.elim_inl, id_eq] at h2
-              subst h2; exact ⟨h1, rfl⟩
-            · simp only [dagSubstWire, hr, Sum.elim_inr] at h2
-              omega
+          refine and_congr_right fun ho => ?_
+          have far (j : ℕ) : n + j ≠ w := (hw.trans_le (Nat.le_add_right _ j)).ne'
+          cases ρ.eval o <;> simp [ho, dagSubstWire, far]
+        · contradiction
       | propagate count =>
         simp only [outPreimagesDesc, hx] at hres
         simp only [DagNode.eval, dagPropagateCode, List.length_map, List.length_range,
           getElem?_map_range]
-        split_ifs at hres with hc
-        · simp only [Option.some.injEq] at hres
-          subst hres
-          simp only [List.mem_singleton]
-          constructor
-          · rintro rfl
-            refine ⟨hc.2.2, ?_⟩
-            simp only [hc.2.2, ↓reduceIte, Option.some.injEq]; omega
-          · rintro ⟨h1, h2⟩; simp only [h1, ↓reduceIte, Option.some.injEq] at h2; omega
-        · simp only [Option.some.injEq] at hres
-          subst hres
-          simp only [List.not_mem_nil, false_iff, not_and]
-          intro h1 h2
-          simp only [h1, ↓reduceIte, Option.some.injEq] at h2
-          exact hc ⟨by omega, by omega, by omega⟩
+        split at hres <;> obtain rfl := Option.some.inj hres <;>
+          by_cases ho : o < count <;> simp [ho] <;> omega
       | append n c d =>
         have hc := hlt c (by simp [DagNode.children])
         have hd := hlt d (by simp [DagNode.children])
         simp only [outPreimagesDesc, hx, (hK c).1, (hK c).2.1] at hres
-        cases hL : D.outPreimagesDesc K D.allGates fuel c w with
-        | none => simp [hL] at hres
-        | some osL =>
-          rw [hL] at hres
-          simp only [DagNode.eval, appendCode_output_iff, map_shiftCodeWire_eq_some]
-          have hLspec := ih c hc w osL hL
-          split_ifs at hres with hw1 hw2
-          · cases hR : D.outPreimagesDesc K D.allGates fuel d w with
-            | none => simp [hR] at hres
-            | some osR =>
-              simp only [hR, Option.some.injEq] at hres
-              subst os
-              simp [hLspec, ih d hd w osR hR, hw1, show ¬ n + (D.code c).1.length ≤ w by omega]
-          · simp only [Option.some.injEq] at hres
-            subst os
-            simp [hLspec, hw1, not_le.mpr hw2]
-          · cases hR : D.outPreimagesDesc K D.allGates fuel d (w - (D.code c).1.length) with
-            | none => simp [hR] at hres
-            | some osR =>
-              simp only [hR, Option.some.injEq] at hres
-              subst os
-              simp [hLspec, ih d hd _ osR hR, hw1, le_of_not_gt hw2]
+        split at hres
+        · rename_i osL osR hL hR
+          obtain rfl := Option.some.inj hres
+          simp only [DagNode.eval, appendCode_output_iff, map_shiftCodeWire_eq_some,
+            List.mem_append, ih c hc _ _ hL, List.mem_map]
+          split_ifs at hR with hw1 hw2
+          · simp [ih d hd _ _ hR, hw1, show ¬ n + (D.code c).1.length ≤ w by omega]
+          · obtain rfl := Option.some.inj hR
+            simp [hw1, not_le.mpr hw2]
+          · simp [ih d hd _ _ hR, hw1, le_of_not_gt hw2]
+        · contradiction
       | parallel n p a b =>
         have ha := hlt a (by simp [DagNode.children])
         have hb := hlt b (by simp [DagNode.children])
@@ -1339,11 +1283,9 @@ theorem outPreimagesDesc_spec {D : Dag WireExpr SubstExpr F}
             getElem?_replicateCode_snd]
           constructor
           · rintro ⟨r, ⟨hr, he⟩, rfl⟩
-            have hpos : 0 < (D.code c).2.length := by omega
-            have hdiv : (q * (D.code c).2.length + r) / (D.code c).2.length = q := by
-              rw [Nat.mul_comm q, Nat.mul_add_div hpos, Nat.div_eq_of_lt hr, Nat.add_zero]
-            have hmod : (q * (D.code c).2.length + r) % (D.code c).2.length = r := by
-              rw [Nat.mul_comm q, Nat.mul_add_mod, Nat.mod_eq_of_lt hr]
+            have hpos := Nat.zero_lt_of_lt hr
+            obtain ⟨hdiv, hmod⟩ := (Nat.div_mod_unique (a := q * (D.code c).2.length + r)
+              (d := q) hpos).mpr ⟨by ac_rfl, hr⟩
             refine ⟨(Nat.div_lt_iff_lt_mul hpos).1 (by rw [hdiv]; exact hq), ?_⟩
             rw [hdiv, ite_eq_left ⟨hpos, hq⟩, hmod, he, Option.map_some]
             exact congrArg some ((unique q hq u (hBc.2 _ (List.mem_of_getElem? he))).2 ⟨rfl, rfl⟩)
