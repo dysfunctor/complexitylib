@@ -9597,6 +9597,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Feldman.Asympt
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.LowerBound
 public import CslibFrontier.Algorithms.LinearAlgebra.BareissElimination
 public import CslibFrontier.Foundations.RingTheory.ChristolFurstenberg.Christol
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Copying
 public import CslibFrontier.Algorithms.Lean.Query.Submodular.ApproxMatroidGreedy
 public import CslibFrontier.Algorithms.CommunityDetection.Final
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
