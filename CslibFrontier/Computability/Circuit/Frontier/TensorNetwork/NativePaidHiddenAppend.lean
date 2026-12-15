@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedRefresh
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRefreshHalfChoice
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedShrinking
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedRefresh
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinarySelectedFiberCharge
 
 /-! # Chronological hidden choices of an appended contraction -/
 
@@ -115,10 +112,8 @@ local notation "LaterPath" => (Path.cons (Step.refresh B ports hn nl slots) tail
 /-- The native refresh suffix tests membership using the restored vertex. -/
 theorem refresh_owns_iff (u : NumberedPosition (n * 2 ^ tagBits (2 ^ j)) (p + r)) :
     tail.owns terminal (vertices B ports hn nl slots u) ↔ (LaterPath).owns terminal u := by
-  change tail.owner (positionNumber _ _ (vertices B ports hn nl slots u)) = terminal ↔
-    tail.owner (positionNumber _ _
-      (vertices B ports hn nl slots ((positionNumber _ _).symm (positionNumber _ _ u)))) = terminal
-  rw [Equiv.symm_apply_apply]
+  simp only [Path.owns, Path.owner_cons, Step.owner_refresh, Function.comp_apply,
+    Equiv.symm_apply_apply]
 
 variable (refresh : (RefreshNumbering.plan (K := K) (p := p) (r := r) B
   (step.outputNumbering.network term.network)).PortTerm (G := ports) (K := K))
@@ -190,10 +185,8 @@ local notation "Here" => step.preparedTerm N term S grid
 /-- The physical shrink owner table selects the same preceding positions as the contraction. -/
 theorem shrink_owns_iff (u : NumberedPosition n (shrinkBits j r)) :
     tail.owns terminal (step.place u) ↔ (BeforePath).owns terminal u := by
-  change tail.owner (positionNumber _ _ (step.place u)) = terminal ↔
-    tail.owner (step.ownerKey (positionNumber _ _ u)) = terminal
-  unfold ShrinkVertexStep.ownerKey
-  rw [Equiv.symm_apply_apply]
+  simp only [Path.owns, Path.owner_cons, Step.owner_shrink, Function.comp_apply,
+    ShrinkVertexStep.ownerKey, Equiv.symm_apply_apply]
 
 variable (embed : ∀ v (u : {z // step.place z = v}), keys u.val → step.Records v)
   (decode : ∀ v, step.Records v → Option ((u : {z // step.place z = v}) × keys u.val))
