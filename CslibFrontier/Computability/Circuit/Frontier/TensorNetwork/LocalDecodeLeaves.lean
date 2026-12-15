@@ -153,11 +153,10 @@ noncomputable def stepKeys {n j : ℕ} {js : List ℕ}
     (step : ShrinkVertexStep A B)
     (w : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString (laneBits port suffix js)) :
     List (StageQuantity port suffix (j :: js) n) :=
-  (arcNums {a | step.HaloDart (relativeBundleOrder step.geometry) w
-      (step.inputNumbering.edges a)}).map (fun a => .inl (0, a)) ++
-    (Finset.univ.filter fun i => ∃ s, step.geometry.roleSite step.layout (step.motifAt i) s =
-        step.outputNumbering.nodes.symm w).toList.flatMap fun i =>
-      (List.finRange 8).map fun c => .inr (Fin.castAdd (guessRows port suffix js _) i, c)
+  stepInputs {a | step.HaloDart (relativeBundleOrder step.geometry) w
+      (step.inputNumbering.edges a)}
+    (fun i => ∃ s, step.geometry.roleSite step.layout (step.motifAt i) s =
+      step.outputNumbering.nodes.symm w)
 
 /-- **The keys of an identity stage** at a position: the input widths of its half-wires. -/
 noncomputable def identityKeys {n : ℕ} (A : Level n (2 ^ port) (port + suffix))
@@ -337,24 +336,16 @@ theorem leafAgree_cons
   · refine LocalData.LeafAgree.mono (keys := fun _ => stepKeys step mid.val) ?_
       fun p q hq => (congrArg (q ∈ ·) (keysAt_cons_owner orders old ord v h₀ mid p)).mpr hq
     refine LocalData.LeafAgree.rekey (LocalData.LeafAgree.shrink fun hk => ?_)
+    simp only [stepKeys, forall_stepInputs] at hk
+    obtain ⟨widths, rows⟩ := hk
     refine step.shrinkData_congr_of_rows S order order' (fun e he => ?_)
-      (fun mo s hs p => ?_) _ _ _
+      (fun mo s hs => ?_) _ _ _
     · let a := step.inputNumbering.edges.symm e
-      have hmem : step.HaloDart (relativeBundleOrder step.geometry) mid.val
-          (step.inputNumbering.edges a) := by
-        unfold a
-        rwa [Equiv.apply_symm_apply]
-      have hq := hk (.inl (0, arcNumber _ _ _ a))
-        (List.mem_append_left _ (List.mem_map_of_mem (arcNumber_mem_arcNums hmem)))
+      have hq := widths a (by rwa [Set.mem_ofPred_eq, Equiv.apply_symm_apply])
       exact (widthNum_arcNumber N a).symm.trans (hq.trans (widthNum_arcNumber N' a))
     · refine step.choice_val_eq_of_row S grid grid' (Fin.castAdd _) words words' stored stored'
-        mo (funext fun c => ?_) p
-      refine hk (.inr (Fin.castAdd _ (step.motifAt.symm mo), c))
-        (List.mem_append_right _ (List.mem_flatMap.mpr ⟨step.motifAt.symm mo, ?_,
-          List.mem_map.mpr ⟨c, List.mem_finRange c, rfl⟩⟩))
-      refine Finset.mem_toList.mpr (Finset.mem_filter.mpr ⟨Finset.mem_univ _, s, ?_⟩)
-      rw [Equiv.apply_symm_apply]
-      exact hs
+        mo (funext (rows _ ⟨s, ?_⟩))
+      rwa [Equiv.apply_symm_apply]
 
 omit [IndexedGrid S] in
 /-- Appended bundles of a step match when the bundles of the remaining steps match. -/

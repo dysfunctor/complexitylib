@@ -113,18 +113,15 @@ theorem haloListed_stepKeys
     {u : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString (laneBits port suffix js)}
     (hu : rest.place u ∈ X) {q : StageQuantity port suffix (j :: js) n}
     (hq : q ∈ stepKeys step u) : (ShrinkVertexHistory.cons step rest).HaloListed W X q := by
-  classical
-  rcases List.mem_append.mp hq with hq | hq
-  · obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hq
-    refine List.mem_append_left _ (List.mem_map_of_mem ?_)
-    obtain ⟨a', ha', rfl⟩ := mem_arcNums.mp ha
-    refine arcNumber_mem_arcNums ?_
-    rcases ha' with h | ⟨m, s, hs, hd⟩
+  revert q
+  simp only [stepKeys, forall_stepInputs]
+  constructor
+  · intro a ha
+    refine List.mem_append_left _ (List.mem_map_of_mem (arcNumber_mem_arcNums ?_))
+    rcases ha with h | ⟨m, s, hs, hd⟩
     · exact Or.inl ⟨u, hu, h⟩
     · exact Or.inr ⟨m, Or.inl ⟨u, hu, s, hs⟩, hd⟩
-  · obtain ⟨i, hi, hq⟩ := List.mem_flatMap.mp hq
-    obtain ⟨c, _, rfl⟩ := List.mem_map.mp hq
-    obtain ⟨s, hs⟩ := (Finset.mem_filter.mp (Finset.mem_toList.mp hi)).2
+  · rintro i ⟨s, hs⟩ c
     exact Or.inl ⟨i, ⟨step.motifAt i, Or.inl ⟨u, hu, s, hs⟩, by simp⟩, rfl⟩
 
 end Cons
@@ -204,13 +201,13 @@ theorem refreshKeys_blockListed
     {u : NumberedPosition (B.nextBases n) (B.inputLanes r k)} (hu : u ∈ X)
     {q : B.HaloQuantity r (k + 1) n} (hq : q ∈ refreshKeys valid e block u) :
     BlockListed valid e block W X q := by
-  rcases List.mem_append.mp hq with hq | hq
-  · obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hq
-    obtain ⟨a', ha', rfl⟩ := mem_arcNums.mp ha
+  revert q
+  rw [forall_refreshKeys]
+  constructor
+  · intro a ha
     exact Or.inr ⟨_, block.shrinking.length_mem_widthList
-      (arcNumber_mem_arcNums (block.regionArcs_subset_midArcs_of_mem hu ha')), rfl⟩
-  · obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hq
-    obtain ⟨⟨p, d⟩, _, rfl⟩ := List.mem_map.mp hw
+      (arcNumber_mem_arcNums (block.regionArcs_subset_midArcs_of_mem hu ha)), rfl⟩
+  · intro p d
     exact Or.inl ⟨_, Or.inr ⟨(_, p, d), ⟨block.mem_regions_of_mem hu, Set.mem_univ _⟩, rfl⟩,
       rfl⟩
 
@@ -266,11 +263,10 @@ omit [ScalarIndex K] [IndexedGrid B.grid] in
 theorem blockListed_mem_quantities {q : B.HaloQuantity r (k + 1) n}
     (h : BlockListed valid e block (rest.need W X) {y | rest.place y ∈ X} q) :
     q ∈ (VertexIteration.cons block rest).quantities valid e W X := by
-  classical
   refine (VertexIteration.mem_quantities valid e (.cons block rest) W X q).mpr ?_
   rcases h with ⟨w, hw, rfl⟩ | ⟨p, hp, rfl⟩
-  · exact Or.inl (List.mem_map_of_mem (List.mem_append_left _ (List.mem_map_of_mem
-      (Finset.mem_toList.mpr (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hw⟩)))))
+  · exact Or.inl (List.mem_map_of_mem ((VertexIteration.mem_wordList valid e _ _ _ _).mpr
+      (Or.inl ⟨w, hw, rfl⟩)))
   · exact Or.inr (List.mem_append_left _ (List.mem_map_of_mem hp))
 
 omit [ScalarIndex K] [IndexedGrid B.grid] in

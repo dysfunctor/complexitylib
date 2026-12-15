@@ -134,6 +134,34 @@ namespace ShrinkVertexHistory
 
 variable {port suffix : ℕ}
 
+section Inputs
+
+variable {n j : ℕ} {js : List ℕ}
+  (arcs : Set (Arc n (2 ^ j) (shrinkBits j (laneBits port suffix js))))
+  (includeRow : Fin (bundleCount n j (laneBits port suffix js) * (3 * quarter (2 ^ j))) → Prop)
+  [DecidablePred includeRow]
+
+/-- The inputs of one shrinking step, with the selected arc widths followed by all eight
+columns of each selected descriptor row in the prefix of the tape. -/
+noncomputable def stepInputs : List (StageQuantity port suffix (j :: js) n) :=
+  (arcNums arcs).map (fun a => .inl (0, a)) ++
+    (Finset.univ.filter includeRow).toList.flatMap fun i =>
+      (List.finRange 8).map fun c => .inr (Fin.castAdd (guessRows port suffix js _) i, c)
+
+variable {arcs includeRow}
+
+/-- To check all step inputs, check the requested widths and every column of each requested
+row. This applies to both a single output width and the complete data at a site. -/
+theorem forall_stepInputs {P : StageQuantity port suffix (j :: js) n → Prop} :
+    (∀ q ∈ stepInputs arcs includeRow, P q) ↔
+      (∀ a ∈ arcs, P (.inl (0, arcNumber _ _ _ a))) ∧
+      ∀ i, includeRow i → ∀ c, P (.inr (Fin.castAdd (guessRows port suffix js _) i, c)) := by
+  simp only [stepInputs, arcNums, List.forall_mem_append, List.forall_mem_map,
+    List.forall_mem_flatMap, Finset.mem_toList, Finset.mem_filter, Finset.mem_univ, true_and,
+    List.mem_finRange, forall_const]
+
+end Inputs
+
 open Classical in
 /-- **The dependencies of an output width of a step**: the widths of the demand darts of the
 motif owning the slot of the arc numbered `a`, and the eight columns of the row of that motif. -/
@@ -143,10 +171,7 @@ noncomputable def stepDeps {n j : ℕ} {js : List ℕ}
     (step : ShrinkVertexStep A B) (a : ℕ) : List (StageQuantity port suffix (j :: js) n) :=
   match decodeArc _ _ _ a with
   | none => []
-  | some b =>
-    (arcNums {a' | step.DemandOf b a'}).map (fun a' => .inl (0, a')) ++
-      (Finset.univ.filter (step.OwnerRow b)).toList.flatMap fun i =>
-        (List.finRange 8).map fun c => .inr (Fin.castAdd (guessRows port suffix js _) i, c)
+  | some b => stepInputs {a' | step.DemandOf b a'} (step.OwnerRow b)
 
 /-- **The dependencies of a width** after `s` steps of a shrinking history: those of its step at
 `s = 1`, lifted from the remaining levels later, and none for the input widths. -/
@@ -226,7 +251,6 @@ theorem widthAt_succ_congr {N' : A.Network K} {M' : C.Network K}
     (sel' : SelectedShrinks S port suffix hist N' M' words') (s a : ℕ)
     (h : ∀ p ∈ hist.depsAt (s + 1) a, sel.stageValue p = sel'.stageValue p) :
     sel.widthAt (s + 1) a = sel'.widthAt (s + 1) a := by
-  classical
   induction sel generalizing s with
   | nil N words =>
     cases sel'
@@ -243,23 +267,17 @@ theorem widthAt_succ_congr {N' : A.Network K} {M' : C.Network K}
       | some b =>
         simp only [Option.map_some, Option.getD_some]
         have hmem (p) (hp : p ∈ stepDeps step a) := h p hp
-        simp only [stepDeps, hb] at hmem
+        simp only [stepDeps, hb, forall_stepInputs] at hmem
+        obtain ⟨widths, rows⟩ := hmem
         refine step.outputWidth_eq_of_choice S grid grid' b fun s m i hs => ⟨?_, ?_⟩
         · rw [order, order']
           refine (relativeBundleOrder step.geometry).demandAt_congr m fun e he => ?_
           let a := step.inputNumbering.edges.symm e
-          have hp := hmem (.inl (0, arcNumber _ _ _ a))
-            (List.mem_append_left _ (List.mem_map.mpr ⟨_, arcNumber_mem_arcNums
-              ⟨s, m, i, hs, by rwa [Equiv.apply_symm_apply]⟩, rfl⟩))
+          have hp := widths a ⟨s, m, i, hs, by rwa [Equiv.apply_symm_apply]⟩
           exact (widthNum_arcNumber N a).symm.trans (hp.trans (widthNum_arcNumber N' a))
         · refine step.choice_val_eq_of_row S grid grid' (Fin.castAdd _) words words' stored
-            stored' m (funext fun c => ?_)
-          refine hmem (.inr (Fin.castAdd _ (step.motifAt.symm m), c))
-            (List.mem_append_right _ (List.mem_flatMap.mpr ⟨step.motifAt.symm m, ?_,
-              List.mem_map.mpr ⟨c, List.mem_finRange c, rfl⟩⟩))
-          refine Finset.mem_toList.mpr (Finset.mem_filter.mpr ⟨Finset.mem_univ _, s, i, ?_⟩)
-          rw [Equiv.apply_symm_apply]
-          exact hs
+            stored' m (funext (rows _ ⟨s, i, ?_⟩))
+          rwa [Equiv.apply_symm_apply]
     · change later.widthAt (s + 1) a = later'.widthAt (s + 1) a
       refine ih later' s fun p hp => ?_
       have hq := h (StageQuantity.lift p) (List.mem_map_of_mem hp)
@@ -360,6 +378,18 @@ variable {block : BlockVertexHistory B.graph valid.portOrder valid.loopless B.sl
   (choice' : B.BlockSelection valid block input' mid')
   {val val' : B.HaloQuantity r (k + 1) n → ℕ}
 
+/-- The refresh inputs of a port are exactly the old widths of its region and the raw
+refresh word for each port and direction. -/
+theorem forall_refreshKeys
+    {v : NumberedPosition (B.nextBases n) (B.inputLanes r k)}
+    {P : B.HaloQuantity r (k + 1) n → Prop} :
+    (∀ q ∈ refreshKeys valid e block v, P q) ↔
+      (∀ a ∈ block.regionArcs (refreshPort block v).1,
+        P (.width 0 B.degrees.length (arcNumber _ _ _ a))) ∧
+      ∀ p d, P (.word (.inl (refreshWord e (B.inputLanes r k) n (refreshPort block v).1 p d))) := by
+  simp only [refreshKeys, refreshWords, arcNums, List.forall_mem_append, List.forall_mem_map,
+    Finset.mem_toList, Finset.mem_filter, Finset.mem_univ, true_and, forall_const, Prod.forall]
+
 theorem regionWidthsAgree_of_keys
     (hwid : ∀ a, val (.width 0 B.degrees.length a) = widthNum choice.middle a)
     (hwid' : ∀ a, val' (.width 0 B.degrees.length a) = widthNum choice'.middle a)
@@ -368,8 +398,7 @@ theorem regionWidthsAgree_of_keys
     PortRefresh.BundlePlan.RegionWidthsAgree (plan block.middle choice.middle)
       (plan block.middle choice'.middle) (refreshPort block v).1 := by
   refine block.regionWidthsAgree_of_regionArcs fun a ha => ?_
-  have hq := hk (.width 0 B.degrees.length (arcNumber _ _ _ a))
-    (List.mem_append_left _ (List.mem_map_of_mem (arcNumber_mem_arcNums ha)))
+  have hq := ((forall_refreshKeys valid e).mp hk).1 a ha
   rwa [hwid, hwid', widthNum_arcNumber, widthNum_arcNumber] at hq
 
 theorem refreshWords_eq_of_keys
@@ -381,9 +410,7 @@ theorem refreshWords_eq_of_keys
     (hk : ∀ q ∈ refreshKeys valid e block v, val q = val' q) :
     (choice.words B).2 (refreshPort block v).1 = (choice'.words B).2 (refreshPort block v).1 := by
   funext ⟨p, d⟩
-  have hq := hk (.word (Sum.inl (refreshWord e _ n (refreshPort block v).1 p d)))
-    (List.mem_append_right _ (List.mem_map.mpr ⟨_, List.mem_map.mpr ⟨(p, d),
-      Finset.mem_toList.mpr (Finset.mem_univ _), rfl⟩, rfl⟩))
+  have hq := ((forall_refreshKeys valid e).mp hk).2 p d
   rwa [hword, hword'] at hq
 
 end Refresh
@@ -628,7 +655,6 @@ theorem depsAt_listed : ∀ {js : List ℕ} {n : ℕ}
         ∀ p, q = .inr p → p.1 ∈ hist.rows W X
   | _, _, _, _, .nil _, _, _, _, _, _, _, hq => by simp [depsAt] at hq
   | _ :: _, _, _, _, .cons step rest, W, X, s, a, h, q, hq => by
-    classical
     rcases List.mem_append.mp h with h | h
     · obtain ⟨a', _, he⟩ := List.mem_map.mp h
       cases he
@@ -638,33 +664,26 @@ theorem depsAt_listed : ∀ {js : List ℕ} {n : ℕ}
     rcases s₀ with _ | s₀
     · obtain ⟨b, hb, hd⟩ :=
         decodeArc_of_mem_arcNums (rest.mem_arcNums_need_of_mem_widthList hp)
-      change q ∈ stepDeps step a₀ at hq
-      simp only [stepDeps, hd] at hq
-      rcases List.mem_append.mp hq with hq | hq
-      · obtain ⟨a', ha', rfl⟩ := List.mem_map.mp hq
-        refine ⟨fun p hp => ?_, fun p hp => ?_⟩
-        · cases hp
-          refine ⟨List.mem_append_left _ (List.mem_map_of_mem ?_), Nat.zero_lt_one⟩
-          obtain ⟨a'', ⟨s', m, i, hs, hdem⟩, rfl⟩ := mem_arcNums.mp ha'
-          exact arcNumber_mem_arcNums (Or.inr ⟨m, Or.inr ⟨b, hb, s', i, hs⟩, hdem⟩)
-        · cases hp
-      · obtain ⟨i, hi, hq⟩ := List.mem_flatMap.mp hq
-        obtain ⟨c, _, rfl⟩ := List.mem_map.mp hq
-        refine ⟨fun p hp => ?_, fun p hp => ?_⟩
-        · cases hp
+      revert q
+      simp only [depsAt, stepDeps, hd, forall_stepInputs]
+      constructor
+      · rintro a' ⟨s', m, i, hs, hdem⟩
+        refine ⟨fun p hp => ?_, fun _ hp => nomatch hp⟩
         cases hp
-        obtain ⟨s', i', hs⟩ := (Finset.mem_filter.mp (Finset.mem_toList.mp hi)).2
+        refine ⟨List.mem_append_left _ (List.mem_map_of_mem ?_), Nat.zero_lt_one⟩
+        exact arcNumber_mem_arcNums (Or.inr ⟨m, Or.inr ⟨b, hb, s', i, hs⟩, hdem⟩)
+      · rintro i ⟨s', i', hs⟩ c
+        refine ⟨fun _ hp => (nomatch hp), fun p hp => ?_⟩
+        cases hp
         exact Or.inl ⟨_, ⟨step.motifAt i, Or.inr ⟨b, hb, s', i', hs⟩, by simp⟩, rfl⟩
     · obtain ⟨q', hq', rfl⟩ := List.mem_map.mp hq
       obtain ⟨h₁, h₂⟩ := depsAt_listed rest hp q' hq'
       rcases q' with ⟨s', a'⟩ | ⟨i, c⟩
       · obtain ⟨hl, hlt⟩ := h₁ _ rfl
-        refine ⟨fun p hp => ?_, fun p hp => ?_⟩
-        · cases hp
-          exact ⟨List.mem_append_right _ (List.mem_map_of_mem hl), Nat.succ_lt_succ hlt⟩
-        · cases hp
-      · refine ⟨fun p hp => ?_, fun p hp => ?_⟩
-        · cases hp
+        refine ⟨fun p hp => ?_, fun _ hp => nomatch hp⟩
+        cases hp
+        exact ⟨List.mem_append_right _ (List.mem_map_of_mem hl), Nat.succ_lt_succ hlt⟩
+      · refine ⟨fun _ hp => (nomatch hp), fun p hp => ?_⟩
         cases hp
         exact Or.inr ⟨i, h₂ _ rfl, rfl⟩
 
@@ -722,13 +741,9 @@ theorem mem_wordList : ∀ {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
     q ∈ history.wordList v e W X ↔ q ∈ history.haloWords v e W X
   | _, _, _, _, .nil _, _, _, q => (q : Empty).elim
   | _ + 1, _, _, _, .cons block rest, W, X, q => by
-    classical
-    refine List.mem_append.trans (or_congr ?_ ?_)
-    · exact List.mem_map.trans (exists_congr fun _ => and_congr
-        (Finset.mem_toList.trans (Finset.mem_filter.trans (and_iff_right (Finset.mem_univ _))))
-        Iff.rfl)
-    · exact List.mem_map.trans (exists_congr fun _ =>
-        and_congr (mem_wordList rest W X _) Iff.rfl)
+    refine List.mem_append.trans (or_congr (List.mem_map.trans ?_) (List.mem_map.trans ?_))
+    · exact exists_congr fun _ => and_congr (by simp) Iff.rfl
+    · exact exists_congr fun _ => and_congr (mem_wordList rest W X _) Iff.rfl
 
 theorem mem_quantities (history : VertexIteration T r k L F)
     (W : Set (Arc (T.outputBases k n) T.degree r))
@@ -790,7 +805,6 @@ theorem deps_listed : ∀ {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
         p.rank < (HaloQuantity.width b s a : T.HaloQuantity r k n).rank
   | _, _, _, _, .nil _, _, _, _, _, _, _, _, hp => by simp [deps] at hp
   | k + 1, n, _, _, .cons block rest, W, X, b, s, a, h, p, hp => by
-    classical
     rcases List.mem_append.mp h with h | h
     · obtain ⟨⟨s', a'⟩, hl, he⟩ := List.mem_map.mp h
       simp only [HaloQuantity.width.injEq] at he
@@ -802,10 +816,9 @@ theorem deps_listed : ∀ {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
       · obtain ⟨hl₀, hlt⟩ := h₁ _ rfl
         refine ⟨Or.inr (List.mem_append_left _ (List.mem_map_of_mem hl₀)), ?_⟩
         simpa [shrinkQuantity, HaloQuantity.rank] using hlt
-      · refine ⟨Or.inl (List.mem_map_of_mem (List.mem_append_left _ (List.mem_map_of_mem ?_))),
+      · refine ⟨Or.inl (List.mem_map_of_mem ((mem_wordList v e _ _ _ _).mpr ?_)),
           by simp [shrinkQuantity, HaloQuantity.rank]⟩
-        refine Finset.mem_toList.mpr (Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩)
-        exact Or.inl ⟨(i, c), ⟨h₂ _ rfl, Set.mem_univ _⟩, rfl⟩
+        exact Or.inl ⟨_, Or.inl ⟨(i, c), ⟨h₂ _ rfl, Set.mem_univ _⟩, rfl⟩, rfl⟩
     · obtain ⟨q, hq, he⟩ := List.mem_map.mp h
       rcases q with q | ⟨b', s', a'⟩
       · cases he
@@ -819,19 +832,19 @@ theorem deps_listed : ∀ {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
             block.regions (rest.need W X) {y | rest.place y ∈ X} :=
           Or.inr ⟨c, hc, rfl⟩
         simp only [deps, and_self, ite_true, refreshDeps, hd] at hp
-        rcases List.mem_append.mp hp with hp | hp
-        · obtain ⟨a₀, ha₀, rfl⟩ := List.mem_map.mp hp
-          refine ⟨Or.inr (List.mem_append_left _ (List.mem_map.mpr ⟨(T.degrees.length, a₀),
-            block.shrinking.length_mem_widthList ?_, rfl⟩)), ?_⟩
-          · obtain ⟨a₁, ha₁, rfl⟩ := mem_arcNums.mp ha₀
-            exact arcNumber_mem_arcNums (block.regionArcs_subset_midArcs hy ha₁)
-          · simp [HaloQuantity.rank]
-        · obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hp
-          obtain ⟨⟨p, d⟩, _, rfl⟩ := List.mem_map.mp hw
-          refine ⟨Or.inl (List.mem_map_of_mem (List.mem_append_left _ (List.mem_map_of_mem ?_))),
+        change p ∈ refreshKeys v e block (site c) at hp
+        revert p
+        rw [forall_refreshKeys]
+        constructor
+        · intro a₀ ha₀
+          refine ⟨Or.inr (List.mem_append_left _ (List.mem_map.mpr ⟨(_, _), ?_, rfl⟩)),
             by simp [HaloQuantity.rank]⟩
-          refine Finset.mem_toList.mpr (Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩)
-          exact Or.inr ⟨(_, p, d), ⟨hy, Set.mem_univ _⟩, rfl⟩
+          exact block.shrinking.length_mem_widthList
+            (arcNumber_mem_arcNums (block.regionArcs_subset_midArcs hy ha₀))
+        · intro p d
+          refine ⟨Or.inl (List.mem_map_of_mem ((mem_wordList v e _ _ _ _).mpr ?_)),
+            by simp [HaloQuantity.rank]⟩
+          exact Or.inl ⟨_, Or.inr ⟨(_, p, d), ⟨hy, Set.mem_univ _⟩, rfl⟩, rfl⟩
       · simp only [deps, ite_eq_right hbs] at hp
         obtain ⟨p', hp', rfl⟩ := List.mem_map.mp hp
         obtain ⟨hm, hlt⟩ := deps_listed rest hq p' hp'
