@@ -71,7 +71,8 @@ theorem getElem?_appendCode_snd (n : ℕ) (c d : List (Op × List ℕ) × List �
       else (d.2[o - c.2.length]?).map (shiftCodeWire n c.1.length) := by
   rw [appendCode, List.getElem?_append, List.getElem?_map]
 
-private theorem getElem?_copies {α β : Type*} (l : List α) (f : ℕ → α → β) (k i : ℕ) :
+/-- Look up an element of equally sized copies by its copy number and local index. -/
+theorem getElem?_copies {α β : Type*} (l : List α) (f : ℕ → α → β) (k i : ℕ) :
     ((List.range k).flatMap fun t => l.map (f t))[i]? =
       if 0 < l.length ∧ i / l.length < k then (l[i % l.length]?).map (f (i / l.length))
       else none := by

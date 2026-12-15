@@ -217,7 +217,7 @@ theorem rank_shorten_eq [DecidableEq σ] (i : σ) {t : ℝ} (ht : 0 < t) :
   exact he.symm
 
 /-- **Suppliers at lower biases are redundant** next to the same suppliers at higher biases. -/
-private theorem rank_add_lower (lab' : σ → Y × ℝ)
+theorem rank_add_lower (lab' : σ → Y × ℝ)
     (h : ∀ s, (lab s).1 = (lab' s).1 ∧ (lab s).2 ≤ (lab' s).2) :
     V.rank (Sum.elim A A) (Sum.elim lab' lab) = V.rank A lab' := by
   have hroot : V.rootVal (Sum.elim A A) (Sum.elim lab' lab) = V.rootVal A lab' := funext fun s => by

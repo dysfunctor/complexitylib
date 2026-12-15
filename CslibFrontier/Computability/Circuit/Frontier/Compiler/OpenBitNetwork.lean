@@ -9,6 +9,7 @@ module
 
 public import Cslib.Computability.Circuit.Basic
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Open
+import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Open
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Network
 import CslibFrontier.Computability.Circuit.Frontier.Compiler
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Constraint
@@ -43,6 +44,8 @@ evaluation over any commutative semiring. Capping the single output of a one-out
 * `Cslib.Circuits.Frontier.Compiler.exists_trivalent_openBitNetwork`: capping the output of a
   one-output circuit gives a trivalent acceptance-indicator network of volume at most
   `2 * n + 8 * c.size + 5`.
+* `Cslib.Circuits.Frontier.Compiler.exists_trivalent_openBitNetwork_indicators` also records
+  that each local tensor takes values in zero and one.
 -/
 
 namespace Cslib.Circuits.Frontier.Compiler
@@ -249,6 +252,53 @@ section Acceptance
 
 variable (c : Circuit σ n 1) (I : Interpretation σ Bool) (R : Type*) [CommSemiring R]
 
+private theorem sum_pin_true {α : Type} [Fintype α] [DecidableEq α] (f : (α → Bool) → R) :
+    (∑ z : α → Bool, (∏ i, if z i then (1 : R) else 0) * f z) = f (fun _ => true) := by
+  rw [Finset.sum_eq_single (fun _ => true)]
+  · simp
+  · intro y _ hy
+    obtain ⟨i, hi⟩ := Function.ne_iff.mp hy
+    exact mul_eq_zero_of_left (Finset.prod_eq_zero (Finset.mem_univ i) (ite_eq_right hi)) _
+  · simp
+
+/-- The accepting network uses only zero and one in every local tensor, including
+the tensor obtained by fixing the output to true. -/
+public theorem exists_trivalent_openBitNetwork_indicators
+    (hfan : c.FanInAtMost 2) :
+    ∃ (V E : Type) (_ : Fintype V) (_ : Fintype E) (_ : DecidableEq E)
+      (N : OpenBitNetwork R (Fin n) V E), N.Trivalent ∧ N.volume ≤ 2 * n + 8 * c.size + 5 ∧
+        (∀ v a x, N.tensor v a x = 0 ∨ N.tensor v a x = 1) ∧
+        ∀ x, N.contraction x = if c.eval I x 0 then 1 else 0 := by
+  classical
+  let : Fintype (Vertex c) := Fintype.ofFinite _
+  let : Fintype (Edge c) := Fintype.ofFinite _
+  let : DecidableEq (Edge c) := Classical.decEq _
+  let pin (_ : Fin 1) (b : Bool) : R := if b then 1 else 0
+  refine ⟨_, _, inferInstance, inferInstance, inferInstance,
+    (openGraphNetwork c I R).cap (Equiv.refl _) pin,
+    (openGraphNetwork_trivalent c I R hfan).cap _ _, ?_, ?_, fun x => ?_⟩
+  · have hvol := openGraphNetwork_volume_le c I R hfan
+    simp only [OpenBitNetwork.volume, Nat.card_sum, Nat.card_fin] at hvol ⊢
+    omega
+  · intro v α x
+    have indicator (z : Fin n ⊕ Fin 1 → Bool) :
+        (openGraphNetwork c I R).tensor v α z = 0 ∨
+        (openGraphNetwork c I R).tensor v α z = 1 := by
+      cases v with
+      | inr _ => exact Or.inr rfl
+      | inl v =>
+        let N := network c I fun o => {z (.inr o)}
+        change (if N.Constraint v (fun i => z (.inl i)) α then (1 : R) else 0) = 0 ∨
+          (if N.Constraint v (fun i => z (.inl i)) α then (1 : R) else 0) = 1
+        split <;> simp
+    simp only [OpenBitNetwork.cap, pin]
+    rw [sum_pin_true]
+    exact indicator _
+  · rw [OpenBitNetwork.contraction_cap]
+    simp only [pin, sum_pin_true]
+    simp only [Equiv.refl_symm, openGraphNetwork_contraction]
+    exact if_congr ⟨fun h => h 0, fun h o => Subsingleton.elim o 0 ▸ h⟩ rfl rfl
+
 /-- A circuit with `n` input bits, one output and fan-in at most two computes the contraction
 of a trivalent open bit network over any commutative semiring. Its volume counts all exterior
 bits, internal edges and vertices. Circuit size counts operation gates. -/
@@ -256,27 +306,9 @@ public theorem exists_trivalent_openBitNetwork (hfan : c.FanInAtMost 2) :
     ∃ (V E : Type) (_ : Fintype V) (_ : Fintype E) (_ : DecidableEq E)
       (N : OpenBitNetwork R (Fin n) V E), N.Trivalent ∧ N.volume ≤ 2 * n + 8 * c.size + 5 ∧
         ∀ x, N.contraction x = if c.eval I x 0 then 1 else 0 := by
-  let : Fintype (Vertex c) := Fintype.ofFinite _
-  let : Fintype (Edge c) := Fintype.ofFinite _
-  let : DecidableEq (Edge c) := Classical.decEq _
-  let pin (_ : Fin 1) (b : Bool) : R := if b then 1 else 0
-  refine ⟨_, _, inferInstance, inferInstance, inferInstance,
-    (openGraphNetwork c I R).cap (Equiv.refl _) pin,
-    (openGraphNetwork_trivalent c I R hfan).cap _ _, ?_, fun x => ?_⟩
-  · have hvol := openGraphNetwork_volume_le c I R hfan
-    simp only [OpenBitNetwork.volume, Nat.card_sum, Nat.card_fin] at hvol ⊢
-    omega
-  · rw [OpenBitNetwork.contraction_cap, Finset.sum_eq_single (fun _ : Fin 1 => true)]
-    · simp only [pin, ite_true, Finset.prod_const_one, one_mul, Equiv.refl_symm,
-        openGraphNetwork_contraction]
-      exact if_congr ⟨fun h => h 0, fun h o => Subsingleton.elim o 0 ▸ h⟩ rfl rfl
-    · intro y _ hy
-      have hy0 : y 0 = false := by
-        by_contra h
-        exact hy (funext fun o => Subsingleton.elim o 0 ▸ Bool.eq_true_of_not_eq_false h)
-      exact mul_eq_zero_of_left
-        (Finset.prod_eq_zero (Finset.mem_univ (0 : Fin 1)) (by simp [pin, hy0])) _
-    · simp
+  obtain ⟨V, E, hV, hE, hd, N, ht, hv, _, hc⟩ :=
+    exists_trivalent_openBitNetwork_indicators c I R hfan
+  exact ⟨V, E, hV, hE, hd, N, ht, hv, hc⟩
 
 end Acceptance
 

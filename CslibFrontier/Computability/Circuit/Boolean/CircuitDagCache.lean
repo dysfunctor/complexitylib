@@ -79,7 +79,8 @@ namespace DagNode
 
 variable [DagCodeFamily F]
 
-private theorem dagArity_dagPropagateGates (count processed : ℕ) :
+/-- The first `processed` propagation steps contribute four input wires each. -/
+theorem dagArity_dagPropagateGates (count processed : ℕ) :
     dagArity (dagPropagateGates count processed) = 4 * processed := by
   induction processed with
   | zero => rfl

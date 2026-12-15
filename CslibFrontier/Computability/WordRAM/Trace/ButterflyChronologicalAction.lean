@@ -1,0 +1,348 @@
+/-
+Copyright (c) 2026 Vincent Liew. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Vincent Liew
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronological
+import all CslibFrontier.Computability.WordRAM.Trace.PublicControl
+import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.RegisterFrame
+
+/-!
+# Native chronological action packets
+
+The fixed dispatcher takes the fetched instruction fields, selected predecessor
+words, and the slot's guessed bit and load word. It computes the same four
+action words as the public register-trace datapath. In particular, the read
+packet uses the claimed load value. Replay of the distributed literals and of
+writes can validate the claim in sorted address order.
+
+## References
+
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*,
+  Section 14][OpenAI2026HamiltonianPermanent]
+-/
+
+public section
+
+namespace Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.Action
+
+open PublicControl Circuits Circuits.Boolean BinaryChoice Jobs
+
+private abbrev tag : Fin 23 := 0
+private abbrev dest : Fin 23 := 1
+private abbrev target : Fin 23 := 2
+private abbrev lhs : Fin 23 := 3
+private abbrev rhs : Fin 23 := 4
+private abbrev chosen : Fin 23 := 5
+private abbrev claim : Fin 23 := 6
+
+/-- Native register holding the action identifier. -/
+abbrev mode : Fin 23 := 7
+
+/-- Native register holding the first packet operand. -/
+abbrev first : Fin 23 := 8
+
+/-- Native register holding the second packet operand. -/
+abbrev second : Fin 23 := 9
+
+/-- Native register holding the third packet operand. -/
+abbrev third : Fin 23 := 10
+
+private abbrev zero : Fin 23 := 11
+private abbrev one : Fin 23 := 12
+private abbrev readTag : Fin 23 := 13
+private abbrev writeTag : Fin 23 := 14
+private abbrev jumpTag : Fin 23 := 15
+private abbrev eqTag : Fin 23 := 16
+private abbrev ltTag : Fin 23 := 17
+private abbrev haltTag : Fin 23 := 18
+private abbrev randTag : Fin 23 := 19
+private abbrev beginTag : Fin 23 := 20
+private abbrev bitTag : Fin 23 := 21
+private abbrev endTag : Fin 23 := 22
+
+private def emit (m : ℕ) (a b c : Fin 23) : Code .exact 23 :=
+  .seq (.op (.const mode m))
+    (.seq (.op (.copy first a)) (.seq (.op (.copy second b)) (.op (.copy third c))))
+
+private def nullary (m : ℕ) : Code .exact 23 := emit m zero zero zero
+
+private def selectCommand : Code .exact 23 :=
+  .branch (.eq tag beginTag) (nullary 9) <|
+  .branch (.eq tag bitTag)
+    (.branch (.eq lhs zero) (nullary 10)
+      (.branch (.eq lhs one) (nullary 11) (nullary 0))) <|
+  .branch (.eq tag endTag) (nullary 12) (nullary 2)
+
+private def selectControl : Code .exact 23 :=
+  .branch (.eq tag jumpTag) (emit 5 dest zero zero) <|
+  .branch (.eq tag eqTag)
+    (.branch (.eq lhs rhs) (emit 5 target zero zero) (nullary 3)) <|
+  .branch (.eq tag ltTag)
+    (.branch (.lt lhs rhs) (emit 5 target zero zero) (nullary 3)) <|
+  .branch (.eq tag haltTag) (emit 4 lhs zero zero) <|
+  .branch (.eq tag randTag)
+    (.branch (.eq rhs one) (emit 7 dest chosen zero) (nullary 0)) selectCommand
+
+private def selectAction : Code .exact 23 :=
+  .branch (.eq tag zero) (nullary 2) <|
+  .branch (.lt tag readTag) (nullary 1) <|
+  .branch (.eq tag readTag) (emit 6 dest rhs claim) <|
+  .branch (.eq tag writeTag) (emit 8 lhs rhs zero) selectControl
+
+private def checkBit : Code .exact 23 :=
+  .branch (.eq tag randTag) selectAction
+    (.branch (.eq chosen zero) selectAction (nullary 0))
+
+/-- Dispatch all exact native instructions and the three job operations, with canonical
+rejection for a slot word or bit on an instruction that does not consume it. -/
+def code : Code .exact 23 :=
+  .branch (.eq tag readTag) checkBit (.branch (.eq claim zero) checkBit (nullary 0))
+
+/-- The dispatch arguments, code constants, and clean scratch. -/
+@[expose] def initial (f : Fields) (left right : ℕ) (bit : Bool) (value : ℕ)
+    (mem : ℕ → ℕ) : Data 23 :=
+  ⟨![f.opcode.val, f.a, f.c, left, right, bit.toNat, value, 0, 0, 0, 0,
+    0, 1, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23], mem⟩
+
+/-- The inputs and code constants are live, while the four output words may be dirty. -/
+@[expose] def Ready (f : Fields) (left right : ℕ) (bit : Bool) (value : ℕ)
+    (x : Data 23) : Prop :=
+  ∀ j : Fin 23, j.val < 7 ∨ 11 ≤ j.val → x.regs j = (initial f left right bit value x.mem).regs j
+
+/-- The action packet read from the four native result registers. -/
+@[expose] def output (x : Data 23) : Packet :=
+  ⟨x.regs mode, x.regs first, x.regs second, x.regs third⟩
+
+/-- The native dispatcher agrees with the public packet, including malformed slots,
+both branch directions, memory actions and job commands. It uses no memory. -/
+theorem exec_from {m : ℕ} (f : Fields) (left right : ℕ) (bit : Bool) (value : ℕ)
+    (x : Data 23) (H : Ready f left right bit value x) (wide : Fits m 12) :
+    ∃ y, ExecWithin m code x y 35 ∧ y.mem = x.mem ∧
+      output y = PublicControl.packet f left right bit value := by
+  unfold Ready at H
+  have hf (j : ℕ) (hj : j ≤ 12) : Fits m j := wide.of_le hj
+  wram_exec (disch := first | decide | fits | omega) [code, checkBit, selectAction,
+    selectControl, selectCommand, emit, nullary, H, initial, Matrix.cons_val, hf, tag, dest,
+    target, lhs, rhs, chosen, claim, zero, one, readTag, writeTag, jumpTag, eqTag, ltTag,
+    haltTag, randTag, beginTag, bitTag, endTag]
+  all_goals
+    wram_simp [output]
+    clear H hf
+    simp_all [PublicControl.packet, PublicControl.dispatch, Bool.toNat_eq_zero]
+
+/-- Prefix truncation of all fetched operands to their physical instruction bus width. -/
+@[expose] def boundedFields (w : ℕ) (f : Fields) : Fields :=
+  ⟨f.opcode, f.a % 2 ^ w, f.b % 2 ^ w, f.c % 2 ^ w⟩
+
+/-- The physical register bus retains exactly the low simulated word bits. -/
+theorem stateBus_value {r : ℕ} (w : ℕ) (s : Registers r) :
+    regWords (stateBus w s) = fun i => s.regs i % 2 ^ w := by
+  funext i
+  simp only [regWords, block_stateBus, word, Equiv.apply_symm_apply, Fin.val_ofNat]
+
+/-- The instruction decoder already truncates each fetched operand. -/
+theorem decoded_bounded (w : ℕ) (f : Fields) : decoded w f = decoded w (boundedFields w f) := by
+  have shift (v : ℕ) : word w (v % 2 ^ w) = word w v := by
+    unfold word
+    congr 1
+    apply Fin.ext
+    simp only [Fin.val_ofNat, Nat.mod_mod]
+  simp only [decoded_eq, boundedFields, shift]
+
+/-- The public packet decoder selects words from the same truncated predecessor bank
+read by the native dispatcher, including at malformed predecessor rows. -/
+theorem signal_action (control : Family) (alu : ExactArithmetic.Family)
+    {r : ℕ} (w : ℕ) (p : List (Jobs.Instruction .exact r)) (s : Registers r)
+    (x : BinaryChoice.Slot w) :
+    let f := boundedFields w (fields p[s.pc]?)
+    let predecessor : Registers r := ⟨s.pc, fun i => s.regs i % 2 ^ w⟩
+    (RowAdjacency.signals control alu w p s x).action =
+      packet f (register predecessor f.a) (register predecessor f.b) x.1 x.2.val := by
+  intro f predecessor
+  have hn := Nat.two_pow_pos w
+  have hfitA : Fits w f.a := Nat.mod_lt _ hn
+  have hfitB : Fits w f.b := Nat.mod_lt _ hn
+  have hfitC : Fits w f.c := Nat.mod_lt _ hn
+  have words : regWords (stateBus w s) = predecessor.regs := stateBus_value w s
+  have hd : decoded w (fields p[s.pc]?) = decoded w f := decoded_bounded w _
+  simp only [RowAdjacency.signals, RowAdjacency.tap, joint, Circuit.eval_append, Fin.append_left]
+  rw [hd, control.correct, PublicControl.run_fields s.pc (stateBus w s) f x.1 x.2 hfitA hfitB hfitC]
+  rw [words]
+
+/-- At a running predecessor, the action calculation uses the actual decoded
+chronological bit and load claim. The claim needs no local copy of the advice. -/
+theorem exec_tick {m r k w : ℕ} (control : Family) (alu : ExactArithmetic.Family)
+    (p : List (Jobs.Instruction .exact r)) (before now : BitString (Clock.tickWidth r k w))
+    (hRun : (Clock.rowPart before .status).val = 0) (mem : ℕ → ℕ) (wide : Fits m 12) :
+    let y := Clock.rowPart before
+    let s : Registers r := ⟨(y .value).val, fun i => (y (.reg i)).val % 2 ^ w⟩
+    let f := boundedFields w (fields p[s.pc]?)
+    let x := Clock.slotPart now
+    ∃ z, ExecWithin m code (initial f (register s f.a) (register s f.b) x.1 x.2.val mem) z 35 ∧
+      z.mem = mem ∧
+      output z = (RowAdjacency.clockSignals control alu w p (RowAdjacency.readRow y) x).action := by
+  intro y s f x
+  let full : Registers r := ⟨(y .value).val, fun i => (y (.reg i)).val⟩
+  have hs : RowAdjacency.readRow y = some (.next full) := by
+    simp only [RowAdjacency.readRow, y, hRun, full]
+  obtain ⟨z, hz, hm, ho⟩ := exec_from f (register s f.a) (register s f.b) x.1 x.2.val
+    (initial f (register s f.a) (register s f.b) x.1 x.2.val mem) (fun _ _ => rfl) wide
+  refine ⟨z, hz, hm, ?_⟩
+  rw [hs, RowAdjacency.clockSignals]
+  exact ho.trans (signal_action control alu w p full x).symm
+
+namespace Clocked
+
+private abbrev route : Fin 23 → Fin 26 := Fin.castAdd 3
+/-- Register holding the predecessor status. -/
+abbrev status : Fin 26 := 23
+
+/-- Register holding the predecessor value or PC. -/
+abbrev returned : Fin 26 := 24
+
+/-- Register holding the decoded destination of the instruction. -/
+abbrev destination : Fin 26 := 1
+
+private abbrev two : Fin 26 := 25
+
+private def paddingCode (m : ℕ) (a : Fin 26) : Code .exact 26 :=
+  .seq (.op (.const (route mode) m)) <|
+  .seq (.op (.copy (route first) a)) <|
+  .seq (.op (.const (route second) 0)) (.op (.const (route third) 0))
+
+private def idle : Code .exact 26 := paddingCode 0 (route zero)
+
+private def terminal : Code .exact 26 :=
+  .branch (.eq (route chosen) (route zero))
+    (.branch (.eq (route claim) (route zero))
+      (.branch (.eq status (route one))
+        (paddingCode 4 returned)
+        (.branch (.eq status two) (paddingCode 2 (route zero)) idle))
+      idle)
+    idle
+
+/-- Dispatch a running instruction or the terminal/rejected predecessor padding. -/
+def code : Code .exact 26 :=
+  .branch (.eq status (route zero)) (Action.code.rename route) terminal
+
+/-- Live predecessor status and return value beside the decoded action inputs. -/
+@[expose] def initial (state result : ℕ) (f : Fields) (left right : ℕ) (bit : Bool) (value : ℕ)
+    (mem : ℕ → ℕ) : Data 26 :=
+  BucketLaunch.pair (Action.initial f left right bit value mem)
+    (⟨![state, result, 2], mem⟩ : Data 3)
+
+/-- The complete action packet at either a running or terminal tick. -/
+def output (x : Data 26) : Packet := Action.output (x.comap (Fin.castAdd 3))
+
+/-- Dispatch output preserves the predecessor header and decoded destination registers. -/
+theorem retained_inputs {m T state result left right value : ℕ} {f : Fields} {bit : Bool}
+    {mem : ℕ → ℕ} {y : Data 26}
+    (hy : ExecWithin m code (initial state result f left right bit value mem) y T) :
+    y.regs status = state ∧ y.regs returned = result ∧ y.regs destination = f.a :=
+  ⟨(hy.regs_eq (by decide)).trans rfl, (hy.regs_eq (by decide)).trans rfl,
+    (hy.regs_eq (by decide)).trans rfl⟩
+
+private def padding (state result : ℕ) (bit : Bool) (value : ℕ) : Packet :=
+  if bit = false ∧ value = 0 then
+    if state = 1 then ⟨4, result, 0, 0⟩ else if state = 2 then ⟨2, 0, 0, 0⟩ else ⟨0, 0, 0, 0⟩
+  else ⟨0, 0, 0, 0⟩
+
+private theorem terminal_exec {m state result left right value : ℕ} {f : Fields} {bit : Bool}
+    (mem : ℕ → ℕ) (wide : Fits m 12) :
+    ∃ y, ExecWithin m terminal (initial state result f left right bit value mem) y 15 ∧
+      y.mem = mem ∧ output y = padding state result bit value := by
+  let x := initial state result f left right bit value mem
+  have rState : x.regs status = state := rfl
+  have rRet : x.regs returned = result := rfl
+  have rTwo : x.regs two = 2 := rfl
+  have rZero : x.regs (route zero) = 0 := rfl
+  have rOne : x.regs (route one) = 1 := rfl
+  have rBit : x.regs (route chosen) = bit.toNat := rfl
+  have rValue : x.regs (route claim) = value := rfl
+  have hfits (n : ℕ) (hn : n ≤ 12) : Fits m n := wide.of_le hn
+  have hMem : x.mem = mem := rfl
+  dsimp only [x] at rState rRet rTwo rZero rOne rBit rValue hMem
+  wram_exec [terminal, idle, paddingCode, rState, rRet, rTwo, rZero, rOne, rBit, rValue, hfits]
+  all_goals
+    wram_simp [output, Action.output, Data.comap_regs]
+    simp_all [padding, Bool.toNat_eq_zero]
+
+private theorem padding_eq_clock {r k w : ℕ} (control : Family) (alu : ExactArithmetic.Family)
+    (p : List (Jobs.Instruction .exact r)) (row : RowAdjacency.Row r k) (x : BinaryChoice.Slot w)
+    (hs : (row .status).val ≠ 0) :
+    padding (row .status).val (row .value).val x.1 x.2.val =
+      (RowAdjacency.clockSignals control alu w p (RowAdjacency.readRow row) x).action := by
+  have hx : x = (false, 0) ↔ x.1 = false ∧ x.2.val = 0 := by
+    cases x with
+    | mk b q =>
+      simp only [Prod.mk.injEq]
+      exact and_congr Iff.rfl ⟨fun h => h ▸ rfl, fun h => Fin.ext h⟩
+  by_cases h1 : (row .status).val = 1
+  · simp only [RowAdjacency.readRow, h1, RowAdjacency.clockSignals, hx, padding, ↓reduceIte]
+    split <;> rfl
+  · by_cases h2 : (row .status).val = 2
+    · simp only [RowAdjacency.readRow, h2, RowAdjacency.clockSignals, hx, padding,
+        ↓reduceIte]
+      split <;> rfl
+    · have h3 : 3 ≤ (row .status).val := by omega
+      have hx' : (row .status).val = ((row .status).val - 3) + 3 := by omega
+      have hread : RowAdjacency.readRow row = none := by
+        rw [RowAdjacency.readRow, hx']
+        rfl
+      simp only [hread, RowAdjacency.clockSignals, padding, h1, h2, ↓reduceIte, ite_self]
+      rfl
+
+/-- Select the action in the complete chronological clock, including canonical
+terminal padding and malformed predecessor flags. The local load claim is the
+only data input from the advice replay. -/
+theorem exec_tick {m r k w : ℕ} (control : Family) (alu : ExactArithmetic.Family)
+    (p : List (Jobs.Instruction .exact r)) (before now : BitString (Clock.tickWidth r k w))
+    (mem : ℕ → ℕ) (wide : Fits m 12) :
+    let row := Clock.rowPart before
+    let s : Registers r := ⟨(row .value).val, fun i => (row (.reg i)).val % 2 ^ w⟩
+    let f := boundedFields w (fields p[s.pc]?)
+    let slot := Clock.slotPart now
+    ∃ y, ExecWithin m code
+        (initial (row .status).val (row .value).val f
+          (register s f.a) (register s f.b) slot.1 slot.2.val mem) y 36 ∧
+      y.mem = mem ∧
+      output y =
+        (RowAdjacency.clockSignals control alu w p (RowAdjacency.readRow row) slot).action := by
+  intro row s f slot
+  let x := initial (row .status).val (row .value).val f
+    (register s f.a) (register s f.b) slot.1 slot.2.val mem
+  have hStatus : x.regs status = (row .status).val := rfl
+  have hZero : x.regs (route zero) = 0 := rfl
+  by_cases h : (row .status).val = 0
+  · obtain ⟨a, ha, ham, hav⟩ := Action.exec_tick control alu p before now h mem wide
+    have hi : route.Injective := Fin.castAdd_injective _ _
+    have hView : x.comap route =
+        Action.initial f (register s f.a) (register s f.b) slot.1 slot.2.val mem := by
+      apply Data.ext
+      · funext j
+        simp only [x, initial, BucketLaunch.pair, Data.comap_regs, Fin.addCases_left]
+      · rfl
+    let y := a.extend route x
+    have run : ExecWithin m (Action.code.rename route) x y 35 := (hView.symm ▸ ha).rename hi
+    have hold : (Cond.eq status (route zero)).Holds x := by
+      simpa only [Cond.Holds, hStatus, hZero] using h
+    refine ⟨y, ExecWithin.branch_pos hold run, ham, ?_⟩
+    change Action.output (y.comap route) = _
+    rw [Data.comap_extend hi a x, hav]
+  · obtain ⟨y, hy, hm, hv⟩ := terminal_exec (state := (row .status).val)
+      (result := (row .value).val) (f := f) (left := register s f.a) (right := register s f.b)
+      (bit := slot.1) (value := slot.2.val) mem wide
+    have hold : ¬ (Cond.eq status (route zero)).Holds x := by
+      simpa only [Cond.Holds, hStatus, hZero] using h
+    have run : ExecWithin m code x y 17 := ExecWithin.branch_neg hold hy
+    exact ⟨y, run.mono (by decide), hm, hv.trans (padding_eq_clock control alu p row slot h)⟩
+
+end Clocked
+
+end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.Action

@@ -41,6 +41,11 @@ open bitonicSortTraceCircuit WireExpr
 /-- Use arithmetic wire expressions as the wire maps of a circuit DAG. -/
 instance : DagWireMap WireExpr := ⟨WireExpr.eval⟩
 
+instance : DagSubstMap SubstExpr := ⟨SubstExpr.eval⟩
+
+@[simp] theorem SubstExpr.subst_eq_eval (s : SubstExpr) (j : ℕ) :
+    DagSubstMap.subst s j = s.eval j := rfl
+
 namespace DagSort
 
 /-- `collectWiring a b n m r`: left controls, right controls, left records, right records. -/

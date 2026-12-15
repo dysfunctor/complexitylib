@@ -553,8 +553,8 @@ private theorem mid_mem_closure_cone (o : Y) [CompleteCAT0Space (Blow o)] {x z :
     dist (ray o y (α / ((K : ℝ) + 1))) (ray o y' (β / ((K : ℝ) + 1)))
   have hg : Tendsto g ω (𝓝 L) := by
     have h := Ultralimit.tendsto_dist_mk (X := Scaled Y) (ω := ω) (o := fun _ => Rescaled.of o)
-      ⟨fun k => Rescaled.of (ray o y (max α 0 / ((k : ℝ) + 1))), pt_bound o y α⟩
-      ⟨fun k => Rescaled.of (ray o y' (max β 0 / ((k : ℝ) + 1))), pt_bound o y' β⟩
+      ⟨fun k : ℕ => Rescaled.of (ray o y (max α 0 / ((k : ℝ) + 1))), pt_bound o y α⟩
+      ⟨fun k : ℕ => Rescaled.of (ray o y' (max β 0 / ((k : ℝ) + 1))), pt_bound o y' β⟩
     refine h.congr fun k => ?_
     change ((k : ℝ) + 1) * dist (ray o y (max α 0 / ((k : ℝ) + 1)))
       (ray o y' (max β 0 / ((k : ℝ) + 1))) = g k
@@ -571,13 +571,13 @@ private theorem mid_mem_closure_cone (o : Y) [CompleteCAT0Space (Blow o)] {x z :
   set r := ((K : ℝ) + 1) * dist o w
   refine ⟨pt o w r, pt_mem_cone o w (by positivity), ?_⟩
   have hmid : mid (pt o y α) (pt o y' β) = Ultralimit.mk (Ultralimit.midSeq
-      ⟨fun k => Rescaled.of (ray o y (max α 0 / ((k : ℝ) + 1))), pt_bound o y α⟩
-      ⟨fun k => Rescaled.of (ray o y' (max β 0 / ((k : ℝ) + 1))), pt_bound o y' β⟩) :=
+      ⟨fun k : ℕ => Rescaled.of (ray o y (max α 0 / ((k : ℝ) + 1))), pt_bound o y α⟩
+      ⟨fun k : ℕ => Rescaled.of (ray o y' (max β 0 / ((k : ℝ) + 1))), pt_bound o y' β⟩) :=
     Ultralimit.mid_mk _ _
   rw [hmid]
   have hsq : dist (Ultralimit.mk (Ultralimit.midSeq
-      ⟨fun k => Rescaled.of (ray o y (max α 0 / ((k : ℝ) + 1))), pt_bound o y α⟩
-      ⟨fun k => Rescaled.of (ray o y' (max β 0 / ((k : ℝ) + 1))), pt_bound o y' β⟩))
+      ⟨fun k : ℕ => Rescaled.of (ray o y (max α 0 / ((k : ℝ) + 1))), pt_bound o y α⟩
+      ⟨fun k : ℕ => Rescaled.of (ray o y' (max β 0 / ((k : ℝ) + 1))), pt_bound o y' β⟩))
       (pt o w r) ^ 2 ≤ (g K ^ 2 - L ^ 2) / 4 := by
     refine le_of_tendsto_of_tendsto ((Ultralimit.tendsto_dist_mk _ _).pow 2)
       (((tendsto_const_nhds (x := g K ^ 2)).sub (hg.pow 2)).div_const 4) ?_
@@ -589,8 +589,8 @@ private theorem mid_mem_closure_cone (o : Y) [CompleteCAT0Space (Blow o)] {x z :
       max_eq_left (by positivity : (0 : ℝ) ≤ r)]
     exact sq_dist_mid_le o y y' hα hβ hk hKy hKy'
   have hlt : dist (Ultralimit.mk (Ultralimit.midSeq
-      ⟨fun k => Rescaled.of (ray o y (max α 0 / ((k : ℝ) + 1))), pt_bound o y α⟩
-      ⟨fun k => Rescaled.of (ray o y' (max β 0 / ((k : ℝ) + 1))), pt_bound o y' β⟩))
+      ⟨fun k : ℕ => Rescaled.of (ray o y (max α 0 / ((k : ℝ) + 1))), pt_bound o y α⟩
+      ⟨fun k : ℕ => Rescaled.of (ray o y' (max β 0 / ((k : ℝ) + 1))), pt_bound o y' β⟩))
       (pt o w r) ^ 2 < ε ^ 2 := by
     linarith
   exact (pow_lt_pow_iff_left₀ dist_nonneg hε.le two_ne_zero).1 hlt

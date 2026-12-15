@@ -1,0 +1,234 @@
+/-
+Copyright (c) 2026 Vincent Liew. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Vincent Liew
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import CslibFrontier.Probability.FlagInsertion
+
+/-!
+# Counts of an insertion sum
+
+For the thresholds `D_1 ⊇ D_2 ⊇ ⋯` of an insertion sum `S` of events `H_1, …, H_N`
+[OpenAI2026HamiltonianPermanent, Section 9.4]:
+
+* the mean is additive: `Σ_j dim_* D_j = Σ_i dim_* H_i` when there are more levels than events
+  (`Cslib.SubspaceExpr.sum_dim_thresholds`);
+* the excess above `b` is `𝔼 (S - b)₊ = Σ_{j ≥ b} dim_* D_{j+1}` and, when `dim_* X = 1`, the
+  shortfall below `b` is `𝔼 (b - S)₊ = Σ_{j < b} (1 - dim_* D_{j+1})`, in the law of the integer
+  flag (`Cslib.SubspaceExpr.Flag.expect_excess`, `Cslib.SubspaceExpr.Flag.expect_shortfall`).
+
+## References
+
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Sections 9.4 and
+  10.3][OpenAI2026HamiltonianPermanent]
+-/
+
+public section
+
+open Finset
+
+namespace Cslib.SubspaceExpr
+
+variable {K J : Type} [Field K] (D : DimCalculus K J)
+
+/-- One insertion adds the dimension of the event to the sum of the threshold dimensions, when the
+top threshold is zero. -/
+theorem sum_dim_insertStep {m : ℕ} (hm : 0 < m) (L : Fin m → PPExpr K J Unit) (hL : Nested L)
+    (htop : (L ⟨m - 1, by omega⟩).Le (PPExpr.zero Unit)) (H : PPExpr K J Unit) :
+    ∑ j, D.dim (insertStep L H j) = ∑ j, D.dim (L j) + D.dim H := by
+  have hstep : ∀ j : Fin m, D.dim (insertStep L H j) =
+      D.dim (L j) + D.dim (H.inf (prevThr L j)) - D.dim (H.inf (L j)) := fun j => by
+    have hmod := D.dim_add_add_dim_inf (L j) (H.inf (prevThr L j))
+    have hinf : D.dim ((L j).inf (H.inf (prevThr L j))) = D.dim (H.inf (L j)) :=
+      D.dim_eq_of_eval_eq fun N _ _ S => by
+        simp only [PPExpr.eval_inf]
+        rw [inf_comm, inf_assoc, inf_eq_right.mpr (hL j N S)]
+    rw [insertStep]
+    linarith
+  simp only [hstep, sum_sub_distrib, sum_add_distrib]
+  -- telescoping: `Σ_j dim(H ∩ D_{j-1}) - dim(H ∩ D_j) = dim H - dim(H ∩ D_{m-1})`
+  have htel : ∑ j : Fin m, D.dim (H.inf (prevThr L j)) - ∑ j : Fin m, D.dim (H.inf (L j)) =
+      D.dim H := by
+    have hf : ∀ (j : ℕ) (hj : j < m), D.dim (H.inf (prevThr L ⟨j, hj⟩)) =
+        if j = 0 then D.dim H else D.dim (H.inf (L ⟨j - 1, by omega⟩)) := fun j hj => by
+      by_cases hj0 : j = 0
+      · subst hj0
+        simp only [↓reduceIte]
+        exact D.dim_eq_of_eval_eq fun N _ _ S => by
+          rw [PPExpr.eval_inf, eval_prevThr_zero _ _ rfl, inf_top_eq]
+      · simp only [hj0, ↓reduceIte, prevThr, ↓reduceDIte]
+    obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
+    rw [Fin.sum_univ_succ, Fin.sum_univ_castSucc]
+    have h0 := hf 0 (by omega)
+    simp only [↓reduceIte] at h0
+    have hlast : D.dim (H.inf (L (Fin.last m'))) = 0 := by
+      refine le_antisymm ?_ (D.dim_nonneg _)
+      rw [← D.dim_zero_expr Unit]
+      exact D.dim_mono fun N _ _ S => by
+        rw [PPExpr.eval_inf]
+        exact inf_le_right.trans (htop N S)
+    have hmid : ∀ i : Fin m', D.dim (H.inf (prevThr L i.succ)) =
+        D.dim (H.inf (L (Fin.castSucc i))) := fun i => by
+      have hne : ((i.succ : Fin (m' + 1)) : ℕ) ≠ 0 := by simp
+      simp only [prevThr, hne, ↓reduceDIte]
+      congr 3
+    rw [show (0 : Fin (m' + 1)) = ⟨0, by omega⟩ from rfl, h0, hlast]
+    simp only [hmid]
+    ring
+  linarith
+
+/-- **The mean of an insertion sum is additive**: with more levels than events, the threshold
+dimensions add up to the dimensions of the events. -/
+theorem sum_dim_thresholds {m : ℕ} :
+    ∀ {N : ℕ} (H : Fin N → PPExpr K J Unit), N < m →
+      ∑ j, D.dim (thresholds (m := m) H j) = ∑ i, D.dim (H i)
+  | 0, _, _ => by
+    simp only [thresholds, D.dim_zero_expr, sum_const_zero, univ_eq_empty, sum_empty]
+  | N + 1, H, hN => by
+    rw [thresholds, sum_dim_insertStep D (by omega) _ (nested_thresholds _)
+      (thresholds_le_zero _ _ (by simp; omega)), sum_dim_thresholds (Fin.init H) (by omega),
+      Fin.sum_univ_castSucc]
+    rfl
+
+/-- The thresholds of the first levels do not depend on how many levels are kept. -/
+theorem thresholds_val {m₁ m₂ : ℕ} :
+    ∀ {N : ℕ} (H : Fin N → PPExpr K J Unit) (j : ℕ) (h₁ : j < m₁) (h₂ : j < m₂),
+      thresholds (m := m₁) H ⟨j, h₁⟩ = thresholds (m := m₂) H ⟨j, h₂⟩
+  | 0, _, _, _, _ => rfl
+  | N + 1, H, j, h₁, h₂ => by
+    simp only [thresholds, insertStep, prevThr]
+    rw [thresholds_val (Fin.init H) j h₁ h₂]
+    by_cases hj : j = 0
+    · simp [hj]
+    · simp only [hj, ↓reduceDIte]
+      have h₁' : j - 1 < m₁ := by omega
+      have h₂' : j - 1 < m₂ := by omega
+      rw [thresholds_val (Fin.init H) (j - 1) h₁' h₂']
+
+/-- **Coordinate subspaces are in direct sum**: `dim_*(Σ_j e_j L_j) = Σ_j dim_* L_j`. -/
+theorem dim_addImg_single {b : ℕ} (L : Fin b → PPExpr K J Unit) :
+    D.dim (PPExpr.addImg (PPExpr.zero (Fin b)) L fun j => Pi.single j 1) = ∑ j, D.dim (L j) := by
+  classical
+  let R : Matrix (Fin b) (Σ _ : Fin b, Unit) K := fun r x => if x.1 = r then 1 else 0
+  let R' : Matrix (Σ _ : Fin b, Unit) (Fin b) K := fun x r => if x.1 = r then 1 else 0
+  have hR : R' * R = 1 := by
+    ext x y
+    obtain ⟨i, ⟨⟩⟩ := x
+    obtain ⟨i', ⟨⟩⟩ := y
+    rw [Matrix.mul_apply, Matrix.one_apply]
+    simp only [R, R', Sigma.mk.injEq, heq_eq_eq, and_true, mul_ite, mul_one, mul_zero]
+    by_cases h : i = i'
+    · subst h
+      simp
+    · simp [h]
+  rw [← D.dim_dsum (fun j : Fin b => L j), ← D.dim_image_of_leftInverse hR]
+  refine D.dim_eq_of_eval_eq fun N _ _ S => ?_
+  ext w
+  rw [PPExpr.mem_eval_addImg, PPExpr.eval_image, Submodule.mem_map]
+  constructor
+  · rintro ⟨u, hu, x, hx, rfl⟩
+    rw [PPExpr.eval_zero, Submodule.mem_bot] at hu
+    subst hu
+    refine ⟨fun y => x y.1, (PPExpr.mem_eval_dsum _ S _).mpr fun i => ?_, ?_⟩
+    · have := hx i
+      rw [PPExpr.MemOne] at this
+      convert this using 1
+    · funext r
+      rw [Matrix.matMap_apply, Fintype.sum_sigma]
+      simp [R, Pi.single_apply, ite_smul, Finset.sum_apply]
+  · rintro ⟨v, hv, rfl⟩
+    refine ⟨0, by rw [PPExpr.eval_zero]; exact Submodule.zero_mem _, fun k => v ⟨k, ()⟩,
+      fun k => ?_, ?_⟩
+    · have := (PPExpr.mem_eval_dsum _ S _).mp hv k
+      rw [PPExpr.MemOne]
+      convert this using 1
+    · funext r
+      rw [Matrix.matMap_apply, Fintype.sum_sigma]
+      simp [R, Pi.single_apply, ite_smul, Finset.sum_apply]
+
+omit [Field K] in
+/-- Summation by parts. -/
+theorem sum_range_by_parts' (d g : ℕ → ℝ) :
+    ∀ n : ℕ, ∑ k ∈ range (n + 1), (d k - d (k + 1)) * g k =
+      d 0 * g 0 + ∑ k ∈ range n, d (k + 1) * (g (k + 1) - g k) - d (n + 1) * g n
+  | 0 => by simp; ring
+  | n + 1 => by
+    rw [sum_range_succ, sum_range_by_parts' d g n, sum_range_succ]
+    ring
+
+namespace Flag
+
+variable {D} {m : ℕ} (L : Fin m → PPExpr K J Unit) (hL : Nested L) (c : ℝ)
+
+/-- **The law of an integer flag** by summation by parts. -/
+theorem expect_intFlag (φ : ℝ → ℝ) :
+    (intFlag L hL c).expect D φ = D.dim (PPExpr.top : PPExpr K J Unit) * φ (-c) +
+      ∑ j : Fin m, D.dim (L j) * (φ (((j : ℕ) + 1 : ℕ) - c) - φ ((j : ℕ) - c)) := by
+  set d : ℕ → ℝ := fun k => D.dim ((intFlag L hL c).thr k)
+  have hexp : (intFlag L hL c).expect D φ =
+      ∑ k ∈ range (m + 1), (d k - d (k + 1)) * φ ((k : ℝ) - c) := by
+    refine sum_congr rfl fun k hk => ?_
+    rw [lev_of_lt _ (mem_range.mp hk)]
+    rfl
+  rw [hexp, sum_range_by_parts' d (fun k => φ ((k : ℝ) - c)) m]
+  have hd0 : d 0 = D.dim (PPExpr.top : PPExpr K J Unit) := by
+    simp only [d]
+    rw [intFlag_thr _ _ _ (by omega)]
+    simp [intThr]
+  have hdm : d (m + 1) = 0 := by
+    simp only [d]
+    rw [thr_of_le _ (by simp [intFlag]), D.dim_zero_expr]
+  have hdj : ∀ j : Fin m, d ((j : ℕ) + 1) = D.dim (L j) := fun j => by
+    simp only [d]
+    rw [intFlag_thr _ _ _ (by omega)]
+    simp [intThr]
+  rw [hd0, hdm, ← Fin.sum_univ_eq_sum_range (fun k => d (k + 1) * (φ (((k + 1 : ℕ) : ℝ) - c) -
+    φ ((k : ℝ) - c))) m]
+  simp only [hdj, Nat.cast_zero, zero_sub, zero_mul, sub_zero]
+
+/-- **The excess above `b`**: `𝔼 (S - b)₊ = Σ_{j ≥ b} dim_* D_{j+1}` for the integer flag `S`
+shifted by `-c`. -/
+theorem expect_excess (b : ℕ) :
+    (intFlag L hL c).expect D (fun x => max (x + c - b) 0) =
+      ∑ j : Fin m, if b ≤ (j : ℕ) then D.dim (L j) else 0 := by
+  rw [expect_intFlag]
+  simp only [neg_add_cancel, zero_sub, max_eq_right (show -(b : ℝ) ≤ 0 by simp), mul_zero,
+    zero_add, sub_add_cancel]
+  refine sum_congr rfl fun j _ => ?_
+  push_cast
+  by_cases hb : b ≤ (j : ℕ)
+  · have : (b : ℝ) ≤ j := by exact_mod_cast hb
+    rw [ite_eq_left hb, max_eq_left (by linarith), max_eq_left (by linarith)]
+    ring
+  · have : (j : ℝ) + 1 ≤ b := by exact_mod_cast (show (j : ℕ) + 1 ≤ b by omega)
+    rw [ite_eq_right hb, max_eq_right (by linarith), max_eq_right (by linarith)]
+    ring
+
+/-- **The shortfall below `b`**: `𝔼 (b - S)₊ = b dim_* X - Σ_{j < b} dim_* D_{j+1}`. -/
+theorem expect_shortfall (b : ℕ) :
+    (intFlag L hL c).expect D (fun x => max (b - (x + c)) 0) =
+      b * D.dim (PPExpr.top : PPExpr K J Unit) -
+        ∑ j : Fin m, if (j : ℕ) < b then D.dim (L j) else 0 := by
+  rw [expect_intFlag]
+  simp only [neg_add_cancel, sub_zero, max_eq_left (show (0 : ℝ) ≤ b by positivity),
+    sub_add_cancel]
+  rw [mul_comm, sub_eq_add_neg, ← sum_neg_distrib]
+  congr 1
+  refine sum_congr rfl fun j _ => ?_
+  push_cast
+  by_cases hb : (j : ℕ) < b
+  · have : (j : ℝ) + 1 ≤ b := by exact_mod_cast (show (j : ℕ) + 1 ≤ b by omega)
+    rw [ite_eq_left hb, max_eq_left (by linarith), max_eq_left (by linarith)]
+    ring
+  · have : (b : ℝ) ≤ j := by exact_mod_cast (show b ≤ (j : ℕ) by omega)
+    rw [ite_eq_right hb, max_eq_right (by linarith), max_eq_right (by linarith)]
+    ring
+
+end Flag
+
+end Cslib.SubspaceExpr

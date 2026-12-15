@@ -126,7 +126,7 @@ namespace Ultralimit
 
 open CAT0
 
-variable {X : ℕ → Type*} [∀ k, MetricSpace (X k)] {ω : Ultrafilter ℕ} {o : ∀ k, X k}
+variable {ι : Type*} {X : ι → Type*} [∀ k, MetricSpace (X k)] {ω : Ultrafilter ι} {o : ∀ k, X k}
 
 /-- The midpoints of the terms of two bounded sequences. -/
 @[expose] noncomputable def midSeq [∀ k, CompleteCAT0Space (X k)] (x v : Seq ω o) : Seq ω o :=
@@ -139,11 +139,10 @@ variable {X : ℕ → Type*} [∀ k, MetricSpace (X k)] {ω : Ultrafilter ℕ} {
     linarith [dist_triangle_left (x.val k) (v.val k) (o k), hx k, hv k,
       dist_nonneg (x := o k) (y := x.val k), dist_nonneg (x := o k) (y := v.val k)]⟩
 
-/-- **Ultralimits of complete CAT(0) spaces** along a non-principal ultrafilter are complete
-CAT(0) spaces. -/
-theorem completeCAT0Space [∀ k, CompleteCAT0Space (X k)] (hω : (ω : Filter ℕ) ≤ atTop) :
+private theorem of_completeSpace [∀ k, CompleteCAT0Space (X k)]
+    (hc : CompleteSpace (Ultralimit ω o)) :
     CompleteCAT0Space (Ultralimit ω o) where
-  toCompleteSpace := completeSpace hω
+  toCompleteSpace := hc
   exists_mid x v := by
     obtain ⟨x, rfl⟩ := mk_surjective x
     obtain ⟨v, rfl⟩ := mk_surjective v
@@ -153,6 +152,18 @@ theorem completeCAT0Space [∀ k, CompleteCAT0Space (X k)] (hω : (ω : Filter �
       ((((tendsto_dist_mk z x).pow 2).const_mul _).add (((tendsto_dist_mk z v).pow 2).const_mul _)
         |>.sub (((tendsto_dist_mk x v).pow 2).const_mul _)) fun k => ?_
     exact isPointAt_mid (x.val k) (v.val k) (z.val k)
+
+/-- **Ultralimits of complete CAT(0) spaces** along a non-principal ultrafilter are complete
+CAT(0) spaces. -/
+theorem completeCAT0Space {X : ℕ → Type*} [∀ k, MetricSpace (X k)] {ω : Ultrafilter ℕ}
+    {o : ∀ k, X k} [∀ k, CompleteCAT0Space (X k)] (hω : (ω : Filter ℕ) ≤ atTop) :
+    CompleteCAT0Space (Ultralimit ω o) :=
+  of_completeSpace (completeSpace hω)
+
+/-- The pointed ultralimit of complete CAT(0) spaces over any ultrafilter is complete CAT(0). -/
+theorem completeCAT0Space_of_complete [∀ k, CompleteCAT0Space (X k)] :
+    CompleteCAT0Space (Ultralimit ω o) :=
+  of_completeSpace completeSpace_of_complete
 
 /-- **The midpoint in an ultralimit** is the ultralimit of the midpoints. -/
 theorem mid_mk [∀ k, CompleteCAT0Space (X k)] [CompleteCAT0Space (Ultralimit ω o)]

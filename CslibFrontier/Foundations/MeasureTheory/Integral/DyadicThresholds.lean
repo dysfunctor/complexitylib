@@ -55,7 +55,7 @@ open scoped BigOperators
 namespace Real
 
 /-- The positive part of `z - v` is at most `z² / (4 v)` for `v > 0`. -/
-private theorem max_sub_zero_le_sq_div (z : ℝ) {v : ℝ} (hv : 0 < v) :
+theorem max_sub_zero_le_sq_div (z : ℝ) {v : ℝ} (hv : 0 < v) :
     max (z - v) 0 ≤ z ^ 2 / (4 * v) := by
   rw [le_div_iff₀ (by positivity)]
   rcases le_total (z - v) 0 with h | h

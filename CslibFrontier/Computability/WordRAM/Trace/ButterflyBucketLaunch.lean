@@ -1,0 +1,195 @@
+/-
+Copyright (c) 2026 Vincent Liew. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Vincent Liew
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.WordRAM.Trace.ButterflyBucketLiterals
+import CslibFrontier.Computability.WordRAM.RegisterFrame
+import CslibFrontier.Computability.WordRAM.SymbolicExec
+
+/-!
+# Native launch check of a physical clock bucket
+
+One read-only program checks port padding, carry copies and the complete
+layer-zero source word. It scans the event ties and only the literal prefix
+and compares each inactive word with the clipped description bits.
+
+## References
+
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*,
+  Section 14][OpenAI2026HamiltonianPermanent]
+-/
+
+public section
+
+namespace Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.BucketLaunch
+
+open Layers Probe
+
+private abbrev left (s : ℕ) {r : ℕ} : Fin r → Fin (r + s) := Fin.castAdd s
+private abbrev right (r : ℕ) {s : ℕ} : Fin s → Fin (r + s) := Fin.natAdd r
+
+/-- Pair two register banks over the same immutable memory. -/
+@[expose] def pair {r s : ℕ} (x : Data r) (y : Data s) : Data (r + s) :=
+  ⟨fun i => Fin.addCases x.regs y.regs i, x.mem⟩
+
+private def mulVerdict {r s : ℕ} (a : Fin r) (b : Fin s) : Code .exact (r + s) :=
+  .op (.exactBin .mul (right r b) (left s a) (right r b))
+
+/-- Run read-only verifier banks and conjoin their Boolean verdicts. -/
+def both {r s : ℕ} (p : Code .exact r) (q : Code .exact s) (a : Fin r) (b : Fin s) :
+    Code .exact (r + s) :=
+  .seq (p.rename (left s)) (.seq (q.rename (right r)) (mulVerdict a b))
+
+/-- Exact composition of two read-only verifiers, with one additional instruction. -/
+theorem both_exec {w r s T U : ℕ} {p : Code .exact r} {q : Code .exact s}
+    {x₁ y₁ : Data r} {x₂ y₂ : Data s} (a : Fin r) (b : Fin s) (hone : Fits w 1)
+    (h₁ : ExecWithin w p x₁ y₁ T) (h₂ : ExecWithin w q x₂ y₂ U)
+    (hm : x₂.mem = x₁.mem) (hm₁ : y₁.mem = x₁.mem) (hm₂ : y₂.mem = x₂.mem)
+    (hbit₁ : y₁.regs a ≤ 1) (hbit₂ : y₂.regs b ≤ 1) :
+    ∃ y, ExecWithin w (both p q a b) (pair x₁ x₂) y (T + U + 1) ∧
+      y.mem = x₁.mem ∧ y.regs (Fin.natAdd r b) ≤ 1 ∧
+      (y.regs (Fin.natAdd r b) = 1 ↔ y₁.regs a = 1 ∧ y₂.regs b = 1) := by
+  let x := pair x₁ x₂
+  let u := y₁.extend (left s) x
+  let z := y₂.extend (right r) u
+  have hL : (left s : Fin r → Fin (r + s)).Injective := Fin.castAdd_injective _ _
+  have hR : (right r : Fin s → Fin (r + s)).Injective := Fin.natAdd_injective _ _
+  have hSep (i : Fin r) (j : Fin s) : left s i ≠ right r j := by
+    intro he
+    have h := congrArg Fin.val he
+    change i.val = r + j.val at h
+    have := i.isLt
+    omega
+  have hx : x.comap (left s) = x₁ := by
+    apply Data.ext
+    · funext i
+      simp only [x, pair, Data.comap_regs, Fin.addCases_left]
+    · rfl
+  have hu : u.comap (right r) = x₂ := by
+    apply Data.ext
+    · funext i
+      rw [Data.comap_regs, Data.extend_regs_of_forall_ne y₁ x _ (fun j => hSep j i)]
+      simp only [x, pair, Fin.addCases_right]
+    · exact hm₁.trans hm.symm
+  have ra : ExecWithin w (p.rename (left s)) x u T := (hx.symm ▸ h₁).rename hL
+  have rb : ExecWithin w (q.rename (right r)) u z U := (hu.symm ▸ h₂).rename hR
+  have hz₁ : z.regs (left s a) = y₁.regs a := by
+    rw [Data.extend_regs_of_forall_ne y₂ u _ (fun j => (hSep a j).symm)]
+    exact congrArg (fun d : Data r => d.regs a) (Data.comap_extend hL y₁ x)
+  have hz₂ : z.regs (right r b) = y₂.regs b :=
+    congrArg (fun d : Data s => d.regs b) (Data.comap_extend hR y₂ u)
+  have prodBit : y₁.regs a * y₂.regs b ≤ 1 := Nat.mul_le_mul hbit₁ hbit₂
+  let y := z.set (right r b) (y₁.regs a * y₂.regs b)
+  have rc : ExecWithin w (mulVerdict a b) z y 1 := by
+    apply WP.execWithin
+    have h := hone.of_le prodBit
+    wram_exec [mulVerdict, hz₁, hz₂, h]
+    rfl
+  refine ⟨y, (ra.seq (rb.seq rc)).mono (by omega), hm₂.trans hm, ?_, ?_⟩
+  · simpa only [y, Data.set_regs, Function.update_self] using prodBit
+  · simp only [y, Data.set_regs, Function.update_self]
+    have ha : y₁.regs a = 0 ∨ y₁.regs a = 1 := by omega
+    have hb : y₂.regs b = 0 ∨ y₂.regs b = 1 := by omega
+    rcases ha with ha | ha <;> rcases hb with hb | hb <;> simp [ha, hb]
+
+/-- A fixed program on 82 registers checks all native launch conditions proved here. -/
+def code : Code .exact 82 :=
+  both BucketCopies.launchCode
+    (both BucketEvents.code BucketLiterals.Scan.code
+      BucketEvents.verdict BucketLiterals.Scan.verdict)
+    BucketCopies.launchVerdict (right 22 BucketLiterals.Scan.verdict)
+
+/-- The native launch verdict. -/
+def verdict : Fin 82 := right 35 (right 22 BucketLiterals.Scan.verdict)
+
+/-- All subpasses share the same immutable packed job memory. -/
+def initial (P : RelayScan.Layout) (length copies last : ℕ) (E : BucketEvents.Layout)
+    (G : BucketLiterals.Scan.Geometry) (L : BucketLiterals.Layout) (mem : ℕ → ℕ) : Data 82 :=
+  pair (BucketCopies.launchInput P length copies last mem)
+    (pair (BucketEvents.initial E mem) (BucketLiterals.Scan.initial G L mem))
+
+/-- The launch register initialization leaves the physical memory unchanged. -/
+@[simp] theorem initial_mem (P : RelayScan.Layout) (length copies last : ℕ)
+    (E : BucketEvents.Layout) (G : BucketLiterals.Scan.Geometry) (L : BucketLiterals.Layout)
+    (mem : ℕ → ℕ) : (initial P length copies last E G L mem).mem = mem := by
+  rw [initial]
+  rfl
+
+/-- The native launch prefix accepts exactly when the physical port padding, carry
+copies and complete layer-zero source word are correct. The dense literal data and
+all four port buffers survive for the scheduled, memory and terminal checks. -/
+theorem exec {h low t r k w m base : ℕ} (v : Position h) (hv : v.1.val = 0)
+    (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (cover : advice.length + t ≤ 2 ^ (h + low))
+    (dense : ∀ j : Fin advice.length, (advice[j]).1.val = j.val)
+    (start : RowAdjacency.Row r k) (fixedAt tape : ℕ) (mem : ℕ → ℕ)
+    (out inc : Bool → Clock.Port h low r k w → Bool) :
+    let pre := (Clock.literals h low t advice).length
+    let cap := Clock.length_literals advice cover
+    let width := Clock.tickWidth r k w + Clock.memoryWidth h low w
+    let P := RelayScan.physical v.1 low width base
+    let E := BucketEvents.physical v.1 v.2 low r k w base
+    let G := BucketLiterals.Scan.physical v low r k w base pre
+    let pad := 2 ^ (h + low) - (advice.length + t)
+    let first := LiteralSlices.cut pad advice.length E.time
+    let plen := (r + 2) * k + (w + 1)
+    let L : BucketLiterals.Layout := ⟨fixedAt, plen, pad, plen + 1 + (w + 1), w, pad + first, tape⟩
+    let slice := Clock.bucketAdvice h low t advice v.2
+    let issued := Clock.issuedLiteral E.time pad first slice
+    let mask := Neighbors.mask (Clock.physicalSchedule h low r k w)
+    let selected := Butterfly.selected mask v.1 out
+    let src := FreeInput.input selected
+    let copies := P.outBase true + SlotDirection.cells h low * width
+    let last := P.outBase false + (SlotDirection.cells h low - 1) * width
+    Fits m (base + 4 * P.slots + 2 * (h + low)) →
+      Fits m (2 ^ (h + low)) → BucketLiterals.Scan.Ready G L m →
+      (∀ b s, mem (P.outBase b + SlotDirection.ordinal s) = (out b s).toNat) →
+      (∀ b s, mem (P.incBase b + SlotDirection.ordinal s) = (inc b s).toNat) →
+      (∀ j : Fin plen, mem (fixedAt + j.val) = (BucketLiterals.fixedWord w start j).toNat) →
+      (∀ i : Fin slice.length, ∀ j : Fin w, mem (tape + i.val * w + j.val) =
+        (BitString.highBits w (slice[i]).2.val j).toNat) →
+      ∃ y, ExecWithin m code (initial P (h * width) copies last E G L mem) y
+          (55 * P.slots + 11 * (h * width) + 23 * (E.rows * E.suffix) +
+            31 * (G.rows * G.chron) + 13) ∧
+        y.mem = mem ∧ y.regs verdict ≤ 1 ∧
+        (y.regs verdict = 1 ↔ Butterfly.checks mask (fun _ _ => true) v out inc ∧
+          (∀ (j : Fin h) (b : Fin width),
+            selected (.inr (j, b)) =
+              selected (.inl (Fin.last ((h + low) * (h + low)), Neighbors.last low, b))) ∧
+          Clock.localRows pre cap start v.2 issued
+            (Clock.recoverTicks pre cap.le v.2 src) = src) := by
+  intro pre cap width P E G pad first plen L slice issued mask selected src copies last
+    room timeFit literalReady ho hi fixed image
+  let key := Memory.sortKey (h + low) (w + 1) w
+  have hPos : 0 < h + low := by have := v.1.isLt; omega
+  have hWidth : 0 < width := by
+    change 0 < ((r + 2) * k + (w + 1) + (w + 1 + w + 1 + 3)) + Clock.memoryWidth h low w
+    omega
+  have hOne : Fits m 1 := room.of_le (by omega)
+  have evtReady : BucketEvents.Ready E m := BucketEvents.physical_ready v timeFit
+    (room.of_le (by change base + 2 * P.slots ≤ _; omega))
+  obtain ⟨a, ha, hma, hba, hva⟩ := BucketCopies.launch_exec (base := base)
+    (side := Clock.tickWidth r k w) key v hv mem hWidth out inc room ho hi
+  obtain ⟨b, hb, hmb, hbb, hvb⟩ :=
+    BucketEvents.physical_exec (base := base) v hv mem out evtReady ho
+  obtain ⟨c, hc, hmc, hbc, hvc⟩ := BucketLiterals.Scan.physical_exec (base := base) (t := t)
+    v hv advice dense start fixedAt tape mem out literalReady ho fixed image
+  obtain ⟨d, hd, hmd, hbd, hvd⟩ := both_exec BucketEvents.verdict BucketLiterals.Scan.verdict
+    hOne hb hc rfl hmb hmc hbb hbc
+  obtain ⟨e, he, hme, hbe, hve⟩ := both_exec BucketCopies.launchVerdict
+    (right 22 BucketLiterals.Scan.verdict) hOne ha hd rfl hma hmd hba hbd
+  have run : ExecWithin m code (initial P (h * width) copies last E G L mem) e
+      ((55 * P.slots + 11 * (h * width) + 7) +
+        ((23 * (E.rows * E.suffix) + 2) + (31 * (G.rows * G.chron) + 2) + 1) + 1) := he
+  refine ⟨e, run.mono (by omega), hme, hbe, ?_⟩
+  have hBoth := hvd.trans (and_congr hvb hvc)
+  have hLaunch := BucketEvents.launch_iff pre cap start v.2 issued src
+  have hChron := BucketEvents.chronological_iff pre cap start v.2 issued src
+  have hSource := hLaunch.trans (and_congr hChron Iff.rfl)
+  exact hve.trans ((and_congr hva (hBoth.trans (and_comm.trans hSource.symm))).trans and_assoc)
+
+end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.BucketLaunch

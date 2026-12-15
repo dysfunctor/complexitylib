@@ -14,6 +14,7 @@ public import Mathlib.Topology.Order.Compact
 public import Mathlib.Order.Filter.Ultrafilter.Defs
 public import Mathlib.Topology.Instances.Real.Lemmas
 import Mathlib.Order.Filter.AtTopBot.Basic
+import Mathlib.Analysis.SpecificLimits.Basic
 
 /-!
 # Pointed ultralimits of metric spaces
@@ -242,6 +243,49 @@ theorem completeSpace {X : ℕ → Type*} [∀ k, PseudoMetricSpace (X k)] {ω :
     {o : ∀ k, X k} (hω : (ω : Filter ℕ) ≤ atTop) : CompleteSpace (Ultralimit ω o) :=
   haveI := Seq.completeSpace (o := o) hω
   inferInstanceAs (CompleteSpace (SeparationQuotient (Seq ω o)))
+
+/-- Pointed ultralimits of complete spaces are complete over an arbitrary ultrafilter.
+Consecutive representatives of a fast Cauchy sequence can be modified off large sets so
+that their distances are summably small at every coordinate. -/
+theorem completeSpace_of_complete [∀ k, CompleteSpace (X k)] : CompleteSpace (Ultralimit ω o) := by
+  classical
+  suffices CompleteSpace (Seq ω o) by
+    have := this
+    exact inferInstanceAs (CompleteSpace (SeparationQuotient (Seq ω o)))
+  let r : ℝ := 1 / 2
+  have hr : 0 < r := by norm_num [r]
+  have hlt : r < 1 := by norm_num [r]
+  refine Metric.complete_of_convergent_controlled_sequences (fun n => r ^ n)
+    (fun n => pow_pos hr n) fun u hu => ?_
+  let v : ℕ → ∀ k, X k := Nat.rec (u 0).val fun n prev k =>
+    if dist (prev k) ((u (n + 1)).val k) ≤ r ^ n then (u (n + 1)).val k else prev k
+  have hv (n : ℕ) : ∀ᶠ k in (ω : Filter ι), v n k = (u n).val k := by
+    induction n with
+    | zero => exact Eventually.of_forall fun _ => rfl
+    | succ n ih =>
+      filter_upwards [ih, Seq.eventually_dist_lt (hu n n (n + 1) le_rfl (by omega))]
+        with k hk hstep
+      change (if dist (v n k) _ ≤ _ then _ else _) = _
+      rw [hk, ite_eq_left hstep.le]
+  have step (k) (n : ℕ) : dist (v n k) (v (n + 1) k) ≤ 1 * r ^ n := by
+    change dist _ (if _ then _ else _) ≤ _
+    split_ifs with h
+    · simpa using h
+    · change dist (v n k) (v n k) ≤ 1 * r ^ n
+      simpa using pow_nonneg hr.le n
+  choose q hq using fun k => cauchySeq_tendsto_of_complete (cauchySeq_of_le_geometric r 1 hlt
+    (f := fun n => v n k) (step k))
+  have close (n k) := dist_le_of_le_geometric_of_tendsto r 1 hlt (step k) (hq k) n
+  obtain ⟨B, hB⟩ := (u 0).property
+  let limitPoint : Seq ω o := ⟨q, B + 1 / (1 - r), fun k =>
+    (dist_triangle (o k) (v 0 k) (q k)).trans (add_le_add (hB k) (by simpa using close 0 k))⟩
+  refine ⟨limitPoint, Metric.tendsto_atTop.mpr fun ε hε => ?_⟩
+  have ht := (tendsto_pow_atTop_nhds_zero_of_lt_one hr.le hlt).div_const (1 - r)
+  obtain ⟨N, hN⟩ := eventually_atTop.mp (ht.eventually (gt_mem_nhds (by simpa using hε)))
+  refine ⟨N, fun n hn => lt_of_le_of_lt (Seq.dist_le_of_eventually ?_) (hN n hn)⟩
+  filter_upwards [hv n] with k hk
+  change dist ((u n).val k) (q k) ≤ _
+  simpa only [← hk, one_mul] using close n k
 
 end Ultralimit
 
