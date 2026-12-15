@@ -55,24 +55,6 @@ def groupedInitial (k : ℕ) (T : Tables) (n j r descBase romBase base : ℕ) (f
   NativeOrdered.banks (PartyRecordOrder.NativeRom.dispatchInitial flag romBase mem)
     (NativeKeySort.initial k count sites base scan).regs
 
-private theorem physicalRows {src dst : ℕ} (owner : Fin src → Fin dst) (base : ℕ)
-    (mem : ℕ → ℕ) (cells : ∀ a : Fin src, mem (base + 2 * a.val) = (owner a).val ∧
-      mem (base + 2 * a.val + 1) = a.val) :
-    HoldsRecords 2 base (PlacementTable.rows owner) mem := by
-  intro i hi k
-  have len : (PlacementTable.rows owner).length = src := by simp [PlacementTable.rows]
-  let j : Fin src := ⟨i, len ▸ hi⟩
-  have hf : i < (List.finRange src).length := by
-    rw [List.length_finRange]
-    exact j.isLt
-  have lookup : (PlacementTable.rows owner)[i] = PlacementTable.row owner j :=
-    (List.getElem_map (PlacementTable.row owner) (l := List.finRange src) (h := hi)).trans
-      (congrArg (PlacementTable.row owner) (List.getElem_finRange hf))
-  rw [lookup]
-  fin_cases k
-  · exact (cells j).1
-  · exact (cells j).2
-
 /-- The fixed program produces the full party ordinal list of every actual owner. -/
 theorem exists_grouped :
     ∃ (k C : ℕ) (program : Code .exact (Registers k)),
@@ -124,7 +106,7 @@ theorem exists_grouped :
     obtain ⟨z, run, cells, frame⟩ := exec step T descBase romBase base a.mem alloc graphAt
       (layout.desc.trans ((Nat.le_add_right ..).trans layout.rom)) layout.rom descAt table
       srcFit oldFit childFit scanRoom
-    exact ⟨z, run, physicalRows step.partyRowOwner base z.mem cells, frame⟩
+    exact ⟨z, run, (PlacementTable.holdsRecords_rows_iff step.partyRowOwner).mpr cells, frame⟩
   have two : Fits w 2 := romRoom.of_le (by omega)
   obtain ⟨z, run, outAt, frontierAt, saved, _, readback⟩ :=
     sorted step.partyRowOwner step.card_partyRowFiber scan scanBound two room scanRun

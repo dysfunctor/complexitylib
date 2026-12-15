@@ -34,6 +34,14 @@ def row (i : Fin n) : Fin 2 → ℕ := ![(owner i).val, i.val]
 /-- Initial placement records are emitted in old-vertex order. -/
 def rows := (List.finRange n).map (row owner)
 
+/-- Reading both fields of each placement record in source order. -/
+theorem holdsRecords_rows_iff {base : ℕ} {mem : ℕ → ℕ} :
+    HoldsRecords 2 base (rows owner) mem ↔ ∀ i : Fin n,
+      mem (base + 2 * i.val) = (owner i).val ∧ mem (base + 2 * i.val + 1) = i.val := by
+  rw [Fin.forall_iff]
+  unfold HoldsRecords rows
+  simp [row, Fin.forall_fin_two]
+
 /-- The sources of one destination, preserving their original order. -/
 def sources (v : ℕ) := (List.finRange n).filter fun i => decide ((owner i).val = v)
 

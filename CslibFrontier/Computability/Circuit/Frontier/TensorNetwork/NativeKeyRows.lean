@@ -25,6 +25,62 @@ public section
 
 namespace Cslib.WordRAM.ExecWithin
 
+/-- A row scan and a one-word scatter differ only in the record width and the permutation of
+the destinations. Track completed records in scan order and use injectivity to protect them. -/
+private theorem loop_permuteRows {r w ticks count width : ℕ} (visit : Code .exact r)
+    (guard : Cond r) (x : Data r) (base : ℕ) (mem : ℕ → ℕ)
+    (dest : Equiv.Perm (Fin count)) (row : Fin count → Fin width → ℕ)
+    (state : ℕ → Data r → Prop) (initial : state 0 x) (input : x.mem = mem)
+    (test : ∀ j z, state j z → (guard.Holds z ↔ j < count))
+    (step : ∀ (j : Fin count) z, state j.val z →
+      (∀ a, a < base ∨ base + width * count ≤ a → z.mem a = mem a) →
+      ∃ y, ExecWithin w visit z y ticks ∧ state (j.val + 1) y ∧
+        y.mem = writeWords z.mem (base + width * (dest j).val) (row j)) :
+    ∃ y, ExecWithin w (.loop guard visit) x y ((ticks + 2) * count + 2) ∧
+      state count y ∧ (∀ i c, y.mem (base + width * (dest i).val + c.val) = row i c) ∧
+      ∀ a, a < base ∨ base + width * count ≤ a → y.mem a = mem a := by
+  let offset (i : Fin count) := base + width * (dest i).val
+  let I (j : ℕ) (z : Data r) := state j z ∧ j ≤ count ∧
+    (∀ (i : Fin count) (c : Fin width), i.val < j → z.mem (offset i + c.val) = row i c) ∧
+    ∀ a, a < base ∨ base + width * count ≤ a → z.mem a = mem a
+  have start : I 0 x :=
+    ⟨initial, Nat.zero_le _, fun _ _ h => (Nat.not_lt_zero _ h).elim, fun a _ => congrFun input a⟩
+  have sep {u v : ℕ} (h : u < v) : base + width * u + width ≤ base + width * v := by
+    rw [Nat.add_assoc, ← Nat.mul_succ]
+    exact Nat.add_le_add_left (Nat.mul_le_mul_left width h) base
+  have advance (j : ℕ) (z : Data r) (hz : I j z) (more : guard.Holds z) :
+      ∃ k y, ExecWithin w visit z y ticks ∧ I k y ∧ count - k < count - j := by
+    obtain ⟨fixed, _, prior, frame⟩ := hz
+    have go := (test j z fixed).mp more
+    let current : Fin count := ⟨j, go⟩
+    obtain ⟨y, run, fixed', written⟩ := step current z fixed frame
+    have keep (a : ℕ) (ha : a < offset current ∨ offset current + width ≤ a) :
+        y.mem a = z.mem a := by
+      rw [written, writeWords_of_not_owns]
+      exact fun h => ha.elim (Nat.not_lt_of_ge h.1) (Nat.not_le_of_lt h.2)
+    refine ⟨j + 1, y, run, ⟨fixed', go, ?_, ?_⟩, by omega⟩
+    · intro i c hi
+      by_cases now : i = current
+      · subst i
+        rw [written]
+        exact writeWords_add_fin ..
+      have earlier : i.val < j := Nat.lt_of_le_of_ne (Nat.le_of_lt_succ hi)
+        (fun he => now (Fin.ext he))
+      refine (keep _ ?_).trans (prior i c earlier)
+      rcases lt_or_gt_of_ne (dest.injective.ne now) with h | h
+      · exact .inl ((Nat.add_lt_add_left c.isLt (offset i)).trans_le (sep h))
+      · exact .inr ((sep h).trans (Nat.le_add_right ..))
+    · intro a ha
+      refine (keep a ?_).trans (frame a ha)
+      exact ha.imp (fun h => h.trans_le (Nat.le_add_right ..))
+        (fun h => (sep (dest current).isLt).trans h)
+  obtain ⟨j, y, run, ⟨fixed, le, saved, frame⟩, halt⟩ :=
+    loop_invariant_state I (fun k => count - k) advance start
+  have last := le.antisymm (Nat.le_of_not_lt (mt (test j y fixed).mpr halt))
+  subst j
+  refine ⟨y, ?_, fixed, fun i c => saved i c i.isLt, frame⟩
+  simpa only [Nat.sub_zero, Nat.mul_comm count] using run
+
 /-- Realize fixed-width records with a semantic row number. The loop may track progress
 with a physical address instead of an explicit record counter. -/
 theorem loop_writeWords_state {r w ticks count width : ℕ} (visit : Code .exact r)
@@ -37,45 +93,8 @@ theorem loop_writeWords_state {r w ticks count width : ℕ} (visit : Code .exact
         y.mem = writeWords z.mem (base + width * j.val) (row j)) :
     ∃ y, ExecWithin w (.loop guard visit) x y ((ticks + 2) * count + 2) ∧
       state count y ∧ (∀ i c, y.mem (base + width * i.val + c.val) = row i c) ∧
-      ∀ a, a < base ∨ base + width * count ≤ a → y.mem a = mem a := by
-  let I (j : ℕ) (z : Data r) := state j z ∧ j ≤ count ∧
-    (∀ (i : Fin count) (c : Fin width), i.val < j →
-      z.mem (base + width * i.val + c.val) = row i c) ∧
-    ∀ a, a < base ∨ base + width * count ≤ a → z.mem a = mem a
-  have start : I 0 x :=
-    ⟨initial, Nat.zero_le _, fun _ _ h => (Nat.not_lt_zero _ h).elim, fun a _ => congrFun input a⟩
-  have advance (j : ℕ) (z : Data r) (hz : I j z) (more : guard.Holds z) :
-      ∃ k y, ExecWithin w visit z y ticks ∧ I k y ∧ count - k < count - j := by
-    obtain ⟨fixed, _, prior, frame⟩ := hz
-    have go := (test j z fixed).mp more
-    obtain ⟨y, run, fixed', written⟩ := step ⟨j, go⟩ z fixed frame
-    have keep (a : ℕ) (ha : a < base + width * j ∨
-        base + width * j + width ≤ a) : y.mem a = z.mem a := by
-      rw [written, writeWords_of_not_owns]
-      change ¬(base + width * j ≤ a ∧ a < base + width * j + width)
-      omega
-    refine ⟨j + 1, y, run, ⟨fixed', go, ?_, ?_⟩, by omega⟩
-    · intro i c hi
-      by_cases now : i = ⟨j, go⟩
-      · subst i
-        rw [written]
-        exact writeWords_add_fin ..
-      have ne : i.val ≠ j := fun h => now (Fin.ext h)
-      have earlier : i.val < j := by omega
-      have bound := Nat.mul_le_mul_left width earlier
-      rw [Nat.mul_succ] at bound
-      exact (keep _ (.inl (by omega))).trans (prior i c earlier)
-    · intro a ha
-      have bound := Nat.mul_le_mul_left width go
-      rw [Nat.mul_succ] at bound
-      exact (keep a (by omega)).trans (frame a ha)
-  obtain ⟨j, y, run, ⟨fixed, le, saved, frame⟩, halt⟩ :=
-    loop_invariant_state I (fun k => count - k) advance start
-  have done := mt (test j y fixed).mpr halt
-  have last : j = count := by omega
-  subst j
-  refine ⟨y, ?_, fixed, fun i c => saved i c i.isLt, frame⟩
-  simpa only [Nat.sub_zero, Nat.mul_comm count] using run
+      ∀ a, a < base ∨ base + width * count ≤ a → y.mem a = mem a :=
+  loop_permuteRows visit guard x base mem (Equiv.refl _) row state initial input test step
 
 /-- A counted loop writing one fixed-width record per iteration realizes the entire table.
 The caller supplies the register invariant and the single-record execution. Reads outside the
@@ -123,41 +142,20 @@ theorem scatterWords {R w len base ticks : ℕ} (cursor count : Fin R) (body : C
     ∃ y, ExecWithin w (.loop (.lt cursor count) body) x y ((ticks + 2) * len + 2) ∧
       y.regs cursor = len ∧ (∀ u, y.mem (base + (dest u).val) = word u) ∧
       ∀ z, z < base ∨ base + len ≤ z → y.mem z = x.mem z := by
-  let inv (v : Data R) := layout v ∧ v.regs cursor ≤ len ∧
-    (∀ u : Fin len, u.val < v.regs cursor → v.mem (base + (dest u).val) = word u) ∧
-    ∀ z, z < base ∨ base + len ≤ z → v.mem z = x.mem z
-  have first : inv x := ⟨cfg, by omega, fun _ h => by omega, fun _ _ => rfl⟩
-  have advance (v : Data R) (valid : inv v) (more : (Cond.lt cursor count).Holds v) :
-      ∃ y, ExecWithin w body v y ticks ∧ inv y ∧ len - y.regs cursor < len - v.regs cursor := by
-    obtain ⟨state, _, written, frame⟩ := valid
-    change v.regs cursor < v.regs count at more
-    rw [lim v state] at more
-    let i : Fin len := ⟨v.regs cursor, more⟩
-    obtain ⟨y, run, idx, next, mem⟩ := emit v i rfl state (fun z hz => frame z (.inl hz))
-    change y.regs cursor = v.regs cursor + 1 at idx
-    refine ⟨y, run, ⟨next, by omega, ?_, ?_⟩, by omega⟩
-    · intro u hu
-      rw [mem]
-      by_cases eq : u = i
-      · subst u; simp
-      · have diff : base + (dest u).val ≠ base + (dest i).val :=
-          fun h => eq (dest.injective (Fin.ext (Nat.add_left_cancel h)))
-        rw [Function.update_of_ne diff]
-        apply written
-        have ne : u.val ≠ v.regs cursor := fun h => eq (Fin.ext h)
-        omega
-    · intro z hz
-      have bound := (dest i).isLt
-      simpa only [mem, Function.update_of_ne (show z ≠ base + (dest i).val by omega)] using
-        frame z hz
-  obtain ⟨y, run, ⟨last, bound, written, frame⟩, done⟩ :=
-    ExecWithin.loop_invariant (cond := .lt cursor count) inv (fun v => len - v.regs cursor)
-      advance first
-  change ¬ y.regs cursor < y.regs count at done
-  rw [lim y last] at done
-  have eq : y.regs cursor = len := by omega
-  exact ⟨y, by simpa only [start, Nat.sub_zero, Nat.mul_comm len] using run, eq,
-    fun u => written u (eq ▸ u.isLt), frame⟩
+  obtain ⟨y, run, ⟨_, done⟩, cells, frame⟩ := ExecWithin.loop_permuteRows (ticks := ticks)
+    body (.lt cursor count) x base x.mem dest (fun i (_ : Fin 1) => word i)
+    (fun j v => layout v ∧ v.regs cursor = j) ⟨cfg, start⟩ rfl (by
+      intro j v hv
+      change v.regs cursor < v.regs count ↔ j < len
+      rw [lim v hv.1, hv.2]) (by
+      intro i v hv frame
+      obtain ⟨y, run, inc, next, saved⟩ := emit v i hv.2 hv.1 (fun z hz => frame z (.inl hz))
+      refine ⟨y, run, ⟨next, inc⟩, ?_⟩
+      rw [Nat.one_mul]
+      exact saved)
+  rw [Nat.one_mul] at frame
+  refine ⟨y, run, done, fun i => ?_, frame⟩
+  simpa only [Nat.one_mul, Fin.val_zero, Nat.add_zero] using cells i 0
 
 /-- A linear scan writes two consecutive words per row and preserves the surrounding memory. -/
 theorem scanPairs {R w src base ticks : ℕ} (cursor count : Fin R) (emit : Code .exact R)
@@ -198,17 +196,6 @@ theorem scanKeyRows {R w src dst base ticks : ℕ} (cursor count : Fin R) (emit 
       ∀ z, z < base ∨ base + 2 * src ≤ z → y.mem z = a.mem z := by
   obtain ⟨y, run, eq, stored, frame⟩ := scanPairs (base := base) cursor count emit
     (fun i => (owner i).val) Fin.val C a start config count_eq write
-  refine ⟨y, run, eq, ?_, frame⟩
-  intro i hi col
-  have h : i < src := by simpa [rows] using hi
-  have pair := stored ⟨i, h⟩
-  have hf : i < (List.finRange src).length := by simpa using h
-  have lookup : (rows owner)[i] = row owner ⟨i, h⟩ :=
-    (List.getElem_map (row owner) (l := List.finRange src) (h := hi)).trans
-      (congrArg (row owner) (List.getElem_finRange hf))
-  rw [lookup]
-  fin_cases col
-  · exact pair.1
-  · exact pair.2
+  exact ⟨y, run, eq, (holdsRecords_rows_iff owner).mpr stored, frame⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable

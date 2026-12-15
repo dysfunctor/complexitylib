@@ -179,17 +179,7 @@ theorem writeRows_spec {base w : ℕ} {s : Memory.State} (alloc : T.Allocated n 
         Function.update_of_ne (show base + 2 * i.val + 1 ≠ base + 2 * a + 1 by omega),
         Function.update_of_ne (show base + 2 * i.val + 1 ≠ base + 2 * a by omega)] using h
   · rintro _ t ⟨_, hf, stored⟩ _
-    refine ⟨hf, fun i hi col => ?_⟩
-    have h : i < count := by simpa [rows, count] using hi
-    have hv := stored ⟨i, h⟩ h
-    have lookup : (rows step.ownerKey)[i] = row step.ownerKey ⟨i, h⟩ := by
-      have hf : i < (List.finRange count).length := by simpa using h
-      exact (List.getElem_map (row step.ownerKey) (l := List.finRange count) (h := hi)).trans
-        (congrArg (row step.ownerKey) (List.getElem_finRange hf))
-    rw [lookup]
-    fin_cases col
-    · exact hv.1
-    · exact hv.2
+    exact ⟨hf, (holdsRecords_rows_iff step.ownerKey).mpr fun i => stored i i.isLt⟩
 
 /-- Allocate the source records, fill them from the graph, and group them by owner. -/
 def build (j r : ℕ) (first : Bool) (src dst : ℕ) : Memory.Prog Block := do

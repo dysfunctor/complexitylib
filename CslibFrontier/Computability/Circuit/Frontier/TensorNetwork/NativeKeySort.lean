@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPlacementTable
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import Cslib.Foundations.Data.Fin.Tuple
 
 /-!
 # Running a native key scan and stable sort in the same memory
@@ -74,16 +75,6 @@ private theorem initial_bounded {R w k src dst base : ℕ} (start : Data R)
       fin_cases a <;> first | exact hdst | exact hsrc | exact two | exact fits_zero _ | exact hbase
     · simpa only [initial, Fin.append_right] using fits_zero w
 
-private theorem row_key {n m : ℕ} {owner : Fin n → Fin m} {base : ℕ} {mem : ℕ → ℕ}
-    (held : HoldsRecords 2 base (rows owner) mem) (i : Fin n) :
-    mem (base + 2 * i.val) = (owner i).val := by
-  have h : i.val < (rows owner).length := by simp [rows]
-  have hf : i.val < (List.finRange n).length := by simp
-  have lookup : (rows owner)[i.val] = row owner i :=
-    (List.getElem_map (row owner) (l := List.finRange n) (h := h)).trans
-      (congrArg (row owner) (List.getElem_finRange hf))
-  exact (held _ h 0).trans (congrFun lookup 0)
-
 /-- The counting sort retains the key words and frames both sides of its scan and output. -/
 theorem exists_builder_with_keys_framed {R : ℕ} (scan : Code .exact R) (L : ℕ) :
     ∃ (k C : ℕ) (code : Code .exact (Registers R k)), ∀ {src dst q w base : ℕ}
@@ -98,23 +89,14 @@ theorem exists_builder_with_keys_framed {R : ℕ} (scan : Code .exact R) (L : �
         ∀ (v : Fin dst) (h : Fin q), y.mem (y.regs output + 2 * (v.val * q + h.val) + 1) =
           (sourceAt owner regular v h).val.val := by
   obtain ⟨k, C, emitter, spec⟩ := realizes_countingSortProg
-  have inj : Function.Injective (@tmp R k) := (Fin.natAdd_injective _ _).comp
-    (Fin.natAdd_injective _ _)
-  have disjoint (i : Fin 5) (z : Fin (2 + k + 1)) : @args R k i ≠ tmp z := by
-    intro h
-    have eq := congrArg Fin.val h
-    change R + i.val = R + (6 + z.val) at eq
-    omega
-  have away (z : Fin (2 + k + 1)) : @tmp R k z ≠ frontier := by
-    intro h
-    have eq := congrArg Fin.val h
-    change R + (6 + z.val) = R + 5 at eq
-    omega
-  have separate (i : Fin 5) : args i ≠ @frontier R k := by
-    intro h
-    have eq := congrArg Fin.val h
-    change R + i.val = R + 5 at eq
-    omega
+  have bank := Fin.natAdd_injective (6 + (2 + k + 1)) R
+  have inj : Function.Injective (@tmp R k) := bank.comp (Fin.natAdd_injective ..)
+  have disjoint (i : Fin 5) (z : Fin (2 + k + 1)) : @args R k i ≠ tmp z :=
+    bank.ne (Fin.castAdd_ne_natAdd i.castSucc z)
+  have away (z : Fin (2 + k + 1)) : @tmp R k z ≠ frontier :=
+    bank.ne (Fin.castAdd_ne_natAdd (Fin.last 5) z).symm
+  have separate (i : Fin 5) : args i ≠ @frontier R k :=
+    (bank.comp (Fin.castAdd_injective ..)).ne (Fin.castSucc_ne_last i)
   let sorting := emitter frontier args (@tmp R k)
   refine ⟨k, L + 4 + 10 * C, .seq (scan.rename scanBank) (.seq (reserve R k) sorting), ?_⟩
   intro src dst q w base owner regular start bound two fits runScan
@@ -125,15 +107,10 @@ theorem exists_builder_with_keys_framed {R : ℕ} (scan : Code .exact R) (L : �
   have sizes : Fits w dst := fits.of_le (by omega)
   have eq : x.comap scanBank = start := initial_scan start
   rw [← eq] at runScan
-  have scanInj : Function.Injective (@scanBank R k) := fun _ _ h =>
-    Fin.ext (congrArg (Fin.val (n := Registers R k)) h)
+  have scanInj : Function.Injective (@scanBank R k) := Fin.castAdd_injective ..
   obtain ⟨a, ha, ⟨held, protect⟩, frame⟩ := ExecWithin.rename_post scanInj runScan
-  have arg (i : Fin 5) : a.regs (args i) = countingSortArgsWords d i := by
-    refine (frame _ ?_).trans (initial_args ..)
-    intro z h
-    have e := congrArg Fin.val h
-    change z.val = R + i.val at e
-    omega
+  have arg (i : Fin 5) : a.regs (args i) = countingSortArgsWords d i :=
+    (frame _ fun z => Fin.castAdd_ne_natAdd z _).trans (initial_args ..)
   have ac : a.regs (args 1) = src := arg 1
   have ab : a.regs (args 4) = base := arg 4
   let b := (a.set frontier (src + src)).set frontier (base + (src + src))
@@ -155,6 +132,7 @@ theorem exists_builder_with_keys_framed {R : ℕ} (scan : Code .exact R) (L : �
       (base + (src + src)) frontier = _
     simp [two_mul]
   have hs : HoldsRecords 2 base (rows owner) s.mem := held
+  have keys := (holdsRecords_rows_iff owner).mp hs
   have ft := sort_spec owner (wellFormed_memoryState bb) regular hs (le_of_eq front.symm)
     (front ▸ fits)
   have safe : d.keyOff < d.stride ∧ d.inBase + d.stride * d.count ≤ s.frontier ∧
@@ -162,11 +140,10 @@ theorem exists_builder_with_keys_framed {R : ℕ} (scan : Code .exact R) (L : �
       ∀ i < d.count, s.mem (d.inBase + d.stride * i + d.keyOff) < d.numKeys := by
     refine ⟨by change 0 < 2; decide, le_of_eq front.symm, front ▸ fits, fun i hi => ?_⟩
     change s.mem (base + 2 * i) < dst
-    rw [row_key hs ⟨i, hi⟩]
-    exact (owner ⟨i, hi⟩).isLt
+    exact (keys ⟨i, hi⟩).1.trans_lt (owner ⟨i, hi⟩).isLt
   obtain ⟨y, hy, hstate, hout, _⟩ :=
     (spec frontier args tmp inj disjoint away separate).2 w d b bb inregs safe ft.validHistory
-  have charge := (framedTriple_iff_realization.mp ft).2.1
+  obtain ⟨_, charge, _⟩ := framedTriple_iff_realization.mp ft
   change memoryCost (countingSortProg d) s ≤ 10 * src + 3 * dst + 2 at charge
   have time : ExecWithin w sorting b y (C * (10 * src + 3 * dst + 3)) :=
     hy.mono (Nat.mul_le_mul_left _ (show memoryCost (countingSortProg d) s + 0 + 1 ≤
@@ -181,11 +158,12 @@ theorem exists_builder_with_keys_framed {R : ℕ} (scan : Code .exact R) (L : �
   have ym : y.mem = final.mem := congrArg Memory.State.mem hstate
   have cost : L * src + 2 + (2 + C * (10 * src + 3 * dst + 3)) ≤
       (L + 4 + 10 * C) * (src + dst + 1) := by
-    have overhead : L * src + 4 ≤ (L + 4) * (src + dst + 1) := by
-      nlinarith only [Nat.zero_le (L * dst), Nat.zero_le L, Nat.zero_le dst, Nat.zero_le src]
-    have sortingCost := Nat.mul_le_mul_left C
-      (show 10 * src + 3 * dst + 3 ≤ 10 * (src + dst + 1) by omega)
-    nlinarith only [overhead, sortingCost]
+    have scanCost := Nat.mul_le_mul_left L (show src ≤ src + dst + 1 by omega)
+    have sortingCost : C * (10 * src + 3 * dst + 3) ≤ 10 * C * (src + dst + 1) := by
+      rw [Nat.mul_comm 10 C, Nat.mul_assoc]
+      exact Nat.mul_le_mul_left C (by omega)
+    rw [Nat.add_mul, Nat.add_mul L]
+    omega
   refine ⟨y, (ha.seq (reserveRun.seq time)).mono cost, ofinal,
     yfront.trans finalFront, ?_, ?_, ?_⟩
   · intro z hz
@@ -199,7 +177,7 @@ theorem exists_builder_with_keys_framed {R : ℕ} (scan : Code .exact R) (L : �
   · intro i
     rw [ym]
     have before : base + 2 * i.val < s.frontier := by rw [front]; have := i.isLt; omega
-    exact (ft.modifies.mem_eq_of_not_mem before (by simp)).trans (row_key hs i)
+    exact (ft.modifies.mem_eq_of_not_mem before (by simp)).trans (keys i).1
   · intro v h
     rw [ym, outputEq]
     exact read v h
