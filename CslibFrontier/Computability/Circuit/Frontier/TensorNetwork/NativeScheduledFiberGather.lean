@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedFiberGather
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinarySelectedFiberCharge
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedFiberGather
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOwnerSchedule
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinarySelectedFiberCharge
 
 /-!
 # Gather one selected shrinking term from the recursive mask arena
@@ -150,7 +147,7 @@ theorem exec {w start oldWidth U W raw slots deps pointers bank rawChoice final 
       whole.Masks terminal arena y.mem ∧
       ∀ a, (floor(hidden siteV,bits)) ≤ a → a < bank → y.mem a = mem a := by
   have present : NativePreparedFiberMetadata.Inputs step N term (tail.owns terminal) source mem :=
-    ⟨graph, by rw [maskAt]; exact (arenaMask.suffix visit).2.owns⟩
+    ⟨graph, maskAt.symm ▸ ((arenaMask.suffix visit).suffix (.earlier _ .here)).owns⟩
   obtain ⟨charge, y, run, bitsAt, offsets, extentAt, frame⟩ := NativePreparedFiberGather.exec
     step N term S grid v (tail.owns terminal)
     T G source C Pcopy h bits mem present fiberBefore rawBefore guess childInput oldAt childAt

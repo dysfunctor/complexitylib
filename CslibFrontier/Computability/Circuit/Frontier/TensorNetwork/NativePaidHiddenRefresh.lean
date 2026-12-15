@@ -9,10 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePaidHiddenAppend
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryBlockRefreshCoverage
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryBlockRefreshCoverage
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRecordAddresses
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOwnerSchedule
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOwnerScheduleStep
 
 /-! # Chronological hidden choices across a weighted block refresh -/
 
@@ -49,10 +45,8 @@ omit [Fintype D] in
 of the charged refresh's numbered path. -/
 theorem refreshPrefix_owns (u : NumberedPosition (beforeRefresh js n) (port + suffix)) :
     tail.owns terminal (Restored u) ↔ (Before).owns terminal u := by
-  change tail.owner (positionNumber _ _ (Restored u)) = terminal ↔
-    tail.owner (positionNumber _ _
-      (Restored ((positionNumber _ _).symm (positionNumber _ _ u)))) = terminal
-  rw [Equiv.symm_apply_apply]
+  simp only [NativeOwnerSchedule.Path.owns, NativeOwnerSchedule.Path.owner_cons,
+    Step.owner_refresh, Function.comp_apply, Equiv.symm_apply_apply]
 
 /-- The actual weighted block evaluator appends precisely the charged hidden half-wires
 of the retained refresh. Previous choices are indexed by the actual pre-refresh path. -/
@@ -191,8 +185,10 @@ noncomputable def terminalRefreshHiddenEquiv :
       (((u : {u // (LastBefore).owns Ordinal u}) → prior.Hidden u.val) ×
         FiberHalfChoice history.middle middle ports hn nl slots LastPath Ordinal) :=
   letI : Unique {v // (LastPath).owns Ordinal v} :=
-    ⟨⟨⟨vertex, rfl⟩⟩, fun u =>
-      Subtype.ext ((positionNumber (beforeRefresh js n * 2 ^ port) suffix).injective u.property)⟩
+    ⟨⟨⟨vertex, by simp [NativeOwnerSchedule.Path.owns, NativeOwnerSchedule.Path.owner_nil]⟩⟩,
+      fun u => Subtype.ext ((positionNumber (beforeRefresh js n * 2 ^ port) suffix).injective
+        (by simpa only [NativeOwnerSchedule.Path.owns, NativeOwnerSchedule.Path.owner_nil, id_eq]
+          using u.property))⟩
   (Equiv.piUnique (fun v : {v // (LastPath).owns Ordinal v} => (Joined).Hidden v.val)).symm.trans
     (history.appendRefreshHiddenEquiv old term prior LastPath Ordinal)
 

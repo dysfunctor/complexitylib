@@ -49,6 +49,20 @@ def owner : Step old new → Fin old → Fin new
     fun i => positionNumber (n * 2 ^ p) r
       (RefreshNumbering.vertices A ports hn nl slots ((positionNumber n (p + r)).symm i))
 
+/-- A shrinking step sends each physical position to the owner in its placement row. -/
+theorem owner_shrink {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
+    {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B) (rows : ℕ) :
+    (shrink step rows).owner = step.ownerKey := by
+  rw [owner]
+
+/-- A refresh step carries the position through the vertex equivalence in numbered order. -/
+theorem owner_refresh {n p r d₀ pad : ℕ} {D : Type} (A : Level n (2 ^ p) (p + r))
+    (ports : RotationMap (Fin (2 ^ p)) D) (hn : 2 ≤ 2 ^ p)
+    (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀) :
+    (refresh A ports hn nl slots).owner = fun i => positionNumber (n * 2 ^ p) r
+      (RefreshNumbering.vertices A ports hn nl slots ((positionNumber n (p + r)).symm i)) := by
+  rw [owner]
+
 /-- The immutable placement rows below the mask arena, when the step is shrinking. -/
 def Inputs (step : Step old new) (bound : ℕ) (mem : ℕ → ℕ) : Prop :=
   match step with

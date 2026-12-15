@@ -41,6 +41,15 @@ def owner : {old final : ℕ} → Path old final → Fin old → Fin final
   | _, _, .nil _ => id
   | _, _, .cons step tail => tail.owner ∘ step.owner
 
+/-- At the end of a path every position is its own owner. -/
+theorem owner_nil (size : ℕ) : (nil size).owner = id := by
+  rw [owner]
+
+/-- Ownership along a path composes the first transition with the remaining path. -/
+theorem owner_cons {next : ℕ} (step : Step old next) (tail : Path next final) :
+    (cons step tail).owner = tail.owner ∘ step.owner := by
+  rw [owner]
+
 /-- Number of public argument rows after the terminal seed. -/
 def length : {old final : ℕ} → Path old final → ℕ
   | _, _, .nil _ => 0
@@ -251,6 +260,23 @@ def initial (path : Path old final) (v : Fin final) (rowBase base : ℕ) (mem : 
 /-- Terminal seeding, the exact sum of step clocks, row loads and the final loop exit. -/
 def ticks (path : Path old final) : ℕ :=
   (12 * final + 2) + (path.work + 73 * path.length + 2)
+
+/-- Every stored mask position costs at most 32 ticks. Each step needs at most four more
+ticks and 73 ticks to load its row, besides the four initialization and exit ticks. -/
+theorem ticks_le (path : Path old final) :
+    path.ticks ≤ 32 * path.space + 77 * path.length + 4 := by
+  induction path with
+  | nil =>
+    simp only [ticks, work, space, length]
+    omega
+  | @cons n m t step tail ih =>
+    have head : step.ticks ≤ 32 * n + 4 := by
+      cases step with
+      | shrink => exact le_rfl
+      | refresh => exact Nat.add_le_add_right (Nat.mul_le_mul_right _ (by decide : 25 ≤ 32)) 4
+    unfold ticks at ih ⊢
+    simp only [work, space, length, Nat.mul_add]
+    omega
 
 private theorem terminal_space (path : Path old final) : final ≤ path.space := by
   induction path with
