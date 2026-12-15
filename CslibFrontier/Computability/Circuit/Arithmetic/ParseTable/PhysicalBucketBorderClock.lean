@@ -63,6 +63,24 @@ theorem programRawFrame_length_le {h low r k w t : ℕ} (head : Fin 1936 → ℕ
     inputBase + 6 * D + 4 * p.length
   omega
 
+private theorem rawFrame_request_length_le {ports f c ext hidden m T : ℕ} (head suffix : List ℕ)
+    (D : PacketRefs ports f c ext hidden) (pub : BitString ext) (guess : BitString hidden)
+    (hHead : InputFits m head) (hSuffix : InputFits m suffix) :
+    let frame := ({ rawFrame head D pub with claim := suffix }, List.ofFn guess)
+    let cap := m + ext + hidden
+    (requestEncoding (m, T, frame)).length ≤
+      2 * (m + T + ext) + hidden + 2 * ((head.length + suffix.length) * (4 * cap + 2)) +
+        364 * cap + 407 := by
+  intro frame cap
+  have len : (framedInput frame).length ≤
+      2 * ext + hidden + 2 * ((head.length + suffix.length) * (4 * cap + 2)) +
+        364 * cap + 405 :=
+    rawFrame_encoding_length_le head suffix D pub guess hHead hSuffix
+  have hTime : (encNat T).length ≤ T :=
+    length_encNat_le_of_lt_two_pow Nat.lt_two_pow_self
+  simp only [requestEncoding, length_encProd, encUnary_apply, List.length_replicate]
+  omega
+
 /-- The binary request uses the actual clipped exterior bits and the supplied ordered
 hidden arc words. Its numerical header and appended table contribute a separate
 term. -/
@@ -79,18 +97,53 @@ theorem programRawFrame_request_length_le {h low r k w m T : ℕ} (head : Fin 19
     (requestEncoding (m, T, frame)).length ≤
       2 * (m + T + pub) + hidden + 2 * ((1936 + 4 * p.length) * (4 * cap + 2)) +
         364 * cap + 407 := by
-  intro frame pub hidden cap
-  have len : (framedInput frame).length ≤
-      2 * pub + hidden + 2 * ((1936 + 4 * p.length) * (4 * cap + 2)) + 364 * cap + 405 := by
-    simpa only [frame, programRawFrame, cap, pub, hidden, List.length_ofFn,
-      ProgramTape.words_length] using
-      rawFrame_encoding_length_le (List.ofFn head) (ProgramTape.words p)
-        (packetRefs (ports := inputPortSize h low r k w) v arcs covers)
-        (publicTape start slice) (arcTape arcs bits) hHead hClaim
-  have hTime : (encNat T).length ≤ T :=
-    length_encNat_le_of_lt_two_pow Nat.lt_two_pow_self
-  simp only [requestEncoding, length_encProd, encUnary_apply, List.length_replicate]
-  omega
+  simpa only [programRawFrame, List.length_ofFn, ProgramTape.words_length] using
+    rawFrame_request_length_le (T := T) (List.ofFn head) (ProgramTape.words p)
+      (packetRefs (ports := inputPortSize h low r k w) v arcs covers)
+      (publicTape start slice) (arcTape arcs bits) hHead hClaim
+
+/-- Packing bounds the metadata and public bits independently of the source of the four ports.
+A separate bound on the hidden tape is only needed when it exceeds four port widths. -/
+theorem packet_preparation_of_footprint {ports f c hidden r m n T : ℕ}
+    (head : Fin 1936 → ℕ) (p : List (Jobs.Instruction .exact r))
+    (D : PacketRefs ports f c (f + c) hidden) (pub : BitString (f + c)) (guess : BitString hidden) :
+    let frame := ({ rawFrame (List.ofFn head) D pub with claim := ProgramTape.words p },
+      List.ofFn guess)
+    (frameWords frame).length + 1 = inputBase + 4 * ports + f + c + 4 * p.length →
+    16 ≤ n → m + 1 ≤ n → T ≤ n ^ 2 → (frameWords frame).length + 1 ≤ n ^ 2 →
+    Fits m ((frameWords frame).length + 1) → (∀ i, Fits m (head i)) →
+    (∀ ins ∈ p, FitsFields m (fields (some ins))) → (hidden ≤ n ^ 2 ∨ hidden ≤ 4 * ports) →
+    4 * (requestEncoding (m, T, frame)).length + frameCost frame ≤ n ^ 18 := by
+  intro frame len hn hm hT hCells hEnd hRegs hFields hHidden
+  unfold inputBase at len
+  have hHead : InputFits m (List.ofFn head) := by
+    refine ⟨hEnd.of_le ?_, fun a ha => ?_⟩
+    · rw [List.length_ofFn]
+      omega
+    · obtain ⟨i, rfl⟩ := List.mem_ofFn.mp ha
+      exact hRegs i
+  have hClaim := ProgramTape.words_fit p (hEnd.of_le (by omega)) hFields
+  let cap := m + (f + c) + hidden
+  have hRequest : (requestEncoding (m, T, frame)).length ≤
+      2 * (m + T + (f + c)) + hidden + 2 * ((1936 + 4 * p.length) * (4 * cap + 2)) +
+        364 * cap + 407 := by
+    simpa only [frame, cap, List.length_ofFn, ProgramTape.words_length] using
+      rawFrame_request_length_le (T := T) (List.ofFn head) (ProgramTape.words p)
+        D pub guess hHead hClaim
+  have hn2 : n ≤ n ^ 2 := le_self_pow₀ (by omega) (by decide)
+  have hCap : cap ≤ 3 * n ^ 2 := by dsimp only [cap]; omega
+  have hMeta : (1936 + 4 * p.length) * (4 * cap + 2) ≤ 14 * n ^ 4 := calc
+    _ ≤ n ^ 2 * (14 * n ^ 2) := Nat.mul_le_mul (by omega) (by omega)
+    _ = _ := by rw [Nat.mul_left_comm, ← Nat.pow_add]
+  have h24 : n ^ 2 ≤ n ^ 4 := Nat.pow_le_pow_right (by omega) (by decide)
+  have hn4 : 1 ≤ n ^ 4 := Nat.one_le_pow _ _ (by omega)
+  apply request_preparation_bound frame
+    (rawFrame_cost_le (List.ofFn head) (ProgramTape.words p) D pub guess) hn
+  calc
+    _ ≤ 2000 * n ^ 4 := by omega
+    _ ≤ n ^ 12 * n ^ 4 :=
+      Nat.mul_le_mul_right _ ((by decide : 2000 ≤ 16 ^ 12).trans (Nat.pow_le_pow_left hn _))
+    _ = _ := by rw [← Nat.pow_add]
 
 /-- The honest request meets the preparation budget when its packed words, clock, and
 hidden tape are quadratic. With four incident arc words the hidden-tape bound follows
@@ -108,45 +161,11 @@ theorem programRawFrame_preparation_of_footprint {h low r k w m n T : ℕ}
     (arcs.length * inputPortSize h low r k w ≤ n ^ 2 ∨ arcs.length ≤ 4) →
     4 * (requestEncoding (m, T, frame)).length + frameCost frame ≤ n ^ 18 := by
   intro frame hn hm hT hCells hEnd hRegs hFields hArcs
-  let pub := (r + 2) * k + (w + 1) + slice.length * w
-  let D := inputPortSize h low r k w
-  let hidden := arcs.length * D
-  let cap := m + pub + hidden
-  have len : (frameWords frame).length + 1 = 1937 + 4 * D + pub + 4 * p.length := by
-    rw [programRawFrame_length head v arcs covers start slice p bits]
-    dsimp only [inputBase, inputFixed, inputClip, D, pub]
-    omega
-  have hHeadLength : Fits m 1936 := hEnd.of_le (by omega)
-  have hHead : InputFits m (List.ofFn head) := by
-    refine ⟨by simpa only [List.length_ofFn] using hHeadLength, fun a ha => ?_⟩
-    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp ha
-    exact hRegs i
-  have hClaim := ProgramTape.words_fit p (hEnd.of_le (by omega)) hFields
-  have hRequest :
-      (requestEncoding (m, T, frame)).length ≤
-        2 * (m + T + pub) + hidden + 2 * ((1936 + 4 * p.length) * (4 * cap + 2)) +
-          364 * cap + 407 :=
-    programRawFrame_request_length_le head v arcs covers start slice p bits hHead hClaim
-  have hiddenBound : hidden ≤ n ^ 2 := by
-    rcases hArcs with hArcs | hArcs
-    · exact hArcs
-    · exact (Nat.mul_le_mul_right D hArcs).trans (by omega)
-  have hn2 : n ≤ n ^ 2 := le_self_pow₀ (by omega) (by decide)
-  have hCap : cap ≤ 3 * n ^ 2 := by dsimp only [cap]; omega
-  have hMeta : (1936 + 4 * p.length) * (4 * cap + 2) ≤ 14 * n ^ 4 := by
-    calc
-      _ ≤ n ^ 2 * (14 * n ^ 2) :=
-        Nat.mul_le_mul (by omega) (by omega)
-      _ = _ := by ring
-  have h24 : n ^ 2 ≤ n ^ 4 := Nat.pow_le_pow_right (by omega) (by decide)
-  have hn4 : 1 ≤ n ^ 4 := Nat.one_le_pow _ _ (by omega)
-  apply programRawFrame_preparation_bound head v arcs covers start slice p bits hn
-  change (requestEncoding (m, T, frame)).length ≤ n ^ 16
-  calc
-    _ ≤ 2000 * n ^ 4 := by omega
-    _ ≤ n ^ 12 * n ^ 4 :=
-      Nat.mul_le_mul_right _ ((by decide : 2000 ≤ 16 ^ 12).trans (Nat.pow_le_pow_left hn _))
-    _ = _ := by rw [← Nat.pow_add]
+  exact packet_preparation_of_footprint head p
+    (packetRefs (ports := inputPortSize h low r k w) v arcs covers)
+    (publicTape start slice) (arcTape arcs bits)
+    (programRawFrame_length head v arcs covers start slice p bits)
+    hn hm hT hCells hEnd hRegs hFields (hArcs.imp_right fun h => Nat.mul_le_mul_right _ h)
 
 /-- Twice the simulated word width and sixteen extra bits support the
 exact arithmetic datapath, including all flagged overflow computations. -/

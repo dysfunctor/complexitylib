@@ -44,6 +44,21 @@ theorem exists_serialized_private_machine :
 
 open Layers Clock Chronological.Fetch
 
+/-- A quadratic factor covers the linear frame expansion and the copy of the request. -/
+theorem request_preparation_bound {m T n : ℕ} (frame : RawFrame × List Bool)
+    (hCost : frameCost frame ≤ 120 * ((framedInput frame).length + 1))
+    (hn : 16 ≤ n) (hLength : (requestEncoding (m, T, frame)).length ≤ n ^ 16) :
+    4 * (requestEncoding (m, T, frame)).length + frameCost frame ≤ n ^ 18 := by
+  let length := (requestEncoding (m, T, frame)).length
+  have hFrame : (framedInput frame).length ≤ length := by
+    simp only [length, length_encProd]
+    omega
+  have hPow : 1 ≤ n ^ 16 := Nat.one_le_pow _ _ (by omega)
+  have hSquare : 248 ≤ n ^ 2 := (by decide : 248 ≤ 16 ^ 2).trans (Nat.pow_le_pow_left hn _)
+  calc
+    _ ≤ 248 * n ^ 16 := by omega
+    _ ≤ n ^ 2 * n ^ 16 := Nat.mul_le_mul_right _ hSquare
+    _ = _ := by rw [← Nat.pow_add]
 
 /-- A bound on the actual encoded request length suffices for the preparation
 part of the weighted verifier clock. -/
@@ -55,24 +70,9 @@ theorem programRawFrame_preparation_bound {h low r k w m n T : ℕ} (head : Fin 
       List.ofFn (arcTape arcs bits))
     16 ≤ n → (requestEncoding (m, T, frame)).length ≤ n ^ 16 →
     4 * (requestEncoding (m, T, frame)).length + frameCost frame ≤ n ^ 18 := by
-  intro frame hn hLength
-  let length := (requestEncoding (m, T, frame)).length
-  have hFrame : (framedInput frame).length ≤ length := by
-    simp only [length, length_encProd]
-    omega
-  have hCost : frameCost frame ≤ 120 * ((framedInput frame).length + 1) :=
-    programRawFrame_cost_le head v arcs covers start slice p bits
-  have hf : 4 * length + frameCost frame ≤ 124 * (length + 1) := by omega
-  have hPow : 1 ≤ n ^ 16 := Nat.one_le_pow _ _ (by omega)
-  have hSquare : 248 ≤ n ^ 2 := (by decide : 248 ≤ 16 ^ 2).trans (Nat.pow_le_pow_left hn _)
-  change 4 * length + frameCost frame ≤ n ^ 18
-  calc
-    _ ≤ 124 * (length + 1) := hf
-    _ ≤ 248 * n ^ 16 := by
-      exact (Nat.mul_le_mul_left 124 (show length + 1 ≤ 2 * n ^ 16 by omega)).trans_eq
-        (by ring)
-    _ ≤ n ^ 2 * n ^ 16 := Nat.mul_le_mul_right _ hSquare
-    _ = _ := by rw [← Nat.pow_add]
+  intro frame
+  exact request_preparation_bound frame
+    (programRawFrame_cost_le head v arcs covers start slice p bits)
 
 /-- One private multitape machine evaluates the actual cursor-zero coefficient at the
 prescribed clock on the constructed cut and instruction frame. -/
@@ -122,13 +122,8 @@ theorem exists_weighted_private_machine :
   obtain ⟨y, hRun, _, _, hValue⟩ := serializedInputCode_exec v hv cmp control alu p advice cover
     dense start arcs covers offsetScratch columnScratch eventScratch memoryScratch bits hRoom hEnd'
       hHead hTime hRows hK hW hArith hTwo hSmall hFields
-  have execution :
-      ∃ j ≤ T, Executes m serializedProcessor (.init words) (y.regs inputVerdict) j := by
-    have hT : 3877 + serializedTicks v low t r k w advice.length + 1 = T := by
-      dsimp only [T]
-      omega
-    rw [← hT]
-    exact serializedProcessor_exec words y hRun
+  have execution := serializedProcessor_exec words y hRun
+  rw [Nat.add_right_comm 3877 _ 1] at execution
   obtain ⟨halt, out⟩ := machine n m T frame (y.regs inputVerdict) hThreshold
     (heq.symm ▸ hFits) (heq.symm ▸ execution) hCells hTicks hWidth hSetup
   exact ⟨halt, out.trans (congrArg encNat hValue)⟩

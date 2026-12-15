@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketBorderMachine
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketProgramInput
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketInput
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketDescriptor
 
@@ -122,63 +121,9 @@ theorem historyRawFrame_preparation_of_footprint {h low r k w hidden m n T : ℕ
     (∀ i, Fits m (head i)) → (∀ ins ∈ p, FitsFields m (fields (some ins))) →
     4 * (requestEncoding (m, T, frame)).length + frameCost frame ≤ n ^ 18 := by
   intro frame hn hm hT hHidden hCells hEnd hRegs hFields
-  let pub := (r + 2) * k + (w + 1) + slice.length * w
-  let cap := m + pub + hidden
-  have hLen : (frameWords frame).length + 1 =
-      1937 + 4 * inputPortSize h low r k w + pub + 4 * p.length := by
-    rw [historyRawFrame_length head v start slice p cut tape bits hCut]
-    dsimp only [pub, inputClip, inputFixed, inputBase]
-    omega
-  have hHead : InputFits m (List.ofFn head) := by
-    refine ⟨hEnd.of_le ?_, fun a ha => ?_⟩
-    · rw [List.length_ofFn]
-      omega
-    · obtain ⟨i, rfl⟩ := List.mem_ofFn.mp ha
-      exact hRegs i
-  have hClaim := ProgramTape.words_fit p (hEnd.of_le (by omega)) hFields
-  have hFrame :
-      (framedInput frame).length ≤
-        2 * pub + hidden + 2 * ((1936 + 4 * p.length) * (4 * cap + 2)) + 364 * cap + 405 := by
-    simpa only [frame, historyRawFrame, pub, cap, List.length_ofFn, ProgramTape.words_length] using
-      rawFrame_encoding_length_le (List.ofFn head) (ProgramTape.words p) (historyPacketRefs cut)
-        (publicTape start slice) tape hHead hClaim
-  let length := (requestEncoding (m, T, frame)).length
-  have hNat : (encNat T).length ≤ T := length_encNat_le_of_lt_two_pow Nat.lt_two_pow_self
-  have hRequest : length ≤
-      2 * (m + T + pub) + hidden + 2 * ((1936 + 4 * p.length) * (4 * cap + 2)) +
-        364 * cap + 407 := by
-    simp only [length, length_encProd, encUnary_apply, List.length_replicate]
-    omega
-  have hCap : cap ≤ 3 * n ^ 2 := by
-    have hn2 : n ≤ n ^ 2 := le_self_pow₀ (by omega) (by decide)
-    dsimp only [cap]
-    omega
-  have hMeta : (1936 + 4 * p.length) * (4 * cap + 2) ≤ 14 * n ^ 4 := calc
-    _ ≤ n ^ 2 * (14 * n ^ 2) := Nat.mul_le_mul (by omega) (by omega)
-    _ = _ := by ring
-  have h24 : n ^ 2 ≤ n ^ 4 := Nat.pow_le_pow_right (by omega) (by decide)
-  have hn4 : 1 ≤ n ^ 4 := Nat.one_le_pow _ _ (by omega)
-  have hEncoded : length ≤ n ^ 16 := calc
-    _ ≤ 2000 * n ^ 4 := by omega
-    _ ≤ n ^ 12 * n ^ 4 :=
-      Nat.mul_le_mul_right _ ((by decide : 2000 ≤ 16 ^ 12).trans (Nat.pow_le_pow_left hn _))
-    _ = _ := by rw [← Nat.pow_add]
-  have hFramed : (framedInput frame).length ≤ length := by
-    simp only [length, length_encProd]
-    omega
-  have hCost : frameCost frame ≤ 120 * ((framedInput frame).length + 1) :=
-    historyRawFrame_cost_le head start slice p cut tape
-  have hBound : 4 * length + frameCost frame ≤ 124 * (length + 1) := by omega
-  have hPow : 1 ≤ n ^ 16 := Nat.one_le_pow _ _ (by omega)
-  have hSquare : 248 ≤ n ^ 2 := (by decide : 248 ≤ 16 ^ 2).trans (Nat.pow_le_pow_left hn _)
-  change 4 * length + frameCost frame ≤ n ^ 18
-  calc
-    _ ≤ 124 * (length + 1) := hBound
-    _ ≤ 248 * n ^ 16 := by
-      exact (Nat.mul_le_mul_left 124 (show length + 1 ≤ 2 * n ^ 16 by omega)).trans_eq
-        (by ring)
-    _ ≤ n ^ 2 * n ^ 16 := Nat.mul_le_mul_right _ hSquare
-    _ = _ := by rw [← Nat.pow_add]
+  exact packet_preparation_of_footprint head p (historyPacketRefs cut)
+    (publicTape start slice) tape (historyRawFrame_length head v start slice p cut tape bits hCut)
+    hn hm hT hCells hEnd hRegs hFields (.inl hHidden)
 
 /-- One private binary machine evaluates the exact weighted factor directly on
 the request referencing the supplied history tape. The tape and its matching
@@ -234,13 +179,8 @@ theorem exists_history_private_machine :
   obtain ⟨y, hRun, _, _, hValue⟩ := serializedInputCode_exec v hv cmp control alu p advice cover
     dense start arcs covers offsetScratch columnScratch eventScratch memoryScratch bits hRoom hEnd'
       hHead hTime hRows hK hW hArith hTwo hSmall hFields
-  have execution :
-      ∃ j ≤ T, Executes m serializedProcessor (.init words) (y.regs inputVerdict) j := by
-    have hT : 3877 + serializedTicks v low t r k w advice.length + 1 = T := by
-      dsimp only [T]
-      omega
-    rw [← hT]
-    exact serializedProcessor_exec words y hRun
+  have execution := serializedProcessor_exec words y hRun
+  rw [Nat.add_right_comm 3877 _ 1] at execution
   have hSetup : 4 * (requestEncoding (m, T, frame)).length + frameCost frame ≤ n ^ 18 :=
     historyRawFrame_preparation_of_footprint head v start slice p cut history bits hCut
       h16 hWidth hTicks hHistory hCells hEnd hHead hFields
