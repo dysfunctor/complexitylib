@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.LinkerWords.Continuation
 public import CslibFrontier.Computability.WordRAM.Trace.VerifierDiagram
 import all CslibFrontier.Computability.WordRAM.Trace.LinkerWords
-import all CslibFrontier.Computability.WordRAM.Trace.LinkerWords.Continuation
 
 /-!
 # Self-linked exterior sites in the native linker

@@ -57,7 +57,7 @@ theorem linkedInput_bounded {r p n links w : ℕ} (src base : ℕ) (x : Data r)
 
 /-- A suffix only needs the memory law of the linker, a way to recover its bits,
 and agreement on the cells protected by the suffix. -/
-private theorem linked_exec_of_install {n links r : ℕ} {P₀ : Data 10 → Prop}
+theorem linked_exec_of_install {n links r : ℕ} {P₀ : Data 10 → Prop}
     (tail : Code .exact r) (out : Fin r) (w src base T R depth : ℕ) (x : Data r)
     (ν : BitString links → PMF Bool) (protect : ℕ → Prop)
     (frame : BitString links → ℕ → ℕ) (hinj : Function.Injective frame)
@@ -154,7 +154,10 @@ theorem completed_assignment_count {p n links : ℕ} (D : Diagram p n links)
   rw [sum_replay _ _ _ _ hb, sum_map_eq_count]
   exact_mod_cast hh
 
-private theorem count_of_install {α : Type} [Fintype α] [Nonempty α] {n links r : ℕ}
+/-- When the linker installs each bit assignment into a distinct memory state and the
+suffix samples a uniform witness, the completed paths with a given verdict count exactly
+the assignment and witness pairs producing that verdict. -/
+theorem count_of_install {α : Type} [Fintype α] [Nonempty α] {n links r : ℕ}
     {P₀ : Data 10 → Prop} (tail : Code .exact r) (out : Fin r) (w src base T R depth clock : ℕ)
     (x : Data r) (accept : BitString links → α → Bool) (hcard : Fintype.card α = 2 ^ depth)
     (frame : BitString links → ℕ → ℕ) (hinj : Function.Injective frame)
