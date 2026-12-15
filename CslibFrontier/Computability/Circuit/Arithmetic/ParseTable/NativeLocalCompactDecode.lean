@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalDecodePolyTime
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalOwnersRoot
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 
 /-!
 # Compact local recipe decoding without width-indexed tables
@@ -54,33 +55,18 @@ open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime Universal
 def listMax (xs : List ℕ) : ℕ :=
   xs.foldl max 0
 
-theorem listMax_le_of_forall {xs : List ℕ} {b : ℕ} (h : ∀ x ∈ xs, x ≤ b) : listMax xs ≤ b := by
-  have go : ∀ (acc : ℕ) (l : List ℕ), acc ≤ b → (∀ x ∈ l, x ≤ b) → l.foldl max acc ≤ b := by
-    intro acc l hacc hl
-    induction l generalizing acc with
-    | nil => exact hacc
-    | cons a l ih =>
-      exact ih (max acc a) (max_le hacc (hl a List.mem_cons_self))
-        fun x hx => hl x (List.mem_cons_of_mem a hx)
-  exact go 0 xs (Nat.zero_le b) h
+theorem listMax_le_of_forall {xs : List ℕ} {b : ℕ} (h : ∀ x ∈ xs, x ≤ b) : listMax xs ≤ b :=
+  (List.max_le_iff (List.cons_ne_nil 0 xs)).mpr (List.forall_mem_cons.mpr ⟨Nat.zero_le b, h⟩)
 
 /-- Polynomial-time binary maximum of two naturals. -/
 theorem binary_max : ComputableInPolyTime (fun p : ℕ × ℕ => max p.1 p.2)
-    (encProd encNat encNat) encNat := by
-  have h := binary_le.ite (snd encNat encNat) (fst encNat encNat)
-  convert h using 1
-  funext ⟨a, b⟩
-  by_cases hab : a ≤ b <;> simp [hab]
-  omega
+    (encProd encNat encNat) encNat :=
+  ComputableInPolyTime.binary_max' (fst encNat encNat) (snd encNat encNat)
 
 /-- Polynomial-time binary minimum of two naturals. -/
 theorem binary_min : ComputableInPolyTime (fun p : ℕ × ℕ => min p.1 p.2)
-    (encProd encNat encNat) encNat := by
-  have h := binary_le.ite (fst encNat encNat) (snd encNat encNat)
-  convert h using 1
-  funext ⟨a, b⟩
-  by_cases hab : a ≤ b <;> simp [hab]
-  omega
+    (encProd encNat encNat) encNat :=
+  ComputableInPolyTime.binary_min' (fst encNat encNat) (snd encNat encNat)
 
 /-- Binary minimum of two computed binary naturals. -/
 theorem binary_min' {γ : Type} {encIn : γ ↪ List Bool} {f g : γ → ℕ}
@@ -90,40 +76,14 @@ theorem binary_min' {γ : Type} {encIn : γ ↪ List Bool} {f g : γ → ℕ}
 
 /-- Maximum of a list of binary naturals is polynomial-time. -/
 theorem computableInPolyTime_listMax :
-    ComputableInPolyTime listMax (encList encNat) encNat := by
-  have h := foldl' (encA := encNat) (encL := encList encNat) (encB := encNat)
+    ComputableInPolyTime listMax (encList encNat) encNat :=
+  foldl' (encA := encNat) (encL := encList encNat) (encB := encNat)
     (list := id) (init := fun _ => 0) (step := max) id' (const 0) binary_max
     (B := fun l => (encList encNat l).length) .self (fun l i _ => by
-      have hmax : (l.take i).foldl max 0 ≤ (l.take i).sum := by
-        have go : ∀ (acc : ℕ) (xs : List ℕ), xs.foldl max acc ≤ acc + xs.sum := by
-          intro acc xs
-          induction xs generalizing acc with
-          | nil => simp
-          | cons a xs ih =>
-            refine (ih (max acc a)).trans ?_
-            simp only [List.sum_cons]
-            omega
-        simpa using go 0 (l.take i)
-      have hle : ∀ x ∈ l.take i, x.size ≤ (encList encNat l).length := fun x hx => by
-        have hmem := List.mem_of_mem_take hx
-        have h1 := length_le_encList_of_mem encNat hmem
-        simpa only [encNat_apply, Nat.size_eq_bits_len] using h1
-      have hbd : ∀ x ∈ l.take i, x < 2 ^ (encList encNat l).length := fun x hx =>
-        Nat.size_le.mp (hle x hx)
-      have hstep : ∀ (acc : ℕ) (xs : List ℕ), acc < 2 ^ (encList encNat l).length →
-          (∀ x ∈ xs, x < 2 ^ (encList encNat l).length) →
-          xs.foldl max acc < 2 ^ (encList encNat l).length := by
-        intro acc xs hacc hxs
-        induction xs generalizing acc with
-        | nil => exact hacc
-        | cons a xs ih =>
-          exact ih (max acc a) (max_lt hacc (hxs a List.mem_cons_self))
-            fun x hx => hxs x (List.mem_cons_of_mem a hx)
-      have hlt := hstep 0 (l.take i) (Nat.two_pow_pos _) hbd
-      simp only [id_eq, encNat_apply]
-      rw [Nat.size_eq_bits_len]
-      exact Nat.size_le.mpr hlt)
-  exact h
+      have mem : (l.take i).foldl max 0 ∈ 0 :: l.take i := List.max_mem (List.cons_ne_nil _ _)
+      rcases List.mem_cons.mp mem with zero | inside
+      · simp [zero]
+      · exact length_le_encList_of_mem encNat (List.mem_of_mem_take inside))
 
 /-- `List.dedup` computed by folding over the reversed list. -/
 theorem dedup_eq_foldl_reverse {α : Type} [BEq α] [LawfulBEq α] [DecidableEq α] (xs : List α) :

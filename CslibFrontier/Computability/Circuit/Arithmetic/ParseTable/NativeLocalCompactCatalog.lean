@@ -56,11 +56,8 @@ open SixPartyLayout
 /-- `listMax` over a list equals `0` on `[]` and commutes with `cons`. -/
 theorem listMax_foldl_eq (acc : ℕ) (xs : List ℕ) :
     xs.foldl max acc = max acc (listMax xs) := by
-  induction xs generalizing acc with
-  | nil => simp [listMax]
-  | cons a xs ih =>
-    simp only [listMax, List.foldl_cons, Nat.zero_max]
-    rw [ih (max acc a), ih a, max_assoc]
+  simpa only [listMax, Nat.max_zero] using
+    List.foldl_assoc (op := max) (l := xs) (a₁ := acc) (a₂ := 0)
 
 @[simp] theorem listMax_cons (a : ℕ) (xs : List ℕ) :
     listMax (a :: xs) = max a (listMax xs) := by
@@ -68,18 +65,11 @@ theorem listMax_foldl_eq (acc : ℕ) (xs : List ℕ) :
 
 theorem listMax_append (xs ys : List ℕ) :
     listMax (xs ++ ys) = max (listMax xs) (listMax ys) := by
-  induction xs with
-  | nil => simp [listMax]
-  | cons a xs ih => simp [ih, max_assoc]
+  rw [listMax, List.foldl_append, listMax_foldl_eq]
+  rfl
 
-theorem le_listMax_of_mem {xs : List ℕ} {x : ℕ} (hx : x ∈ xs) : x ≤ listMax xs := by
-  induction xs with
-  | nil => simp at hx
-  | cons a xs ih =>
-    rw [listMax_cons]
-    rcases List.mem_cons.mp hx with rfl | hx'
-    · exact le_max_left ..
-    · exact (ih hx').trans (le_max_right ..)
+theorem le_listMax_of_mem {xs : List ℕ} {x : ℕ} (hx : x ∈ xs) : x ≤ listMax xs :=
+  List.le_max_of_mem (List.mem_cons_of_mem 0 hx)
 
 /-- `listMax` over a complete enumeration of a finite type equals `Finset.univ.sup`. -/
 theorem listMax_map_eq_sup {α : Type*} [Fintype α] {l : List α} (hl : ∀ a : α, a ∈ l)

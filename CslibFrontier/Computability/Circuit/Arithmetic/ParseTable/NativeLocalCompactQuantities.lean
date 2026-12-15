@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalCompactCatalog
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkFieldBounds
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkOldWireKernel
 
 /-!
 # Compiling halo quantities and terminal departure widths into `CompactReg`
@@ -50,46 +48,42 @@ open NativeOwnerSchedule PlacementTable.NativeBlock BlockTables
 def maxStageDeg (port : ℕ) (js : List ℕ) : ℕ :=
   js.foldl (fun acc j => max acc (quarter (2 ^ j) + 2 ^ j)) (quarter (2 ^ port) + 2 ^ port)
 
+private theorem maxStageDeg_eq (port : ℕ) (js : List ℕ) :
+    maxStageDeg port js =
+      max (quarter (2 ^ port) + 2 ^ port) (listMax (js.map fun j => quarter (2 ^ j) + 2 ^ j)) := by
+  rw [← listMax_foldl_eq, List.foldl_map]
+  rfl
+
+private theorem maxStageDeg_cons (port j : ℕ) (js : List ℕ) :
+    maxStageDeg port (j :: js) = max (quarter (2 ^ j) + 2 ^ j) (maxStageDeg port js) := by
+  rw [maxStageDeg_eq, maxStageDeg_eq, List.map_cons, listMax_cons, max_left_comm]
+
 theorem pow_port_le_maxStageDeg (port : ℕ) (js : List ℕ) :
     2 ^ port ≤ maxStageDeg port js := by
-  have go : ∀ (acc : ℕ) (l : List ℕ),
-      acc ≤ l.foldl (fun a j => max a (quarter (2 ^ j) + 2 ^ j)) acc := by
-    intro acc l
-    induction l generalizing acc with
-    | nil => exact le_rfl
-    | cons j l ih => exact (le_max_left acc _).trans (ih _)
-  exact (Nat.le_add_left _ _).trans (go _ js)
+  rw [maxStageDeg_eq]
+  exact (Nat.le_add_left _ _).trans (le_max_left ..)
 
 theorem quarter_head_le_maxStageDeg (port j : ℕ) (js : List ℕ) :
     quarter (2 ^ j) ≤ maxStageDeg port (j :: js) := by
-  have go : ∀ (acc : ℕ) (l : List ℕ),
-      acc ≤ l.foldl (fun a k => max a (quarter (2 ^ k) + 2 ^ k)) acc := by
-    intro acc l
-    induction l generalizing acc with
-    | nil => exact le_rfl
-    | cons k l ih => exact (le_max_left acc _).trans (ih _)
-  exact (Nat.le_add_right _ _).trans ((le_max_right _ _).trans (go _ js))
+  rw [maxStageDeg_cons]
+  exact (Nat.le_add_right _ _).trans (le_max_left ..)
 
 theorem pow_head_le_maxStageDeg (port j : ℕ) (js : List ℕ) :
     2 ^ j ≤ maxStageDeg port (j :: js) := by
-  have go : ∀ (acc : ℕ) (l : List ℕ),
-      acc ≤ l.foldl (fun a k => max a (quarter (2 ^ k) + 2 ^ k)) acc := by
-    intro acc l
-    induction l generalizing acc with
-    | nil => exact le_rfl
-    | cons k l ih => exact (le_max_left acc _).trans (ih _)
-  exact (Nat.le_add_left _ _).trans ((le_max_right _ _).trans (go _ js))
+  rw [maxStageDeg_cons]
+  exact (Nat.le_add_left _ _).trans (le_max_left ..)
 
 theorem maxStageDeg_tail_le (port j : ℕ) (js : List ℕ) :
     maxStageDeg port js ≤ maxStageDeg port (j :: js) := by
-  have go : ∀ (a b : ℕ) (l : List ℕ), a ≤ b →
-      l.foldl (fun acc k => max acc (quarter (2 ^ k) + 2 ^ k)) a ≤
-      l.foldl (fun acc k => max acc (quarter (2 ^ k) + 2 ^ k)) b := by
-    intro a b l hab
-    induction l generalizing a b with
-    | nil => exact hab
-    | cons k l ih => exact ih _ _ (max_le_max_right _ hab)
-  exact go _ _ js (le_max_left ..)
+  rw [maxStageDeg_cons]
+  exact le_max_right ..
+
+private theorem widthNum_le {K : Type} {n d r W : ℕ} {A : Level n d r} {N : A.Network K}
+    (hW : ∀ a, N.width a ≤ W) (a : ℕ) : widthNum N a ≤ W := by
+  unfold widthNum
+  cases decodeArc n d r a with
+  | none => exact Nat.zero_le _
+  | some arc => exact hW arc
 
 /-- Stage width bound across a shrinking history: each step multiplies `W + 1` by
 `S.fieldFactor + 1`. -/
@@ -104,56 +98,25 @@ theorem NativeOwnerSchedule.SelectedShrinks.widthAt_add_one_le {K : Type} [Field
       sel.widthAt s a + 1 ≤ (S.fieldFactor + 1) ^ js.length * (W + 1)
   | [], _, _, _, _, N, _, _, .nil .., W, hW, s, a => by
     simp only [SelectedShrinks.widthAt, List.length_nil, pow_zero, one_mul]
-    split_ifs
-    · unfold widthNum
-      cases decodeArc _ _ _ a with
-      | none => simp
-      | some arc => simp [Nat.succ_le_succ (hW arc)]
-    · omega
+    apply Nat.succ_le_succ
+    split
+    · exact widthNum_le hW a
+    · exact Nat.zero_le _
   | j :: js, n, A, C, _, N, M, words,
       .cons (step := step) term order layout grid stored later, W, hW, s, a => by
-    have hstep : ∀ arc, (step.outputNumbering.network term.network).width arc ≤
-        (W + 1) * S.fieldFactor := by
-      intro arc
-      change step.geometry.paddedWidth term.width (step.outputNumbering.edges.symm arc) ≤ _
-      have htw : term.width = fun m => (grid.choice m).width := funext grid.width_eq
-      rw [htw]
-      exact S.paddedField_le term.order (step.inputNetwork N).width
-        (fun d => hW _) step.layout grid.direction grid.choice (step.outputNumbering.edges.symm arc)
-    have hpos : 1 ≤ (S.fieldFactor + 1) * (W + 1) :=
-      Nat.mul_pos (Nat.succ_pos S.fieldFactor) (Nat.succ_pos W)
-    have hW1 : ∀ arc, (step.outputNumbering.network term.network).width arc ≤
-        (S.fieldFactor + 1) * (W + 1) - 1 := by
-      intro arc
-      have h1 := hstep arc
-      have h2 : (W + 1) * S.fieldFactor + (W + 1) = (S.fieldFactor + 1) * (W + 1) := by ring
-      omega
     rcases s with _ | s
-    · change widthNum N a + 1 ≤ _
-      have h0 : widthNum N a + 1 ≤ W + 1 := by
-        unfold widthNum
-        cases decodeArc _ _ _ a with
-        | none => simp
-        | some arc =>
-          simp only [Option.map_some, Option.getD_some]
-          exact Nat.succ_le_succ (hW arc)
-      have hpow : 1 ≤ (S.fieldFactor + 1) ^ (j :: js).length := Nat.one_le_pow _ _ (by omega)
-      calc widthNum N a + 1 ≤ W + 1 := h0
-        _ = 1 * (W + 1) := (one_mul _).symm
-        _ ≤ (S.fieldFactor + 1) ^ (j :: js).length * (W + 1) := Nat.mul_le_mul_right _ hpow
-    · change later.widthAt s a + 1 ≤ (S.fieldFactor + 1) ^ (js.length + 1) * (W + 1)
-      have ih := widthAt_add_one_le later hW1 s a
-      rw [Nat.sub_add_cancel hpos] at ih
-      calc later.widthAt s a + 1
-          ≤ (S.fieldFactor + 1) ^ js.length * ((S.fieldFactor + 1) * (W + 1)) := ih
-        _ = (S.fieldFactor + 1) ^ (js.length + 1) * (W + 1) := by ring
+    · exact (Nat.succ_le_succ (widthNum_le hW a)).trans
+        (Nat.le_mul_of_pos_left _ (Nat.pow_pos (Nat.succ_pos _)))
+    have hstep := PlacementTable.NativeGraphAdmission.selected_output_le step N term grid hW
+    refine (widthAt_add_one_le later hstep s a).trans ?_
+    rw [List.length_cons, pow_succ, Nat.mul_assoc]
+    apply Nat.mul_le_mul_left
+    rw [Nat.add_mul S.fieldFactor 1, Nat.one_mul, Nat.mul_comm S.fieldFactor]
+    exact Nat.add_le_add_left (Nat.succ_pos W) _
 
 theorem BlockTables.fieldGrowth_pos {K D : Type} [Field K] [Fintype D]
-    (T : BlockTables K D) : 1 ≤ T.fieldGrowth := by
-  unfold BlockTables.fieldGrowth
-  have h1 : 1 ≤ T.portFieldFactor + 1 := Nat.succ_pos _
-  have h2 : 1 ≤ (T.grid.fieldFactor + 1) ^ T.degrees.length := Nat.one_le_pow _ _ (Nat.succ_pos _)
-  exact Nat.one_le_iff_ne_zero.mpr (Nat.mul_ne_zero (by omega) (by omega))
+    (T : BlockTables K D) : 1 ≤ T.fieldGrowth :=
+  Nat.mul_pos (Nat.succ_pos _) (Nat.pow_pos (Nat.succ_pos _))
 
 /-- Every stage width in a selected iteration is bounded by `B.fieldGrowth ^ k * (W + 1)`. -/
 theorem NativeOwnerSchedule.SelectedBlocks.widthAt_add_one_le {K D : Type} [Field K] [Fintype D]
@@ -166,35 +129,23 @@ theorem NativeOwnerSchedule.SelectedBlocks.widthAt_add_one_le {K D : Type} [Fiel
       sel.widthAt b s a + 1 ≤ B.fieldGrowth ^ k * (W + 1)
   | 0, _, _, _, _, input, _, _, .nil .., W, hW, b, s, a => by
     simp only [SelectedBlocks.widthAt, pow_zero, one_mul]
-    split_ifs
-    · unfold widthNum
-      cases decodeArc _ _ _ a with
-      | none => simp
-      | some arc => simp [hW arc]
-    · omega
+    apply Nat.succ_le_succ
+    split
+    · exact widthNum_le hW a
+    · exact Nat.zero_le _
   | k + 1, n, A, F, _, input, output, tape,
       .cons (mid := mid) choice words shrinking later, W, hW, b, s, a => by
-    have hfg : 1 ≤ B.fieldGrowth := B.fieldGrowth_pos
     rcases b with _ | b
-    · change shrinking.widthAt s a + 1 ≤ B.fieldGrowth ^ (k + 1) * (W + 1)
-      have hsh := shrinking.widthAt_add_one_le hW s a
-      have hle : (B.grid.fieldFactor + 1) ^ B.degrees.length ≤ B.fieldGrowth := by
-        unfold BlockTables.fieldGrowth
-        exact Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
-      have hpow : B.fieldGrowth ≤ B.fieldGrowth ^ (k + 1) := by
-        simpa using Nat.pow_le_pow_right hfg (Nat.succ_pos k)
-      exact hsh.trans (Nat.mul_le_mul_right _ (hle.trans hpow))
-    · change later.widthAt b s a + 1 ≤ B.fieldGrowth ^ (k + 1) * (W + 1)
-      have hW1 : ∀ arc, mid.width arc ≤ B.fieldGrowth * (W + 1) - 1 := fun arc => by
-        have h := choice.growth W hW arc
-        omega
-      have hpos : 1 ≤ B.fieldGrowth * (W + 1) :=
-        Nat.mul_le_mul hfg (Nat.succ_pos W)
+    · have hle : (B.grid.fieldFactor + 1) ^ B.degrees.length ≤ B.fieldGrowth :=
+        Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
+      exact (shrinking.widthAt_add_one_le hW s a).trans
+        (Nat.mul_le_mul_right _ (hle.trans (Nat.le_self_pow (Nat.succ_ne_zero k) _)))
+    · have hW1 (arc) : mid.width arc ≤ B.fieldGrowth * (W + 1) - 1 :=
+        Nat.le_sub_one_of_lt (choice.growth W hW arc)
       have ih := widthAt_add_one_le later hW1 b s a
-      rw [Nat.sub_add_cancel hpos] at ih
-      calc later.widthAt b s a + 1
-          ≤ B.fieldGrowth ^ k * (B.fieldGrowth * (W + 1)) := ih
-        _ = B.fieldGrowth ^ (k + 1) * (W + 1) := by ring
+      rw [Nat.sub_add_cancel (Nat.mul_pos B.fieldGrowth_pos (Nat.succ_pos W))] at ih
+      rw [pow_succ, Nat.mul_assoc]
+      exact ih
 
 theorem NativeOwnerSchedule.SelectedBlocks.widthAt_le {K D : Type} [Field K] [Fintype D]
     [DecidableEq D] {B : BlockTables K D} {valid : B.Valid} {r k n : ℕ}
@@ -550,11 +501,9 @@ theorem emitArcWidth_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.Networ
     exact getD_runCompactRegs_append_last rfl (Nat.zero_le bound)
   | inl s =>
     rcases s with ⟨e, m, idx⟩
-    have hbd1 : quarter (2 ^ j) * Wmax + Wmax + 1 ≤ bound := by
-      have h1 : quarter (2 ^ j) * Wmax + Wmax + 1 ≤
-          (quarter (2 ^ j) * Wmax + Wmax + 1) * (S.power + 1) :=
-        Nat.le_mul_of_pos_right _ (Nat.succ_pos S.power)
-      omega
+    have hbd1 : quarter (2 ^ j) * Wmax + Wmax + 1 ≤ bound :=
+      (Nat.le_mul_of_pos_right _ (Nat.succ_pos S.power)).trans
+        ((Nat.le_add_right _ WordMax).trans hbd)
     have hab (i) := hin (step.motifAbArc m i) ⟨e, m, idx, hedge, step.demandDart_motifAbArc m i⟩
     have hcd := hin (step.motifCdArc m) ⟨e, m, idx, hedge, step.demandDart_motifCdArc m⟩
     have hdem := step.emitMotifDemand_sound S N m inReg hab hcd hbd1
@@ -978,47 +927,25 @@ theorem emitShrinkHistoryWidth_sound {S : ShrinkGrid K} {port suffix : ℕ} :
       exact getD_runCompactRegs_append_last rfl (Nat.zero_le bound)
     | some arc =>
       dsimp only [Option.map_some, Option.getD_some]
-      have hdeg : quarter (2 ^ j) ≤ maxStageDeg port (j :: js) :=
-        quarter_head_le_maxStageDeg port j js
       have hbd' : (quarter (2 ^ j) * Wmax + Wmax + 1) * (S.power + 1) + WordMax ≤ bound := by
-        have h1 : quarter (2 ^ j) * Wmax + Wmax ≤ (maxStageDeg port (j :: js) + 1) * Wmax := by
-          rw [Nat.add_mul, Nat.one_mul]
-          exact Nat.add_le_add_right (Nat.mul_le_mul_right Wmax hdeg) Wmax
-        have h2 : (quarter (2 ^ j) * Wmax + Wmax) * (S.power + 1) ≤
-            (maxStageDeg port (j :: js) + 1) * Wmax * (S.power + 1) :=
-          Nat.mul_le_mul_right (S.power + 1) h1
-        rw [Nat.add_mul, Nat.one_mul]
-        omega
+        refine le_trans ?_ hbd
+        rw [Nat.add_mul, Nat.one_mul, ← Nat.succ_mul (quarter (2 ^ j)) Wmax]
+        gcongr
+        exact Nat.succ_le_succ (quarter_head_le_maxStageDeg port j js)
+      classical
       have harc' : decodeArc (n * 2 ^ tagBits (2 ^ (j :: js).headD port)) (2 ^ js.headD port)
             (laneBits port suffix js) a = some arc := harc
+      have deps (p) (hp : p ∈ ShrinkVertexHistory.stepDeps step a) := hdeps p hp
+      simp only [ShrinkVertexHistory.stepDeps, harc'] at deps
+      obtain ⟨widths, rows⟩ := ShrinkVertexHistory.forall_stepInputs.mp deps
       refine step.emitArcWidth_sound S N term order grid arc _ _ ?_ ?_ hbd'
       · intro a' ha'
-        have hmem : Sum.inl (0, (ShrinkVertexStep.arcNumber _ _ _ a' : ℕ)) ∈
-            (ShrinkVertexHistory.cons step rest).depsAt 1 a := by
-          change _ ∈ ShrinkVertexHistory.stepDeps step a
-          unfold ShrinkVertexHistory.stepDeps
-          rw [harc']
-          exact List.mem_append_left _
-            (List.mem_map_of_mem (arcNumber_mem_arcNums (S := {b' | step.DemandOf arc b'}) ha'))
-        have h := hdeps _ hmem
-        change _ ∧ _ = widthNum N _ ∧ widthNum N _ ≤ Wmax at h
-        have hwN : widthNum N (ShrinkVertexStep.arcNumber _ _ _ a') = N.width a' :=
-          widthNum_arcNumber N a'
-        rw [hwN] at h
-        exact h
+        obtain ⟨before, read, small⟩ := widths a' ha'
+        have val := widthNum_arcNumber N a'
+        exact ⟨before, read.trans val, val.ge.trans small⟩
       · intro sup m idx hs
-        classical
-        have hmem : Sum.inr (Fin.castAdd (guessRows port suffix js _) (step.motifAt.symm m),
-              NativeAdmission.supplyOrder.symm sup) ∈
-            (ShrinkVertexHistory.cons step rest).depsAt 1 a := by
-          change _ ∈ ShrinkVertexHistory.stepDeps step a
-          unfold ShrinkVertexHistory.stepDeps
-          rw [harc']
-          refine List.mem_append_right _ (List.mem_flatMap.mpr ⟨step.motifAt.symm m, ?_,
-            List.mem_map.mpr ⟨NativeAdmission.supplyOrder.symm sup, List.mem_finRange _, rfl⟩⟩)
-          refine Finset.mem_toList.mpr (Finset.mem_filter.mpr ⟨Finset.mem_univ _, sup, idx, ?_⟩)
-          rwa [Equiv.apply_symm_apply]
-        have h := hdeps _ hmem
+        have h := rows (step.motifAt.symm m) ⟨sup, idx, by rwa [Equiv.apply_symm_apply]⟩
+          (NativeAdmission.supplyOrder.symm sup)
         have hst := stored (step.motifAt.symm m) sup
         rw [Equiv.apply_symm_apply] at hst
         simpa [hst] using h
@@ -1035,11 +962,9 @@ theorem emitShrinkHistoryWidth_sound {S : ShrinkGrid K} {port suffix : ℕ} :
         have h := hdeps _ hmem
         rcases p with ⟨s', a'⟩ | ⟨i, c⟩ <;> exact h)
       (by
-        have htail := maxStageDeg_tail_le port j js
-        have h1 : (maxStageDeg port js + 1) * Wmax * (S.power + 1) ≤
-            (maxStageDeg port (j :: js) + 1) * Wmax * (S.power + 1) :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.add_le_add_right htail 1))
-        omega)
+        refine le_trans ?_ hbd
+        gcongr
+        exact maxStageDeg_tail_le port j js)
 
 /-- Emit a non-input stage width `(b, s)` (with `b > 0 ∨ s > 0`) for `history` given `qMap`. -/
 noncomputable def VertexIteration.emitPosWidth :
@@ -1165,14 +1090,8 @@ theorem VertexIteration.emitPosWidth_sound :
     have hd := hdeps _ hmem
     rcases p with ⟨s', a'⟩ | ⟨i, c⟩
     · exact ⟨hd.1, hd.2.1, hwMax 0 s' a'⟩
-    · have hval : (SelectedBlocks.cons (tape := tape) choice words shrinking later).value e
-          (.word (.inl (shrinkWord v (T.inputLanes r k) n i c))) = choice.tape i c := by
-        change visitOrder v e (T.inputLanes r k) n tape.1 (shrinkWord v _ n i c) = _
-        rw [visitOrder_shrinkWord, ← words]
-        rfl
-      refine ⟨hd.1, hd.2.1.trans hval, ?_⟩
-      rw [← hval]
-      exact hwordMax _
+    · have hval := SelectedBlocks.value_shrinkQuantity e choice words shrinking later (.inr (i, c))
+      exact ⟨hd.1, hd.2.1.trans hval, hval.ge.trans (hwordMax _)⟩
   | k + 1, n, L, F, _, N, M, tape, .cons (block := block) (rest := rest) choice words shrinking
       later, b + 1, s, a, _, qMap, bound, Wmax, WordMax, input, prog, hdeps, hwMax, hwordMax,
       hbd => by
@@ -1205,40 +1124,26 @@ theorem VertexIteration.emitPosWidth_sound :
           unfold qtyValFactor
           ring_nf
           omega
+        simp only [VertexIteration.deps, ite_true, and_self, refreshDeps, harc] at hdeps
+        obtain ⟨widths, payload⟩ :=
+          (forall_refreshKeys v e (block := block) (v := BinaryLane.site arc)).mp hdeps
         refine RefreshNumbering.emitRestoredArcWidth_sound block.middle choice.middle T.graph
           v.portOrder v.loopless T.slots choice.term choice.indexed arc _ _ ?_ ?_ hbd1
         · intro a' ha'
-          have hmem : HaloQuantity.width 0 T.degrees.length
-              (ShrinkVertexStep.arcNumber _ _ _ a') ∈
-              (VertexIteration.cons block rest).deps v e (.width 1 0 a) := by
-            simp only [VertexIteration.deps, ite_true, and_self, refreshDeps, harc]
-            exact List.mem_append_left _ (List.mem_map_of_mem (arcNumber_mem_arcNums ha'))
-          have hd := hdeps _ hmem
-          have hval : (SelectedBlocks.cons (tape := tape) choice words shrinking later).value e
+          obtain ⟨before, read, _⟩ := widths a' ha'
+          have val : (SelectedBlocks.cons (tape := tape) choice words shrinking later).value e
               (.width 0 T.degrees.length (ShrinkVertexStep.arcNumber _ _ _ a')) =
-              choice.middle.width a' := by
-            change shrinking.widthAt T.degrees.length (ShrinkVertexStep.arcNumber _ _ _ a') = _
-            rw [shrinking.widthAt_length, widthNum_arcNumber]
-          exact ⟨hd.1, hd.2.1.trans hval, hval.ge.trans (hwMax 0 T.degrees.length _)⟩
+              choice.middle.width a' :=
+            (SelectedBlocks.value_mid_width e _).trans (widthNum_arcNumber choice.middle a')
+          exact ⟨before, read.trans val, val.ge.trans (hwMax 0 T.degrees.length _)⟩
         · intro portIdx dir
-          set y := ((RefreshNumbering.output block.middle T.graph v.portOrder v.loopless
-            T.slots).edges.symm arc).1.1
-          have hmem :
-              (HaloQuantity.word (Sum.inl (refreshWord e (T.inputLanes r k) n y portIdx dir)) :
-                T.HaloQuantity r (k + 1) n) ∈
-              (VertexIteration.cons block rest).deps v e (.width 1 0 a) := by
-            simp only [VertexIteration.deps, ite_true, and_self, refreshDeps, harc]
-            exact List.mem_append_right _ (List.mem_map.mpr ⟨_,
-              List.mem_map.mpr ⟨(portIdx, dir), Finset.mem_toList.mpr (Finset.mem_univ _), rfl⟩,
-              rfl⟩)
-          have hd := hdeps _ hmem
-          have hval : (SelectedBlocks.cons (tape := tape) choice words shrinking later).value e
+          obtain ⟨before, read, _⟩ := payload portIdx dir
+          let y := (refreshPort block (BinaryLane.site arc)).1
+          have val : (SelectedBlocks.cons (tape := tape) choice words shrinking later).value e
               (.word (.inl (refreshWord e (T.inputLanes r k) n y portIdx dir))) =
-              ((choice.indexed.indices y).val (portIdx, dir)).val := by
-            change visitOrder v e (T.inputLanes r k) n tape.1 (refreshWord e _ n y portIdx dir) = _
-            rw [visitOrder_refreshWord, ← words]
-            rfl
-          exact ⟨hd.1, hd.2.1.trans hval, hval.ge.trans (hwordMax _)⟩
+              ((choice.indexed.indices y).val (portIdx, dir)).val :=
+            SelectedBlocks.value_refreshWord e y portIdx dir
+          exact ⟨before, read.trans val, val.ge.trans (hwordMax _)⟩
     · have hstep_eq : (VertexIteration.cons block rest).emitPosWidth v e (b + 1) s a qMap prog =
           rest.emitPosWidth v e b s a (fun q' => qMap q'.lift) prog := by
         change (if b = 0 ∧ s = 0 then _ else _) = _

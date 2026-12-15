@@ -823,34 +823,22 @@ private theorem compileShrinksLeafAt_cons_succ_sound {K D : Type} [Field K] [Sca
             refine (congrArg (fun op => TOp.Yields (runCompactRegs bound halo prog')
               (op.materialize (compactCatalog T) bound (runCompactRegs bound halo prog'))
               ℓ.recipe) (congrArg Prod.fst hcomp_eq)).mpr ?_
-            exact compileShrinkLowerLeaf_sound T step N' order' grid' stored' mid.val
-              (bk'.lower mid).unrekey wMap rMap hℓ hq hpref_u
-              (fun a ha => by
-                have hmem : Sum.inl (0, (ShrinkVertexStep.arcNumber _ _ _ a : ℕ)) ∈
-                    (SelectedShrinks.cons term' order' layout' grid' stored' later').keysAt
-                      (laneOrders canonicalOrders) old ord v ((i + 1) :: 0 :: []) := by
-                  rw [SelectedShrinks.keysAt_cons_succ, dite_eq_left hi_f, ← hown_f]
-                  exact List.mem_append_left _ (List.mem_map_of_mem (arcNumber_mem_arcNums ha))
-                have h1 := hw 0 _ hmem
-                have hwid : (SelectedShrinks.cons term' order' layout' grid' stored'
-                    later').widthAt 0 (ShrinkVertexStep.arcNumber _ _ _ a) = N'.width a :=
-                  widthNum_arcNumber N' a
-                rw [hwid] at h1
-                exact h1)
-              (fun mo s hs sup => by
-                have hmem : Sum.inr
-                    (Fin.castAdd (guessRows port suffix js _) (step.motifAt.symm mo),
-                      NativeAdmission.supplyOrder.symm sup) ∈
-                    (SelectedShrinks.cons term' order' layout' grid' stored' later').keysAt
-                      (laneOrders canonicalOrders) old ord v ((i + 1) :: 0 :: []) := by
-                  rw [SelectedShrinks.keysAt_cons_succ, dite_eq_left hi_f, ← hown_f]
-                  refine List.mem_append_right _ (List.mem_flatMap.mpr
-                    ⟨step.motifAt.symm mo, ?_, List.mem_map_of_mem (List.mem_finRange _)⟩)
-                  refine Finset.mem_toList.mpr (Finset.mem_filter.mpr ⟨Finset.mem_univ _, s, ?_⟩)
-                  rw [Equiv.apply_symm_apply]
-                  exact hs
-                exact hr _ _ hmem)
-              hbd
+            have keys (qty) (hqty : qty ∈ ShrinkVertexHistory.stepKeys step mid.val) :
+                qty ∈ (SelectedShrinks.cons term' order' layout' grid' stored' later').keysAt
+                  (laneOrders canonicalOrders) old ord v ((i + 1) :: 0 :: []) := by
+              rwa [SelectedShrinks.keysAt_cons_succ, dite_eq_left hi_f, ← hown_f]
+            classical
+            simp only [ShrinkVertexHistory.stepKeys] at keys
+            obtain ⟨widths, rows⟩ := ShrinkVertexHistory.forall_stepInputs.mp keys
+            refine compileShrinkLowerLeaf_sound T step N' order' grid' stored' mid.val
+              (bk'.lower mid).unrekey wMap rMap hℓ hq hpref_u ?_ ?_ hbd
+            · intro a ha
+              obtain ⟨before, read, small⟩ := hw 0 _ (widths a ha)
+              have val := widthNum_arcNumber N' a
+              exact ⟨before, read.trans val, val.ge.trans small⟩
+            · intro mo s hs sup
+              exact hr _ _ (rows (step.motifAt.symm mo) ⟨s, by rwa [Equiv.apply_symm_apply]⟩
+                (NativeAdmission.supplyOrder.symm sup))
     exact hmid_eq _ rfl hleaf'
   · have hnone : none = some ℓ :=
       (Recipe.Bundle.leafAt_append_succ_of_ge bk' ub' lb' hi' p').symm.trans hleaf
@@ -1595,22 +1583,17 @@ private theorem compileBlockLowerLeaf_sound {K D : Type} [Field K] [ScalarIndex 
             injection hleaf with hℓ
             subst hℓ
             obtain ⟨dir, hdir, fg⟩ := BlockSelection.FollowsFixedGrid.exists_dir_div fc'
-            refine RefreshNumbering.compileRefreshLeafAt_sound (fun k => (ScalarIndex.number k).val)
+            have hread (qty) (hmem : qty ∈ refreshKeys v e ⟨middle, shrink, rfl⟩ u) :=
+              hkey qty hmem
+            obtain ⟨widths, words⟩ := (forall_refreshKeys v e).mp hread
+            exact RefreshNumbering.compileRefreshLeafAt_sound (fun k => (ScalarIndex.number k).val)
               ScalarIndex.label_scalar T v middle choice'.middle
-              choice'.term choice'.indexed hdir fg u bk.upper.unrekey
-              _ _ hpref (fun a ha => ?_)
-              (fun pIdx dir' => ?_) hbd_ref
-            · refine readKey_of_prefix hq
-                (hkey (.width 0 T.degrees.length (ShrinkVertexStep.arcNumber _ _ _ a)) ?_)
-                ((SelectedBlocks.value_mid_width e _).trans (widthNum_arcNumber choice'.middle a))
-              exact List.mem_append_left _ (List.mem_map_of_mem (arcNumber_mem_arcNums ha))
-            · let here := (RefreshNumbering.output middle T.graph v.portOrder v.loopless
-                T.slots).nodes.symm u
-              refine readKey_of_prefix hq
-                (hkey (.word (.inl (refreshWord e (T.inputLanes r k) n here.1 pIdx dir'))) ?_)
-                (SelectedBlocks.value_refreshWord e _ _ _)
-              exact List.mem_append_right _ (List.mem_map.mpr ⟨_, List.mem_map.mpr
-                ⟨(pIdx, dir'), Finset.mem_toList.mpr (Finset.mem_univ _), rfl⟩, rfl⟩)
+              choice'.term choice'.indexed hdir fg u bk.upper.unrekey _ _ hpref
+              (fun a ha => readKey_of_prefix hq (widths a ha)
+                ((SelectedBlocks.value_mid_width e _).trans (widthNum_arcNumber choice'.middle a)))
+              (fun p d => readKey_of_prefix hq (words p d)
+                (SelectedBlocks.value_refreshWord e _ _ _))
+              hbd_ref
     | succ i1 =>
       dsimp only [Recipe.Bundle.append, Recipe.Bundle.lowers, LocalData.leafAt] at hleaf
       rw [LocalData.leafAtList_ofFn] at hleaf
@@ -1768,6 +1751,7 @@ theorem compileBlocksLeafAt_sound {K D : Type} [Field K] [ScalarIndex K] [Fintyp
             have hread (qty) (hmem : qty ∈ refreshKeys v e ⟨middle, shrink, rfl⟩ x) :=
               hkey qty hmem (SelectedBlocks.blockListed_mem_quantities e
                 (refreshKeys_blockListed (Set.mem_singleton x) hmem))
+            obtain ⟨widths, refresh⟩ := (forall_refreshKeys v e).mp hread
             have hrcvS := RefreshNumbering.emitRefreshRecvRegs_sound T v middle choice'.middle
               choice'.term choice'.indexed hdir x
               (fun a => qMap (.width 0 T.degrees.length (ShrinkVertexStep.arcNumber _ _ _ a)))
@@ -1776,19 +1760,10 @@ theorem compileBlocksLeafAt_sound {K D : Type} [Field K] [ScalarIndex K] [Fintyp
                   T.slots).nodes.symm x
                 qMap (.word (Sum.inl (refreshWord e (T.inputLanes r 0) n here.1 portIdx dir'))))
               (List.prefix_refl _)
-              (fun a ha => by
-                refine readKey_of_prefix hq
-                  (hread (.width 0 T.degrees.length (ShrinkVertexStep.arcNumber _ _ _ a)) ?_)
-                  ((SelectedBlocks.value_mid_width e _).trans (widthNum_arcNumber choice'.middle a))
-                exact List.mem_append_left _ (List.mem_map_of_mem (arcNumber_mem_arcNums ha)))
-              (fun pIdx dir' => by
-                let here := (RefreshNumbering.output middle T.graph v.portOrder v.loopless
-                  T.slots).nodes.symm x
-                refine readKey_of_prefix hq
-                  (hread (.word (.inl (refreshWord e (T.inputLanes r 0) n here.1 pIdx dir'))) ?_)
-                  (SelectedBlocks.value_refreshWord e _ _ _)
-                exact List.mem_append_right _ (List.mem_map.mpr ⟨_, List.mem_map.mpr
-                  ⟨(pIdx, dir'), Finset.mem_toList.mpr (Finset.mem_univ _), rfl⟩, rfl⟩))
+              (fun a ha => readKey_of_prefix hq (widths a ha)
+                ((SelectedBlocks.value_mid_width e _).trans (widthNum_arcNumber choice'.middle a)))
+              (fun p d => readKey_of_prefix hq (refresh p d)
+                (SelectedBlocks.value_refreshWord e _ _ _))
               hbd_ref
             have hsum_bd := record_bound x _ hmidW
             exact compileIdentityLeaf_sound (compactCatalog T) _
