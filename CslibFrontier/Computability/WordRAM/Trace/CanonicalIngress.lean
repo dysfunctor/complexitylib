@@ -17,7 +17,6 @@ import all CslibFrontier.Computability.WordRAM.Trace.PairSweepInit
 import all CslibFrontier.Computability.WordRAM.Trace.PairSweep
 import all CslibFrontier.Computability.WordRAM.Trace.PackedPairOutput
 import Mathlib.Data.List.OfFn
-import Mathlib.Tactic.FinCases
 
 /-!
 # Native physical graph pairs from the padded Boolean circuit description

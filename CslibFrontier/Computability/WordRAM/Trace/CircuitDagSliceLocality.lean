@@ -1967,8 +1967,6 @@ private theorem augmentedDagSlice_decomp
       hr2, hr3, hAtc, hr7, hr8, hr9]
   have hChecked := DagState.buildCheckMemorySlice_has (adviceLen := adviceLen) (base := base)
     v1 addrs vals horigClk
-  change s1.Extends (s1.buildCheckMemorySlice x (t * ((r + 2) * 1)) t W adviceLen base
-    addrs vals origClockN).1.1 ∧ _ at hChecked
   rw [hChk] at hChecked
   obtain ⟨_, v9, ⟨_, horig⟩, hsub, _⟩ := hChecked
   have hsubNIdx : subN = subIdx := by

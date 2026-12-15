@@ -779,11 +779,12 @@ def buildAdviceTraceCheckSlice (s : DagState) (a w n adviceLen base : ℕ)
 
 theorem buildAdviceTraceCheckSlice_has {s : DagState} (hV : s.Valid) (a w n adviceLen base : ℕ)
     (addrsSlice valsSlice : List ℕ) :
-    let res := s.buildAdviceTraceCheckSlice a w n adviceLen base addrsSlice valsSlice
-    s.Extends res.1.1 ∧ res.1.1.Valid ∧
-      (∃ C : Circuit signature (n * ((a + w) + 1)) 1, res.1.1.Has res.1.2 C) ∧
-      res.2 = s.nodes.length ∧
-      res.1.1.nodes.length = s.nodes.length + 13 + 39 * Nat.clog 2 (adviceLen + n) := by
+    let (result, subst) := s.buildAdviceTraceCheckSlice a w n adviceLen base addrsSlice valsSlice
+    let (next, root) := result
+    s.Extends next ∧ next.Valid ∧
+      (∃ C : Circuit signature (n * ((a + w) + 1)) 1, next.Has root C) ∧
+      subst = s.nodes.length ∧
+      next.nodes.length = s.nodes.length + 13 + 39 * Nat.clog 2 (adviceLen + n) := by
   dsimp only [buildAdviceTraceCheckSlice]
   set d := Nat.clog 2 (adviceLen + n)
   set inp := n * ((a + w) + 1)
@@ -831,11 +832,12 @@ theorem buildCheckMemorySlice_has {s : DagState} (hV : s.Valid)
     (addrsSlice valsSlice : List ℕ)
     {Cout : Circuit signature n (checks + t * outputWidth w)}
     (hout : s.Has out Cout) :
-    let res := s.buildCheckMemorySlice n checks t w adviceLen base addrsSlice valsSlice out
-    s.Extends res.1.1 ∧ res.1.1.Valid ∧
-      (∃ C : Circuit signature n ((checks + t * outputWidth w) + 1), res.1.1.Has res.1.2 C) ∧
-      res.2 = s.nodes.length + 2 ∧
-      res.1.1.nodes.length = s.nodes.length + 18 + 39 * Nat.clog 2 (adviceLen + t) := by
+    let ((next, root), subst) := s.buildCheckMemorySlice n checks t w adviceLen base
+      addrsSlice valsSlice out
+    s.Extends next ∧ next.Valid ∧
+      (∃ C : Circuit signature n ((checks + t * outputWidth w) + 1), next.Has root C) ∧
+      subst = s.nodes.length + 2 ∧
+      next.nodes.length = s.nodes.length + 18 + 39 * Nat.clog 2 (adviceLen + t) := by
   dsimp only [buildCheckMemorySlice]
   set outW := checks + t * outputWidth w
   obtain ⟨e1, v1, hidOut⟩ := push_with_extension (push_id hV outW)
@@ -843,8 +845,9 @@ theorem buildCheckMemorySlice_has {s : DagState} (hV : s.Valid)
     push_wire_of_realizes v1 (DagWires.probePinsExpr checks w)
       (Circuit.wiring signature (EventOutput.probePins checks t w))
       (Dag.realizes_probePins (push_getElem?_self _ _))
-  obtain ⟨e3, v3, ⟨Catc, hatc⟩, hsub, hlen3⟩ :=
-    buildAdviceTraceCheckSlice_has v2 (w + 1) w t adviceLen base addrsSlice valsSlice
+  have ht := buildAdviceTraceCheckSlice_has v2 (w + 1) w t adviceLen base addrsSlice valsSlice
+  dsimp only at ht
+  obtain ⟨e3, v3, ⟨Catc, hatc⟩, hsub, hlen3⟩ := ht
   obtain ⟨e4, v4, hchk⟩ := push_with_extension (push_comp v3 (e3.has v2.1 hpins) hatc)
   obtain ⟨e5, v5, happ⟩ := push_with_extension <|
     push_append v4 ((e2.trans (e3.trans e4)).has v1.1 hidOut) hchk
@@ -861,11 +864,11 @@ theorem buildCheckMemorySlice_spec_full {s : DagState} (hV : s.Valid)
     (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     {Cout : Circuit signature n (checks + t * outputWidth w)}
     (hout : s.Has out Cout) :
-    let res := s.buildCheckMemorySlice n checks t w advice.length 0
+    let ((next, root), subst) := s.buildCheckMemorySlice n checks t w advice.length 0
       (advice.map (·.1.val)) (advice.map (·.2.val)) out
-    s.Extends res.1.1 ∧ res.1.1.Valid ∧ res.1.1.Has res.1.2 (EventOutput.checkMemory advice Cout) ∧
-      res.2 = s.nodes.length + 2 ∧
-      res.1.1.nodes.length = s.nodes.length + 18 + 39 * Nat.clog 2 (advice.length + t) := by
+    s.Extends next ∧ next.Valid ∧ next.Has root (EventOutput.checkMemory advice Cout) ∧
+      subst = s.nodes.length + 2 ∧
+      next.nodes.length = s.nodes.length + 18 + 39 * Nat.clog 2 (advice.length + t) := by
   dsimp only [buildCheckMemorySlice]
   set outW := checks + t * outputWidth w
   obtain ⟨e1, v1, hidOut⟩ := push_with_extension (push_id hV outW)
@@ -1007,6 +1010,87 @@ theorem augmentedDagSlice_full_eq (emit : EventOutput.Family) (addr : AddressFam
         advice.length 0 (advice.map (·.1.val)) (advice.map (·.2.val)) =
       augmentedDag emit addr sel cmp family alu w n t p s advice dst := rfl
 
+-- Track any specification of the memory-checked clock through the writer construction.
+-- Slices need only a circuit witness, while the full table fixes the circuit exactly.
+private theorem augmentedDagSlice_spec (emit : EventOutput.Family) (addr : AddressFamily)
+    (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
+    (alu : ExactArithmetic.Family) {r : ℕ} (w n t : ℕ)
+    (p : List (Instruction .exact r)) (pc : ℕ) (dst : Fin 23)
+    (h : WriterFits r (w + 1) n t)
+    (adviceLen base : ℕ) (addrsSlice valsSlice : List ℕ) :
+    let W := w + 1
+    let k := busWidth r W pc t
+    let x := clockWidth (rowWidth r k) (W + 1) t
+    let o := t * ((r + 2) * 1) + t * outputWidth W + 1
+    let D := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
+      adviceLen base addrsSlice valsSlice
+    ∀ P : Circuit signature x o → Prop,
+      (∀ {s : DagState} {clock : ℕ}, s.Valid →
+        s.Has clock (EventOutput.circuitry emit addr sel cmp family alu W k t
+          (word_le_busWidth _ _ _ _) p) →
+        let ((next, root), _) := s.buildCheckMemorySlice x (t * ((r + 2) * 1)) t W
+          adviceLen base addrsSlice valsSlice clock
+        next.Valid ∧ (∃ C, next.Has root C ∧ P C) ∧
+          next.nodes.length = s.nodes.length + 18 + 39 * Nat.clog 2 (adviceLen + t)) →
+    (D.ChildrenEarlier ∧ D.WiresBounded ∧ D.root < D.nodes.length ∧
+      D.nodes.length = 253 +
+        68 * batchLookupCircuit.depth t (pcBits p.length) +
+        39 * Nat.clog 2 (adviceLen + t) +
+        68 * batchLookupCircuit.depth (writerTicks W n t) (pcBits (writerInstructions dst).length) +
+        39 * Nat.clog 2 ((t * 3 + writerTicks W n t) + StreamPipeline.bitCount W n t)) ∧
+    ∃ C, P C ∧ D.Realizes D.root (EventOutput.attachWriter C
+      (writerClock emit addr sel cmp family alu W n t dst) []
+      (writerSourceIndex r W t) (writerSource r W t (h.of_le (Nat.le_add_right _ _)))
+      (writerReadAddress r W n t h)) := by
+  dsimp only [augmentedDagSlice, DagState.buildAugmentedGraphRaw]
+  intro P hmem
+  set W := w + 1
+  set o := t * ((r + 2) * 1) + t * outputWidth W + 1
+  set u := writerTicks W n t
+  set c := u * ((40 + 2) * 1)
+  set nReads := StreamPipeline.bitCount W n t
+  have h1 := DagState.buildEventCircuitryRaw_spec DagState.empty_valid emit addr sel cmp family alu
+    W (busWidth r W pc t) t (word_le_busWidth _ _ _ _) p
+  generalize DagState.empty.buildEventCircuitryRaw r W _ t _ = clock at h1 ⊢
+  obtain ⟨_, v1, hclock, hlen1⟩ := h1
+  have h2 := hmem v1 hclock
+  generalize clock.1.buildCheckMemorySlice _ _ t W adviceLen base _ _ clock.2 = checked at h2 ⊢
+  obtain ⟨v2, ⟨Corig, horig, hP⟩, hlen2⟩ := h2
+  have h3 := DagState.buildEventCircuitryRaw_spec v2 emit addr sel cmp family alu
+    W (busWidth 40 W 0 u) u (word_le_busWidth _ _ _ _) (writerInstructions dst)
+  generalize DagState.buildEventCircuitryRaw _ 40 W _ u _ = writerEvent at h3 ⊢
+  obtain ⟨e3, v3, hwrit, hlen3⟩ := h3
+  have h4 := DagState.buildClockOutputs_spec (n := nReads) v3 (e3.has v2.1 horig) hwrit
+  generalize writerEvent.1.buildClockOutputs _ _ nReads _ writerEvent.2 = outputs at h4 ⊢
+  obtain ⟨_, v4, hclkOut, hlen4⟩ := h4
+  obtain ⟨e5, v5, hidOut⟩ := DagState.push_with_extension <|
+    DagState.push_id v4 ((o + (c + u * outputWidth W)) + nReads)
+  obtain ⟨e6, v6, hwIn⟩ := DagState.push_with_extension <|
+    DagState.push_wire v5
+      (DagWires.writerInputsExpr (t * 3) o c u w (DagWires.writerSourceExpr r W t))
+      (EventOutput.writerInputs (t * 3) o c u w nReads (writerSourceIndex r W t))
+      (DagWires.eval_writerInputsExpr (writerSourceIndex r W t)
+        (DagWires.eval_writerSourceExpr r W t))
+  have hbase : Fits W (writerBase r W t) := h.of_le (Nat.le_add_right _ _)
+  have h7 := DagState.buildAugmentedWriterCheck_spec (w := w) v6 (t * 3) u nReads []
+    (writerSource r W t hbase) (DagWires.writerSourceExpr r W t)
+    (DagWires.eval_writerSourceExpr r W t)
+    (writerReadAddress r W n t h) (writerBase r W t) (fun _ => rfl)
+  generalize DagState.buildAugmentedWriterCheck (w := w) _ _ u nReads [] _ _ = check at h7 ⊢
+  obtain ⟨e7, v7, hwChk, hlen7⟩ := h7
+  obtain ⟨e8, v8, hchk⟩ := DagState.push_with_extension <|
+    DagState.push_comp v7 (e7.has v6.1 hwIn) hwChk
+  obtain ⟨e9, v9, happ⟩ := DagState.push_with_extension <|
+    DagState.push_append v8 ((e6.trans (e7.trans e8)).has v5.1 hidOut) hchk
+  obtain ⟨v10, hroot⟩ := DagState.push_comp v9
+    ((e5.trans (e6.trans (e7.trans (e8.trans e9)))).has v4.1 hclkOut) happ
+  refine ⟨⟨DagState.toDag_wf v10 _, DagState.toDag_wiresBounded v10 _, hroot.1, ?_⟩,
+    Corig, hP, DagState.toDag_realizes hroot _⟩
+  simp only [DagState.toDag, DagState.push_length, List.length_nil, Nat.zero_add] at hlen7 ⊢
+  rw [hlen7, hlen4, hlen3, hlen2, hlen1]
+  simp only [DagState.empty, List.length_nil, Nat.zero_add, nReads, u, W]
+  omega
+
 /-- Every `augmentedDagSlice` is well-formed and has bounded wires for any advice slice. -/
 theorem augmentedDagSlice_valid (emit : EventOutput.Family) (addr : AddressFamily)
     (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
@@ -1024,91 +1108,14 @@ theorem augmentedDagSlice_valid (emit : EventOutput.Family) (addr : AddressFamil
           (pcBits (writerInstructions dst).length) +
         39 * Nat.clog 2 ((t * 3 + writerTicks (w + 1) n t) +
           StreamPipeline.bitCount (w + 1) n t) := by
-  dsimp only [augmentedDagSlice, DagState.buildAugmentedGraphRaw]
-  set W := w + 1
-  set kOrig := busWidth r W pc t
-  set u := writerTicks W n t
-  set kWriter := busWidth 40 W 0 u
-  set x := clockWidth (rowWidth r kOrig) (W + 1) t
-  set y := clockWidth (rowWidth 40 kWriter) (W + 1) u
-  set o := t * ((r + 2) * 1) + t * outputWidth W + 1
-  set c := u * ((40 + 2) * 1)
-  set v := c + u * outputWidth W
-  set nReads := StreamPipeline.bitCount W n t
-  set outW := (o + v) + nReads
-  set origL := ClockLeaves.ofFamilies emit addr sel cmp family alu W kOrig p
-  set writL :=
-    ClockLeaves.ofFamilies emit addr sel cmp family alu W kWriter (writerInstructions dst)
-  have h1 := DagState.buildEventCircuitryRaw_spec DagState.empty_valid emit addr sel cmp family alu
-    W kOrig t (word_le_busWidth r W pc t) p
-  rcases hr1 : DagState.empty.buildEventCircuitryRaw r W kOrig t origL with ⟨s1, origClock⟩
-  dsimp only
-  rw [show ClockLeaves.ofFamilies emit addr sel cmp family alu W kOrig p = origL from rfl,
-    hr1] at h1
-  obtain ⟨e1, v1, horigClock, hlen1⟩ := h1
-  have h2 := DagState.buildCheckMemorySlice_has (adviceLen := adviceLen) (base := base)
-    v1 addrsSlice valsSlice horigClock
-  rcases hr2 : s1.buildCheckMemorySlice x (t * ((r + 2) * 1)) t W adviceLen base
-      addrsSlice valsSlice origClock with ⟨⟨s2, orig⟩, subIdx⟩
-  dsimp only
-  change s1.Extends (s1.buildCheckMemorySlice x (t * ((r + 2) * 1)) t W adviceLen base
-      addrsSlice valsSlice origClock).1.1 ∧ _ at h2
-  rw [hr2] at h2
-  obtain ⟨e2, v2, ⟨Corig, horig⟩, _, hlen2⟩ := h2
-  have h3 := DagState.buildEventCircuitryRaw_spec v2 emit addr sel cmp family alu
-    W kWriter u (word_le_busWidth 40 W 0 u) (writerInstructions dst)
-  rcases hr3 : s2.buildEventCircuitryRaw 40 W kWriter u writL with ⟨s3, writ⟩
-  dsimp only
-  rw [show ClockLeaves.ofFamilies emit addr sel cmp family alu W kWriter
-    (writerInstructions dst) = writL from rfl, hr3] at h3
-  obtain ⟨e3, v3, hwrit, hlen3⟩ := h3
-  have h4 := DagState.buildClockOutputs_spec (n := nReads) v3 (e3.has v2.1 horig) hwrit
-  rcases hr4 : s3.buildClockOutputs x y nReads orig writ with ⟨s4, clkOut⟩
-  dsimp only
-  change s3.Extends (s3.buildClockOutputs x y nReads orig writ).1 ∧ _ at h4
-  rw [hr4] at h4
-  obtain ⟨e4, v4, hclkOut, hlen4⟩ := h4
-  obtain ⟨e5, v5, hidOut⟩ := DagState.push_with_extension <|
-    DagState.push_id v4 outW
-  rcases hr5 : s4.push (.wire outW outW idE) with ⟨s5, idOut⟩
-  dsimp only
-  rw [hr5] at e5 v5 hidOut
-  obtain ⟨e6, v6, hwIn⟩ := DagState.push_with_extension <|
-    DagState.push_wire v5
-      (DagWires.writerInputsExpr (t * 3) o c u w (DagWires.writerSourceExpr r W t))
-      (EventOutput.writerInputs (t * 3) o c u w nReads (writerSourceIndex r W t))
-      (DagWires.eval_writerInputsExpr (writerSourceIndex r W t)
-        (DagWires.eval_writerSourceExpr r W t))
-  rcases hr6 : s5.push (.wire outW (t * 3 + (u * probeWidth W + nReads))
-    (DagWires.writerInputsExpr (t * 3) o c u w (DagWires.writerSourceExpr r W t))) with ⟨s6, wIn⟩
-  dsimp only
-  rw [hr6] at e6 v6 hwIn
-  have hbase : Fits W (writerBase r W t) := h.of_le (Nat.le_add_right _ _)
-  have h7 := DagState.buildAugmentedWriterCheck_spec (a := W + 1) (w := w) v6 (t * 3) u nReads
-    ([] : List (Fin (2 ^ (W + 1)) × Fin (2 ^ (w + 1))))
-    (writerSource r W t hbase) (DagWires.writerSourceExpr r W t)
-    (fun j => DagWires.eval_writerSourceExpr r W t j)
-    (writerReadAddress r W n t h) (writerBase r W t) (fun _ => rfl)
-  rcases hr7 : s6.buildAugmentedWriterCheck (a := W + 1) (w := w) (t * 3) u nReads []
-    (DagWires.writerSourceExpr r W t) (writerBase r W t) with ⟨s7, wChk⟩
-  dsimp only
-  rw [hr7] at h7
-  obtain ⟨e7, v7, hwChk, hlen7⟩ := h7
-  obtain ⟨e8, v8, hchk⟩ := DagState.push_with_extension <|
-    DagState.push_comp v7 (e7.has v6.1 hwIn) hwChk
-  obtain ⟨e9, v9, happ⟩ := DagState.push_with_extension <|
-    DagState.push_append v8 ((e6.trans (e7.trans e8)).has v5.1 hidOut) hchk
-  obtain ⟨v10, hroot⟩ := DagState.push_comp v9
-    ((e5.trans (e6.trans (e7.trans (e8.trans e9)))).has v4.1 hclkOut) happ
-  refine ⟨DagState.toDag_wf v10 _, DagState.toDag_wiresBounded v10 _, hroot.1, ?_⟩
-  dsimp only [DagState.toDag]
-  have step {a b : DagState} {x : AugNode} {i : ℕ} (hx : a.push x = (b, i)) :
-      b.nodes.length = a.nodes.length + 1 := by
-    simpa only [hx] using DagState.push_length a x
-  rw [DagState.push_length, DagState.push_length, DagState.push_length, hlen7,
-    step hr6, step hr5, hlen4, hlen3, hlen2, hlen1]
-  simp only [DagState.empty, List.length_nil, Nat.zero_add]
-  omega
+  refine (augmentedDagSlice_spec emit addr sel cmp family alu w n t p pc dst h
+    adviceLen base addrsSlice valsSlice (fun _ => True) ?_).1
+  intro s clock hv hout
+  have hs := DagState.buildCheckMemorySlice_has (adviceLen := adviceLen) (base := base)
+    hv addrsSlice valsSlice hout
+  dsimp only at hs ⊢
+  obtain ⟨_, hv', ⟨C, hc⟩, _, hlen⟩ := hs
+  exact ⟨hv', ⟨C, hc, trivial⟩, hlen⟩
 
 /-- `augmentedDag` realizes `PublicCount.augmentedGraphCircuit` with exact gate-code equality. -/
 theorem augmentedDag_realizes (emit : EventOutput.Family) (addr : AddressFamily)
@@ -1120,85 +1127,16 @@ theorem augmentedDag_realizes (emit : EventOutput.Family) (addr : AddressFamily)
     let D := augmentedDag emit addr sel cmp family alu w n t p s advice dst
     D.Realizes D.root
       (augmentedGraphCircuit emit addr sel cmp family alu w n t p s advice dst h) := by
-  dsimp only [augmentedDag, augmentedDagSlice, DagState.buildAugmentedGraphRaw]
-  set addrs := advice.map (·.1.val)
-  set vals := advice.map (·.2.val)
-  set kOrig := busWidth r (w + 1) s.pc t
-  set u := writerTicks (w + 1) n t
-  set kWriter := busWidth 40 (w + 1) 0 u
-  set x := clockWidth (rowWidth r kOrig) ((w + 1) + 1) t
-  set y := clockWidth (rowWidth 40 kWriter) ((w + 1) + 1) u
-  set o := t * ((r + 2) * 1) + t * outputWidth (w + 1) + 1
-  set c := u * ((40 + 2) * 1)
-  set v := c + u * outputWidth (w + 1)
-  set nReads := StreamPipeline.bitCount (w + 1) n t
-  set outW := (o + v) + nReads
-  set origL := ClockLeaves.ofFamilies emit addr sel cmp family alu (w + 1) kOrig p
-  set writL :=
-    ClockLeaves.ofFamilies emit addr sel cmp family alu (w + 1) kWriter (writerInstructions dst)
-  have h1 := DagState.buildEventCircuitryRaw_spec DagState.empty_valid emit addr sel cmp family alu
-    (w + 1) kOrig t (word_le_busWidth r (w + 1) s.pc t) p
-  rcases hr1 : DagState.empty.buildEventCircuitryRaw r (w + 1) kOrig t origL with ⟨s1, origClock⟩
-  dsimp only
-  rw [show ClockLeaves.ofFamilies emit addr sel cmp family alu (w + 1) kOrig p = origL from rfl,
-    hr1] at h1
-  obtain ⟨e1, v1, horigClock, _⟩ := h1
-  have h2 := DagState.buildCheckMemorySlice_spec_full v1 advice horigClock
-  rcases hr2 : s1.buildCheckMemorySlice x (t * ((r + 2) * 1)) t (w + 1) advice.length 0
-      addrs vals origClock with ⟨⟨s2, orig⟩, subIdx⟩
-  dsimp only
-  change s1.Extends (s1.buildCheckMemorySlice x (t * ((r + 2) * 1)) t (w + 1) advice.length 0
-      addrs vals origClock).1.1 ∧ _ at h2
-  rw [hr2] at h2
-  obtain ⟨e2, v2, horig, _, _⟩ := h2
-  have h3 := DagState.buildEventCircuitryRaw_spec v2 emit addr sel cmp family alu
-    (w + 1) kWriter u (word_le_busWidth 40 (w + 1) 0 u) (writerInstructions dst)
-  rcases hr3 : s2.buildEventCircuitryRaw 40 (w + 1) kWriter u writL with ⟨s3, writ⟩
-  dsimp only
-  rw [show ClockLeaves.ofFamilies emit addr sel cmp family alu (w + 1) kWriter
-    (writerInstructions dst) = writL from rfl, hr3] at h3
-  obtain ⟨e3, v3, hwrit, _⟩ := h3
-  have h4 := DagState.buildClockOutputs_spec (n := nReads) v3 (e3.has v2.1 horig) hwrit
-  rcases hr4 : s3.buildClockOutputs x y nReads orig writ with ⟨s4, clkOut⟩
-  dsimp only
-  change s3.Extends (s3.buildClockOutputs x y nReads orig writ).1 ∧ _ at h4
-  rw [hr4] at h4
-  obtain ⟨e4, v4, hclkOut, _⟩ := h4
-  obtain ⟨e5, v5, hidOut⟩ := DagState.push_with_extension <|
-    DagState.push_id v4 outW
-  rcases hr5 : s4.push (.wire outW outW idE) with ⟨s5, idOut⟩
-  dsimp only
-  rw [hr5] at e5 v5 hidOut
-  obtain ⟨e6, v6, hwIn⟩ := DagState.push_with_extension <|
-    DagState.push_wire v5
-      (DagWires.writerInputsExpr (t * 3) o c u w (DagWires.writerSourceExpr r (w + 1) t))
-      (EventOutput.writerInputs (t * 3) o c u w nReads (writerSourceIndex r (w + 1) t))
-      (DagWires.eval_writerInputsExpr (writerSourceIndex r (w + 1) t)
-        (DagWires.eval_writerSourceExpr r (w + 1) t))
-  rcases hr6 : s5.push (.wire outW (t * 3 + (u * probeWidth (w + 1) + nReads))
-    (DagWires.writerInputsExpr (t * 3) o c u w (DagWires.writerSourceExpr r (w + 1) t))) with
-    ⟨s6, wIn⟩
-  dsimp only
-  rw [hr6] at e6 v6 hwIn
-  have hbase : Fits (w + 1) (writerBase r (w + 1) t) := h.of_le (Nat.le_add_right _ _)
-  have h7 := DagState.buildAugmentedWriterCheck_spec (a := (w + 1) + 1) (w := w) v6 (t * 3) u nReads
-    ([] : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
-    (writerSource r (w + 1) t hbase) (DagWires.writerSourceExpr r (w + 1) t)
-    (fun j => DagWires.eval_writerSourceExpr r (w + 1) t j)
-    (writerReadAddress r (w + 1) n t h) (writerBase r (w + 1) t) (fun _ => rfl)
-  rcases hr7 : s6.buildAugmentedWriterCheck (a := (w + 1) + 1) (w := w) (t * 3) u nReads []
-    (DagWires.writerSourceExpr r (w + 1) t) (writerBase r (w + 1) t) with ⟨s7, wChk⟩
-  dsimp only
-  rw [hr7] at h7
-  obtain ⟨e7, v7, hwChk, _⟩ := h7
-  obtain ⟨e8, v8, hchk⟩ := DagState.push_with_extension <|
-    DagState.push_comp v7 (e7.has v6.1 hwIn) hwChk
-  obtain ⟨e9, v9, happ⟩ := DagState.push_with_extension <|
-    DagState.push_append v8 ((e6.trans (e7.trans e8)).has v5.1 hidOut) hchk
-  obtain ⟨_, hroot⟩ := DagState.push_comp v9
-    ((e5.trans (e6.trans (e7.trans (e8.trans e9)))).has v4.1 hclkOut) happ
-  dsimp only [augmentedGraphCircuit, EventOutput.attachWriter, graphCircuit, writerClock]
-  exact DagState.toDag_realizes hroot _
+  have hs := augmentedDagSlice_spec emit addr sel cmp family alu w n t p s.pc dst h
+    advice.length 0 (advice.map (·.1.val)) (advice.map (·.2.val))
+    (fun C => C = graphCircuit emit addr sel cmp family alu (w + 1) p t s advice) (by
+      intro st clock hv hout
+      have hs := DagState.buildCheckMemorySlice_spec_full hv advice hout
+      dsimp only at hs ⊢
+      obtain ⟨_, hv', hc, _, hlen⟩ := hs
+      exact ⟨hv', ⟨_, hc, rfl⟩, hlen⟩)
+  obtain ⟨C, rfl, hreal⟩ := hs.2
+  exact hreal
 
 /-- `augmentedDag`'s root code equals `(PublicCount.augmentedGraphCircuit ...).code`. -/
 theorem augmentedDag_rootCode (emit : EventOutput.Family) (addr : AddressFamily)

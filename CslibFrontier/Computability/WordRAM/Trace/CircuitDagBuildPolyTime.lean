@@ -820,17 +820,6 @@ end ConcreteExprs
 
 /-! #### Iterative `DagState` builders (`buildSortTraceAux`, `buildUnsortAux`, and callers) -/
 
-private theorem length_encList_append_singleton {α : Type} (enc : α ↪ List Bool)
-    (l : List α) (x : α) :
-    (encList enc (l ++ [x])).length = (encList enc l).length + (2 * (enc x).length + 1) := by
-  simp only [Cslib.Encoding.length_encList, List.map_append, List.map_singleton, List.sum_append,
-    List.sum_singleton, List.length_append, List.length_singleton]
-  omega
-
-private theorem size_two_pow_le (d : ℕ) : (2 ^ d).size ≤ d + 1 := by
-  refine Nat.size_le.mpr ?_
-  exact Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self d)
-
 private theorem length_eWireTok_affine_le (a b : ℕ) :
     (eWireTok (.affine a b)).length ≤ 2 * a.size + b.size + 4 := by
   enc_len [eWireTok_apply, eWireTok_toSum, length_encNat_eq_size]
@@ -842,41 +831,6 @@ private theorem length_eWireTok_digits_le (R hiSz : ℕ) :
 private theorem length_eWireTok_cond_le (R c loSz : ℕ) :
     (eWireTok (.cond R c loSz)).length ≤ 2 * R.size + 2 * c.size + loSz + 7 := by
   enc_len [eWireTok_apply, eWireTok_toSum, length_encNat_eq_size]
-
-private theorem length_eAugNode_wire_le (n m : ℕ) (f : WireExpr) :
-    (eAugNode (.wire n m f)).length ≤ 2 * n.size + 2 * m.size + (eWireExpr f).length + 12 := by
-  simp only [eAugNode, Function.Embedding.coeFn_mk, augNodeToData, eAugNodeData_apply,
-    eAugNodeData_toSum, encSum_inr, encSum_inl, List.length_cons, length_encProd,
-    length_encNat_eq_size]
-  omega
-
-private theorem length_eAugNode_comp_le (n d c : ℕ) :
-    (eAugNode (.comp n d c)).length ≤ 2 * n.size + 2 * d + c + 10 := by
-  simp only [eAugNode, Function.Embedding.coeFn_mk, augNodeToData, eAugNodeData_apply,
-    eAugNodeData_toSum, encSum_inr, encSum_inl, List.length_cons, length_encProd,
-    length_encNat_eq_size, encUnary_apply, List.length_replicate]
-  omega
-
-private theorem length_eAugNode_append_le (n c d : ℕ) :
-    (eAugNode (.append n c d)).length ≤ 2 * n.size + 2 * c + d + 10 := by
-  simp only [eAugNode, Function.Embedding.coeFn_mk, augNodeToData, eAugNodeData_apply,
-    eAugNodeData_toSum, encSum_inr, encSum_inl, List.length_cons, length_encProd,
-    length_encNat_eq_size, encUnary_apply, List.length_replicate]
-  omega
-
-private theorem length_eAugNode_replicate_le (n k c : ℕ) :
-    (eAugNode (.replicate n k c)).length ≤ 2 * n.size + 2 * k.size + c + 10 := by
-  simp only [eAugNode, Function.Embedding.coeFn_mk, augNodeToData, eAugNodeData_apply,
-    eAugNodeData_toSum, encSum_inr, encSum_inl, List.length_cons, length_encProd,
-    length_encNat_eq_size, encUnary_apply, List.length_replicate]
-  omega
-
-private theorem length_eAugNode_parallel_le (n p a b : ℕ) :
-    (eAugNode (.parallel n p a b)).length ≤ 2 * n.size + 2 * p.size + 2 * a + b + 12 := by
-  simp only [eAugNode, Function.Embedding.coeFn_mk, augNodeToData, eAugNodeData_apply,
-    eAugNodeData_toSum, encSum_inr, encSum_inl, List.length_cons, length_encProd,
-    length_encNat_eq_size, encUnary_apply, List.length_replicate]
-  omega
 
 private theorem length_eWireExpr_le_of_toks (f : WireExpr) (B : ℕ)
     (h : ∀ t ∈ wireToFlat f, (eWireTok t).length ≤ B) :
@@ -903,18 +857,16 @@ private theorem length_arithmeticWire_le (f : WireExpr) (B : ℕ)
 /-- General push bound: if `push` appends one node of length `≤ B`, list encoding grows by
 `2 * B + 1`. -/
 private theorem length_eDagState_push (s : DagState) (x : AugNode) :
-    (eDagState (s.push x).1).length = (eDagState s).length + (2 * (eAugNode x).length + 1) :=
-  length_encList_append_singleton eAugNode s.nodes x
-
-private theorem size_arity_le (d : ℕ) : (arity d).size ≤ d + 1 := by
-  rw [arity_eq_two_pow]; exact size_two_pow_le d
+    (eDagState (s.push x).1).length = (eDagState s).length + (2 * (eAugNode x).length + 1) := by
+  change (encList eAugNode (s.nodes ++ [x])).length = (encList eAugNode s.nodes).length + _
+  enc_len [encList_append]
 
 private theorem size_mergeTraceSize_le (d : ℕ) : (mergeTraceSize d).size ≤ 2 * d + 2 := by
   have hm := two_mul_mergeTraceSize d
   have hle : mergeTraceSize d ≤ d * 2 ^ d := by omega
   have h1 := (Nat.size_le_size hle).trans (size_mul_le d (2 ^ d))
   have h2 : d.size ≤ d := Nat.size_le.2 Nat.lt_two_pow_self
-  have h3 := size_two_pow_le d
+  rw [Nat.size_pow] at h1
   omega
 
 private theorem size_sortTraceSize_le (d : ℕ) : (sortTraceSize d).size ≤ 3 * d + 4 := by
@@ -924,7 +876,25 @@ private theorem size_sortTraceSize_le (d : ℕ) : (sortTraceSize d).size ≤ 3 *
   have h2 := size_mul_le d (d + 1)
   have hd1 : d.size ≤ d := Nat.size_le.2 Nat.lt_two_pow_self
   have hd2 : (d + 1).size ≤ d + 1 := Nat.size_le.2 Nat.lt_two_pow_self
-  have h3 := size_two_pow_le d
+  rw [Nat.size_pow] at h1
+  omega
+
+-- Each level uses the merge size both before and after the depth increment.
+private theorem traceLevel_sizes (d : ℕ) :
+    let n := arity d
+    let mt := mergeTraceSize d
+    let st := sortTraceSize d
+    n.size = d + 1 ∧ mt.size ≤ 2 * d + 2 ∧ st.size ≤ 3 * d + 4 ∧
+      (mergeTraceSize (d + 1)).size ≤ 2 * d + 4 ∧ (n + n).size ≤ d + 2 ∧
+      (mt + mt).size ≤ 2 * d + 3 ∧ (st + st).size ≤ 3 * d + 5 := by
+  have hn : (arity d).size = d + 1 := by rw [arity_eq_two_pow, Nat.size_pow]
+  have hm := size_mergeTraceSize_le d
+  have hs := size_sortTraceSize_le d
+  have hm' := size_mergeTraceSize_le (d + 1)
+  have h2n := size_add_le_max (arity d) (arity d)
+  have h2m := size_add_le_max (mergeTraceSize d) (mergeTraceSize d)
+  have h2s := size_add_le_max (sortTraceSize d) (sortTraceSize d)
+  dsimp only
   omega
 
 -- Forward and inverse layers use the same row widths and scatter offsets.
@@ -951,33 +921,25 @@ private theorem layer_sizes (n r : ℕ) :
 
 private theorem length_buildLayer_enc (s : DagState) (r n cmp : ℕ)
     (hcmp : cmp ≤ s.nodes.length) :
-    (s.buildLayer r n cmp).1.nodes.length = s.nodes.length + 5 ∧
-    (eDagState (s.buildLayer r n cmp).1).length ≤
-      (eDagState s).length + 800 * (s.nodes.length + r.size + n.size + 20) := by
-  unfold DagState.buildLayer
-  dsimp only
-  constructor
-  · simp only [DagState.push_length]
-  · repeat rw [length_eDagState_push]
-    simp only [DagState.push_length, DagState.push_index]
-    set B := s.nodes.length + r.size + n.size + 20
-    have h1s : (1 : ℕ).size = 1 := by decide
-    have h2s : (2 : ℕ).size = 2 := by decide
-    obtain ⟨hrr, h2r, h2rr, hn2, hnr, hnnr, hnrr, hn2rr, hleft, hright⟩ := layer_sizes n r
-    have hgE : (eWireExpr (DagSort.gatherExpr n r)).length ≤ 14 * (12 * B) := by
-      refine (length_arithmeticWire_le (DagSort.gatherExpr n r) (5 * B) ?_).trans ?_ <;>
-        simp [DagSort.gatherExpr, wireToFlat] <;> omega
-    have hsE : (eWireExpr (DagSort.layerScatterExpr n r)).length ≤ 18 * (12 * B) := by
-      refine (length_arithmeticWire_le (DagSort.layerScatterExpr n r) (5 * B) ?_).trans ?_ <;>
-        simp [DagSort.layerScatterExpr, wireToFlat] <;> omega
-    have hn1 := length_eAugNode_wire_le ((n + n) * r) (n * (r + r)) (DagSort.gatherExpr n r)
-    have hn2' := length_eAugNode_replicate_le (r + r) n cmp
-    have hn3 := length_eAugNode_comp_le ((n + n) * r) (s.nodes.length + 1) s.nodes.length
-    have hn4 := length_eAugNode_wire_le (n * (2 + (r + r))) (n * 2 + (n + n) * r)
-      (DagSort.layerScatterExpr n r)
-    have hn5 := length_eAugNode_comp_le ((n + n) * r) (s.nodes.length + 1 + 1 + 1)
-      (s.nodes.length + 1 + 1)
-    omega
+    let (next, root) := s.buildLayer r n cmp
+    root < next.nodes.length ∧ next.nodes.length = s.nodes.length + 5 ∧
+      (eDagState next).length ≤
+        (eDagState s).length + 800 * (s.nodes.length + r.size + n.size + 20) := by
+  dsimp only [DagState.buildLayer]
+  refine ⟨DagState.push_lt _ _, by simp only [DagState.push_length], ?_⟩
+  simp only [length_eDagState_push, DagState.push_length, DagState.push_index]
+  set B := s.nodes.length + r.size + n.size + 20
+  have h1s : (1 : ℕ).size = 1 := by decide
+  have h2s : (2 : ℕ).size = 2 := by decide
+  obtain ⟨hrr, h2r, h2rr, hn2, hnr, hnnr, hnrr, hn2rr, hleft, hright⟩ := layer_sizes n r
+  have hgE : (eWireExpr (DagSort.gatherExpr n r)).length ≤ 14 * (12 * B) := by
+    refine (length_arithmeticWire_le (DagSort.gatherExpr n r) (5 * B) ?_).trans ?_ <;>
+      simp [DagSort.gatherExpr, wireToFlat] <;> omega
+  have hsE : (eWireExpr (DagSort.layerScatterExpr n r)).length ≤ 18 * (12 * B) := by
+    refine (length_arithmeticWire_le (DagSort.layerScatterExpr n r) (5 * B) ?_).trans ?_ <;>
+      simp [DagSort.layerScatterExpr, wireToFlat] <;> omega
+  enc_len [eAugNode, Function.Embedding.coeFn_mk, augNodeToData, eAugNodeData_apply,
+    eAugNodeData_toSum, length_encNat_eq_size]
 
 private theorem routing_sizes (a b n r : ℕ) :
     let B := a.size + b.size + n.size + r.size + 4
@@ -1002,88 +964,69 @@ private theorem routing_sizes (a b n r : ℕ) :
 
 private theorem length_buildHalves_enc (s : DagState) (a b n r l rt : ℕ)
     (hl : l ≤ s.nodes.length) (hrt : rt ≤ s.nodes.length) :
-    (s.buildHalves a b n r l rt).1.nodes.length = s.nodes.length + 3 ∧
-    (eDagState (s.buildHalves a b n r l rt).1).length ≤
-      (eDagState s).length + 400 * (s.nodes.length + a.size + b.size + n.size + r.size + 20) := by
-  unfold DagState.buildHalves
-  dsimp only
-  constructor
-  · simp only [DagState.push_length]
-  · repeat rw [length_eDagState_push]
-    simp only [DagState.push_length, DagState.push_index]
-    set B := s.nodes.length + a.size + b.size + n.size + r.size + 20
-    have h2s : (2 : ℕ).size = 2 := by decide
-    have h1s : (1 : ℕ).size = 1 := by decide
-    obtain ⟨hleft, hright, hnnr, hout, -⟩ := routing_sizes a b n r
-    have ha2 := size_mul_le a 2
-    have hb2 := size_mul_le b 2
-    have hnr := size_mul_le n r
-    have hin := size_add_le_max (a * 2 + n * r) (b * 2 + n * r)
-    have hoff := size_add_le_max (a * 2 + n * r) (b * 2)
-    have hcE : (eWireExpr (DagSort.collectExpr a b n r)).length ≤ 14 * (12 * B) := by
-      refine (length_arithmeticWire_le (DagSort.collectExpr a b n r) (5 * B) ?_).trans ?_ <;>
-        simp [DagSort.collectExpr, wireToFlat] <;> omega
-    have hn1 := length_eAugNode_parallel_le (n * r) (n * r) l rt
-    have hn2 := length_eAugNode_wire_le (a * 2 + n * r + (b * 2 + n * r))
-      ((a + b) * 2 + (n + n) * r) (DagSort.collectExpr a b n r)
-    have hn3 := length_eAugNode_comp_le ((n + n) * r) (s.nodes.length + 1) s.nodes.length
-    omega
+    let (next, root) := s.buildHalves a b n r l rt
+    root < next.nodes.length ∧ next.nodes.length = s.nodes.length + 3 ∧
+      (eDagState next).length ≤
+        (eDagState s).length + 400 * (s.nodes.length + a.size + b.size + n.size + r.size + 20) := by
+  dsimp only [DagState.buildHalves]
+  refine ⟨DagState.push_lt _ _, by simp only [DagState.push_length], ?_⟩
+  simp only [length_eDagState_push, DagState.push_length, DagState.push_index]
+  set B := s.nodes.length + a.size + b.size + n.size + r.size + 20
+  have h2s : (2 : ℕ).size = 2 := by decide
+  have h1s : (1 : ℕ).size = 1 := by decide
+  obtain ⟨hleft, hright, hnnr, hout, -⟩ := routing_sizes a b n r
+  have ha2 := size_mul_le a 2
+  have hb2 := size_mul_le b 2
+  have hnr := size_mul_le n r
+  have hin := size_add_le_max (a * 2 + n * r) (b * 2 + n * r)
+  have hoff := size_add_le_max (a * 2 + n * r) (b * 2)
+  have hcE : (eWireExpr (DagSort.collectExpr a b n r)).length ≤ 14 * (12 * B) := by
+    refine (length_arithmeticWire_le (DagSort.collectExpr a b n r) (5 * B) ?_).trans ?_ <;>
+      simp [DagSort.collectExpr, wireToFlat] <;> omega
+  enc_len [eAugNode, Function.Embedding.coeFn_mk, augNodeToData, eAugNodeData_apply,
+    eAugNodeData_toSum, length_encNat_eq_size]
 
 private theorem length_idWire_le : (eWireExpr WireExpr.idE).length ≤ 15 := by
   exact length_arithmeticWire_le WireExpr.idE 7 (by simp [wireToFlat])
 
 private theorem length_buildChain_enc (s : DagState) (input a b n m r fst snd : ℕ)
     (hfst : fst ≤ s.nodes.length) (hsnd : snd ≤ s.nodes.length) :
-    (s.buildChain input a b n m r fst snd).1.nodes.length = s.nodes.length + 5 ∧
-    (eDagState (s.buildChain input a b n m r fst snd).1).length ≤
-      (eDagState s).length + 200 *
-        (s.nodes.length + input.size + a.size + b.size + n.size + m.size + r.size + 20) := by
-  unfold DagState.buildChain
-  dsimp only
-  constructor
-  · simp only [DagState.push_length]
-  · repeat rw [length_eDagState_push]
-    simp only [DagState.push_length, DagState.push_index]
-    obtain ⟨-, hright, -, -, -, ha2, hout⟩ := routing_sizes a b m r
-    have hidE := length_idWire_le
-    have hnr := size_mul_le n r
-    have hin := size_add_le_max (a * 2) (b * 2 + m * r)
-    have hn1 := length_eAugNode_wire_le (a * 2) (a * 2) WireExpr.idE
-    have hn2 := length_eAugNode_parallel_le (a * 2) (n * r) s.nodes.length snd
-    have hn3 := length_eAugNode_comp_le input (s.nodes.length + 1) fst
-    have hn4 := length_eAugNode_wire_le (a * 2 + (b * 2 + m * r)) ((a + b) * 2 + m * r) WireExpr.idE
-    have hn5 := length_eAugNode_comp_le input (s.nodes.length + 1 + 1 + 1) (s.nodes.length + 1 + 1)
-    omega
+    let (next, root) := s.buildChain input a b n m r fst snd
+    root < next.nodes.length ∧ next.nodes.length = s.nodes.length + 5 ∧
+      (eDagState next).length ≤
+        (eDagState s).length + 200 *
+          (s.nodes.length + input.size + a.size + b.size + n.size + m.size + r.size + 20) := by
+  dsimp only [DagState.buildChain]
+  refine ⟨DagState.push_lt _ _, by simp only [DagState.push_length], ?_⟩
+  simp only [length_eDagState_push, DagState.push_length, DagState.push_index]
+  obtain ⟨-, hright, -, -, -, ha2, hout⟩ := routing_sizes a b m r
+  have hidE := length_idWire_le
+  have hnr := size_mul_le n r
+  have hin := size_add_le_max (a * 2) (b * 2 + m * r)
+  enc_len [eAugNode, Function.Embedding.coeFn_mk, augNodeToData, eAugNodeData_apply,
+    eAugNodeData_toSum, length_encNat_eq_size]
 
 private theorem length_buildUnlayer_enc (s : DagState) (r n sw : ℕ)
     (hsw : sw ≤ s.nodes.length) :
-    (s.buildUnlayer r n sw).1.nodes.length = s.nodes.length + 5 ∧
-    (eDagState (s.buildUnlayer r n sw).1).length ≤
-      (eDagState s).length + 800 * (s.nodes.length + r.size + n.size + 20) := by
-  unfold DagState.buildUnlayer
-  dsimp only
-  constructor
-  · simp only [DagState.push_length]
-  · repeat rw [length_eDagState_push]
-    simp only [DagState.push_length, DagState.push_index]
-    set B := s.nodes.length + r.size + n.size + 20
-    have h2s : (2 : ℕ).size = 2 := by decide
-    have h1s : (1 : ℕ).size = 1 := by decide
-    obtain ⟨hrr, h2r, h2rr, hn2, hnr, hnnr, hnrr, hn2rr, hleft, hright⟩ := layer_sizes n r
-    have hugE : (eWireExpr (DagSort.unlayerGatherExpr n r)).length ≤ 22 * (12 * B) := by
-      refine (length_arithmeticWire_le (DagSort.unlayerGatherExpr n r) (5 * B) ?_).trans ?_ <;>
-        simp [DagSort.unlayerGatherExpr, wireToFlat] <;> omega
-    have hscE : (eWireExpr (DagSort.scatterExpr n r)).length ≤ 10 * (12 * B) := by
-      refine (length_arithmeticWire_le (DagSort.scatterExpr n r) (5 * B) ?_).trans ?_ <;>
-        simp [DagSort.scatterExpr, wireToFlat] <;> omega
-    have hn1 := length_eAugNode_wire_le (n * 2 + (n + n) * r) (n * (2 + (r + r)))
-      (DagSort.unlayerGatherExpr n r)
-    have hn2' := length_eAugNode_replicate_le (2 + (r + r)) n sw
-    have hn3 := length_eAugNode_comp_le (n * 2 + (n + n) * r) (s.nodes.length + 1) s.nodes.length
-    have hn4 := length_eAugNode_wire_le (n * (r + r)) ((n + n) * r) (DagSort.scatterExpr n r)
-    have hn5 := length_eAugNode_comp_le (n * 2 + (n + n) * r) (s.nodes.length + 1 + 1 + 1)
-      (s.nodes.length + 1 + 1)
-    omega
+    let (next, root) := s.buildUnlayer r n sw
+    root < next.nodes.length ∧ next.nodes.length = s.nodes.length + 5 ∧
+      (eDagState next).length ≤
+        (eDagState s).length + 800 * (s.nodes.length + r.size + n.size + 20) := by
+  dsimp only [DagState.buildUnlayer]
+  refine ⟨DagState.push_lt _ _, by simp only [DagState.push_length], ?_⟩
+  simp only [length_eDagState_push, DagState.push_length, DagState.push_index]
+  set B := s.nodes.length + r.size + n.size + 20
+  have h2s : (2 : ℕ).size = 2 := by decide
+  have h1s : (1 : ℕ).size = 1 := by decide
+  obtain ⟨hrr, h2r, h2rr, hn2, hnr, hnnr, hnrr, hn2rr, hleft, hright⟩ := layer_sizes n r
+  have hugE : (eWireExpr (DagSort.unlayerGatherExpr n r)).length ≤ 22 * (12 * B) := by
+    refine (length_arithmeticWire_le (DagSort.unlayerGatherExpr n r) (5 * B) ?_).trans ?_ <;>
+      simp [DagSort.unlayerGatherExpr, wireToFlat] <;> omega
+  have hscE : (eWireExpr (DagSort.scatterExpr n r)).length ≤ 10 * (12 * B) := by
+    refine (length_arithmeticWire_le (DagSort.scatterExpr n r) (5 * B) ?_).trans ?_ <;>
+      simp [DagSort.scatterExpr, wireToFlat] <;> omega
+  enc_len [eAugNode, Function.Embedding.coeFn_mk, augNodeToData, eAugNodeData_apply,
+    eAugNodeData_toSum, length_encNat_eq_size]
 
 private theorem length_eWireExpr_selectExpr_le (a t r α β : ℕ) :
     (eWireExpr (DagSort.selectExpr a t r α β)).length ≤
@@ -1101,58 +1044,38 @@ private theorem length_eWireExpr_selectExpr_le (a t r α β : ℕ) :
 
 private theorem length_buildUnhalves_enc (s : DagState) (a b n r l rt : ℕ)
     (hl : l ≤ s.nodes.length) (hrt : rt ≤ s.nodes.length) :
-    (s.buildUnhalves a b n r l rt).1.nodes.length = s.nodes.length + 7 ∧
-    (eDagState (s.buildUnhalves a b n r l rt).1).length ≤
-      (eDagState s).length + 300 * (s.nodes.length + a.size + b.size + n.size + r.size + 20) := by
-  unfold DagState.buildUnhalves
-  dsimp only
-  constructor
-  · simp only [DagState.push_length]
-  · repeat rw [length_eDagState_push]
-    simp only [DagState.push_length, DagState.push_index]
-    obtain ⟨hleft, hright, hnnr, hin, hab, -⟩ := routing_sizes a b n r
-    have hidE := length_idWire_le
-    have hnr := size_mul_le n r
-    have hout := size_add_le_max (n * r) (n * r)
-    have hs1 := length_eWireExpr_selectExpr_le a (a + b) r 0 0
-    have hs2 := length_eWireExpr_selectExpr_le b (a + b) r a n
-    have hn1 := length_eAugNode_wire_le ((a + b) * 2 + (n + n) * r) (a * 2 + n * r)
-      (DagSort.selectExpr a (a + b) r 0 0)
-    have hn2 := length_eAugNode_wire_le ((a + b) * 2 + (n + n) * r) (b * 2 + n * r)
-      (DagSort.selectExpr b (a + b) r a n)
-    have hn3 := length_eAugNode_comp_le ((a + b) * 2 + (n + n) * r) l s.nodes.length
-    have hn4 := length_eAugNode_comp_le ((a + b) * 2 + (n + n) * r) rt (s.nodes.length + 1)
-    have hn5 := length_eAugNode_append_le ((a + b) * 2 + (n + n) * r) (s.nodes.length + 1 + 1)
-      (s.nodes.length + 1 + 1 + 1)
-    have hn6 := length_eAugNode_wire_le (n * r + n * r) ((n + n) * r) WireExpr.idE
-    have hn7 := length_eAugNode_comp_le ((a + b) * 2 + (n + n) * r)
-      (s.nodes.length + 1 + 1 + 1 + 1 + 1) (s.nodes.length + 1 + 1 + 1 + 1)
-    simp only [Nat.size_zero] at hs1
-    omega
+    let (next, root) := s.buildUnhalves a b n r l rt
+    root < next.nodes.length ∧ next.nodes.length = s.nodes.length + 7 ∧
+      (eDagState next).length ≤
+        (eDagState s).length + 300 * (s.nodes.length + a.size + b.size + n.size + r.size + 20) := by
+  dsimp only [DagState.buildUnhalves]
+  refine ⟨DagState.push_lt _ _, by simp only [DagState.push_length], ?_⟩
+  simp only [length_eDagState_push, DagState.push_length, DagState.push_index]
+  obtain ⟨hleft, hright, hnnr, hin, hab, -⟩ := routing_sizes a b n r
+  have hidE := length_idWire_le
+  have hnr := size_mul_le n r
+  have hout := size_add_le_max (n * r) (n * r)
+  have hs1 := length_eWireExpr_selectExpr_le a (a + b) r 0 0
+  have hs2 := length_eWireExpr_selectExpr_le b (a + b) r a n
+  simp only [Nat.size_zero] at hs1
+  enc_len [eAugNode, Function.Embedding.coeFn_mk, augNodeToData, eAugNodeData_apply,
+    eAugNodeData_toSum, length_encNat_eq_size]
 
 private theorem length_buildUnchain_enc (s : DagState) (a b n r fst snd : ℕ)
     (hfst : fst ≤ s.nodes.length) (hsnd : snd ≤ s.nodes.length) :
-    (s.buildUnchain a b n r fst snd).1.nodes.length = s.nodes.length + 5 ∧
-    (eDagState (s.buildUnchain a b n r fst snd).1).length ≤
-      (eDagState s).length + 250 * (s.nodes.length + a.size + b.size + n.size + r.size + 20) := by
-  unfold DagState.buildUnchain
-  dsimp only
-  constructor
-  · simp only [DagState.push_length]
-  · repeat rw [length_eDagState_push]
-    simp only [DagState.push_length, DagState.push_index]
-    obtain ⟨-, hright, -, -, hab, ha2, hin⟩ := routing_sizes a b n r
-    have hidE := length_idWire_le
-    have hs1 := length_eWireExpr_selectExpr_le b (a + b) r a 0
-    have hn1 := length_eAugNode_wire_le ((a + b) * 2 + n * r) (a * 2) WireExpr.idE
-    have hn2 := length_eAugNode_wire_le ((a + b) * 2 + n * r) (b * 2 + n * r)
-      (DagSort.selectExpr b (a + b) r a 0)
-    have hn3 := length_eAugNode_comp_le ((a + b) * 2 + n * r) snd (s.nodes.length + 1)
-    have hn4 := length_eAugNode_append_le ((a + b) * 2 + n * r) s.nodes.length
-      (s.nodes.length + 1 + 1)
-    have hn5 := length_eAugNode_comp_le ((a + b) * 2 + n * r) fst (s.nodes.length + 1 + 1 + 1)
-    simp only [Nat.size_zero] at hs1
-    omega
+    let (next, root) := s.buildUnchain a b n r fst snd
+    root < next.nodes.length ∧ next.nodes.length = s.nodes.length + 5 ∧
+      (eDagState next).length ≤
+        (eDagState s).length + 250 * (s.nodes.length + a.size + b.size + n.size + r.size + 20) := by
+  dsimp only [DagState.buildUnchain]
+  refine ⟨DagState.push_lt _ _, by simp only [DagState.push_length], ?_⟩
+  simp only [length_eDagState_push, DagState.push_length, DagState.push_index]
+  obtain ⟨-, hright, -, -, hab, ha2, hin⟩ := routing_sizes a b n r
+  have hidE := length_idWire_le
+  have hs1 := length_eWireExpr_selectExpr_le b (a + b) r a 0
+  simp only [Nat.size_zero] at hs1
+  enc_len [eAugNode, Function.Embedding.coeFn_mk, augNodeToData, eAugNodeData_apply,
+    eAugNodeData_toSum, length_encNat_eq_size]
 
 section BuildersPolyTime
 
@@ -1241,17 +1164,80 @@ private theorem buildChain_polyTime {s : γ → DagState} {input a b n m r fstI 
       (binary_add' (binary_mul' (binary_add' ha hb) (const 2)) hmr) wireExpr_idE_polyTime)
   exact dagState_push_polyTime hs4 (augNode_comp_polyTime hinp hw hinner)
 
+-- Both bitonic builders append a fixed number of nodes per level. Keep their different
+-- root tuples and encoding bounds, and charge each new level against the final depth.
+private theorem iterateTraceLevels {π ι : Type} {encPar : π ↪ List Bool}
+    {encRoots : ι ↪ List Bool} {s : γ → DagState} {r d : γ → ℕ} {par : γ → π}
+    {init : γ → DagState × ι} {step : π → ℕ × DagState × ι → ℕ × DagState × ι}
+    (hs : ComputableInPolyTime s encIn eDagState)
+    (hr : ComputableInPolyTime r encIn encNat) (hd : ComputableInPolyTime d encIn encUnary)
+    (hpar : ComputableInPolyTime par encIn encPar)
+    (hinit : ComputableInPolyTime init encIn (encProd eDagState encRoots))
+    (hstep : ComputableInPolyTime (fun q : π × (ℕ × DagState × ι) => step q.1 q.2)
+      (encProd encPar (encProd encUnary (encProd eDagState encRoots)))
+      (encProd encUnary (encProd eDagState encRoots)))
+    (nodes rate weight : ℕ) (fits : ℕ → ι → Prop)
+    (hroots : ∀ n roots, fits n roots → (encRoots roots).length ≤ weight * n + 18)
+    (hbase : ∀ x, (init x).1.nodes.length = (s x).nodes.length + 1 ∧
+      fits (init x).1.nodes.length (init x).2)
+    (hlevel : ∀ x k (cur : DagState) roots, k < d x →
+      cur.nodes.length = (s x).nodes.length + 1 + nodes * k → fits cur.nodes.length roots →
+      let (j, next, indices) := step (par x) (k, cur, roots)
+      j = k + 1 ∧ next.nodes.length = cur.nodes.length + nodes ∧ fits next.nodes.length indices ∧
+      (eDagState next).length ≤ (eDagState cur).length +
+        rate * ((s x).nodes.length + 1 + nodes * d x + (r x).size + 50)) :
+    ComputableInPolyTime (fun x => ((step (par x))^[d x] (0, init x)).2)
+      encIn (encProd eDagState encRoots) := by
+  have hN := (hs.polyBounded_length.add (PolyBounded.const 1)).add
+    ((PolyBounded.const nodes).mul hd.polyBounded)
+  have hB := (hN.add hr.polyBounded_length).add (PolyBounded.const 50)
+  have htotal := (fst' hinit).polyBounded_length.add
+    (hd.polyBounded.mul ((PolyBounded.const rate).mul hB))
+  have hsize : PolyBounded (fun x => (encIn x).length) (fun x =>
+      let N := (eDagState (s x)).length + 1 + nodes * d x
+      let B := N + (encNat (r x)).length + 50
+      2 * d x + 2 * ((eDagState (init x).1).length + d x * (rate * B)) + weight * N + 20) :=
+    ((((PolyBounded.const 2).mul hd.polyBounded).add
+      ((PolyBounded.const 2).mul htotal)).add ((PolyBounded.const weight).mul hN)).add
+        (PolyBounded.const 20)
+  refine snd' (iterateWith_spec (step := step) hpar hd ((const 0).prod hinit) hstep
+    (fun x k st =>
+      let (j, state, roots) := st
+      let B := (s x).nodes.length + 1 + nodes * d x + (r x).size + 50
+      j = k ∧ state.nodes.length = (s x).nodes.length + 1 + nodes * k ∧
+      fits state.nodes.length roots ∧
+      (eDagState state).length ≤ (eDagState (init x).1).length + k * (rate * B))
+    ?_ ?_ hsize ?_).1
+  · intro x
+    simpa only [Nat.mul_zero, Nat.add_zero, Nat.zero_mul, le_refl, and_true, true_and]
+      using hbase x
+  · rintro x k ⟨j, cur, roots⟩ hk h
+    obtain ⟨rfl, hlen, hfit, henc⟩ := h
+    have hnext := hlevel x j cur roots hk hlen hfit
+    generalize step (par x) (j, cur, roots) = result at hnext ⊢
+    rcases result with ⟨k, next, indices⟩
+    obtain ⟨rfl, hlen', hfit', henc'⟩ := hnext
+    refine ⟨rfl, ?_, hfit', ?_⟩
+    · rw [Nat.mul_succ, hlen', hlen, Nat.add_assoc]
+    · rw [Nat.succ_mul j]
+      omega
+  · rintro x k ⟨j, cur, roots⟩ hk h
+    obtain ⟨rfl, hlen, hfit, henc⟩ := h
+    have hn : (s x).nodes.length ≤ (eDagState (s x)).length :=
+      list_length_le_encList eAugNode (s x).nodes
+    have hidx := hroots _ _ hfit
+    have hcnt := Nat.mul_le_mul_left nodes hk
+    have hw := Nat.mul_le_mul_left weight (show cur.nodes.length ≤
+      (eDagState (s x)).length + 1 + nodes * d x by omega)
+    have hb : j * (rate * ((s x).nodes.length + 1 + nodes * d x + (r x).size + 50)) ≤
+        d x * (rate * ((eDagState (s x)).length + 1 + nodes * d x + (encNat (r x)).length + 50)) :=
+      Nat.mul_le_mul hk (Nat.mul_le_mul_left _ (by rw [length_encNat_eq_size]; omega))
+    enc_len
+
 private def sortTraceAuxStep (par : ℕ × ℕ × ℕ)
     (st : ℕ × (DagState × ℕ × ℕ × ℕ × ℕ)) : ℕ × (DagState × ℕ × ℕ × ℕ × ℕ) :=
-  let r := par.1
-  let cmpT := par.2.1
-  let cmpF := par.2.2
-  let d := st.1
-  let s := st.2.1
-  let mT := st.2.2.1
-  let mF := st.2.2.2.1
-  let sT := st.2.2.2.2.1
-  let sF := st.2.2.2.2.2
+  let (r, cmpT, cmpF) := par
+  let (d, s, mT, mF, sT, sF) := st
   let n := arity d
   let mt := mergeTraceSize d
   let stz := sortTraceSize d
@@ -1295,208 +1281,75 @@ private theorem buildSortTraceAux_polyTime {s : γ → DagState} {r cmpT cmpF d 
   have hstep : ComputableInPolyTime
       (fun q : (ℕ × ℕ × ℕ) × (ℕ × (DagState × ℕ × ℕ × ℕ × ℕ)) => sortTraceAuxStep q.1 q.2)
       encQ encSt := by
-    let encM1 := encProd encQ (encProd eDagState encIdx4)
-    have hpart1 : ComputableInPolyTime
-        (fun q : (ℕ × ℕ × ℕ) × (ℕ × (DagState × ℕ × ℕ × ℕ × ℕ)) =>
-          let r := q.1.1; let cmpT := q.1.2.1; let cmpF := q.1.2.2
-          let d := q.2.1
-          let s := q.2.2.1; let mT := q.2.2.2.1; let mF := q.2.2.2.2.1
-          let n := arity d; let mt := mergeTraceSize d
-          let p1 := s.buildLayer r n cmpT
-          let p2 := p1.1.buildLayer r n cmpF
-          let p3 := p2.1.buildHalves mt mt n r mT mT
-          let p4 := p3.1.buildHalves mt mt n r mF mF
-          (q, (p4.1, p1.2, p2.2, p3.2, p4.2))) encQ encM1 := by
-      poly_fields ⟨⟨hrP, hcTP, hcFP⟩, hdP, hsP, hmT, hmF, _⟩ from encProd encPar encSt
-      have hn := arity_polyTime hdP
-      have hmt := mergeTraceSize_polyTime hdP
-      obtain ⟨hs1, hlT⟩ := builderOutputs <| buildLayer_polyTime hsP hrP hn hcTP
-      obtain ⟨hs2, hlF⟩ := builderOutputs <| buildLayer_polyTime hs1 hrP hn hcFP
-      obtain ⟨hs3, hhmT⟩ := builderOutputs <| buildHalves_polyTime hs2 hmt hmt hn hrP hmT hmT
-      obtain ⟨hs4, hhmF⟩ := builderOutputs <| buildHalves_polyTime hs3 hmt hmt hn hrP hmF hmF
-      exact id'.prod (hs4.prod (hlT.prod (hlF.prod (hhmT.prod hhmF))))
-    let encM2 := encProd encQ (encProd eDagState (encProd encUnary (encProd encUnary encUnary)))
-    have hpart2 : ComputableInPolyTime
-        (fun p : ((ℕ × ℕ × ℕ) × (ℕ × (DagState × ℕ × ℕ × ℕ × ℕ))) ×
-            (DagState × ℕ × ℕ × ℕ × ℕ) =>
-          let q := p.1
-          let r := q.1.1; let d := q.2.1
-          let sT := q.2.2.2.2.2.1; let sF := q.2.2.2.2.2.2
-          let s4 := p.2.1; let lT := p.2.2.1; let lF := p.2.2.2.1
-          let hmT := p.2.2.2.2.1; let hmF := p.2.2.2.2.2
-          let n := arity d; let mt := mergeTraceSize d; let stz := sortTraceSize d
-          let p5 := s4.buildChain ((n + n) * r) n (mt + mt) (n + n) (n + n) r lT hmT
-          let p6 := p5.1.buildChain ((n + n) * r) n (mt + mt) (n + n) (n + n) r lF hmF
-          let p7 := p6.1.buildHalves stz stz n r sT sF
-          (q, (p7.1, p5.2, p6.2, p7.2))) encM1 encM2 := by
-      poly_fields ⟨hq, hs4, hlT, hlF, hhmT, hhmF⟩ from encM1
-      poly_fields ⟨⟨hrP, _⟩, hdP, _, _, _, hsT, hsF⟩ := hq
-      have hn := arity_polyTime hdP
-      have hmt := mergeTraceSize_polyTime hdP
-      have hstz := sortTraceSize_polyTime hdP
-      have h2n := binary_add' hn hn
-      have hinp := binary_mul' h2n hrP
-      obtain ⟨hs5, hmT'⟩ := builderOutputs <|
-        buildChain_polyTime hs4 hinp hn (binary_add' hmt hmt) h2n h2n hrP hlT hhmT
-      obtain ⟨hs6, hmF'⟩ := builderOutputs <|
-        buildChain_polyTime hs5 hinp hn (binary_add' hmt hmt) h2n h2n hrP hlF hhmF
-      obtain ⟨hs7, hhs⟩ := builderOutputs <| buildHalves_polyTime hs6 hstz hstz hn hrP hsT hsF
-      exact hq.prod (hs7.prod (hmT'.prod (hmF'.prod hhs)))
-    have hpart3 : ComputableInPolyTime
-        (fun p : ((ℕ × ℕ × ℕ) × (ℕ × (DagState × ℕ × ℕ × ℕ × ℕ))) ×
-            (DagState × ℕ × ℕ × ℕ) =>
-          let q := p.1
-          let r := q.1.1; let d := q.2.1
-          let s7 := p.2.1; let mT' := p.2.2.1; let mF' := p.2.2.2.1; let hs := p.2.2.2.2
-          let n := arity d; let stz := sortTraceSize d
-          let p8 := s7.buildChain ((n + n) * r) (stz + stz) (mergeTraceSize (d + 1))
-            (n + n) (n + n) r hs mT'
-          let p9 := p8.1.buildChain ((n + n) * r) (stz + stz) (mergeTraceSize (d + 1))
-            (n + n) (n + n) r hs mF'
-          (d + 1, (p9.1, mT', mF', p8.2, p9.2))) encM2 encSt := by
-      poly_fields ⟨⟨⟨hrP, _⟩, hdP, _⟩, hs7, hmT', hmF', hhs⟩ from
-        encProd encQ (encProd eDagState (encProd encUnary (encProd encUnary encUnary)))
-      have hn := arity_polyTime hdP
-      have hstz := sortTraceSize_polyTime hdP
-      have hd1 := unary_add' hdP (const 1)
-      have hmt1 := mergeTraceSize_polyTime hd1
-      have h2n := binary_add' hn hn
-      have hinp := binary_mul' h2n hrP
-      obtain ⟨hs8, hsT'⟩ := builderOutputs <|
-        buildChain_polyTime hs7 hinp (binary_add' hstz hstz) hmt1 h2n h2n hrP hhs hmT'
-      obtain ⟨hs9, hsF'⟩ := builderOutputs <|
-        buildChain_polyTime hs8 hinp (binary_add' hstz hstz) hmt1 h2n h2n hrP hhs hmF'
-      exact hd1.prod (hs9.prod (hmT'.prod (hmF'.prod (hsT'.prod hsF'))))
-    refine (hpart3.comp (hpart2.comp hpart1)).of_enc_eq fun q => ?_
-    apply congrArg encSt
-    rcases q with ⟨⟨r', cmpT', cmpF'⟩, ⟨d', ⟨s', mT, mF, sT, sF⟩⟩⟩
-    dsimp only [Function.comp_apply, sortTraceAuxStep]
+    poly_fields ⟨⟨hrP, hcTP, hcFP⟩, hdP, hsP, hmT, hmF, hsT, hsF⟩ from encProd encPar encSt
+    have hn := arity_polyTime hdP
+    have hmt := mergeTraceSize_polyTime hdP
+    have hstz := sortTraceSize_polyTime hdP
+    have hd1 := unary_add' hdP (const 1)
+    have hmt1 := mergeTraceSize_polyTime hd1
+    have h2n := binary_add' hn hn
+    have hinp := binary_mul' h2n hrP
+    obtain ⟨hs1, hlT⟩ := builderOutputs <| buildLayer_polyTime hsP hrP hn hcTP
+    obtain ⟨hs2, hlF⟩ := builderOutputs <| buildLayer_polyTime hs1 hrP hn hcFP
+    obtain ⟨hs3, hhmT⟩ := builderOutputs <| buildHalves_polyTime hs2 hmt hmt hn hrP hmT hmT
+    obtain ⟨hs4, hhmF⟩ := builderOutputs <| buildHalves_polyTime hs3 hmt hmt hn hrP hmF hmF
+    obtain ⟨hs5, hmT'⟩ := builderOutputs <|
+      buildChain_polyTime hs4 hinp hn (binary_add' hmt hmt) h2n h2n hrP hlT hhmT
+    obtain ⟨hs6, hmF'⟩ := builderOutputs <|
+      buildChain_polyTime hs5 hinp hn (binary_add' hmt hmt) h2n h2n hrP hlF hhmF
+    obtain ⟨hs7, hhs⟩ := builderOutputs <| buildHalves_polyTime hs6 hstz hstz hn hrP hsT hsF
+    obtain ⟨hs8, hsT'⟩ := builderOutputs <|
+      buildChain_polyTime hs7 hinp (binary_add' hstz hstz) hmt1 h2n h2n hrP hhs hmT'
+    obtain ⟨hs9, hsF'⟩ := builderOutputs <|
+      buildChain_polyTime hs8 hinp (binary_add' hstz hstz) hmt1 h2n h2n hrP hhs hmF'
+    dsimp only [sortTraceAuxStep]
+    exact hd1.prod (hs9.prod (hmT'.prod (hmF'.prod (hsT'.prod hsF'))))
   have hinit0 : ComputableInPolyTime
       (fun x => DagState.buildSortTraceAux (r x) (cmpT x) (cmpF x) 0 (s x)) encIn encRes := by
     unfold DagState.buildSortTraceAux
     obtain ⟨hs0, hid⟩ := pushNode hs (augNode_wire_polyTime hr hr wireExpr_idE_polyTime)
     exact hs0.prod (hid.prod (hid.prod (hid.prod hid)))
-  have hinit : ComputableInPolyTime
-      (fun x => (0, DagState.buildSortTraceAux (r x) (cmpT x) (cmpF x) 0 (s x))) encIn encSt :=
-    (const (encOut := encUnary) 0).prod hinit0
-  have hiter := (iterateWith_spec (step := sortTraceAuxStep)
-    (hr.prod (hcT.prod hcF)) hd hinit hstep
-    (fun x k st =>
-      let N0 := (s x).nodes.length + 1
-      let B := N0 + 39 * (d x) + (r x).size + 50
-      st.1 = k ∧ st.2.1.nodes.length = N0 + 39 * k ∧
-      st.2.2.1 ≤ st.2.1.nodes.length ∧ st.2.2.2.1 ≤ st.2.1.nodes.length ∧
-      st.2.2.2.2.1 ≤ st.2.1.nodes.length ∧ st.2.2.2.2.2 ≤ st.2.1.nodes.length ∧
-      (eDagState st.2.1).length ≤
-        (eDagState (DagState.buildSortTraceAux (r x) (cmpT x) (cmpF x) 0 (s x)).1).length +
-          k * (40000 * B))
-    (fun x => by
-      refine ⟨rfl, ?_, ?_, ?_, ?_, ?_, by simp⟩
-      · simp only [DagState.buildSortTraceAux, DagState.push_length]
-      all_goals
-        simp only [DagState.buildSortTraceAux, DagState.push_length, DagState.push_index]
-        exact Nat.le_succ _)
-    (fun x k st hk hok => by
-      obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hok
-      dsimp only at h1 h2 h3 h4 h5 h6 h7 ⊢
-      have hcLe := hcmpLe x
-      dsimp only [sortTraceAuxStep]
-      set s0 := st.2.1
-      set n := arity st.1; set mt := mergeTraceSize st.1; set stz := sortTraceSize st.1
-      set mt1 := mergeTraceSize (st.1 + 1)
-      set B := (s x).nodes.length + 1 + 39 * d x + (r x).size + 50
-      have hns : n.size ≤ d x + 1 := (size_arity_le st.1).trans (by omega)
-      have hmts : mt.size ≤ 2 * d x + 2 := (size_mergeTraceSize_le st.1).trans (by omega)
-      have hstzs : stz.size ≤ 3 * d x + 4 := (size_sortTraceSize_le st.1).trans (by omega)
-      have hmt1s : mt1.size ≤ 2 * d x + 4 := (size_mergeTraceSize_le (st.1 + 1)).trans (by omega)
-      have h2ns : (n + n).size ≤ d x + 2 := by have := size_add_le_max n n; omega
-      have hinps : ((n + n) * r x).size ≤ d x + (r x).size + 2 := by
-        have := size_mul_le (n + n) (r x); omega
-      have h2mts : (mt + mt).size ≤ 2 * d x + 3 := by have := size_add_le_max mt mt; omega
-      have h2stzs : (stz + stz).size ≤ 3 * d x + 5 := by have := size_add_le_max stz stz; omega
-      have e1 := length_buildLayer_enc s0 (r x) n (cmpT x) (by omega)
-      set s1 := (s0.buildLayer (r x) n (cmpT x)).1
-      set lT := (s0.buildLayer (r x) n (cmpT x)).2
-      have hlT : lT ≤ s1.nodes.length := by
-        dsimp only [lT, s1, DagState.buildLayer]; simp [DagState.push_length, DagState.push_index]
-      have e2 := length_buildLayer_enc s1 (r x) n (cmpF x) (by omega)
-      set s2 := (s1.buildLayer (r x) n (cmpF x)).1
-      set lF := (s1.buildLayer (r x) n (cmpF x)).2
-      have hlF : lF ≤ s2.nodes.length := by
-        dsimp only [lF, s2, DagState.buildLayer]; simp [DagState.push_length, DagState.push_index]
-      have e3 := length_buildHalves_enc s2 mt mt n (r x) st.2.2.1 st.2.2.1 (by omega) (by omega)
-      set s3 := (s2.buildHalves mt mt n (r x) st.2.2.1 st.2.2.1).1
-      set hmT := (s2.buildHalves mt mt n (r x) st.2.2.1 st.2.2.1).2
-      have hhmT : hmT ≤ s3.nodes.length := by
-        dsimp only [hmT, s3, DagState.buildHalves]; simp [DagState.push_length, DagState.push_index]
-      have e4 := length_buildHalves_enc s3 mt mt n (r x) st.2.2.2.1 st.2.2.2.1 (by omega) (by omega)
-      set s4 := (s3.buildHalves mt mt n (r x) st.2.2.2.1 st.2.2.2.1).1
-      set hmF := (s3.buildHalves mt mt n (r x) st.2.2.2.1 st.2.2.2.1).2
-      have hhmF : hmF ≤ s4.nodes.length := by
-        dsimp only [hmF, s4, DagState.buildHalves]; simp [DagState.push_length, DagState.push_index]
-      have e5 := length_buildChain_enc s4 ((n + n) * r x) n (mt + mt) (n + n) (n + n) (r x) lT hmT
-        (by omega) (by omega)
-      set s5 := (s4.buildChain ((n + n) * r x) n (mt + mt) (n + n) (n + n) (r x) lT hmT).1
-      set mT' := (s4.buildChain ((n + n) * r x) n (mt + mt) (n + n) (n + n) (r x) lT hmT).2
-      have hmT' : mT' ≤ s5.nodes.length := by
-        dsimp only [mT', s5, DagState.buildChain]; simp [DagState.push_length, DagState.push_index]
-      have e6 := length_buildChain_enc s5 ((n + n) * r x) n (mt + mt) (n + n) (n + n) (r x) lF hmF
-        (by omega) (by omega)
-      set s6 := (s5.buildChain ((n + n) * r x) n (mt + mt) (n + n) (n + n) (r x) lF hmF).1
-      set mF' := (s5.buildChain ((n + n) * r x) n (mt + mt) (n + n) (n + n) (r x) lF hmF).2
-      have hmF' : mF' ≤ s6.nodes.length := by
-        dsimp only [mF', s6, DagState.buildChain]; simp [DagState.push_length, DagState.push_index]
-      have e7 := length_buildHalves_enc s6 stz stz n (r x) st.2.2.2.2.1 st.2.2.2.2.2
-        (by omega) (by omega)
-      set s7 := (s6.buildHalves stz stz n (r x) st.2.2.2.2.1 st.2.2.2.2.2).1
-      set hsn := (s6.buildHalves stz stz n (r x) st.2.2.2.2.1 st.2.2.2.2.2).2
-      have hhsn : hsn ≤ s7.nodes.length := by
-        dsimp only [hsn, s7, DagState.buildHalves]; simp [DagState.push_length, DagState.push_index]
-      have e8 := length_buildChain_enc s7 ((n + n) * r x) (stz + stz) mt1 (n + n) (n + n) (r x)
-        hsn mT' (by omega) (by omega)
-      set s8 := (s7.buildChain ((n + n) * r x) (stz + stz) mt1 (n + n) (n + n) (r x) hsn mT').1
-      set sT' := (s7.buildChain ((n + n) * r x) (stz + stz) mt1 (n + n) (n + n) (r x) hsn mT').2
-      have hsT' : sT' ≤ s8.nodes.length := by
-        dsimp only [sT', s8, DagState.buildChain]; simp [DagState.push_length, DagState.push_index]
-      have e9 := length_buildChain_enc s8 ((n + n) * r x) (stz + stz) mt1 (n + n) (n + n) (r x)
-        hsn mF' (by omega) (by omega)
-      set s9 := (s8.buildChain ((n + n) * r x) (stz + stz) mt1 (n + n) (n + n) (r x) hsn mF').1
-      set sF' := (s8.buildChain ((n + n) * r x) (stz + stz) mt1 (n + n) (n + n) (r x) hsn mF').2
-      have hsF' : sF' ≤ s9.nodes.length := by
-        dsimp only [sF', s9, DagState.buildChain]; simp [DagState.push_length, DagState.push_index]
-      refine ⟨by omega, by omega, by omega, by omega, by omega, by omega, ?_⟩
-      have hmul : (k + 1) * (40000 * B) = k * (40000 * B) + 40000 * B := by ring
-      omega)
-    (size := fun x =>
-      let N := (eDagState (s x)).length + 1 + 39 * d x
-      let B := N + (encNat (r x)).length + 50
-      2 * d x + 2 *
-        ((eDagState (DagState.buildSortTraceAux (r x) (cmpT x) (cmpF x) 0 (s x)).1).length
-          + d x * (40000 * B)) + 16 * N + 20)
+  have hres := iterateTraceLevels (step := sortTraceAuxStep) hs hr hd (hr.prod (hcT.prod hcF))
+    hinit0 hstep (nodes := 39) (rate := 40000) (weight := 16)
+    (fun n ⟨mT, mF, sT, sF⟩ => mT ≤ n ∧ mF ≤ n ∧ sT ≤ n ∧ sF ≤ n)
     (by
-      have hdPB := hd.polyBounded
-      have hN := (hs.polyBounded_length.add (PolyBounded.const 1)).add
-        ((PolyBounded.const 39).mul hdPB)
-      have hB := (hN.add hr.polyBounded_length).add (PolyBounded.const 50)
-      have hinit1 := ((fst eDagState encIdx4).comp hinit0).polyBounded_length
-      exact (((((PolyBounded.const 2).mul hdPB).add ((PolyBounded.const 2).mul
-        (hinit1.add (hdPB.mul ((PolyBounded.const 40000).mul hB))))).add
-        ((PolyBounded.const 16).mul hN)).add (PolyBounded.const 20)))
-    (fun x k st hk hok => by
-      obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hok
-      dsimp only at h1 h2 h3 h4 h5 h6 h7 ⊢
-      have hlen : (s x).nodes.length ≤ (eDagState (s x)).length :=
-        list_length_le_encList eAugNode (s x).nodes
-      have hmul : k * (40000 * ((s x).nodes.length + 1 + 39 * d x + (r x).size + 50)) ≤
-          d x * (40000 *
-            ((eDagState (s x)).length + 1 + 39 * d x + (encNat (r x)).length + 50)) := by
-        rw [length_encNat_eq_size]
-        exact Nat.mul_le_mul hk (Nat.mul_le_mul_left 40000 (by omega))
-      enc_len [encSt, encRes, encIdx4])).1
-  have hres := (snd encUnary encRes).comp hiter
+      rintro n ⟨mT, mF, sT, sF⟩ h
+      dsimp only at h
+      enc_len [encIdx4])
+    (fun x => by
+      simp [DagState.buildSortTraceAux, DagState.push_length, DagState.push_index])
+    (fun x depth s0 ⟨mT, mF, sT, sF⟩ hk hnodes hroots => by
+      dsimp only [sortTraceAuxStep] at hroots ⊢
+      have hcLe := hcmpLe x
+      have sizes := traceLevel_sizes depth
+      generalize arity depth = n, mergeTraceSize depth = mt, sortTraceSize depth = stz,
+        mergeTraceSize (depth + 1) = mt1 at sizes ⊢
+      have hinp := size_mul_le (n + n) (r x)
+      have h1 := length_buildLayer_enc s0 (r x) n (cmpT x) (by omega)
+      generalize (s0.buildLayer ..) = lT at h1 ⊢
+      have h2 := length_buildLayer_enc lT.1 (r x) n (cmpF x) (by omega)
+      generalize (lT.1.buildLayer ..) = lF at h2 ⊢
+      have h3 := length_buildHalves_enc lF.1 mt mt n (r x) mT mT (by omega) (by omega)
+      generalize (lF.1.buildHalves ..) = halfT at h3 ⊢
+      have h4 := length_buildHalves_enc halfT.1 mt mt n (r x) mF mF (by omega) (by omega)
+      generalize (halfT.1.buildHalves ..) = halfF at h4 ⊢
+      have h5 := length_buildChain_enc halfF.1 ((n + n) * r x) n (mt + mt) (n + n) (n + n)
+        (r x) lT.2 halfT.2 (by omega) (by omega)
+      generalize (halfF.1.buildChain ..) = mergeT at h5 ⊢
+      have h6 := length_buildChain_enc mergeT.1 ((n + n) * r x) n (mt + mt) (n + n) (n + n)
+        (r x) lF.2 halfF.2 (by omega) (by omega)
+      generalize (mergeT.1.buildChain ..) = mergeF at h6 ⊢
+      have h7 := length_buildHalves_enc mergeF.1 stz stz n (r x) sT sF (by omega) (by omega)
+      generalize (mergeF.1.buildHalves ..) = halves at h7 ⊢
+      have h8 := length_buildChain_enc halves.1 ((n + n) * r x) (stz + stz) mt1 (n + n) (n + n)
+        (r x) halves.2 mergeT.2 (by omega) (by omega)
+      generalize (halves.1.buildChain ..) = sortT at h8 ⊢
+      have h9 := length_buildChain_enc sortT.1 ((n + n) * r x) (stz + stz) mt1 (n + n) (n + n)
+        (r x) halves.2 mergeF.2 (by omega) (by omega)
+      generalize (sortT.1.buildChain ..) = sortF at h9 ⊢
+      omega)
   refine hres.of_enc_eq fun x => ?_
-  congr 1
-  simp only [Function.comp_apply, sortTraceAuxStep_iter]
+  simp only [sortTraceAuxStep_iter, encIdx4]
 
 private theorem buildSortTrace_polyTime {s : γ → DagState} {k r : γ → ℕ}
     {key : (x : γ) → Fin (k x) → Fin (r x)} {d : γ → ℕ}
@@ -1607,12 +1460,8 @@ private theorem buildUnchain_polyTime {s : γ → DagState} {a b n r fstI sndI :
 
 private def unsortAuxStep (par : ℕ × ℕ) (st : ℕ × (DagState × ℕ × ℕ)) :
     ℕ × (DagState × ℕ × ℕ) :=
-  let r := par.1
-  let sw := par.2
-  let d := st.1
-  let s := st.2.1
-  let um := st.2.2.1
-  let us := st.2.2.2
+  let (r, sw) := par
+  let (d, s, um, us) := st
   let n := arity d
   let mt := mergeTraceSize d
   let stz := sortTraceSize d
@@ -1646,148 +1495,57 @@ private theorem buildUnsortAux_polyTime {s : γ → DagState} {r sw d : γ → �
   have hstep : ComputableInPolyTime
       (fun q : (ℕ × ℕ) × (ℕ × (DagState × ℕ × ℕ)) => unsortAuxStep q.1 q.2)
       encQ encSt := by
-    let encM := encProd encQ (encProd eDagState (encProd encUnary encUnary))
-    have hpart1 : ComputableInPolyTime
-        (fun q : (ℕ × ℕ) × (ℕ × (DagState × ℕ × ℕ)) =>
-          let r := q.1.1; let sw := q.1.2; let d := q.2.1
-          let s := q.2.2.1; let um := q.2.2.2.1
-          let n := arity d; let mt := mergeTraceSize d
-          let p1 := s.buildUnlayer r n sw
-          let p2 := p1.1.buildUnhalves mt mt n r um um
-          (q, (p2.1, p1.2, p2.2))) encQ encM := by
-      poly_fields ⟨⟨hrP, hswP⟩, hdP, hsP, hum, _⟩ from encProd encPar encSt
-      have hn := arity_polyTime hdP
-      have hmt := mergeTraceSize_polyTime hdP
-      obtain ⟨hs1, hul⟩ := builderOutputs <| buildUnlayer_polyTime hsP hrP hn hswP
-      obtain ⟨hs2, huhm⟩ := builderOutputs <| buildUnhalves_polyTime hs1 hmt hmt hn hrP hum hum
-      exact id'.prod (hs2.prod (hul.prod huhm))
-    have hpart2 : ComputableInPolyTime
-        (fun p : ((ℕ × ℕ) × (ℕ × (DagState × ℕ × ℕ))) × (DagState × ℕ × ℕ) =>
-          let q := p.1; let r := q.1.1; let d := q.2.1; let us := q.2.2.2.2
-          let s2 := p.2.1; let ul := p.2.2.1; let uhm := p.2.2.2
-          let n := arity d; let mt := mergeTraceSize d; let stz := sortTraceSize d
-          let p3 := s2.buildUnchain n (mt + mt) (n + n) r ul uhm
-          let p4 := p3.1.buildUnhalves stz stz n r us us
-          let p5 := p4.1.buildUnchain (stz + stz) (mergeTraceSize (d + 1)) (n + n) r p4.2 p3.2
-          (d + 1, (p5.1, p3.2, p5.2))) encM encSt := by
-      poly_fields ⟨⟨⟨hrP, _⟩, hdP, _, _, hus⟩, hs2, hul, huhm⟩ from
-        encProd encQ (encProd eDagState (encProd encUnary encUnary))
-      have hn := arity_polyTime hdP
-      have hmt := mergeTraceSize_polyTime hdP
-      have hstz := sortTraceSize_polyTime hdP
-      have hd1 := unary_add' hdP (const 1)
-      have hmt1 := mergeTraceSize_polyTime hd1
-      have h2n := binary_add' hn hn
-      obtain ⟨hs3, hum'⟩ := builderOutputs <|
-        buildUnchain_polyTime hs2 hn (binary_add' hmt hmt) h2n hrP hul huhm
-      obtain ⟨hs4, huhs⟩ := builderOutputs <| buildUnhalves_polyTime hs3 hstz hstz hn hrP hus hus
-      obtain ⟨hs5, hus'⟩ := builderOutputs <|
-        buildUnchain_polyTime hs4 (binary_add' hstz hstz) hmt1 h2n hrP huhs hum'
-      exact hd1.prod (hs5.prod (hum'.prod hus'))
-    refine (hpart2.comp hpart1).of_enc_eq fun q => ?_
-    apply congrArg encSt
-    rcases q with ⟨⟨r', sw'⟩, ⟨d', ⟨s', um, us⟩⟩⟩
-    dsimp only [Function.comp_apply, unsortAuxStep]
+    poly_fields ⟨⟨hrP, hswP⟩, hdP, hsP, hum, hus⟩ from encProd encPar encSt
+    have hn := arity_polyTime hdP
+    have hmt := mergeTraceSize_polyTime hdP
+    have hstz := sortTraceSize_polyTime hdP
+    have hd1 := unary_add' hdP (const 1)
+    have hmt1 := mergeTraceSize_polyTime hd1
+    have h2n := binary_add' hn hn
+    obtain ⟨hs1, hul⟩ := builderOutputs <| buildUnlayer_polyTime hsP hrP hn hswP
+    obtain ⟨hs2, huhm⟩ := builderOutputs <| buildUnhalves_polyTime hs1 hmt hmt hn hrP hum hum
+    obtain ⟨hs3, hum'⟩ := builderOutputs <|
+      buildUnchain_polyTime hs2 hn (binary_add' hmt hmt) h2n hrP hul huhm
+    obtain ⟨hs4, huhs⟩ := builderOutputs <| buildUnhalves_polyTime hs3 hstz hstz hn hrP hus hus
+    obtain ⟨hs5, hus'⟩ := builderOutputs <|
+      buildUnchain_polyTime hs4 (binary_add' hstz hstz) hmt1 h2n hrP huhs hum'
+    dsimp only [unsortAuxStep]
+    exact hd1.prod (hs5.prod (hum'.prod hus'))
   have hinit0 : ComputableInPolyTime
       (fun x => DagState.buildUnsortAux (r x) (sw x) 0 (s x)) encIn encRes := by
     unfold DagState.buildUnsortAux
     obtain ⟨hs0, hid⟩ := pushNode hs (augNode_wire_polyTime hr hr wireExpr_idE_polyTime)
     exact hs0.prod (hid.prod hid)
-  have hinit : ComputableInPolyTime
-      (fun x => (0, DagState.buildUnsortAux (r x) (sw x) 0 (s x))) encIn encSt :=
-    (const (encOut := encUnary) 0).prod hinit0
-  have hiter := (iterateWith_spec (step := unsortAuxStep) (hr.prod hsw) hd hinit hstep
-    (fun x k st =>
-      let N0 := (s x).nodes.length + 1
-      let B := N0 + 29 * d x + (r x).size + 50
-      st.1 = k ∧ st.2.1.nodes.length = N0 + 29 * k ∧
-      st.2.2.1 ≤ st.2.1.nodes.length ∧ st.2.2.2 ≤ st.2.1.nodes.length ∧
-      (eDagState st.2.1).length ≤
-        (eDagState (DagState.buildUnsortAux (r x) (sw x) 0 (s x)).1).length + k * (25000 * B))
-    (fun x => by
-      refine ⟨rfl, ?_, ?_, ?_, by simp⟩
-      · simp only [DagState.buildUnsortAux, DagState.push_length]
-      all_goals
-        simp only [DagState.buildUnsortAux, DagState.push_length, DagState.push_index]
-        exact Nat.le_succ _)
-    (fun x k st hk hok => by
-      obtain ⟨h1, h2, h3, h4, h5⟩ := hok
-      dsimp only at h1 h2 h3 h4 h5 ⊢
-      have hswL := hswLe x
-      dsimp only [unsortAuxStep]
-      set s0 := st.2.1
-      set n := arity st.1; set mt := mergeTraceSize st.1; set stz := sortTraceSize st.1
-      set mt1 := mergeTraceSize (st.1 + 1)
-      set B := (s x).nodes.length + 1 + 29 * d x + (r x).size + 50
-      have hns : n.size ≤ d x + 1 := (size_arity_le st.1).trans (by omega)
-      have hmts : mt.size ≤ 2 * d x + 2 := (size_mergeTraceSize_le st.1).trans (by omega)
-      have hstzs : stz.size ≤ 3 * d x + 4 := (size_sortTraceSize_le st.1).trans (by omega)
-      have hmt1s : mt1.size ≤ 2 * d x + 4 := (size_mergeTraceSize_le (st.1 + 1)).trans (by omega)
-      have h2ns : (n + n).size ≤ d x + 2 := by have := size_add_le_max n n; omega
-      have h2mts : (mt + mt).size ≤ 2 * d x + 3 := by have := size_add_le_max mt mt; omega
-      have h2stzs : (stz + stz).size ≤ 3 * d x + 5 := by have := size_add_le_max stz stz; omega
-      have e1 := length_buildUnlayer_enc s0 (r x) n (sw x) (by omega)
-      set s1 := (s0.buildUnlayer (r x) n (sw x)).1
-      set ul := (s0.buildUnlayer (r x) n (sw x)).2
-      have hul : ul ≤ s1.nodes.length := by
-        dsimp only [ul, s1, DagState.buildUnlayer]; simp [DagState.push_length, DagState.push_index]
-      have e2 := length_buildUnhalves_enc s1 mt mt n (r x) st.2.2.1 st.2.2.1 (by omega) (by omega)
-      set s2 := (s1.buildUnhalves mt mt n (r x) st.2.2.1 st.2.2.1).1
-      set uhm := (s1.buildUnhalves mt mt n (r x) st.2.2.1 st.2.2.1).2
-      have huhm : uhm ≤ s2.nodes.length := by
-        dsimp only [uhm, s2, DagState.buildUnhalves]
-        simp [DagState.push_length, DagState.push_index]
-      have e3 := length_buildUnchain_enc s2 n (mt + mt) (n + n) (r x) ul uhm (by omega) (by omega)
-      set s3 := (s2.buildUnchain n (mt + mt) (n + n) (r x) ul uhm).1
-      set um' := (s2.buildUnchain n (mt + mt) (n + n) (r x) ul uhm).2
-      have hum' : um' ≤ s3.nodes.length := by
-        dsimp only [um', s3, DagState.buildUnchain]
-        simp [DagState.push_length, DagState.push_index]
-      have e4 := length_buildUnhalves_enc s3 stz stz n (r x) st.2.2.2 st.2.2.2 (by omega) (by omega)
-      set s4 := (s3.buildUnhalves stz stz n (r x) st.2.2.2 st.2.2.2).1
-      set uhs := (s3.buildUnhalves stz stz n (r x) st.2.2.2 st.2.2.2).2
-      have huhs : uhs ≤ s4.nodes.length := by
-        dsimp only [uhs, s4, DagState.buildUnhalves]
-        simp [DagState.push_length, DagState.push_index]
-      have e5 := length_buildUnchain_enc s4 (stz + stz) mt1 (n + n) (r x) uhs um'
-        (by omega) (by omega)
-      set s5 := (s4.buildUnchain (stz + stz) mt1 (n + n) (r x) uhs um').1
-      set us' := (s4.buildUnchain (stz + stz) mt1 (n + n) (r x) uhs um').2
-      have hus' : us' ≤ s5.nodes.length := by
-        dsimp only [us', s5, DagState.buildUnchain]
-        simp [DagState.push_length, DagState.push_index]
-      refine ⟨by omega, by omega, by omega, by omega, ?_⟩
-      have hmul : (k + 1) * (25000 * B) = k * (25000 * B) + 25000 * B := by ring
-      omega)
-    (size := fun x =>
-      let N := (eDagState (s x)).length + 1 + 29 * d x
-      let B := N + (encNat (r x)).length + 50
-      2 * d x + 2 * ((eDagState (DagState.buildUnsortAux (r x) (sw x) 0 (s x)).1).length +
-        d x * (25000 * B)) + 6 * N + 20)
+  have hres := iterateTraceLevels (step := unsortAuxStep) hs hr hd (hr.prod hsw)
+    hinit0 hstep (nodes := 29) (rate := 25000) (weight := 6)
+    (fun n ⟨um, us⟩ => um ≤ n ∧ us ≤ n)
     (by
-      have hdPB := hd.polyBounded
-      have hN := (hs.polyBounded_length.add (PolyBounded.const 1)).add
-        ((PolyBounded.const 29).mul hdPB)
-      have hB := (hN.add hr.polyBounded_length).add (PolyBounded.const 50)
-      have hinit1 := ((fst eDagState (encProd encUnary encUnary)).comp hinit0).polyBounded_length
-      exact (((((PolyBounded.const 2).mul hdPB).add ((PolyBounded.const 2).mul
-        (hinit1.add (hdPB.mul ((PolyBounded.const 25000).mul hB))))).add
-        ((PolyBounded.const 6).mul hN)).add (PolyBounded.const 20)))
-    (fun x k st hk hok => by
-      obtain ⟨h1, h2, h3, h4, h5⟩ := hok
-      dsimp only at h1 h2 h3 h4 h5 ⊢
-      have hlen : (s x).nodes.length ≤ (eDagState (s x)).length :=
-        list_length_le_encList eAugNode (s x).nodes
-      have hmul : k * (25000 * ((s x).nodes.length + 1 + 29 * d x + (r x).size + 50)) ≤
-          d x * (25000 *
-            ((eDagState (s x)).length + 1 + 29 * d x + (encNat (r x)).length + 50)) := by
-        rw [length_encNat_eq_size]
-        exact Nat.mul_le_mul hk (Nat.mul_le_mul_left 25000 (by omega))
-      enc_len [encSt, encRes])).1
-  have hres := (snd encUnary encRes).comp hiter
+      rintro n ⟨um, us⟩ h
+      dsimp only at h
+      enc_len)
+    (fun x => by
+      simp [DagState.buildUnsortAux, DagState.push_length, DagState.push_index])
+    (fun x depth s0 ⟨um, us⟩ hk hnodes hroots => by
+      dsimp only [unsortAuxStep] at hroots ⊢
+      have hswL := hswLe x
+      have sizes := traceLevel_sizes depth
+      generalize arity depth = n, mergeTraceSize depth = mt, sortTraceSize depth = stz,
+        mergeTraceSize (depth + 1) = mt1 at sizes ⊢
+      have h1 := length_buildUnlayer_enc s0 (r x) n (sw x) (by omega)
+      generalize (s0.buildUnlayer ..) = layer at h1 ⊢
+      have h2 := length_buildUnhalves_enc layer.1 mt mt n (r x) um um (by omega) (by omega)
+      generalize (layer.1.buildUnhalves ..) = halves at h2 ⊢
+      have h3 := length_buildUnchain_enc halves.1 n (mt + mt) (n + n) (r x) layer.2 halves.2
+        (by omega) (by omega)
+      generalize (halves.1.buildUnchain ..) = unmerge at h3 ⊢
+      have h4 := length_buildUnhalves_enc unmerge.1 stz stz n (r x) us us (by omega) (by omega)
+      generalize (unmerge.1.buildUnhalves ..) = both at h4 ⊢
+      have h5 := length_buildUnchain_enc both.1 (stz + stz) mt1 (n + n) (r x) both.2 unmerge.2
+        (by omega) (by omega)
+      generalize (both.1.buildUnchain ..) = unsort at h5 ⊢
+      omega)
   refine hres.of_enc_eq fun x => ?_
-  congr 1
-  simp only [Function.comp_apply, unsortAuxStep_iter]
+  simp only [unsortAuxStep_iter]
 
 private theorem buildUnsort_polyTime {s : γ → DagState} {width d : γ → ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
@@ -1844,57 +1602,25 @@ private theorem buildRouteValues_polyTime {s : γ → DagState} {k d width : γ 
     (hw : ComputableInPolyTime width encIn encUnary) :
     ComputableInPolyTime (fun x => (s x).buildRouteValues (k x) (d x) (width x))
       encIn (encProd eDagState encUnary) := by
-  let encMid := encProd encIn (encProd eDagState (encProd encUnary encUnary))
-  have hpart1 : ComputableInPolyTime
-      (fun x =>
-        let h := k x + 1; let n := arity (d x)
-        let key := routeValuesCircuit.matchingSelector
-          (Fin.castSucc : Fin (k x) → Fin h) (Fin.last (k x)) (width x)
-        let p1 := (s x).buildSortTrace key (d x)
-        let p2 := p1.1.buildBroadcast n (k x) (width x)
-        let p3 := p2.1.push (.wire (n * (h + width x)) (n * width x)
-          (answerWiringExpr h (width x)))
-        let p4 := p3.1.push (.comp (n * (h + width x)) p3.2 p2.2)
-        (x, (p4.1, p1.2, p4.2))) encIn encMid := by
-    have hhU := unary_add' hk (const 1)
-    have hh := unary_to_binary.comp hhU
-    have hwB := unary_to_binary.comp hw
-    have hhw := binary_add' hh hwB
-    have hn := arity_polyTime hd
-    have hnhw := binary_mul' hn hhw
-    obtain ⟨hs1, hst⟩ := builderOutputs <| buildSortTrace_polyTime hs hhw
-      (comparator_matching_code_polyTime true hk hw)
-      (comparator_matching_code_polyTime false hk hw) hd
-    obtain ⟨hs2, hbc⟩ := builderOutputs <| buildBroadcast_polyTime hs1 hn hk hw
-    obtain ⟨hs3, haw⟩ := pushNode hs2
-      (augNode_wire_polyTime hnhw (binary_mul' hn hwB) (answerWiringExpr_polyTime hh hwB))
-    obtain ⟨hs4, hans⟩ := pushNode hs3 (augNode_comp_polyTime hnhw haw hbc)
-    exact id'.prod (hs4.prod (hst.prod hans))
-  have hpart2 : ComputableInPolyTime
-      (fun q : γ × (DagState × ℕ × ℕ) =>
-        let x := q.1; let s4 := q.2.1; let srt := q.2.2.1; let ans := q.2.2.2
-        let h := k x + 1; let n := arity (d x); let tr := sortTraceSize (d x) * 2
-        let p5 := s4.push (.wire tr tr WireExpr.idE)
-        let p6 := p5.1.push (.parallel tr (n * (h + width x)) p5.2 ans)
-        let p7 := p6.1.push (.comp (n * (h + width x)) p6.2 srt)
-        let p8 := p7.1.buildUnsort (width x) (d x)
-        p8.1.push (.comp (n * (h + width x)) p8.2 p7.2)) encMid (encProd eDagState encUnary) := by
-    poly_fields ⟨hx, hs4, hst, hans⟩ from
-      encProd encIn (encProd eDagState (encProd encUnary encUnary))
-    have hk' := hk.comp hx; have hd' := hd.comp hx; have hw' := hw.comp hx
-    have hh := unary_to_binary.comp (unary_add' hk' (const 1))
-    have hwB := unary_to_binary.comp hw'
-    have hn := arity_polyTime hd'
-    have htr := binary_mul' (sortTraceSize_polyTime hd') (const 2)
-    have hnhw := binary_mul' hn (binary_add' hh hwB)
-    obtain ⟨hs5, hidn⟩ := pushNode hs4 (augNode_wire_polyTime htr htr wireExpr_idE_polyTime)
-    obtain ⟨hs6, hpar⟩ := pushNode hs5 (augNode_parallel_polyTime htr hnhw hidn hans)
-    obtain ⟨hs7, hmid⟩ := pushNode hs6 (augNode_comp_polyTime hnhw hpar hst)
-    obtain ⟨hs8, hus⟩ := builderOutputs <| buildUnsort_polyTime hs7 hw' hd'
-    exact dagState_push_polyTime hs8 (augNode_comp_polyTime hnhw hus hmid)
-  refine (hpart2.comp hpart1).of_enc_eq fun x => ?_
-  apply congrArg (encProd eDagState encUnary)
-  dsimp only [Function.comp_apply, DagState.buildRouteValues]
+  dsimp only [DagState.buildRouteValues]
+  have hh := unary_to_binary.comp (unary_add' hk (const 1))
+  have hwB := unary_to_binary.comp hw
+  have hhw := binary_add' hh hwB
+  have hn := arity_polyTime hd
+  have hnhw := binary_mul' hn hhw
+  have htr := binary_mul' (sortTraceSize_polyTime hd) (const 2)
+  obtain ⟨hs1, hst⟩ := builderOutputs <| buildSortTrace_polyTime hs hhw
+    (comparator_matching_code_polyTime true hk hw)
+    (comparator_matching_code_polyTime false hk hw) hd
+  obtain ⟨hs2, hbc⟩ := builderOutputs <| buildBroadcast_polyTime hs1 hn hk hw
+  obtain ⟨hs3, haw⟩ := pushNode hs2
+    (augNode_wire_polyTime hnhw (binary_mul' hn hwB) (answerWiringExpr_polyTime hh hwB))
+  obtain ⟨hs4, hans⟩ := pushNode hs3 (augNode_comp_polyTime hnhw haw hbc)
+  obtain ⟨hs5, hidn⟩ := pushNode hs4 (augNode_wire_polyTime htr htr wireExpr_idE_polyTime)
+  obtain ⟨hs6, hpar⟩ := pushNode hs5 (augNode_parallel_polyTime htr hnhw hidn hans)
+  obtain ⟨hs7, hmid⟩ := pushNode hs6 (augNode_comp_polyTime hnhw hpar hst)
+  obtain ⟨hs8, hus⟩ := builderOutputs <| buildUnsort_polyTime hs7 hw hd
+  exact dagState_push_polyTime hs8 (augNode_comp_polyTime hnhw hus hmid)
 
 private theorem buildShiftRows_polyTime {s : γ → DagState} {D S t : γ → ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
@@ -2094,55 +1820,24 @@ private theorem buildActionClockRaw_polyTime {s : γ → DagState} {r w k t : γ
     (hL : ComputableInPolyTime L encIn eClockLeaves) :
     ComputableInPolyTime (fun x => (s x).buildActionClockRaw (r x) (w x) (k x) (t x) (L x))
       encIn (encProd eDagState encUnary) := by
-  let encMid := encProd encIn (encProd eDagState (encProd encUnary (encProd encUnary encUnary)))
-  have hpart1 : ComputableInPolyTime
-      (fun x =>
-        let rowW := (r x + 2) * k x
-        let p1 := (s x).buildShiftRows rowW (w x + 1) (t x)
-        let p2 := p1.1.buildPrepare (r x) (w x) (k x) (t x)
-        let p3 := p2.1.buildFetchRowsRaw (w x) (k x) (t x) (L x)
-        (x, (p3.1, p1.2, p2.2, p3.2))) encIn encMid := by
-    have hwB := unary_to_binary.comp hw
-    have hrowW := binary_mul' (binary_add' hr (const 2)) hk
-    have hw1 := binary_add' hwB (const 1)
-    obtain ⟨hs1, hsh⟩ := builderOutputs <| buildShiftRows_polyTime hs hrowW hw1 ht
-    obtain ⟨hs2, hpr⟩ := builderOutputs <| buildPrepare_polyTime hs1 hr hwB hk ht
-    obtain ⟨hs3, hfr⟩ := builderOutputs <| buildFetchRowsRaw_polyTime hs2 hw hk ht hL
-    exact id'.prod (hs3.prod (hsh.prod (hpr.prod hfr)))
-  have hpart2 : ComputableInPolyTime
-      (fun q : γ × (DagState × ℕ × ℕ × ℕ) =>
-        let x := q.1; let s3 := q.2.1; let sh := q.2.2.1
-        let pr := q.2.2.2.1; let fr := q.2.2.2.2
-        let rowW := (r x + 2) * k x
-        let midIn := t x * rowW + t x * (w x + 1)
-        let inp := (rowW + t x * rowW) + t x * (w x + 1)
-        let p4 := s3.buildJointRaw (r x) (w x) (L x)
-        let p5 := p4.1.buildAfterFetch (2 * k x) (aluWidth (w x))
-          (r x * w x + (w x + 1)) (t x) fr p4.2
-        let p6 := p5.1.push (.comp midIn p5.2 pr)
-        p6.1.push (.comp inp p6.2 sh)) encMid (encProd eDagState encUnary) := by
-    unfold aluWidth
-    poly_fields ⟨hx, hs3, hsh, hpr, hfr⟩ from
-      encProd encIn (encProd eDagState (encProd encUnary (encProd encUnary encUnary)))
-    have hr' := hr.comp hx; have hw' := hw.comp hx; have hk' := hk.comp hx
-    have ht' := ht.comp hx; have hL' := hL.comp hx
-    have hwB := unary_to_binary.comp hw'
-    have hrowW := binary_mul' (binary_add' hr' (const 2)) hk'
-    have hw1 := binary_add' hwB (const 1)
-    have htRow := binary_mul' ht' hrowW
-    have htw1 := binary_mul' ht' hw1
-    have hmidIn := binary_add' htRow htw1
-    have hinp := binary_add' (binary_add' hrowW htRow) htw1
-    obtain ⟨hs4, hjt⟩ := builderOutputs <| buildJointRaw_polyTime hs3 hr' hwB hL'
-    have haluW := binary_add' (const 32) (binary_add' hwB (binary_add' hwB hwB))
-    obtain ⟨hs5, hfa⟩ := builderOutputs <|
-      buildAfterFetch_polyTime hs4 (binary_mul' (const 2) hk') haluW
-        (binary_add' (binary_mul' hr' hwB) hw1) ht' hfr hjt
-    obtain ⟨hs6, hfromR⟩ := pushNode hs5 (augNode_comp_polyTime hmidIn hfa hpr)
-    exact dagState_push_polyTime hs6 (augNode_comp_polyTime hinp hfromR hsh)
-  refine (hpart2.comp hpart1).of_enc_eq fun x => ?_
-  apply congrArg (encProd eDagState encUnary)
-  dsimp only [Function.comp_apply, DagState.buildActionClockRaw]
+  dsimp only [DagState.buildActionClockRaw, aluWidth]
+  have hwB := unary_to_binary.comp hw
+  have hrowW := binary_mul' (binary_add' hr (const 2)) hk
+  have hw1 := binary_add' hwB (const 1)
+  have htRow := binary_mul' ht hrowW
+  have htw1 := binary_mul' ht hw1
+  have hmidIn := binary_add' htRow htw1
+  have hinp := binary_add' (binary_add' hrowW htRow) htw1
+  obtain ⟨hs1, hsh⟩ := builderOutputs <| buildShiftRows_polyTime hs hrowW hw1 ht
+  obtain ⟨hs2, hpr⟩ := builderOutputs <| buildPrepare_polyTime hs1 hr hwB hk ht
+  obtain ⟨hs3, hfr⟩ := builderOutputs <| buildFetchRowsRaw_polyTime hs2 hw hk ht hL
+  obtain ⟨hs4, hjt⟩ := builderOutputs <| buildJointRaw_polyTime hs3 hr hwB hL
+  have haluW := binary_add' (const 32) (binary_add' hwB (binary_add' hwB hwB))
+  obtain ⟨hs5, hfa⟩ := builderOutputs <|
+    buildAfterFetch_polyTime hs4 (binary_mul' (const 2) hk) haluW
+      (binary_add' (binary_mul' hr hwB) hw1) ht hfr hjt
+  obtain ⟨hs6, hfromR⟩ := pushNode hs5 (augNode_comp_polyTime hmidIn hfa hpr)
+  exact dagState_push_polyTime hs6 (augNode_comp_polyTime hinp hfromR hsh)
 
 private theorem buildJoin_polyTime {s : γ → DagState} {n t a b l r : γ → ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
@@ -2246,61 +1941,25 @@ private theorem buildEventCircuitryRaw_polyTime {s : γ → DagState} {r w k t :
     (hL : ComputableInPolyTime L encIn eClockLeaves) :
     ComputableInPolyTime (fun x => (s x).buildEventCircuitryRaw (r x) (w x) (k x) (t x) (L x))
       encIn (encProd eDagState encUnary) := by
-  let encMid := encProd encIn (encProd eDagState encUnary)
-  have hpart1 : ComputableInPolyTime
-      (fun x =>
-        let D := rowWidth (r x) (k x)
-        let inp := clockWidth D (w x + 1) (t x)
-        let auxW := D + (D + (w x + 1))
-        let p1 := (s x).buildActionClockRaw (r x) (w x) (k x) (t x) (L x)
-        let p2 := p1.1.buildRowAux D (w x + 1) (t x)
-        let p3 := p2.1.buildJoin inp (t x) (actionWidth (r x) (w x)) auxW p1.2 p2.2
-        (x, p3)) encIn encMid := by
-    unfold rowWidth clockWidth actionWidth packetWidth
-    have hwB := unary_to_binary.comp hw
-    have hw1 := binary_add' hwB (const 1)
-    have hpw := binary_add' (const 4) (binary_add' hw1 (binary_add' hw1 hw1))
-    have haw := binary_add' hpw (binary_add' (binary_mul' hr hwB) (const 1))
-    have hD := binary_mul' (binary_add' hr (const 2)) hk
-    have hinp := binary_add' (binary_add' hD (binary_mul' ht hD)) (binary_mul' ht hw1)
-    have hauxW := binary_add' hD (binary_add' hD hw1)
-    obtain ⟨hs1, hact⟩ := builderOutputs <| buildActionClockRaw_polyTime hs hr hw hk ht hL
-    obtain ⟨hs2, haux⟩ := builderOutputs <| buildRowAux_polyTime hs1 hD hw1 ht
-    have h3 := buildJoin_polyTime hs2 hinp ht haw hauxW hact haux
-    exact id'.prod h3
-  have hpart2 : ComputableInPolyTime
-      (fun q : γ × (DagState × ℕ) =>
-        let x := q.1; let s3 := q.2.1; let joined := q.2.2
-        let D := rowWidth (r x) (k x)
-        let inp := clockWidth D (w x + 1) (t x)
-        let rowIn := actionWidth (r x) (w x) + (D + (D + (w x + 1)))
-        let p4 := s3.buildComparisonBankRaw (r x) (w x) (k x) (L x)
-        let p5 := p4.1.push (.replicate rowIn (t x) p4.2)
-        let p6 := p5.1.buildEmitRowRaw (r x) (w x) (k x) (L x)
-        let p7 := p6.1.push (.replicate rowIn (t x) p6.2)
-        let p8 := p7.1.push (.append (t x * rowIn) p5.2 p7.2)
-        p8.1.push (.comp inp p8.2 joined)) encMid (encProd eDagState encUnary) := by
-    unfold rowWidth clockWidth actionWidth packetWidth
-    poly_fields ⟨hx, hs3, hjoined⟩ from encProd encIn (encProd eDagState encUnary)
-    have hr' := hr.comp hx; have hw' := hw.comp hx; have hk' := hk.comp hx
-    have ht' := ht.comp hx; have hL' := hL.comp hx
-    have hwB := unary_to_binary.comp hw'
-    have hw1 := binary_add' hwB (const 1)
-    have hpw := binary_add' (const 4) (binary_add' hw1 (binary_add' hw1 hw1))
-    have haw := binary_add' hpw (binary_add' (binary_mul' hr' hwB) (const 1))
-    have hD := binary_mul' (binary_add' hr' (const 2)) hk'
-    have hinp := binary_add' (binary_add' hD (binary_mul' ht' hD)) (binary_mul' ht' hw1)
-    have hrowIn := binary_add' haw (binary_add' hD (binary_add' hD hw1))
-    obtain ⟨hs4, hcbank⟩ := builderOutputs <| buildComparisonBankRaw_polyTime hs3 hr' hwB hk' hL'
-    obtain ⟨hs5, hbankRep⟩ := pushNode hs4 (augNode_replicate_polyTime hrowIn ht' hcbank)
-    obtain ⟨hs6, hem⟩ := builderOutputs <| buildEmitRowRaw_polyTime hs5 hr' hwB hk' hL'
-    obtain ⟨hs7, hemRep⟩ := pushNode hs6 (augNode_replicate_polyTime hrowIn ht' hem)
-    obtain ⟨hs8, hboth⟩ := pushNode hs7
-      (augNode_append_polyTime (binary_mul' ht' hrowIn) hbankRep hemRep)
-    exact dagState_push_polyTime hs8 (augNode_comp_polyTime hinp hboth hjoined)
-  refine (hpart2.comp hpart1).of_enc_eq fun x => ?_
-  apply congrArg (encProd eDagState encUnary)
-  dsimp only [Function.comp_apply, DagState.buildEventCircuitryRaw]
+  dsimp only [DagState.buildEventCircuitryRaw, rowWidth, clockWidth, actionWidth, packetWidth]
+  have hwB := unary_to_binary.comp hw
+  have hw1 := binary_add' hwB (const 1)
+  have hpw := binary_add' (const 4) (binary_add' hw1 (binary_add' hw1 hw1))
+  have haw := binary_add' hpw (binary_add' (binary_mul' hr hwB) (const 1))
+  have hD := binary_mul' (binary_add' hr (const 2)) hk
+  have hinp := binary_add' (binary_add' hD (binary_mul' ht hD)) (binary_mul' ht hw1)
+  have hauxW := binary_add' hD (binary_add' hD hw1)
+  have hrowIn := binary_add' haw hauxW
+  obtain ⟨hs1, hact⟩ := builderOutputs <| buildActionClockRaw_polyTime hs hr hw hk ht hL
+  obtain ⟨hs2, haux⟩ := builderOutputs <| buildRowAux_polyTime hs1 hD hw1 ht
+  obtain ⟨hs3, hjoined⟩ := builderOutputs <| buildJoin_polyTime hs2 hinp ht haw hauxW hact haux
+  obtain ⟨hs4, hcbank⟩ := builderOutputs <| buildComparisonBankRaw_polyTime hs3 hr hwB hk hL
+  obtain ⟨hs5, hbankRep⟩ := pushNode hs4 (augNode_replicate_polyTime hrowIn ht hcbank)
+  obtain ⟨hs6, hem⟩ := builderOutputs <| buildEmitRowRaw_polyTime hs5 hr hwB hk hL
+  obtain ⟨hs7, hemRep⟩ := pushNode hs6 (augNode_replicate_polyTime hrowIn ht hem)
+  obtain ⟨hs8, hboth⟩ := pushNode hs7
+    (augNode_append_polyTime (binary_mul' ht hrowIn) hbankRep hemRep)
+  exact dagState_push_polyTime hs8 (augNode_comp_polyTime hinp hboth hjoined)
 
 private theorem buildTraceCheck_polyTime {s : γ → DagState} {d a w : γ → ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
@@ -2383,51 +2042,20 @@ private theorem buildCheckMemorySlice_polyTime {s : γ → DagState}
       (fun x => (s x).buildCheckMemorySlice (n x) (checks x) (t x) (w x)
         (adviceLen x) (base x) (addrs x) (vals x) (out x))
       encIn (encProd (encProd eDagState encUnary) encUnary) := by
-  let encMid := encProd encIn (encProd eDagState
-    (encProd encUnary (encProd encUnary (encProd encUnary encUnary))))
-  have hpart1 : ComputableInPolyTime
-      (fun x =>
-        let pw := probeWidth (w x); let outW := checks x + t x * outputWidth (w x)
-        let p1 := (s x).push (.wire outW outW WireExpr.idE)
-        let p2 := p1.1.push (.wire outW (t x * pw) (DagWires.probePinsExpr (checks x) (w x)))
-        let p3 := p2.1.buildAdviceTraceCheckSlice (w x + 1) (w x) (t x)
-          (adviceLen x) (base x) (addrs x) (vals x)
-        (x, (p3.1.1, p1.2, p2.2, p3.1.2, p3.2))) encIn encMid := by
-    unfold outputWidth probeWidth
-    have hwB := unary_to_binary.comp hw
-    have hpw := binary_add' (binary_add' (binary_add' hwB (const 1)) hwB) (const 1)
-    have how := binary_add' hpw (const 3)
-    have houtW := binary_add' hch (binary_mul' ht how)
-    obtain ⟨hs1, hidOut⟩ := pushNode hs (augNode_wire_polyTime houtW houtW wireExpr_idE_polyTime)
-    obtain ⟨hs2, hpins⟩ := pushNode hs1
-      (augNode_wire_polyTime houtW (binary_mul' ht hpw) (probePinsExpr_polyTime hch hwB))
-    have h3 := buildAdviceTraceCheckSlice_polyTime hs2 (unary_add' hw (const 1)) hw ht hadv hbase
-      haddrs hvals
-    poly_fields ⟨⟨hs3, hatc⟩, hsubIdx⟩ := h3
-    exact id'.prod (hs3.prod (hidOut.prod (hpins.prod (hatc.prod hsubIdx))))
-  have hpart2 : ComputableInPolyTime
-      (fun q : γ × (DagState × ℕ × ℕ × ℕ × ℕ) =>
-        let x := q.1; let s3 := q.2.1; let idOut := q.2.2.1
-        let pins := q.2.2.2.1; let atc := q.2.2.2.2.1; let subIdx := q.2.2.2.2.2
-        let outW := checks x + t x * outputWidth (w x)
-        let p4 := s3.push (.comp outW atc pins)
-        let p5 := p4.1.push (.append outW idOut p4.2)
-        (p5.1.push (.comp (n x) p5.2 (out x)), subIdx))
-      encMid (encProd (encProd eDagState encUnary) encUnary) := by
-    unfold outputWidth probeWidth
-    poly_fields ⟨hx, hs3, hidOut, hpins, hatc, hsubIdx⟩ from
-      encProd encIn
-        (encProd eDagState (encProd encUnary (encProd encUnary (encProd encUnary encUnary))))
-    have hwB := unary_to_binary.comp (hw.comp hx)
-    have hpw := binary_add' (binary_add' (binary_add' hwB (const 1)) hwB) (const 1)
-    have houtW := binary_add' (hch.comp hx) (binary_mul' (ht.comp hx) (binary_add' hpw (const 3)))
-    obtain ⟨hs4, hchk⟩ := pushNode hs3 (augNode_comp_polyTime houtW hatc hpins)
-    obtain ⟨hs5, happ⟩ := pushNode hs4 (augNode_append_polyTime houtW hidOut hchk)
-    exact (dagState_push_polyTime hs5 (augNode_comp_polyTime (hn.comp hx) happ (hout.comp hx))).prod
-      hsubIdx
-  refine (hpart2.comp hpart1).of_enc_eq fun x => ?_
-  apply congrArg (encProd (encProd eDagState encUnary) encUnary)
-  dsimp only [Function.comp_apply, DagState.buildCheckMemorySlice]
+  dsimp only [DagState.buildCheckMemorySlice, outputWidth, probeWidth]
+  have hwB := unary_to_binary.comp hw
+  have hpw := binary_add' (binary_add' (binary_add' hwB (const 1)) hwB) (const 1)
+  have how := binary_add' hpw (const 3)
+  have houtW := binary_add' hch (binary_mul' ht how)
+  obtain ⟨hs1, hidOut⟩ := pushNode hs (augNode_wire_polyTime houtW houtW wireExpr_idE_polyTime)
+  obtain ⟨hs2, hpins⟩ := pushNode hs1
+    (augNode_wire_polyTime houtW (binary_mul' ht hpw) (probePinsExpr_polyTime hch hwB))
+  have h3 := buildAdviceTraceCheckSlice_polyTime hs2 (unary_add' hw (const 1)) hw ht hadv hbase
+    haddrs hvals
+  poly_fields ⟨⟨hs3, hatc⟩, hsubIdx⟩ := h3
+  obtain ⟨hs4, hchk⟩ := pushNode hs3 (augNode_comp_polyTime houtW hatc hpins)
+  obtain ⟨hs5, happ⟩ := pushNode hs4 (augNode_append_polyTime houtW hidOut hchk)
+  exact (dagState_push_polyTime hs5 (augNode_comp_polyTime hn happ hout)).prod hsubIdx
 
 private theorem buildClockOutputs_polyTime {s : γ → DagState} {x y n orig writ : γ → ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
@@ -2515,151 +2143,55 @@ theorem buildAugmentedGraphRaw_polyTime {origL writL : γ → ClockLeaves}
       (fun z => DagState.buildAugmentedGraphRaw (origL z) (writL z)
         (r z) (w z) (n z) (t z) (pc z) (adviceLen z) (base z) (addrs z) (vals z))
       encIn (encProd eAugDag encUnary) := by
-  let encM1 := encProd encIn (encProd eDagState (encProd encUnary encUnary))
-  have hpart1 : ComputableInPolyTime
-      (fun z =>
-        let W := w z + 1
-        let kOrig := busWidth (r z) W (pc z) (t z)
-        let x := clockWidth (rowWidth (r z) kOrig) (W + 1) (t z)
-        let chkO := t z * ((r z + 2) * 1)
-        let p1 := DagState.empty.buildEventCircuitryRaw (r z) W kOrig (t z) (origL z)
-        let p2 := p1.1.buildCheckMemorySlice x chkO (t z) W (adviceLen z)
-          (base z) (addrs z) (vals z) p1.2
-        (z, (p2.1.1, p2.1.2, p2.2))) encIn encM1 := by
-    unfold clockWidth rowWidth
-    have hWU := unary_add' hw (const 1)
-    have hWB := unary_to_binary.comp hWU
-    have hrB := unary_to_binary.comp hr
-    have hkOrig := unary_to_binary.comp (busWidth_polyTime hr hWU hpc ht)
-    have hDorig := binary_mul' (binary_add' hrB (const 2)) hkOrig
-    have hx := binary_add' (binary_add' hDorig (binary_mul' ht hDorig))
-      (binary_mul' ht (binary_add' hWB (const 1)))
-    have hchkO := binary_mul' ht (binary_mul' (binary_add' hrB (const 2)) (const 1))
-    have h0 : ComputableInPolyTime (fun _ : γ => DagState.empty) encIn eDagState := const _
-    obtain ⟨hs1, horigClock⟩ := builderOutputs <|
-      buildEventCircuitryRaw_polyTime h0 hrB hWU hkOrig ht horig
-    have h2 := buildCheckMemorySlice_polyTime hs1 hx hchkO ht hWU hadv hbase haddrs hvals horigClock
-    poly_fields ⟨⟨hs2, horigN⟩, hsubIdx⟩ := h2
-    refine (id'.prod (hs2.prod (horigN.prod hsubIdx))).of_enc_eq fun z => ?_
-    apply congrArg encM1
-    dsimp only [Function.comp_apply, id]
-  let encM2 := encProd encIn (encProd eDagState (encProd encUnary encUnary))
-  have hpart2 : ComputableInPolyTime
-      (fun q : γ × (DagState × ℕ × ℕ) =>
-        let z := q.1; let s2 := q.2.1; let origN := q.2.2.1; let subIdx := q.2.2.2
-        let W := w z + 1
-        let kOrig := busWidth (r z) W (pc z) (t z)
-        let u := writerTicks W (n z) (t z)
-        let kWriter := busWidth 40 W 0 u
-        let x := clockWidth (rowWidth (r z) kOrig) (W + 1) (t z)
-        let y := clockWidth (rowWidth 40 kWriter) (W + 1) u
-        let nReads := StreamPipeline.bitCount W (n z) (t z)
-        let p3 := s2.buildEventCircuitryRaw 40 W kWriter u (writL z)
-        let p4 := p3.1.buildClockOutputs x y nReads origN p3.2
-        (z, (p4.1, p4.2, subIdx))) encM1 encM2 := by
-    unfold clockWidth rowWidth
-    poly_fields ⟨hz, hs2, horigN, hsubIdx⟩ from
-      encProd encIn (encProd eDagState (encProd encUnary encUnary))
-    have hr' := hr.comp hz; have hw' := hw.comp hz; have hn' := hn.comp hz
-    have ht' := ht.comp hz; have hpc' := hpc.comp hz; have hwrit' := hwrit.comp hz
-    have hWU := unary_add' hw' (const 1)
-    have hWB := unary_to_binary.comp hWU
-    have hrB := unary_to_binary.comp hr'
-    have hkOrig := unary_to_binary.comp (busWidth_polyTime hr' hWU hpc' ht')
-    have hu := writerTicks_polyTime hWB hn' ht'
-    have hkWriter := unary_to_binary.comp
-      (busWidth_polyTime (const (encOut := encUnary) 40) hWU (const 0) hu)
-    have hDorig := binary_mul' (binary_add' hrB (const 2)) hkOrig
-    have hDwrit := binary_mul' (const 42) hkWriter
-    have hW1 := binary_add' hWB (const 1)
-    have hx := binary_add' (binary_add' hDorig (binary_mul' ht' hDorig)) (binary_mul' ht' hW1)
-    have hy := binary_add' (binary_add' hDwrit (binary_mul' hu hDwrit)) (binary_mul' hu hW1)
-    have hnReads := bitCount_polyTime hWB hn' ht'
-    obtain ⟨hs3, hwritN⟩ := builderOutputs <|
-      buildEventCircuitryRaw_polyTime hs2 (const 40) hWU hkWriter hu hwrit'
-    obtain ⟨hs4, hclkOut⟩ := builderOutputs <|
-      buildClockOutputs_polyTime hs3 hx hy hnReads horigN hwritN
-    exact hz.prod (hs4.prod (hclkOut.prod hsubIdx))
-  have hpart3 : ComputableInPolyTime
-      (fun q : γ × (DagState × ℕ × ℕ) =>
-        let z := q.1; let s4 := q.2.1; let clkOut := q.2.2.1; let subIdx := q.2.2.2
-        let W := w z + 1
-        let kOrig := busWidth (r z) W (pc z) (t z)
-        let u := writerTicks W (n z) (t z)
-        let kWriter := busWidth 40 W 0 u
-        let x := clockWidth (rowWidth (r z) kOrig) (W + 1) (t z)
-        let y := clockWidth (rowWidth 40 kWriter) (W + 1) u
-        let chkO := t z * ((r z + 2) * 1)
-        let o := chkO + t z * outputWidth W + 1
-        let c := u * 42
-        let v := c + u * outputWidth W
-        let nReads := StreamPipeline.bitCount W (n z) (t z)
-        let outW := o + v + nReads
-        let p5 := s4.push (.wire outW outW WireExpr.idE)
-        let p6 := p5.1.push (.wire outW
-          (t z * 3 + (u * probeWidth W + nReads))
-          (DagWires.writerInputsExpr (t z * 3) o c u (w z)
-            (DagWires.writerSourceExpr (r z) W (t z))))
-        let p7 := p6.1.buildAugmentedWriterCheck (a := W + 1) (w := w z) (t z * 3) u nReads
-          [] (DagWires.writerSourceExpr (r z) W (t z)) (writerBase (r z) W (t z))
-        let p8 := p7.1.push (.comp outW p7.2 p6.2)
-        let p9 := p8.1.push (.append outW p5.2 p8.2)
-        let p10 := p9.1.push (.comp (x + y + nReads) p9.2 clkOut)
-        (⟨p10.1.nodes, p10.2⟩, subIdx)) encM2 (encProd eAugDag encUnary) := by
-    unfold clockWidth rowWidth outputWidth probeWidth
-    poly_fields ⟨hz, hs4, hclkOut, hsubIdx⟩ from
-      encProd encIn (encProd eDagState (encProd encUnary encUnary))
-    have hr' := hr.comp hz; have hw' := hw.comp hz; have hn' := hn.comp hz
-    have ht' := ht.comp hz; have hpc' := hpc.comp hz
-    have hWU := unary_add' hw' (const 1)
-    have hWB := unary_to_binary.comp hWU
-    have hrB := unary_to_binary.comp hr'
-    have hkOrig := unary_to_binary.comp (busWidth_polyTime hr' hWU hpc' ht')
-    have hu := writerTicks_polyTime hWB hn' ht'
-    have hkWriter := unary_to_binary.comp
-      (busWidth_polyTime (const (encOut := encUnary) 40) hWU (const 0) hu)
-    have hDorig := binary_mul' (binary_add' hrB (const 2)) hkOrig
-    have hDwrit := binary_mul' (const 42) hkWriter
-    have hW1 := binary_add' hWB (const 1)
-    have hx := binary_add' (binary_add' hDorig (binary_mul' ht' hDorig)) (binary_mul' ht' hW1)
-    have hy := binary_add' (binary_add' hDwrit (binary_mul' hu hDwrit)) (binary_mul' hu hW1)
-    have hpwW := binary_add' (binary_add' (binary_add' hWB (const 1)) hWB) (const 1)
-    have howW := binary_add' hpwW (const 3)
-    have hchkO := binary_mul' ht' (binary_mul' (binary_add' hrB (const 2)) (const 1))
-    have ho := binary_add' (binary_add' hchkO (binary_mul' ht' howW)) (const 1)
-    have hc := binary_mul' hu (const 42)
-    have hv := binary_add' hc (binary_mul' hu howW)
-    have hnReads := bitCount_polyTime hWB hn' ht'
-    have houtW := binary_add' (binary_add' ho hv) hnReads
-    obtain ⟨hs5, hidOut⟩ := pushNode hs4 (augNode_wire_polyTime houtW houtW wireExpr_idE_polyTime)
-    have ht3 := binary_mul' ht' (const 3)
-    have hwSrc := writerSourceExpr_polyTime hrB hWB ht'
-    have hwB := unary_to_binary.comp hw'
-    obtain ⟨hs6, hwIn⟩ := pushNode hs5
-      (augNode_wire_polyTime houtW (binary_add' ht3 (binary_add' (binary_mul' hu hpwW) hnReads))
-        (writerInputsExpr_polyTime ht3 ho hc hu hwB hwSrc))
-    obtain ⟨hs7, hwChk⟩ := builderOutputs <|
-      buildAugmentedWriterCheckEmpty_polyTime hs6 (unary_add' hWU (const 1)) hw' ht3 hu
-        hnReads hwSrc (writerBase_polyTime hrB hWB ht')
-    obtain ⟨hs8, hchk⟩ := pushNode hs7 (augNode_comp_polyTime houtW hwChk hwIn)
-    obtain ⟨hs9, happ⟩ := pushNode hs8 (augNode_append_polyTime houtW hidOut hchk)
-    obtain ⟨hs10, hroot⟩ := pushNode hs9
-      (augNode_comp_polyTime (binary_add' (binary_add' hx hy) hnReads) happ hclkOut)
-    exact (augDag_mk_polyTime (dagState_nodes_polyTime hs10) hroot).prod hsubIdx
-  refine (hpart3.comp (hpart2.comp hpart1)).of_enc_eq fun z => ?_
+  dsimp only [DagState.buildAugmentedGraphRaw, clockWidth, rowWidth, outputWidth, probeWidth,
+    DagState.toDag]
+  have hWU := unary_add' hw (const 1)
+  have hWB := unary_to_binary.comp hWU
+  have hrB := unary_to_binary.comp hr
+  have hkOrig := unary_to_binary.comp (busWidth_polyTime hr hWU hpc ht)
+  have hu := writerTicks_polyTime hWB hn ht
+  have hkWriter := unary_to_binary.comp
+    (busWidth_polyTime (const (encOut := encUnary) 40) hWU (const 0) hu)
+  have hDorig := binary_mul' (binary_add' hrB (const 2)) hkOrig
+  have hDwrit := binary_mul' (const 42) hkWriter
+  have hW1 := binary_add' hWB (const 1)
+  have hx := binary_add' (binary_add' hDorig (binary_mul' ht hDorig)) (binary_mul' ht hW1)
+  have hy := binary_add' (binary_add' hDwrit (binary_mul' hu hDwrit)) (binary_mul' hu hW1)
+  have hpwW := binary_add' (binary_add' hW1 hWB) (const 1)
+  have howW := binary_add' hpwW (const 3)
+  have hchkO := binary_mul' ht (binary_mul' (binary_add' hrB (const 2)) (const 1))
+  have ho := binary_add' (binary_add' hchkO (binary_mul' ht howW)) (const 1)
+  have hc := binary_mul' hu (const 42)
+  have hv := binary_add' hc (binary_mul' hu howW)
+  have hnReads := bitCount_polyTime hWB hn ht
+  have houtW := binary_add' (binary_add' ho hv) hnReads
+  have h0 : ComputableInPolyTime (fun _ : γ => DagState.empty) encIn eDagState := const _
+  obtain ⟨hs1, horigClock⟩ := builderOutputs <|
+    buildEventCircuitryRaw_polyTime h0 hrB hWU hkOrig ht horig
+  have h2 := buildCheckMemorySlice_polyTime hs1 hx hchkO ht hWU hadv hbase haddrs hvals horigClock
+  poly_fields ⟨⟨hs2, horigN⟩, hsubIdx⟩ := h2
+  obtain ⟨hs3, hwritN⟩ := builderOutputs <|
+    buildEventCircuitryRaw_polyTime hs2 (const 40) hWU hkWriter hu hwrit
+  obtain ⟨hs4, hclkOut⟩ := builderOutputs <|
+    buildClockOutputs_polyTime hs3 hx hy hnReads horigN hwritN
+  obtain ⟨hs5, hidOut⟩ := pushNode hs4 (augNode_wire_polyTime houtW houtW wireExpr_idE_polyTime)
+  have ht3 := binary_mul' ht (const 3)
+  have hwSrc := writerSourceExpr_polyTime hrB hWB ht
+  have hwB := unary_to_binary.comp hw
+  obtain ⟨hs6, hwIn⟩ := pushNode hs5
+    (augNode_wire_polyTime houtW (binary_add' ht3 (binary_add' (binary_mul' hu hpwW) hnReads))
+      (writerInputsExpr_polyTime ht3 ho hc hu hwB hwSrc))
+  obtain ⟨hs7, hwChk⟩ := builderOutputs <|
+    buildAugmentedWriterCheckEmpty_polyTime hs6 (unary_add' hWU (const 1)) hw ht3 hu
+      hnReads hwSrc (writerBase_polyTime hrB hWB ht)
+  obtain ⟨hs8, hchk⟩ := pushNode hs7 (augNode_comp_polyTime houtW hwChk hwIn)
+  obtain ⟨hs9, happ⟩ := pushNode hs8 (augNode_append_polyTime houtW hidOut hchk)
+  obtain ⟨hs10, hroot⟩ := pushNode hs9
+    (augNode_comp_polyTime (binary_add' (binary_add' hx hy) hnReads) happ hclkOut)
+  have hresult := (augDag_mk_polyTime (dagState_nodes_polyTime hs10) hroot).prod hsubIdx
+  refine hresult.of_enc_eq fun z => ?_
   apply congrArg (encProd eAugDag encUnary)
-  dsimp only [Function.comp_apply, DagState.buildAugmentedGraphRaw]
-  generalize DagState.empty.buildEventCircuitryRaw _ _ _ _ _ = p1; rcases p1 with ⟨s1, origClock⟩
-  generalize s1.buildCheckMemorySlice _ _ _ _ _ _ _ _ _ = p2; rcases p2 with ⟨⟨s2, origN⟩, subIdx⟩
-  generalize s2.buildEventCircuitryRaw _ _ _ _ _ = p3; rcases p3 with ⟨s3, writN⟩
-  generalize s3.buildClockOutputs _ _ _ _ _ = p4; rcases p4 with ⟨s4, clkOut⟩
-  generalize s4.push _ = p5; rcases p5 with ⟨s5, idOut⟩
-  generalize s5.push _ = p6; rcases p6 with ⟨s6, wIn⟩
-  generalize s6.buildAugmentedWriterCheck _ _ _ _ _ _ = p7; rcases p7 with ⟨s7, wChk⟩
-  generalize s7.push _ = p8; rcases p8 with ⟨s8, chk⟩
-  generalize s8.push _ = p9; rcases p9 with ⟨s9, app⟩
-  generalize s9.push _ = p10; rcases p10 with ⟨s10, root⟩
-  rfl
+  dsimp only [Function.comp_apply, id]
 
 private theorem augmentedClockLeaves_polyTime (emit : EventOutput.Family) (addr : AddressFamily)
     (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
@@ -3486,7 +3018,7 @@ private theorem countSortLeaves_polyTime {γ : Type} {encIn : γ ↪ List Bool}
         have hle : st.2.2 ≤ d z * 2 ^ d z := h4.trans (Nat.mul_le_mul_right _ hs)
         have h1' := (Nat.size_le_size hle).trans (size_mul_le (d z) (2 ^ d z))
         have h2' : (d z).size ≤ d z := Nat.size_le.2 Nat.lt_two_pow_self
-        have h3' := size_two_pow_le (d z)
+        rw [Nat.size_pow] at h1'
         omega
       enc_len [encSt, length_encNat_eq_size])).1
   have hcount := (snd encNat encNat).comp

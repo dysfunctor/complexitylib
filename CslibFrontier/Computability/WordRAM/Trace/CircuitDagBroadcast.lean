@@ -477,13 +477,13 @@ theorem buildSortTraceAux_spec {k r : ℕ} (key : Fin k → Fin r) {cmpT cmpF : 
     ∀ d (s : DagState), s.Valid →
       s.Has cmpT (comparator key true) →
       s.Has cmpF (comparator key false) →
-      let res := buildSortTraceAux r cmpT cmpF d s
-      s.Extends res.1 ∧ res.1.Valid ∧
-        res.1.Has res.2.1 (bitonicMergeTraceCircuit key d true) ∧
-        res.1.Has res.2.2.1 (bitonicMergeTraceCircuit key d false) ∧
-        res.1.Has res.2.2.2.1 (bitonicSortTraceCircuit key d true) ∧
-        res.1.Has res.2.2.2.2 (bitonicSortTraceCircuit key d false) ∧
-        res.1.nodes.length = s.nodes.length + 1 + 39 * d
+      let (next, mergeT, mergeF, sortT, sortF) := buildSortTraceAux r cmpT cmpF d s
+      s.Extends next ∧ next.Valid ∧
+        next.Has mergeT (bitonicMergeTraceCircuit key d true) ∧
+        next.Has mergeF (bitonicMergeTraceCircuit key d false) ∧
+        next.Has sortT (bitonicSortTraceCircuit key d true) ∧
+        next.Has sortF (bitonicSortTraceCircuit key d false) ∧
+        next.nodes.length = s.nodes.length + 1 + 39 * d
   | 0, s, hV, _, _ => by
     dsimp only [buildSortTraceAux]
     obtain ⟨e1, v1, hid⟩ := push_with_extension (push_id hV r)
@@ -497,52 +497,30 @@ theorem buildSortTraceAux_spec {k r : ℕ} (key : Fin k → Fin r) {cmpT cmpF : 
   | d + 1, s, hV, hcT, hcF => by
     dsimp only [buildSortTraceAux]
     obtain ⟨e0, v0, hmT, hmF, hsT, hsF, hlen0⟩ := buildSortTraceAux_spec key d s hV hcT hcF
-    set r0 := buildSortTraceAux r cmpT cmpF d s
-    set s0 := r0.1; set mT := r0.2.1; set mF := r0.2.2.1; set sT := r0.2.2.2.1; set sF := r0.2.2.2.2
     obtain ⟨e1, v1, hlT, hlen1⟩ := buildLayer_spec v0 key (arity d) true (e0.has hV.1 hcT)
-    set s1 := (s0.buildLayer r (arity d) cmpT).1; set lT := (s0.buildLayer r (arity d) cmpT).2
     obtain ⟨e2, v2, hlF, hlen2⟩ := buildLayer_spec v1 key (arity d) false
       ((e0.trans e1).has hV.1 hcF)
-    set s2 := (s1.buildLayer r (arity d) cmpF).1; set lF := (s1.buildLayer r (arity d) cmpF).2
     obtain ⟨e3, v3, hhmT, hlen3⟩ := buildHalves_spec v2
       ((e1.trans e2).has v0.1 hmT) ((e1.trans e2).has v0.1 hmT)
-    set s3 := (s2.buildHalves (mergeTraceSize d) (mergeTraceSize d) (arity d) r mT mT).1
-    set hmTn := (s2.buildHalves (mergeTraceSize d) (mergeTraceSize d) (arity d) r mT mT).2
     obtain ⟨e4, v4, hhmF, hlen4⟩ := buildHalves_spec v3
       ((e1.trans (e2.trans e3)).has v0.1 hmF) ((e1.trans (e2.trans e3)).has v0.1 hmF)
-    set s4 := (s3.buildHalves (mergeTraceSize d) (mergeTraceSize d) (arity d) r mF mF).1
-    set hmFn := (s3.buildHalves (mergeTraceSize d) (mergeTraceSize d) (arity d) r mF mF).2
     obtain ⟨e5, v5, hmT', hlen5⟩ := buildChain_spec v4
       ((e2.trans (e3.trans e4)).has v1.1 hlT) (e4.has v3.1 hhmT)
-    set s5 := (s4.buildChain ((arity d + arity d) * r) (arity d)
-      (mergeTraceSize d + mergeTraceSize d) (arity d + arity d) (arity d + arity d) r lT hmTn).1
-    set mT' := (s4.buildChain ((arity d + arity d) * r) (arity d)
-      (mergeTraceSize d + mergeTraceSize d) (arity d + arity d) (arity d + arity d) r lT hmTn).2
     obtain ⟨e6, v6, hmF', hlen6⟩ := buildChain_spec v5
       ((e3.trans (e4.trans e5)).has v2.1 hlF) (e5.has v4.1 hhmF)
-    set s6 := (s5.buildChain ((arity d + arity d) * r) (arity d)
-      (mergeTraceSize d + mergeTraceSize d) (arity d + arity d) (arity d + arity d) r lF hmFn).1
-    set mF' := (s5.buildChain ((arity d + arity d) * r) (arity d)
-      (mergeTraceSize d + mergeTraceSize d) (arity d + arity d) (arity d + arity d) r lF hmFn).2
-    have e06 : s0.Extends s6 := e1.trans (e2.trans (e3.trans (e4.trans (e5.trans e6))))
+    have e06 := e1.trans (e2.trans (e3.trans (e4.trans (e5.trans e6))))
     obtain ⟨e7, v7, hhs, hlen7⟩ := buildHalves_spec v6 (e06.has v0.1 hsT) (e06.has v0.1 hsF)
-    set s7 := (s6.buildHalves (sortTraceSize d) (sortTraceSize d) (arity d) r sT sF).1
-    set hs := (s6.buildHalves (sortTraceSize d) (sortTraceSize d) (arity d) r sT sF).2
-    have hmT'c : s7.Has mT' (bitonicMergeTraceCircuit key (d + 1) true) :=
+    have hmT'c : Has _ _ (bitonicMergeTraceCircuit key (d + 1) true) :=
       (e6.trans e7).has v5.1 hmT'
     obtain ⟨e8, v8, hsT', hlen8⟩ := buildChain_spec v7 hhs hmT'c
-    set s8 := (s7.buildChain ((arity d + arity d) * r) (sortTraceSize d + sortTraceSize d)
-      (mergeTraceSize (d + 1)) (arity d + arity d) (arity d + arity d) r hs mT').1
-    set sT' := (s7.buildChain ((arity d + arity d) * r) (sortTraceSize d + sortTraceSize d)
-      (mergeTraceSize (d + 1)) (arity d + arity d) (arity d + arity d) r hs mT').2
-    have hmF'c : s8.Has mF' (bitonicMergeTraceCircuit key (d + 1) false) :=
+    have hmF'c : Has _ _ (bitonicMergeTraceCircuit key (d + 1) false) :=
       (e7.trans e8).has v6.1 hmF'
     obtain ⟨e9, v9, hsF', hlen9⟩ := buildChain_spec v8 (e8.has v7.1 hhs) hmF'c
     refine ⟨e0.trans (e06.trans (e7.trans (e8.trans e9))), v9,
       ((e6.trans (e7.trans (e8.trans e9))).has v5.1 hmT'),
       ((e7.trans (e8.trans e9)).has v6.1 hmF'),
       (e9.has v8.1 hsT'), hsF', ?_⟩
-    dsimp only [s0, s1, s2, s3, s4, s5, s6, s7, s8, arity] at *
+    dsimp only [arity] at *
     omega
 
 /-- Build `bitonicSortTraceCircuit key d true` in `O(d)` nodes. -/
@@ -714,11 +692,11 @@ def buildUnsortAux (r sw : ℕ) : ℕ → DagState → DagState × ℕ × ℕ
 
 theorem buildUnsortAux_spec (r sw : ℕ) :
     ∀ d (s : DagState), s.Valid → s.Has sw (compareSwapCircuit.switch r) →
-      let res := buildUnsortAux r sw d s
-      s.Extends res.1 ∧ res.1.Valid ∧
-        res.1.Has res.2.1 (bitonicUnmergeCircuit r d) ∧
-        res.1.Has res.2.2 (bitonicUnsortCircuit r d) ∧
-        res.1.nodes.length = s.nodes.length + 1 + 29 * d
+      let (next, unmerge, unsort) := buildUnsortAux r sw d s
+      s.Extends next ∧ next.Valid ∧
+        next.Has unmerge (bitonicUnmergeCircuit r d) ∧
+        next.Has unsort (bitonicUnsortCircuit r d) ∧
+        next.nodes.length = s.nodes.length + 1 + 29 * d
   | 0, s, hV, _ => by
     dsimp only [buildUnsortAux]
     obtain ⟨e1, v1, hid⟩ := push_with_extension (push_id hV r)
@@ -729,26 +707,15 @@ theorem buildUnsortAux_spec (r sw : ℕ) :
   | d + 1, s, hV, hsw => by
     dsimp only [buildUnsortAux]
     obtain ⟨e0, v0, hum, hus, hlen0⟩ := buildUnsortAux_spec r sw d s hV hsw
-    set r0 := buildUnsortAux r sw d s
-    set s0 := r0.1; set um := r0.2.1; set us := r0.2.2
     obtain ⟨e1, v1, hul, hlen1⟩ := buildUnlayer_spec v0 r (arity d) (e0.has hV.1 hsw)
-    set s1 := (s0.buildUnlayer r (arity d) sw).1; set ul := (s0.buildUnlayer r (arity d) sw).2
     obtain ⟨e2, v2, huhm, hlen2⟩ := buildUnhalves_spec v1 (e1.has v0.1 hum) (e1.has v0.1 hum)
-    set s2 := (s1.buildUnhalves (mergeTraceSize d) (mergeTraceSize d) (arity d) r um um).1
-    set uhm := (s1.buildUnhalves (mergeTraceSize d) (mergeTraceSize d) (arity d) r um um).2
     obtain ⟨e3, v3, hum', hlen3⟩ := buildUnchain_spec v2 (e2.has v1.1 hul) huhm
-    set s3 := (s2.buildUnchain (arity d) (mergeTraceSize d + mergeTraceSize d)
-      (arity d + arity d) r ul uhm).1
-    set um' := (s2.buildUnchain (arity d) (mergeTraceSize d + mergeTraceSize d)
-      (arity d + arity d) r ul uhm).2
-    have e03 : s0.Extends s3 := e1.trans (e2.trans e3)
+    have e03 := e1.trans (e2.trans e3)
     obtain ⟨e4, v4, huhs, hlen4⟩ := buildUnhalves_spec v3 (e03.has v0.1 hus) (e03.has v0.1 hus)
-    set s4 := (s3.buildUnhalves (sortTraceSize d) (sortTraceSize d) (arity d) r us us).1
-    set uhs := (s3.buildUnhalves (sortTraceSize d) (sortTraceSize d) (arity d) r us us).2
-    have hum'c : s4.Has um' (bitonicUnmergeCircuit r (d + 1)) := e4.has v3.1 hum'
+    have hum'c : Has _ _ (bitonicUnmergeCircuit r (d + 1)) := e4.has v3.1 hum'
     obtain ⟨e5, v5, hus', hlen5⟩ := buildUnchain_spec v4 huhs hum'c
     refine ⟨e0.trans (e03.trans (e4.trans e5)), v5, (e4.trans e5).has v3.1 hum', hus', ?_⟩
-    dsimp only [s0, s1, s2, s3, s4] at hlen0 hlen1 hlen2 hlen3 hlen4 hlen5 ⊢
+    rw [hlen5, hlen4, hlen3, hlen2, hlen1, hlen0]
     omega
 
 /-- Build `bitonicUnsortCircuit width d` in `O(d)` nodes. -/
