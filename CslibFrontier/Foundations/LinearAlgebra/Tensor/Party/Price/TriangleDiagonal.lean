@@ -41,13 +41,12 @@ private theorem edge_le_wire (i j : Fin 3) (n : ℕ) :
     edge (K := K) i j n ≤ wire K n i j := by
   apply le_of_entry_eq (s := edge i j n) (t := wire K n i j) (fun _ a _ => a)
   intro x
+  change Fin 3 → Fin n at x
   simp only [edge, wire]
   congr 1
   apply propext
   simp only [Fin.forall_fin_two, Matrix.cons_val_zero, Matrix.cons_val_one]
-  constructor
-  · exact fun h => ⟨⟨rfl, h⟩, h.symm, rfl⟩
-  · exact fun h => h.1.2
+  simp [eq_comm]
 
 private theorem triangle_scaled [Infinite K] (z : Fin 3 → Y) (q : ℕ) (hq : 0 < q) :
     S.delta (univ.image z) * Real.log (q * q : ℕ) ≤
@@ -64,8 +63,7 @@ private theorem triangle_scaled [Infinite K] (z : Fin 3 → Y) (q : ℕ) (hq : 0
     change ((if (x 0).1.1 = (x 1).1.1 then (1 : K) else 0) *
       (if (x 1).1.2 = (x 2).1.2 then 1 else 0)) *
       (if (x 2).2 = (x 0).2 then 1 else 0) = _
-    unfold ok
-    split_ifs <;> norm_num <;> tauto
+    simp only [ok, ite_mul, one_mul, zero_mul, ite_and]
   -- The edge labels are i on 01, j on 12 and k on 20.
   let w : Fin 3 → ((Fin n × Fin n) × Fin n) → ℤ := ![
     fun x => (x.1.1 : ℤ) ^ 2 + 2 * (x.1.1 : ℤ) * x.2,
@@ -78,13 +76,12 @@ private theorem triangle_scaled [Infinite K] (z : Fin 3 → Y) (q : ℕ) (hq : 0
     ring
   let U := T.withEntry fun x => if ∑ i, w i (x i) = 0 then T.entry x else 0
   let x₀ := fun _ : Fin 3 => ((zero, zero), zero)
-  have hx₀ : T.entry x₀ ≠ 0 := by
-    rw [hT, ite_eq_left (show ok x₀ from ⟨rfl, rfl, rfl⟩)]
-    exact one_ne_zero
+  have hx₀ : T.entry x₀ ≠ 0 := by simp [hT, ok, x₀]
   have hp := S.toPricedSpace.price_zeroFace_le z T w (fun x hx => ?_) ⟨x₀, hx₀, ?_⟩
   case refine_1 =>
-    have hok : ok x := by by_contra h; exact hx ((hT x).trans (ite_eq_right h))
-    exact (hw x hok).ge.trans' (sq_nonneg _)
+    change Fin 3 → α at x
+    rw [hw x (by simpa [hT] using hx)]
+    exact sq_nonneg _
   case refine_2 => rw [hw x₀ ⟨rfl, rfl, rfl⟩]; simp [f, x₀, zero]
   let i (s : Fin q × Fin q) : Fin n := ⟨2 * s.1, by dsimp [n]; omega⟩
   let j (s : Fin q × Fin q) : Fin n := ⟨s.1 + s.2, by dsimp [n]; omega⟩
@@ -96,39 +93,26 @@ private theorem triangle_scaled [Infinite K] (z : Fin 3 → Y) (q : ℕ) (hq : 0
     intro y
     change Fin 3 → Fin (q * q) at y
     let s := fun p => finProdFinEquiv.symm (y p)
-    let x := fun p => G (y p)
+    let x := fun p => reg (s p)
     have hface : ok x ∧ f x = 0 ↔ ∀ a b, y a = y b := by
       constructor
-      · rintro ⟨⟨hi, hj, hk⟩, hf⟩
-        change i (s 0) = i (s 1) at hi
-        change j (s 1) = j (s 2) at hj
-        change k (s 2) = k (s 0) at hk
-        change ((i (s 0) : ℕ) : ℤ) - 2 * ((j (s 1) : ℕ) : ℤ) + ((k (s 2) : ℕ) : ℤ) = 0 at hf
-        have hi' := congrArg Fin.val hi
-        have hj' := congrArg Fin.val hj
-        have hk' := congrArg Fin.val hk
-        dsimp [i, j, k] at hi' hj' hk' hf
-        have h01 : s 0 = s 1 := Prod.ext (Fin.ext (by omega)) (Fin.ext (by omega))
-        have h12 : s 1 = s 2 := Prod.ext (Fin.ext (by omega)) (Fin.ext (by omega))
-        have e01 : y 0 = y 1 := finProdFinEquiv.symm.injective h01
-        have e12 : y 1 = y 2 := finProdFinEquiv.symm.injective h12
-        intro a b
-        fin_cases a <;> fin_cases b <;> simp [e01, e12]
+      · rintro ⟨hok, hf⟩
+        simp only [ok, f, x, reg, i, j, k, Fin.ext_iff] at hok hf
+        have paired : s 0 = s 1 ∧ s 1 = s 2 := by
+          simp only [Prod.ext_iff, Fin.ext_iff]
+          omega
+        have e01 := finProdFinEquiv.symm.injective paired.1
+        have e12 := finProdFinEquiv.symm.injective paired.2
+        simp [Fin.forall_fin_succ, e01, e12]
       · intro ha
         have he : ∀ p, x p = reg (s 0) := fun p => congrArg G (ha p 0)
-        refine ⟨⟨by rw [he, he], by rw [he, he], by rw [he, he]⟩, ?_⟩
-        change ((x 0).1.1 : ℤ) - 2 * ((x 1).1.2 : ℤ) + (x 2).2 = 0
-        rw [he, he, he]
-        simp [reg, i, j, k]
-        ring
+        simp only [ok, f, he, reg, i, j, k, and_self, true_and]
+        omega
     rw [unit_entry]
     change _ = if ∑ p, w p (x p) = 0 then T.entry x else 0
     by_cases hok : ok x
-    · rw [hw x hok, hT, ite_eq_left hok]
-      by_cases hf : f x = 0
-      · rw [ite_eq_left (hface.mp ⟨hok, hf⟩), ite_eq_left (sq_eq_zero_iff.mpr hf)]
-      · rw [ite_eq_right (fun ha => hf (hface.mpr ha).2), ite_eq_right (pow_ne_zero _ hf)]
-    · rw [hT, ite_eq_right hok, ite_self, ite_eq_right (fun h => hok (hface.mpr h).1)]
+    · simp only [← hface, hok, true_and, hw x hok, sq_eq_zero_iff, hT, ite_true]
+    · simp [← hface, hT, hok]
   have hq' : 0 < q * q := Nat.mul_pos hq hq
   have hu : (unit K (Fin 3) (q * q)).entry (fun _ => ⟨0, hq'⟩) ≠ 0 := by simp [unit_entry]
   have huprice := (S.toPricedSpace.price_le_of_le z hle hu).trans hp
@@ -153,30 +137,14 @@ theorem two_mul_delta_triple_le [Infinite K] (a b c : Y) :
   classical
   let z : Fin 3 → Y := ![a, b, c]
   have him : univ.image z = {a, b, c} := by
-    ext y
-    simp only [mem_image, mem_univ, true_and, mem_insert, mem_singleton]
-    constructor
-    · rintro ⟨i, rfl⟩
-      fin_cases i <;> simp [z]
-    · rintro (rfl | rfl | rfl)
-      · exact ⟨0, rfl⟩
-      · exact ⟨1, rfl⟩
-      · exact ⟨2, rfl⟩
-  let A := S.delta {a, b, c}
-  let p := dist a b + dist b c + dist c a
-  have hlog : 0 < Real.log 2 := Real.log_pos (by norm_num)
-  have hb (m : ℕ) : (m : ℝ) * (2 * A - p) ≤ p := by
-    have hh := S.triangle_scaled z (2 ^ m) (pow_pos (by decide) _)
-    rw [him] at hh
-    change A * Real.log ((2 ^ m * 2 ^ m : ℕ) : ℝ) ≤ p * Real.log ((2 * 2 ^ m : ℕ) : ℝ) at hh
-    have hn : (2 : ℝ) ^ m ≠ 0 := pow_ne_zero _ (by norm_num)
-    simp only [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] at hh
-    rw [Real.log_mul hn hn, Real.log_mul (by norm_num) hn, Real.log_pow] at hh
-    exact (mul_le_mul_iff_left₀ hlog).mp (by linarith only [hh])
-  by_contra! hn
-  have hx : 0 < 2 * A - p := sub_pos.mpr hn
-  obtain ⟨m, hm⟩ := exists_nat_gt (p / (2 * A - p))
-  exact (not_lt_of_ge (hb m)) ((div_lt_iff₀ hx).mp hm)
+    rw [show (univ : Finset (Fin 3)) = {0, 1, 2} by decide]
+    simp [z]
+  apply le_of_mul_log_le_mul_log_mul (by decide : 0 < (2 : ℕ))
+  intro q hq
+  have hh := S.triangle_scaled z q hq
+  rw [him, Nat.cast_mul q q, Real.log_mul (by positivity) (by positivity), ← two_mul,
+    ← mul_assoc, mul_comm _ (2 : ℝ)] at hh
+  exact hh
 
 /-- Adding a point on a metric segment between two members of a finite set leaves its
 diagonal price unchanged. -/

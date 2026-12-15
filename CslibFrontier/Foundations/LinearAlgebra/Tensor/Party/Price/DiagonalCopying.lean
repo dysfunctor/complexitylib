@@ -14,9 +14,9 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Spectra
 # Submodularity of the spectral diagonal rate
 
 Apply the common-label copying inequality of [OpenAI2026EuclideanSpectrum] to a diagonal of
-size `2^m`. The interpolation overhead is a constant factor in its size, so after dividing the
-price by `m` it disappears. The resulting incremental inequality telescopes on intersecting
-finite sets.
+size `q`. The interpolation overhead is a constant factor in its size, so it contributes
+only a bounded additive term to the price. The resulting incremental inequality telescopes on
+intersecting finite sets.
 
 ## References
 
@@ -72,14 +72,12 @@ private theorem delta_diagonal (z : I → Y) (A : Finset I) (hA : A.Nonempty) {q
   have hs := S.price_push z ι (unit K A q) (fun _ => ⟨0, hq⟩) (by simp [unit_entry])
   change S.toPricedSpace.price z p = _ at hs
   rw [hs, S.delta_mul_log_unit _ q hq]
-  congr 2
-  ext y
-  simp [ι]
+  rw [← image_image, univ_eq_attach, attach_image_val]
 
-private theorem mul_indicator (a b c : Prop) [Decidable a] [Decidable b] [Decidable c] :
-    (if a ∧ b then (1 : K) else 0) * (if c then 1 else 0) =
-      if b ∧ c then (if a then 1 else 0) else 0 := by
-  by_cases ha : a <;> by_cases hb : b <;> by_cases hc : c <;> simp [ha, hb, hc]
+omit [Fintype I] [DecidableEq I] [Nonempty I] in
+private theorem agree_iff {A : Finset I} {i : I} (hi : i ∈ A) {q : ℕ} (x : I → Fin q) :
+    agree A x ↔ ∀ k ∈ A, x k = x i :=
+  ⟨fun h k hk => h k hk i hi, fun h j hj k hk => (h j hj).trans (h k hk).symm⟩
 
 omit [Fintype I] [Nonempty I] in
 private theorem price_increment_scaled [Finite I] [Infinite K] (z : I → Y) (R A : Finset I)
@@ -104,44 +102,27 @@ private theorem price_increment_scaled [Finite I] [Infinite K] (z : I → Y) (R 
     (fun _ x => x.1) (fun _ x => x.2) Prod.fst Prod.snd Prod.fst ?_ keep ?_ ⟨x₀,ht,hk⟩
   case refine_1 =>
     intro x hx l
-    have ha : agree A (fun i => (x i).1) := by
-      by_contra h
-      exact hx (ite_eq_right h)
+    have ha : agree A (fun i => (x i).1) := by simpa [t] using hx
     exact ha _ (hRA (mem_of_mem_erase l.property)) _ (hRA hi₀)
   case refine_2 =>
     intro x
-    constructor
-    · rintro ⟨h, hall⟩
-      refine ⟨h, fun (l : J) => ?_⟩
-      exact hall l.val (mem_of_mem_erase l.property)
-    · rintro ⟨h, h'⟩
-      refine ⟨h, fun l hl => ?_⟩
-      by_cases he : l = i₀
-      · rw [he]
-      · exact h' ⟨l, mem_erase.mpr ⟨he, hl⟩⟩
+    refine and_congr Iff.rfl ⟨fun hall l => hall _ (mem_of_mem_erase l.property), ?_⟩
+    intro hall l hl
+    by_cases he : l = i₀
+    · rw [he]
+    · exact hall ⟨l, mem_erase.mpr ⟨he, hl⟩⟩
   let D := diagonal (K := K) (insert j A) q * diagonal (K := K) R q
   have hout : D ≤ t.withEntry (fun x => if keep x then t.entry x else 0) := by
     apply le_of_entry_eq (s := D) (t := t.withEntry fun x => if keep x then t.entry x else 0)
       (fun _ x => x)
     intro x
+    change I → Fin q × Fin q at x
     change (if agree (insert j A) (fun i => (x i).1) then (1 : K) else 0) *
       (if agree R (fun i => (x i).2) then 1 else 0) =
       if keep x then (if agree A (fun i => (x i).1) then 1 else 0) else 0
-    have hins : agree (insert j A) (fun i => (x i).1) ↔
-        agree A (fun i => (x i).1) ∧ (x j).1 = (x i₀).1 := by
-      refine ⟨fun h => ⟨fun a ha b hb => h _ (mem_insert_of_mem ha) _ (mem_insert_of_mem hb),
-        h _ (mem_insert_self ..) _ (mem_insert_of_mem (hRA hi₀))⟩, ?_⟩
-      intro ⟨ha, hj⟩ a h1 b h2
-      have he (l : I) (hl : l ∈ insert j A) : (x l).1 = (x i₀).1 := by
-        rcases mem_insert.mp hl with rfl | hl
-        · exact hj
-        · exact ha _ hl _ (hRA hi₀)
-      exact (he a h1).trans (he b h2).symm
-    have hres : agree R (fun i => (x i).2) ↔ ∀ k ∈ R, (x k).2 = (x i₀).2 :=
-      ⟨fun h k hk => h _ hk _ hi₀, fun h i hi k hk => (h _ hi).trans (h _ hk).symm⟩
-    simp only [hins, hres, keep]
-    convert! mul_indicator (K := K) (agree A (fun i => (x i).1)) ((x j).1 = (x i₀).1)
-      (∀ k ∈ R, (x k).2 = (x i₀).2) using 2
+    simp only [agree_iff (mem_insert_of_mem (b := j) (hRA hi₀)), agree_iff hi₀,
+      agree_iff (hRA hi₀), forall_mem_insert, keep, mul_ite, mul_one, mul_zero]
+    by_cases h : (x j).1 = (x i₀).1 <;> simp [h]
   have hin : t ≤ diagonal A q :=
     le_of_entry_eq (s := t) (t := diagonal A q) (fun _ x => x.1) (fun _ => rfl)
   have hn (B : Finset I) : (diagonal (K := K) B q).entry (fun _ => zero) ≠ 0 := by
@@ -153,23 +134,11 @@ private theorem price_increment_scaled [Finite I] [Infinite K] (z : I → Y) (R 
   have hpush := S.price_push z π (unit K (J ⊕ Bool) N) _ hunit
   change S.toPricedSpace.price z (push π (unit K (J ⊕ Bool) N)) = _ at hpush
   rw [S.delta_mul_log_unit _ _ hN] at hpush
-  have him : univ.image (z ∘ π) = (insert j R).image z := by
-    ext y
-    simp only [mem_image, mem_univ, true_and, Function.comp_apply]
-    constructor
-    · rintro ⟨l, rfl⟩
-      rcases l with l | b
-      · exact ⟨_, mem_insert_of_mem (mem_of_mem_erase l.property), rfl⟩
-      · cases b
-        · exact ⟨_, mem_insert_of_mem hi₀, rfl⟩
-        · exact ⟨_, mem_insert_self .., rfl⟩
-    · rintro ⟨i, hi, rfl⟩
-      rcases mem_insert.mp hi with rfl | hi
-      · exact ⟨.inr true, rfl⟩
-      by_cases he : i = i₀
-      · exact ⟨.inr false, by rw [he]; rfl⟩
-      · exact ⟨.inl ⟨i, mem_erase.mpr ⟨he,hi⟩⟩, rfl⟩
-  rw [him] at hpush
+  have him : univ.image π = insert j R := by
+    ext i
+    simp [π, J, Sum.exists, Bool.exists_bool, Subtype.exists]
+    grind
+  rw [← image_image, him] at hpush
   have hne := push_entry_ne_zero π hunit
   have hp := (S.toPricedSpace.price_le_of_le z hout hDn).trans hprice
   change S.toPricedSpace.price z (diagonal _ q * diagonal _ q) ≤
@@ -178,9 +147,19 @@ private theorem price_increment_scaled [Finite I] [Infinite K] (z : I → Y) (R 
     S.delta_diagonal z _ (insert_nonempty ..) hq, S.delta_diagonal z R ⟨_,hi₀⟩ hq] at hp
   have ht' := (S.toPricedSpace.price_le_of_le z hin ht).trans_eq
     (S.delta_diagonal z A ⟨_, hRA hi₀⟩ hq)
-  have hc : Fintype.card J = (R.erase i₀).card := Fintype.card_coe _
-  dsimp [N] at hp
-  rw [hc] at hp
+  simp only [N, J, Fintype.card_coe] at hp
+  linarith
+
+/-- A fixed multiplicative overhead in the diagonal size contributes only a bounded additive
+price. Comparing all positive sizes therefore compares the logarithmic rates. -/
+theorem le_of_mul_log_le_mul_log_mul {a b : ℝ} {C : ℕ} (hC : 0 < C)
+    (h : ∀ q : ℕ, 0 < q → a * Real.log q ≤ b * Real.log (C * q : ℕ)) : a ≤ b := by
+  by_contra! bad
+  obtain ⟨q, hq⟩ := exists_nat_gt (Real.exp (b * Real.log C / (a - b)))
+  have hpos := (Real.exp_pos _).trans hq
+  have bound := h q (by exact_mod_cast hpos)
+  rw [Nat.cast_mul, Real.log_mul (by positivity) hpos.ne'] at bound
+  have large := (div_lt_iff₀ (sub_pos.mpr bad)).mp ((Real.lt_log_iff_exp_lt hpos).mpr hq)
   linarith
 
 omit [Fintype I] [Nonempty I] in
@@ -191,32 +170,16 @@ theorem delta_image_insert_le [Infinite K] [Finite I] (z : I → Y) (R A : Finse
     S.delta ((insert j A).image z) - S.delta (A.image z) ≤
       S.delta ((insert j R).image z) - S.delta (R.image z) := by
   obtain ⟨i, hi⟩ := hR
-  let r := S.delta ((insert j R).image z)
-  let a := S.delta ((insert j A).image z) + S.delta (R.image z) - S.delta (A.image z)
-  let C := 2 * ((R.erase i).card + 1) + 1
-  have hC : 0 < C := Nat.zero_lt_succ _
-  have hr : 0 ≤ r := S.delta_nonneg _
-  have hb (n : ℕ) : (n : ℝ) * ((a - r) * Real.log 2) ≤ r * Real.log C := by
-    let q := 2 ^ n
-    have hq : 0 < q := pow_pos (by decide) _
-    have h := S.price_increment_scaled z R A hRA i hi j hq
-    have hn : 2 * ((R.erase i).card + 1) * (q - 1) + 1 ≤ C * q := by
-      dsimp [C]
-      nlinarith [Nat.mul_le_mul_left (2 * ((R.erase i).card + 1)) (Nat.sub_le q 1)]
-    have hlog := Real.log_le_log
-      (by exact_mod_cast (Nat.zero_lt_succ (2 * ((R.erase i).card + 1) * (q - 1))))
-      (by exact_mod_cast hn : (2 * ((R.erase i).card + 1) * (q - 1) + 1 : ℕ) ≤ (C * q : ℝ))
-    have hq' : Real.log (q : ℝ) = n * Real.log 2 := by simp [q, Real.log_pow]
-    rw [Real.log_mul (by exact_mod_cast hC.ne') (by exact_mod_cast hq.ne')] at hlog
-    have hh : a * Real.log q ≤ r * (Real.log C + Real.log q) :=
-      h.trans (mul_le_mul_of_nonneg_left hlog hr)
-    rw [hq'] at hh
-    linarith
-  suffices a ≤ r by dsimp [a, r] at this; linarith
-  by_contra! h
-  have hx := mul_pos (sub_pos.mpr h) (Real.log_pos (by norm_num : (1 : ℝ) < 2))
-  obtain ⟨n, hn⟩ := exists_nat_gt (r * Real.log C / ((a - r) * Real.log 2))
-  exact (not_lt_of_ge (hb n)) ((div_lt_iff₀ hx).mp hn)
+  suffices S.delta ((insert j A).image z) + S.delta (R.image z) - S.delta (A.image z) ≤
+      S.delta ((insert j R).image z) by linarith
+  let C := 2 * ((R.erase i).card + 1)
+  apply le_of_mul_log_le_mul_log_mul (Nat.succ_pos C)
+  intro q hq
+  refine (S.price_increment_scaled z R A hRA i hi j hq).trans
+    (mul_le_mul_of_nonneg_left (Real.log_le_log (by positivity) ?_) (S.delta_nonneg _))
+  apply Nat.cast_le.mpr
+  rw [Nat.succ_mul C]
+  exact Nat.add_le_add (Nat.mul_le_mul_left C (Nat.sub_le q 1)) hq
 
 /-- Adding a site costs at most its incremental diagonal price on any nonempty subset. -/
 theorem delta_insert_le [Infinite K] {R A : Finset Y} (hR : R.Nonempty) (hRA : R ⊆ A) (j : Y) :
@@ -224,19 +187,12 @@ theorem delta_insert_le [Infinite K] {R A : Finset Y} (hR : R.Nonempty) (hRA : R
   classical
   let U := insert j A
   let e : U → Y := Subtype.val
-  let pre (B : Finset Y) := (univ : Finset U).filter fun i => e i ∈ B
-  have him (B : Finset Y) (hB : B ⊆ U) : (pre B).image e = B := by
-    ext b
-    simp only [pre, mem_image, mem_filter, mem_univ, true_and]
-    exact ⟨fun ⟨i, hi, he⟩ => he ▸ hi, fun hb => ⟨⟨b, hB hb⟩, hb, rfl⟩⟩
+  have him (B : Finset Y) (hB : B ⊆ U) : (B.subtype (· ∈ U)).image e = B := by
+    simpa only [map_eq_image] using! subtype_map_of_mem (p := (· ∈ U)) (s := B) (fun _ => @hB _)
   have hAU : A ⊆ U := subset_insert ..
   have hRU := hRA.trans hAU
-  obtain ⟨p, hp⟩ := hR
-  let j' : U := ⟨j, mem_insert_self ..⟩
-  have : Nonempty U := ⟨j'⟩
-  have hr : (pre R).Nonempty := ⟨⟨p, hRU hp⟩, mem_filter.mpr ⟨mem_univ _, hp⟩⟩
-  have hh := S.delta_image_insert_le e (pre R) (pre A) hr
-    (fun i hi => mem_filter.mpr ⟨mem_univ _, hRA (mem_filter.mp hi).2⟩) j'
+  have hr : (R.subtype (· ∈ U)).Nonempty := image_nonempty.mp ((him R hRU).symm ▸ hR)
+  have hh := S.delta_image_insert_le e _ _ hr (subtype_mono hRA) ⟨j, mem_insert_self ..⟩
   simpa only [image_insert, him A hAU, him R hRU] using hh
 
 /-- **Submodularity of the diagonal price on intersecting sets**
