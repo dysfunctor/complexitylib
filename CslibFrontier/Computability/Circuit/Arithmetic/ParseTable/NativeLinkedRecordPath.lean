@@ -91,6 +91,11 @@ private theorem tailInput_replace_mem (w s n k p : ℕ) (mem mem' : ℕ → ℕ)
     rw [h]
   · rfl
 
+/-- Initializing the linker and verifier preserves the supplied memory. -/
+theorem start_mem (w s n k p links src : ℕ) (mem : ℕ → ℕ) :
+    (start w s n k p links src mem).mem = mem := by
+  rfl
+
 /-- The public linker and verifier registers are independent of the initial memory. -/
 theorem start_replace_mem (w s n k p links src : ℕ) (mem mem' : ℕ → ℕ) :
     (⟨(start w s n k p links src mem).regs, mem'⟩ : Data 115) =

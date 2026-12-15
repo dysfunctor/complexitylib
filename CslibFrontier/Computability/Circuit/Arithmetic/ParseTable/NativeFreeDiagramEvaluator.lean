@@ -261,7 +261,7 @@ theorem freeDiagram_zero_after {p n links free s : ℕ} (w : ℕ) (F : FreeDiagr
     (ha : adviceLength s n (2 * n - 1) p ≤ a) :
     (start w s n (2 * n - 1) p (links + free) 0
       (freeDiagramInput w (2 * n - 1) F ν)).mem a = 0 := by
-  rw [← start_replace_mem (mem := fun _ => 0)]
+  rw [start_mem]
   exact freeDiagramInput_of_cells_le w (2 * n - 1) F ν (F.endpoint_tape_le hn) a ha
 
 /-- Literal initialization for the unchanged 115-register program on a `FreeDiagram`. -/

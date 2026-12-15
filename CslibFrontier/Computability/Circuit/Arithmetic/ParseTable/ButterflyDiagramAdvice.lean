@@ -45,7 +45,7 @@ theorem start_zero_after {p n links s : ℕ} (w : ℕ) (D : Diagram p n links)
     (ν : Param (n * 2) s n →₀ ℕ) (hn : 0 < n) {a : ℕ}
     (ha : adviceLength s n (2 * n - 1) p ≤ a) :
     (start w s n (2 * n - 1) p links 0 (diagramInput w (2 * n - 1) D ν)).mem a = 0 := by
-  rw [← start_replace_mem (mem := fun _ => 0)]
+  rw [start_mem]
   exact diagramImage.zero w (2 * n - 1) D.endpoint D.literal ν (endpoint_tape_le D hn) a ha
 
 /-- Load the first m words by ascending literal addresses, starting with blank memory. -/

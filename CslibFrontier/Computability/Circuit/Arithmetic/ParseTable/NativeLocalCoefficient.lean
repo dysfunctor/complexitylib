@@ -502,12 +502,13 @@ theorem freeDiagramCoefficient_eq_localCoefficient
     decode admit lam finalAt job hRoom eval hred Dg
   have hadvLen : adviceC.length = m_lit := by simp [adviceC, F_aug, literalAdvice]
   obtain ⟨haC, hmemC, hdense⟩ := literalAdvice_spec hm_lit hb_lit
-    (fun _ ha => freeDiagram_zero_after wc F_aug ν (by omega) ha)
+    (fun a ha => freeDiagramInput_of_cells_le wc (2 * n - 1) F_aug ν
+      (F_aug.endpoint_tape_le (by omega)) a ha)
   have hstep1 := card_wiringRecords_diagramWords_eq_freeCoefficientClock (R₀ := K)
     emit addr sel cmp family alu
     w n t p s adviceV dst (by omega) hfit checker innerProcessor src R hn hh hp description
-    hcap ν hhigh hdeg hop hf hqν clock hclock adviceC haC hcapC hmemC
-    cmpC controlC aluC
+    hcap ν hhigh hdeg hop hf hqν clock hclock adviceC haC hcapC
+    (hmemC.trans (start_mem ..).symm) cmpC controlC aluC
   have hN_shift : ∀ s' a, N.width (shiftNum (T.iterationLaneEmbed r depth s') a) = N.width a :=
     fun _ _ => rfl
   have hN_W0 : ∀ a, N.width a ≤ W0 := fun a => paddedButterflyWidth_le W0 a
