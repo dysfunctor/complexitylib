@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRefreshGraphWords
 public import CslibFrontier.Computability.WordRAM.Structured
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeKeyRows
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRefreshWidthTable
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Computability.WordRAM.SymbolicExec
@@ -52,10 +52,6 @@ private abbrev suffix : Fin 17 := 14
 private abbrev ptr : Fin 17 := 15
 private abbrev answer : Fin 17 := 16
 
-private def decode : Code .exact 17 := ram_exact[
-  suffix ← cursor % lanes; scratch ← cursor / lanes;
-  slotAt ← scratch % degree; node ← scratch / degree]
-
 private def choose : Code .exact 17 := ram_exact[
   if slotAt = external then [
     ptr ← node * lanes; ptr ← ptr + suffix; ptr ← ptr * portsCount;
@@ -72,7 +68,8 @@ private def store : Code .exact 17 := ram_exact[
   answer ← answer * lanes; answer ← answer + suffix;
   ptr ← target + cursor; *ptr ← answer; cursor ← cursor + one]
 
-private def visit : Code .exact 17 := .seq decode (.seq choose store)
+private def visit : Code .exact 17 :=
+  .seq (NativeDartScan.decode cursor lanes degree scratch slotAt node suffix) (.seq choose store)
 
 /-- The same program emits all external, expander and cyclic padding routes. -/
 def code : Code .exact 17 := .loop (.lt cursor stop) visit
@@ -109,55 +106,28 @@ theorem exec {w : ℕ} (T : Arrays) (mem : ℕ → ℕ)
   let arcs := n * d * restored * h
   let x := initial T n p r restored ext mem
   let ordinal := arcNumber (n * d) restored r
-  let value (i : Fin arcs) := (ordinal (fresh.route (ordinal.symm i))).val
-  change T.template + d * restored ≤ T.route at templateEnd
-  change T.oldRoute + n * d * 2 ^ (p + r) ≤ T.route at oldEnd
-  change Fits w (T.route + arcs) at room
-  have cap (a : ℕ) (ha : a ≤ T.route + arcs) := room.of_le ha
+  let value (e : Arc (n * d) restored r) := (ordinal (fresh.route e)).val
+  have baseFit := room.of_le (Nat.le_add_right T.route arcs)
   have dPos : 0 < d := Nat.two_pow_pos _
   have hPos : 0 < h := Nat.two_pow_pos _
   have outPos : 0 < restored := Nat.zero_lt_of_lt (slots (.inl ())).isLt
   let stable (k : Fin 17) := 1 ≤ k.val ∧ k.val ≤ 10
-  let config (z : Data 17) := ∀ j, stable j → z.regs j = x.regs j
-  have visitRun (z : Data 17) (i : Fin arcs) (ix : z.regs cursor = i.val)
-      (cfg : config z) (frame : ∀ a < T.route, z.mem a = x.mem a) :
-      ∃ y, ExecWithin w visit z y 21 ∧ y.regs cursor = i.val + 1 ∧ config y ∧
-        y.mem = Function.update z.mem (T.route + i.val) (value i) := by
-    obtain ⟨v, port, s, g, self, readNode, readSlot, readSuffix⟩ :=
-      exists_restoredDart_decode (n := n) (p := p) (r := r) slots i
-    let ng := (equivFin r g).val
-    let packed := (finProdFinEquiv (v, port)).val
-    let loc := (slots s).val
-    have atH : z.regs lanes = h := cfg lanes (by decide)
-    have atOut : z.regs degree = restored := cfg degree (by decide)
-    have maxIdx : i.val ≤ T.route + arcs := by have := i.isLt; omega
-    have fit := cap i.val maxIdx
-    have qFit := fit.of_le (Nat.div_le_self i.val h)
-    have sFit := qFit.of_le (Nat.mod_le _ restored)
-    have hFit := fit.of_le (Nat.mod_le _ h)
-    have vFit := qFit.of_le (Nat.div_le_self _ restored)
-    obtain ⟨a, dec, amem, aSlot, aNode, aSuffix⟩ :
-        ∃ a, ExecWithin w decode z a 4 ∧ a.mem = z.mem ∧ a.regs slotAt = loc ∧
-          a.regs node = packed ∧ a.regs suffix = ng := by
-      wram_exec [decode, ix, atH, atOut, hPos.ne', outPos.ne', qFit, vFit, sFit, hFit]
-      exact ⟨rfl, readSlot, readNode, readSuffix⟩
-    have stay (k : Fin 17) (hk : k.val ≤ 10) : a.regs k = z.regs k :=
-      dec.regs_eq (Code.preserves_of_preservesAllPred
-        (P := fun k => k.val ≤ 10) (by decide) k hk)
-    have arg (k : Fin 17) (hk : 1 ≤ k.val ∧ k.val ≤ 10 := by decide) :=
-      (stay k hk.2).trans (cfg k hk)
+  exact NativeDartScan.exec (n := n) (p := p) (r := r) (ticks := 17) slots
+    cursor stop lanes degree scratch slotAt node suffix (.seq choose store) value x stable
+    ⟨rfl, rfl, rfl, rfl⟩ (by decide) (by decide)
+    (Code.preserves_of_preservesAllPred (P := stable) (by decide)) room <| by
+    intro v port s g a dart i packed loc ng ix aSlot aNode aSuffix cfg below addrFit stepFit
+    have arg (k : Fin 17) (hk : stable k := by decide) := cfg k hk
     have aH : a.regs lanes = h := arg lanes
     have aOut : a.regs degree = restored := arg degree
     have aD : a.regs portsCount = d := arg portsCount
     have aExt : a.regs external = ext := arg external
-    have below (addr : ℕ) (ha : addr < T.route) : a.mem addr = mem addr :=
-      (congrFun amem addr).trans (frame addr ha)
-    have valueLt : value i < arcs := (ordinal (fresh.route (ordinal.symm i))).isLt
-    have atValue : Fits w (value i) := cap _ (by omega)
-    have mulFit {u l : ℕ} (eq : u * h + l = value i) : Fits w u := atValue.of_le
+    have valueLt : value dart < arcs := (ordinal (fresh.route dart)).isLt
+    have atValue := room.of_le (valueLt.le.trans (Nat.le_add_left _ T.route))
+    have mulFit {u l : ℕ} (eq : u * h + l = value dart) : Fits w u := atValue.of_le
       ((Nat.le_mul_of_pos_right u hPos).trans (eq ▸ Nat.le_add_right ..))
     obtain ⟨b, run, bmem, bNum⟩ : ∃ b, ExecWithin w choose a b 12 ∧ b.mem = a.mem ∧
-        b.regs answer * h + b.regs suffix = value i := by
+        b.regs answer * h + b.regs suffix = value dart := by
       cases s with
       | inl u =>
         cases u
@@ -167,61 +137,40 @@ theorem exec {w : ℕ} (T : Arrays) (mem : ℕ → ℕ)
         let raw := (arcNumber _ _ _ (L.route oldDart)).val
         let thin := raw / d
         let result := thin / h * restored + ext
-        have input : (arcNumber _ _ _ oldDart).val = firstOld := by
-          rw [oldDart_word]
-          exact Nat.add_zero _
-        have belowOld : firstOld < n * d * 2 ^ (p + r) :=
-          input ▸ (arcNumber _ _ _ oldDart).isLt
-        have destLt : raw < n * d * 2 ^ (p + r) := (arcNumber _ _ _ (L.route oldDart)).isLt
+        obtain ⟨timesFit, apart, fstFit, addr, _, oldAt⟩ :=
+          NativeDartScan.readBundle (v, port) g baseFit oldEnd below old
         have aOld : a.regs oldRoute = T.oldRoute := arg oldRoute
-        have read : a.mem (T.oldRoute + firstOld) = raw :=
-          (below _ (by omega)).trans (input ▸ old oldDart)
-        have exactRoute : result * h + thin % h = value i := by
-          unfold value
-          rw [self]
-          exact (externalRoute_word L ports hn nl slots (v, port) g 0).symm
-        have addr := cap (T.oldRoute + firstOld) (by omega)
-        have fstFit := cap firstOld (by omega)
-        have apart := cap (packed * h + ng)
-          ((Nat.le_mul_of_pos_right _ dPos).trans (by change firstOld ≤ _; omega))
-        have timesFit := apart.of_le (Nat.le_add_right ..)
-        have thinFit := cap thin ((Nat.div_le_self ..).trans (by omega))
+        have read : a.mem (T.oldRoute + firstOld) = raw := oldAt 0
+        have exactRoute : result * h + thin % h = value dart :=
+          (externalRoute_word L ports hn nl slots (v, port) g 0).symm
+        have destLt : raw < n * d * 2 ^ (p + r) := (arcNumber _ _ _ (L.route oldDart)).isLt
+        have thinFit : Fits w thin := baseFit.of_le
+          ((Nat.div_le_self ..).trans (destLt.le.trans ((Nat.le_add_left ..).trans oldEnd)))
         have bSuffix : Fits w (thin % h) := thinFit.of_le (Nat.mod_le ..)
         have bBase : Fits w (thin / h) := thinFit.of_le (Nat.div_le_self ..)
         have numFit := mulFit exactRoute
         have bProduct : Fits w (thin / h * restored) := numFit.of_le (Nat.le_add_right ..)
-        wram_exec [choose, aSlot', aExt, aNode, aSuffix, aH, aD, aOut, aOld, firstOld, read, addr,
-          fstFit, apart, timesFit, thinFit, bSuffix, bBase, numFit, bProduct, dPos.ne', hPos.ne']
+        have dNe := dPos.ne'
+        have hNe := hPos.ne'
+        wram_exec (disch := assumption) [choose, aSlot', aExt, aNode, aSuffix, aH, aD, aOut,
+          aOld, firstOld, read]
         exact ⟨rfl, exactRoute⟩
       | inr s =>
-        have different : loc ≠ ext := fun eq => by
-          have clash := slots.injective (Fin.ext eq)
-          cases clash
+        obtain ⟨different, portFit, mulPort, offFit, addrFit, read⟩ :=
+          NativeDartScan.readTemplate slots port s baseFit templateEnd below
+            (table port (slots (.inr s)))
         let off := port.val * restored + loc
         let groupWord := v.val * (d * restored)
         let localDest := localDestination ports slots port (slots (.inr s))
         let result := groupWord + localDest
+        change a.mem (T.template + off) = localDest at read
         obtain ⟨readV, readPort⟩ := packedBase_decode v port
         change packed / d = v.val at readV
         change packed % d = port.val at readPort
         have aTable : a.regs template = T.template := arg template
         have aBlock : a.regs blockSpan = d * restored := arg blockSpan
-        have offLt : off < d * restored := by
-          simpa only [Nat.mul_comm restored] using
-            Nat.mul_add_lt_mul_of_lt_of_lt port.isLt (slots (.inr s)).isLt
-        have offFit := cap off (by omega)
-        have mulPort : Fits w (port.val * restored) := offFit.of_le (Nat.le_add_right ..)
-        have portFit := cap port.val (by
-          have bound := Nat.le_mul_of_pos_right d outPos
-          have := port.isLt
-          omega)
-        have addrFit := cap (T.template + off) (by omega)
-        have read : a.mem (T.template + off) = localDest :=
-          (below _ (by omega)).trans (table port (slots (.inr s)))
-        have exactRoute : result * h + ng = value i := by
-          unfold value
-          rw [self]
-          exact (localRoute_word L ports hn nl slots v port g s).symm
+        have exactRoute : result * h + ng = value dart :=
+          (localRoute_word L ports hn nl slots v port g s).symm
         have numFit := mulFit exactRoute
         have partFit : Fits w groupWord := numFit.of_le (Nat.le_add_right ..)
         have vCap : Fits w v.val := partFit.of_le (Nat.le_mul_of_pos_right _
@@ -229,37 +178,20 @@ theorem exec {w : ℕ} (T : Arrays) (mem : ℕ → ℕ)
         wram_exec [choose, aSlot, aExt, aNode, aSuffix, aD, aOut, aTable, aBlock, readV, readPort,
           different, off, groupWord, portFit, mulPort, offFit, addrFit, read, vCap, partFit,
           numFit, dPos.ne']
-        refine ⟨rfl, ?_⟩
-        change result * h + a.regs suffix = value i
-        rw [aSuffix]
-        exact exactRoute
-    have keep (k : Fin 17) (hk : k.val ≤ 10) : b.regs k = z.regs k :=
-      (dec.seq run).regs_eq (Code.preserves_of_preservesAllPred
+        exact ⟨rfl, (congrArg (result * h + ·) aSuffix).trans exactRoute⟩
+    have keep (k : Fin 17) (hk : k.val ≤ 10 := by decide) : b.regs k = a.regs k :=
+      run.regs_eq (Code.preserves_of_preservesAllPred
         (P := fun k => k.val ≤ 10) (by decide) k hk)
-    have curAt : b.regs cursor = i.val := (keep cursor (by decide)).trans ix
-    have hAt : b.regs lanes = h := (keep lanes (by decide)).trans atH
-    have dstAt : b.regs target = T.route := (keep target (by decide)).trans (cfg target (by decide))
-    have oneAt : b.regs one = 1 := (keep one (by decide)).trans (cfg one (by decide))
+    have curAt : b.regs cursor = i.val := (keep cursor).trans ix
+    have hAt : b.regs lanes = h := (keep lanes).trans aH
+    have dstAt : b.regs target = T.route := (keep target).trans (arg target)
+    have oneAt : b.regs one = 1 := (keep one).trans (arg one)
     have prodFit : Fits w (b.regs answer * h) := atValue.of_le (bNum ▸ Nat.le_add_right ..)
-    have addrFit := cap (T.route + i.val) (Nat.add_le_add_left i.isLt.le _)
-    have stepFit := cap (i.val + 1) (by have := i.isLt; omega)
     obtain ⟨y, writeRun, tick, write⟩ : ∃ y, ExecWithin w store b y 5 ∧
         y.regs cursor = i.val + 1 ∧
-        y.mem = Function.update z.mem (T.route + i.val) (value i) := by
+        y.mem = Function.update a.mem (T.route + i.val) (value dart) := by
       wram_exec [store, curAt, hAt, dstAt, oneAt, prodFit, atValue, bNum, addrFit, stepFit]
-      refine ⟨rfl, ?_⟩
-      change Function.update b.mem (T.route + i.val) (value i) = _
-      rw [bmem, amem]
-    have step := dec.seq (run.seq writeRun)
-    refine ⟨y, step.mono (by decide), tick, ?_, write⟩
-    intro k hk
-    exact (step.regs_eq (Code.preserves_of_preservesAllPred (P := stable) (by decide) k hk)).trans
-      (cfg k hk)
-  obtain ⟨y, run, _, table, frame⟩ := PlacementTable.scatterWords (base := T.route)
-    cursor stop visit (Equiv.refl _) value config x rfl (fun _ _ => rfl)
-    (fun _ cfg => cfg stop (by decide)) visitRun
-  refine ⟨y, run, ?_, frame⟩
-  intro a
-  simpa only [value, Equiv.refl_apply, Equiv.symm_apply_apply] using table (ordinal a)
+      wram_simp [bmem]
+    exact ⟨y, run.seq writeRun, tick, write⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering.NativeRoute
