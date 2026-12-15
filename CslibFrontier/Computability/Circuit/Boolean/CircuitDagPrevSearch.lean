@@ -324,7 +324,7 @@ theorem listPrevIdx_dagPropagateCode (count w k : ℕ) :
     listPrevIdx (argWires (dagPropagateCode count)) (· == w) k = dagPropagatePrev count w k := by
   unfold dagPropagatePrev
   extract_lets d cand
-  let wires := argWires (dagPropagateCode count)
+  set wires := argWires (dagPropagateCode count)
   have len : wires.length = 4 * count := by
     unfold wires
     rw [argWires_dagPropagateCode, List.length_flatMap]
@@ -342,23 +342,18 @@ theorem listPrevIdx_dagPropagateCode (count w k : ℕ) :
     have hm : j % 4 = 0 ∨ j % 4 = 1 ∨ j % 4 = 2 ∨ j % 4 = 3 := by omega
     rcases hm with h | h | h | h <;>
       simp only [h, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, cand] <;>
-      split_ifs <;> simp [*] <;> omega
-  have absent (h : ∀ j < min k wires.length, cand ≠ some j) :
-      listPrevIdx wires (· == w) k = none := by
-    refine listPrevIdx_eq_none_iff.mpr fun j hj x hx => beq_eq_false_iff_ne.mpr ?_
-    rintro rfl
-    exact h j hj ((unique j (lt_min_iff.mp hj).2).mp hx)
-  cases e : cand with
-  | none => exact absent fun j _ => by simp [e]
+      split_ifs <;> simp <;> omega
+  have hit (j) : j < min k wires.length ∧ wires[j]? = some w ↔
+      j < min k wires.length ∧ cand = some j :=
+    and_congr_right fun hj => unique j (lt_min_iff.mp hj).2
+  apply eq_of_exists_mem_ge_iff
+  intro a
+  rw [exists_mem_listPrevIdx_iff]
+  simp only [beq_iff_eq, exists_eq_right, ← len, hit]
+  cases cand with
+  | none => simp
   | some i =>
-    simp only [← len]
-    split
-    · next hi =>
-      refine listPrevIdx_eq_some_iff.mpr ⟨hi, ⟨w, (unique _ (lt_min_iff.mp hi).2).mpr e,
-        by simp⟩, fun j hij hj x hx => beq_eq_false_iff_ne.mpr ?_⟩
-      rintro rfl
-      exact hij.ne (Option.some.inj (e.symm.trans ((unique j (lt_min_iff.mp hj).2).mp hx)))
-    · next hi => exact absent fun j hj he => hi (Option.some.inj (he.symm.trans e) ▸ hj)
+    by_cases hi : i < min k wires.length <;> simp [hi, -lt_min_iff]
 
 /-! ### First-order wire-trace predicates -/
 
@@ -616,12 +611,8 @@ theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
           (fun u => decide (u < D.inputs i) && D.evalPred K outFuel steps target u) k)
   | 0, _, i, hi, _, _, _, _, _, _, _ => absurd hi (Nat.not_lt_zero i)
   | fuel + 1, budget, i, hi, hfo, steps, target, lo, hiB, k, hsup => by
-    have ih : ∀ budget' j, j < i → ∀ (steps' : List PredStep) (target' lo' hi' k' : ℕ),
-        (∀ u < D.inputs j, D.evalPred K outFuel steps' target' u = true → lo' ≤ u ∧ u < hi') →
-        (D.argPrevPredDesc K D.allGates outFuel fuel budget' j steps' target' lo' hi' k').Sound
-          (listPrevIdx (argWires (D.code j))
-            (fun u => decide (u < D.inputs j) && D.evalPred K outFuel steps' target' u) k') :=
-      fun b' j hj => argPrevPredDesc_sound hD hB hK outFuel fuel b' j (by omega) (by omega)
+    have ih (b j) (hj : j < i) :=
+      argPrevPredDesc_sound hD hB hK outFuel fuel b j (by omega) (by omega)
     have noHit {j l h : ℕ} {path : List PredStep}
         (support : ∀ u < D.inputs j, D.evalPred K outFuel path target u = true → l ≤ u ∧ u < h)
         (empty : h ≤ l) (m : ℕ) :
@@ -661,6 +652,7 @@ theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
               (fun u => decide (u < D.inputs j) && D.evalPred K outFuel steps' target u) lim := by
           rw [listPrevIdx_map]
           exact listPrevIdx_congr fun u _ => agree u
+        have ⟨_, hComp, hAppend, hRep, hPar, _⟩ := hB
         cases x with
         | leaf n cd =>
           exact PrevResult.sound_ofOption _
@@ -671,7 +663,7 @@ theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
         | append n c d =>
           have hc := hlt c (by simp [DagNode.children])
           have hd := hlt d (by simp [DagNode.children])
-          obtain ⟨hcn, hdn⟩ := hB.2.2.1 i n c d hx
+          obtain ⟨hcn, hdn⟩ := hAppend i n c d hx
           have hAc := arity_eq_argWires_length hK c
           dsimp +instances only [DagNode.inputs] at hsup ⊢
           simp only [DagNode.eval, argWires_appendCode]
@@ -688,7 +680,7 @@ theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
         | parallel n p a b =>
           have ha := hlt a (by simp [DagNode.children])
           have hb := hlt b (by simp [DagNode.children])
-          obtain ⟨han, hbp⟩ := hB.2.2.2.2.1 i n p a b hx
+          obtain ⟨han, hbp⟩ := hPar i n p a b hx
           have hAa := arity_eq_argWires_length hK a
           dsimp +instances only [DagNode.inputs] at hsup ⊢
           simp only [DagNode.eval, argWires_dagParallelCode]
@@ -739,7 +731,7 @@ theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
         | comp n d c =>
           have hd := hlt d (by simp [DagNode.children])
           have hc := hlt c (by simp [DagNode.children])
-          obtain ⟨hcn, hdn⟩ := hB.2.1 i n d c hx
+          obtain ⟨hcn, hdn⟩ := hComp i n d c hx
           have hAc := arity_eq_argWires_length hK c
           have hcOut : ∀ o, D.outDesc K outFuel c o = (D.code c).2[o]? :=
             fun o => outDesc_eq hD hK outFuel c (by omega) o
@@ -785,7 +777,7 @@ theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
           · exact fun b => sameInputs hc hcn b _
         | replicate n m c =>
           have hc := hlt c (by simp [DagNode.children])
-          have hcn : D.inputs c = n := hB.2.2.2.1 i n m c hx
+          have hcn : D.inputs c = n := hRep i n m c hx
           have hAc := arity_eq_argWires_length hK c
           dsimp +instances only [DagNode.inputs] at hsup ⊢
           simp only [DagNode.eval, argWires_replicateCode]
@@ -957,28 +949,26 @@ private theorem codeBounded_appendCode {n : ℕ} {c d : List (Op × List ℕ) ×
 private theorem codeBounded_compCode {n : ℕ} {d c : List (Op × List ℕ) × List ℕ}
     (hc : CodeBounded n c) (hd : CodeBounded c.2.length d) :
     CodeBounded n (Circuit.compCode n d c) := by
+  have translate (u) (hu : u < c.2.length + d.1.length) :
+      compCodeWire n c u < n + (c.1.length + d.1.length) := by
+    unfold compCodeWire
+    split
+    · next hi =>
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
+      have := hc.2 _ (List.getElem_mem hi)
+      omega
+    · omega
   constructor
   · intro w hw
     rw [argWires_compCode, List.mem_append, List.mem_map] at hw
     rw [length_compCode]
     rcases hw with hw | ⟨u, hu, rfl⟩
-    · have := hc.1 w hw; omega
-    · have := hd.1 u hu
-      unfold compCodeWire
-      split_ifs with huc
-      · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem huc, Option.getD_some]
-        have := hc.2 _ (List.getElem_mem huc); omega
-      · omega
+    · exact (hc.1 _ hw).trans_le (by omega)
+    · exact translate _ (hd.1 _ hu)
   · intro w hw
-    simp only [Circuit.compCode, List.mem_map] at hw
+    obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hw
     rw [length_compCode]
-    obtain ⟨u, hu, rfl⟩ := hw
-    have := hd.2 u hu
-    unfold compCodeWire
-    split_ifs with huc
-    · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem huc, Option.getD_some]
-      have := hc.2 _ (List.getElem_mem huc); omega
-    · omega
+    exact translate _ (hd.2 _ hu)
 
 private theorem codeBounded_dagBalancedRange {n : ℕ} {opc unit : List (Op × List ℕ) × List ℕ}
     {B : ℕ → List (Op × List ℕ) × List ℕ} (hOp : CodeBounded (opc.2.length + opc.2.length) opc) :
@@ -1173,50 +1163,26 @@ theorem dagBalArgPrev_sound (n : ℕ) (fam : F) (opc unit : List (Op × List ℕ
         have hlPos : 0 < len / 2 := by omega
         have hrPos : 0 < len - len / 2 := by omega
         have hhalves := dag_halves_le hge2 hpow
+        have hLB := codeBounded_dagBalancedRange hOpB (len / 2) hlPos lo
+          (B := DagCodeFamily.member fam) (unit := unit) (n := n) (fun t _ _ => hfamB t (by omega))
+        have hRB := codeBounded_dagBalancedRange hOpB (len - len / 2) hrPos (lo + len / 2)
+          (B := DagCodeFamily.member fam) (unit := unit) (n := n) (fun t _ _ => hfamB t (by omega))
+        have hLout := dagBalOut_eq n fam opc unit hopOut balFuel lo (len / 2) hlPos hhalves.1
+        have hRout := dagBalOut_eq n fam opc unit hopOut balFuel (lo + len / 2) (len - len / 2)
+          hrPos hhalves.2
+        have ihL (b v j) := dagBalArgPrev_sound n fam opc unit hopOut hopPrev hOpB hfamB
+          (ts := ts) balFuel b lo (len / 2) v j hlPos (by omega) hhalves.1
+        have ihR (b v j) := dagBalArgPrev_sound n fam opc unit hopOut hopPrev hOpB hfamB
+          (ts := ts) balFuel b (lo + len / 2) (len - len / 2) v j hrPos (by omega) hhalves.2
+        rw [dagBalancedRange_split n opc unit (DagCodeFamily.member fam) hge2, argWires_compCode]
+        dsimp only
+        rw [dagBalSize_eq n fam opc unit hlPos, dagBalSize_eq n fam opc unit hrPos,
+          dagBalOutputs_eq n fam opc unit hlPos, dagBalOutputs_eq n fam opc unit hrPos,
+          dagBalArity_eq n fam opc unit hlPos, dagBalArity_eq n fam opc unit hrPos,
+          ← length_argWires, ← length_argWires]
         set L := dagBalancedRange n opc unit (DagCodeFamily.member fam) lo (len / 2)
         set R := dagBalancedRange n opc unit (DagCodeFamily.member fam)
           (lo + len / 2) (len - len / 2)
-        have hsL : dagBalSize opc.1.length fam lo (len / 2) = L.1.length :=
-          dagBalSize_eq n fam opc unit hlPos
-        have hsR : dagBalSize opc.1.length fam (lo + len / 2) (len - len / 2) = R.1.length :=
-          dagBalSize_eq n fam opc unit hrPos
-        have hoL : dagBalOutputs opc.2.length fam lo (len / 2) = L.2.length :=
-          dagBalOutputs_eq n fam opc unit hlPos
-        have hoR : dagBalOutputs opc.2.length fam (lo + len / 2) (len - len / 2) = R.2.length :=
-          dagBalOutputs_eq n fam opc unit hrPos
-        have haL : dagBalArity (dagArity opc.1) fam lo (len / 2) = (argWires L).length := by
-          rw [dagBalArity_eq n fam opc unit hlPos, length_argWires]
-        have haR : dagBalArity (dagArity opc.1) fam (lo + len / 2) (len - len / 2) =
-            (argWires R).length := by
-          rw [dagBalArity_eq n fam opc unit hrPos, length_argWires]
-        have hLB : CodeBounded n L ∧ L.2.length = opc.2.length :=
-          codeBounded_dagBalancedRange hOpB (len / 2) hlPos lo
-            (fun t h1 h2 => hfamB t (by omega))
-        have hRB : CodeBounded n R ∧ R.2.length = opc.2.length :=
-          codeBounded_dagBalancedRange hOpB (len - len / 2) hrPos (lo + len / 2)
-            (fun t h1 h2 => hfamB t (by omega))
-        have hLout : ∀ o, dagBalOut n fam opc.1.length opc.2.length opOut balFuel lo (len / 2) o =
-            L.2[o]? := dagBalOut_eq n fam opc unit hopOut balFuel lo (len / 2) hlPos hhalves.1
-        have hRout : ∀ o, dagBalOut n fam opc.1.length opc.2.length opOut balFuel
-            (lo + len / 2) (len - len / 2) o = R.2[o]? :=
-          dagBalOut_eq n fam opc unit hopOut balFuel (lo + len / 2) (len - len / 2) hrPos hhalves.2
-        have ihL : ∀ rem' w' k',
-            (w' < n → ∀ t < m,
-              (w' ∈ (DagCodeFamily.member fam t).2 ∨ w' ∈ argWires (DagCodeFamily.member fam t)) →
-              t ∈ ts) →
-            (dagBalArgPrev n fam opc.1.length opc.2.length (dagArity opc.1) opOut opPrev ts
-              balFuel rem' lo (len / 2) w' k').1.Sound (listPrevIdx (argWires L) (· == w') k') :=
-          fun rem' w' k' hts' => dagBalArgPrev_sound n fam opc unit hopOut hopPrev hOpB hfamB
-            balFuel rem' lo (len / 2) w' k' hlPos (by omega) hhalves.1 hts'
-        have ihR : ∀ rem' w' k',
-            (w' < n → ∀ t < m,
-              (w' ∈ (DagCodeFamily.member fam t).2 ∨ w' ∈ argWires (DagCodeFamily.member fam t)) →
-              t ∈ ts) →
-            (dagBalArgPrev n fam opc.1.length opc.2.length (dagArity opc.1) opOut opPrev ts
-              balFuel rem' (lo + len / 2) (len - len / 2) w' k').1.Sound
-              (listPrevIdx (argWires R) (· == w') k') :=
-          fun rem' w' k' hts' => dagBalArgPrev_sound n fam opc unit hopOut hopPrev hOpB hfamB
-            balFuel rem' (lo + len / 2) (len - len / 2) w' k' hrPos (by omega) hhalves.2 hts'
         have hAppB : CodeBounded n (Circuit.appendCode n L R) := codeBounded_appendCode hLB.1 hRB.1
         have hAppLen : (argWires (Circuit.appendCode n L R)).length =
             (argWires L).length + (argWires R).length := by
@@ -1225,9 +1191,6 @@ theorem dagBalArgPrev_sound (n : ℕ) (fam : F) (opc unit : List (Op × List ℕ
           length_appendCode_outputs n L R
         have hAppSize : (Circuit.appendCode n L R).1.length = L.1.length + R.1.length :=
           length_appendCode n L R
-        rw [dagBalancedRange_split n opc unit (DagCodeFamily.member fam) hge2, argWires_compCode]
-        dsimp only
-        rw [hsL, hsR, hoL, hoR, haL, haR]
         -- The operator creates its own gates above the two composed subcircuits.
         by_cases h1 : n + L.1.length + R.1.length ≤ w
         · rw [ite_eq_left h1]
@@ -1449,10 +1412,8 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
   | 0, _, i, hi, _, _, _ => absurd hi (Nat.not_lt_zero i)
   | _ + 1, 0, _, _, _, _, _ => trivial
   | fuel + 1, rem + 1, i, hi, hfo, w, k => by
-    have ih : ∀ rem' j, j < i → ∀ w' k',
-        (D.argPrevDesc K D.allGates outFuel budget fuel rem' j w' k').1.Sound
-          (listPrevIdx (argWires (D.code j)) (· == w') k') :=
-      fun rem' j hj => argPrevDesc_sound hD hB hK outFuel budget fuel rem' j (by omega) (by omega)
+    have ih (r j) (hj : j < i) :=
+      argPrevDesc_sound hD hB hK outFuel budget fuel r j (by omega) (by omega)
     unfold argPrevDesc
     by_cases hk0 : k = 0
     · rw [ite_eq_left hk0, hk0, listPrevIdx_zero]; rfl
@@ -1462,6 +1423,7 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
         exact listPrevIdx_eq_none_of_all_false fun _ h => by simp at h
       · have hlt : ∀ j ∈ x.children, j < i := fun j hj => hD.lt hx hj
         rw [hD.code_eq hx]
+        have ⟨hBound, hComp, hAppend, hRep, hPar, hBal, hPi, _⟩ := hB
         cases x with
         | leaf _ _ => exact PrevResult.sound_ofOption _
         | gen _ _ _ => exact PrevResult.sound_ofOption _
@@ -1473,8 +1435,8 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
         | append n c d =>
           have hc := hlt c (by simp [DagNode.children])
           have hd := hlt d (by simp [DagNode.children])
-          obtain ⟨hcn, _⟩ := hB.2.2.1 i n c d hx
-          have hBc : CodeBounded n (D.code c) := hcn ▸ hB.1 c
+          obtain ⟨hcn, _⟩ := hAppend i n c d hx
+          have hBc : CodeBounded n (D.code c) := hcn ▸ hBound c
           have hAc := arity_eq_argWires_length hK c
           have hsc : K.size c = (D.code c).1.length := (hK c).1
           simp only [DagNode.eval, argWires_appendCode, hAc, hsc]
@@ -1505,8 +1467,8 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
         | parallel n p a b =>
           have ha := hlt a (by simp [DagNode.children])
           have hb := hlt b (by simp [DagNode.children])
-          obtain ⟨han, _⟩ := hB.2.2.2.2.1 i n p a b hx
-          have hBa : CodeBounded n (D.code a) := han ▸ hB.1 a
+          obtain ⟨han, _⟩ := hPar i n p a b hx
+          have hBa : CodeBounded n (D.code a) := han ▸ hBound a
           have hAa := arity_eq_argWires_length hK a
           simp only [DagNode.eval, argWires_dagParallelCode, hAa, (hK a).1]
           -- Inputs and gates on the same side use the same child search.
@@ -1554,8 +1516,8 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
               (.inr ⟨le_of_not_gt (by assumption), rfl⟩)
         | replicate n m c =>
           have hc := hlt c (by simp [DagNode.children])
-          have hcn : D.inputs c = n := hB.2.2.2.1 i n m c hx
-          have hBc : CodeBounded n (D.code c) := hcn ▸ hB.1 c
+          have hcn : D.inputs c = n := hRep i n m c hx
+          have hBc : CodeBounded n (D.code c) := hcn ▸ hBound c
           have hAc := arity_eq_argWires_length hK c
           have hsc : K.size c = (D.code c).1.length := (hK c).1
           simp only [DagNode.eval, argWires_replicateCode, hAc, hsc]
@@ -1596,7 +1558,7 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
             rw [replicateWire_eq_iff (sc := sc) ht (hBc.1 x hx)]
             simp [hw, le_of_not_gt hw, Nat.pos_of_ne_zero hs]
         | pi n m fam =>
-          have hfam := hB.2.2.2.2.2.2.1 i n m fam hx
+          have hfam := hPi i n m fam hx
           simp only [DagNode.eval, argWires_appendCodes,
             funext (DagCodeFamilySums.memberSizeSum_eq fam),
             funext (DagCodeFamilySums.memberAritySum_eq fam)]
@@ -1661,8 +1623,8 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
         | comp n d c =>
           have hd := hlt d (by simp [DagNode.children])
           have hc := hlt c (by simp [DagNode.children])
-          obtain ⟨hcn, hdn⟩ := hB.2.1 i n d c hx
-          have hBc : CodeBounded n (D.code c) := hcn ▸ hB.1 c
+          obtain ⟨hcn, hdn⟩ := hComp i n d c hx
+          have hBc : CodeBounded n (D.code c) := hcn ▸ hBound c
           have hAc := arity_eq_argWires_length hK c
           have hsc : K.size c = (D.code c).1.length := (hK c).1
           have hoc : K.outputCount c = (D.code c).2.length := (hK c).2.1
@@ -1681,19 +1643,13 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
               cases hpre : D.outPreimagesDesc K D.allGates fuel c w with
               | some os =>
                 have hspec := outPreimagesDesc_spec hD hB hK fuel c (by omega) w os hpre
-                have hDmap := listPrevIdx_comp (k := k - (argWires (D.code c)).length)
-                  (argWires (D.code d)) (n := n) (lt_of_not_ge hge) hspec
+                rw [listPrevIdx_comp _ (n := n) (lt_of_not_ge hge) hspec]
                 cases os with
-                | nil =>
-                  dsimp only
-                  rw [hDmap, List.map_nil, maxOptList]
-                  exact ih rem c hc w (argWires (D.code c)).length
-                | cons o os' =>
-                  dsimp only
-                  have hLS := argPrevList_sound
-                    (fun r o' => ih r d hd o' (k - (argWires (D.code c)).length)) rem (o :: os')
-                  rw [← hDmap] at hLS
-                  exact PrevResult.sound_fallback hLS (fun r => ih r c hc w _)
+                | nil => exact ih rem c hc w _
+                | cons o os =>
+                  exact PrevResult.sound_fallback
+                    (argPrevList_sound (fun r u => ih r d hd u _) rem (o :: os))
+                    (fun r => ih r c hc w _)
               | none =>
                 dsimp only
                 have test (o : ℕ) : D.evalPred K outFuel [.out c none] w o = true ↔
@@ -1712,20 +1668,13 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
                     Bool.and_eq_true, decide_eq_true_eq, test, hdn]
                 rw [listPrevIdx_congr (fun u _ => agree u)]
                 generalize D.argPrevPredDesc K _ _ _ _ d _ _ _ _ _ = r at hPS ⊢
-                cases r with
-                | unknown => trivial
-                | hit j =>
-                  simp only [PrevResult.Sound] at hPS
-                  rw [hPS]
-                  rfl
-                | miss =>
-                  simp only [PrevResult.Sound] at hPS
-                  rw [hPS]
-                  exact ih rem c hc w _
+                have h := PrevResult.sound_fallback (off := (argWires (D.code c)).length)
+                  (r := (r, rem)) hPS (fun b => ih b c hc w (argWires (D.code c)).length)
+                cases r <;> exact h
         | balanced n op unit m fam =>
           have hop := hlt op (by simp [DagNode.children])
           have hunit := hlt unit (by simp [DagNode.children])
-          obtain ⟨hunitIn, hopIn, hfamB⟩ := hB.2.2.2.2.2.1 i n op unit m fam hx
+          obtain ⟨hunitIn, hopIn, hfamB⟩ := hBal i n op unit m fam hx
           simp only [DagNode.eval]
           by_cases hm0 : m = 0
           · rw [ite_eq_left hm0]; subst hm0
@@ -1735,7 +1684,7 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
             refine dagBalArgPrev_sound n fam (D.code op) (D.code unit)
               (fun o => outDesc_eq hD hK outFuel op (by omega) o)
               (fun r u lim => ih r op hop u lim)
-              (hopIn ▸ hB.1 op)
+              (hopIn ▸ hBound op)
               hfamB
               (dagBalFuel m) rem 0 m w k (by omega) (by omega) (two_mul_le_two_pow_dagBalFuel m)
               (fun hwn t ht hmem => by
@@ -1779,61 +1728,35 @@ theorem prevConsumerWith_sound {D : Dag WireExpr SubstExpr F}
     {K : DagCache} (hK : K.Valid D) (budget rem i w k : ℕ) :
     (D.prevConsumerWith K D.allGates budget rem i w k).1.Sound
       (listPrevIdx (argWires (D.code i) ++ (D.code i).2) (· == w) k) := by
+  have args (j : ℕ) :
+      (D.argPrevDesc K D.allGates D.nodes.length budget D.nodes.length rem i w j).1.Sound
+        (listPrevIdx (argWires (D.code i)) (· == w) j) := by
+    by_cases hi : i < D.nodes.length
+    · exact argPrevDesc_sound hD hB hK _ budget _ rem i hi le_rfl w j
+    have hn := List.getElem?_eq_none (l := D.nodes) (Nat.le_of_not_gt hi)
+    rw [D.code_of_getElem?_eq_none hn]
+    generalize D.nodes.length = fuel
+    cases fuel <;> cases rem <;> simp [argPrevDesc, hn, PrevResult.Sound, listPrevIdx]
   unfold prevConsumerWith
-  have hAi := arity_eq_argWires_length hK i
-  have hOi : K.outputCount i = (D.code i).2.length := (hK i).2.1
-  dsimp only; rw [hAi, hOi]
-  by_cases hi : i < D.nodes.length
-  · rw [listPrevIdx_append]
-    by_cases hk : k ≤ (argWires (D.code i)).length
-    · rw [ite_eq_left hk, ite_eq_left hk]
-      exact argPrevDesc_sound hD hB hK D.nodes.length budget D.nodes.length rem i hi le_rfl w k
-    · rw [ite_eq_right hk, ite_eq_right hk]
-      by_cases hlim0 : min (k - (argWires (D.code i)).length) (D.code i).2.length = 0
-      · rw [ite_eq_left hlim0]
-        have hOnone : listPrevIdx (D.code i).2 (· == w) (k - (argWires (D.code i)).length) = none :=
-          by simp only [listPrevIdx, hlim0, List.range_zero, List.filter_nil, List.getLast?_nil]
-        rw [hOnone]
-        exact argPrevDesc_sound hD hB hK D.nodes.length budget D.nodes.length rem i hi le_rfl w
-          (argWires (D.code i)).length
-      · rw [ite_eq_right hlim0]
-        cases hpre : D.outPreimagesDesc K D.allGates D.nodes.length i w with
-        | none => exact trivial
-        | some os =>
-          have hspec := outPreimagesDesc_spec hD hB hK D.nodes.length i hi w os hpre
-          rw [listPrevIdx_eq_of_mem_iff hspec]
-          cases hmax : maxOptList
-              ((os.filter fun o =>
-                decide (o < min (k - (argWires (D.code i)).length) (D.code i).2.length)).map some)
-          with
-          | some o => simp only [hmax]; rfl
-          | none =>
-            simp only [hmax]
-            exact argPrevDesc_sound hD hB hK D.nodes.length budget D.nodes.length rem i hi le_rfl w
-              (argWires (D.code i)).length
-  · have hnone : D.nodes[i]? = none := List.getElem?_eq_none (by omega)
-    have hcode : D.code i = ([], []) := D.code_of_getElem?_eq_none hnone
-    have hAi0 : (argWires (D.code i)).length = 0 := by simp [hcode]
-    have hOi0 : (D.code i).2.length = 0 := by simp [hcode]
-    have hargMiss : ∀ k', (D.argPrevDesc K D.allGates D.nodes.length budget D.nodes.length
-        rem i w k').1.Sound none := fun k' => by
-      cases hlen : D.nodes.length with
-      | zero => exact trivial
-      | succ f =>
-        cases rem with
-        | zero => exact trivial
-        | succ r =>
-          unfold argPrevDesc
-          split_ifs
-          · rfl
-          · rw [hnone]; rfl
-    have htarget : listPrevIdx (argWires (D.code i) ++ (D.code i).2) (· == w) k = none := by
-      simp [hcode, listPrevIdx]
-    rw [htarget, hAi0, hOi0]
-    split_ifs
-    · exact hargMiss k
-    · exact hargMiss 0
-    · omega
+  dsimp only
+  rw [arity_eq_argWires_length hK, (hK i).2.1, listPrevIdx_append]
+  split
+  · exact args k
+  split
+  · next empty =>
+    rw [← listPrevIdx_min (D.code i).2, min_comm (D.code i).2.length, empty, listPrevIdx_zero]
+    exact args _
+  · next nonempty =>
+    have hi : i < D.nodes.length := by
+      by_contra! h
+      simp [D.code_of_getElem?_eq_none (List.getElem?_eq_none h)] at nonempty
+    rcases hpre : D.outPreimagesDesc K D.allGates D.nodes.length i w with _ | os
+    · trivial
+    dsimp only
+    rw [listPrevIdx_eq_of_mem_iff (outPreimagesDesc_spec hD hB hK _ i hi w os hpre)]
+    split <;> rename_i hmax <;> rw [hmax]
+    · rfl
+    · exact args _
 
 theorem prevConsumer_sound {D : Dag WireExpr SubstExpr F}
     (hD : D.ChildrenEarlier) (hB : D.WiresBounded)

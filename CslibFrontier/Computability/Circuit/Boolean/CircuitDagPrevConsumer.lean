@@ -498,20 +498,17 @@ theorem allGates_spec {D : Dag W S F}
     · rw [D.fold_of_getElem?_eq_none _ _ hx] at h; cases h
     · rw [D.fold_of_getElem? _ _ hx (fun _ => hD.lt hx) fun _ _ => x.allGatesStep_congr] at h
       rw [hD.code_eq hx, D.inputs_of_getElem? hx]
-      have ih' : ∀ j ∈ x.children, D.fold DagNode.allGatesStep false j = true →
-          ∀ w ∈ (D.code j).2, D.inputs j ≤ w := fun j hj hfj =>
+      have ih' (j) (hj : j ∈ x.children) (hfj : D.fold DagNode.allGatesStep false j = true) :=
         ih j (hD.lt hx hj) (by rwa [allGates_getD_eq_fold])
+      have ⟨_, hComp, hAppend, hRep, hPar, hBal, _⟩ := hB
       cases x with
-      | leaf n cd =>
-        simpa [DagNode.allGatesStep, DagNode.eval, DagNode.inputs] using h
-      | gen n fam t =>
-        simpa [DagNode.allGatesStep, DagNode.eval, DagNode.inputs] using h
+      | leaf | gen => simpa [DagNode.allGatesStep, DagNode.eval, DagNode.inputs] using h
       | comp n d c =>
         intro w hw
         simp only [DagNode.eval, Circuit.compCode, List.mem_map] at hw
         obtain ⟨u, hu, rfl⟩ := hw
         simp only [DagNode.allGatesStep, Bool.or_eq_true] at h
-        obtain ⟨hcn, hdIn⟩ := hB.2.1 i n d c hx
+        obtain ⟨hcn, hdIn⟩ := hComp i n d c hx
         rcases h with hd | hc
         · have hge := ih' d (by simp [DagNode.children]) hd u hu
           rw [hdIn] at hge
@@ -527,7 +524,7 @@ theorem allGates_spec {D : Dag W S F}
       | append n c d =>
         intro w hw
         simp only [DagNode.allGatesStep, Bool.and_eq_true] at h
-        obtain ⟨hcn, hdn⟩ := hB.2.2.1 i n c d hx
+        obtain ⟨hcn, hdn⟩ := hAppend i n c d hx
         simp only [DagNode.eval, Circuit.appendCode, List.mem_append, List.mem_map,
           DagNode.inputs] at hw ⊢
         rcases hw with hw | ⟨u, hu, rfl⟩
@@ -536,7 +533,7 @@ theorem allGates_spec {D : Dag W S F}
           simp [shiftCodeWire, show ¬ u < n by omega]; omega
       | replicate n k c =>
         intro w hw
-        have hcn := hB.2.2.2.1 i n k c hx
+        have hcn := hRep i n k c hx
         simp only [DagNode.eval, Circuit.replicateCode, List.mem_flatMap, List.mem_range,
           List.mem_map, DagNode.inputs] at hw ⊢
         obtain ⟨q, hq, u, hu, rfl⟩ := hw
@@ -545,7 +542,7 @@ theorem allGates_spec {D : Dag W S F}
       | parallel n p a b =>
         intro w hw
         simp only [DagNode.allGatesStep, Bool.and_eq_true] at h
-        obtain ⟨han, hbp⟩ := hB.2.2.2.2.1 i n p a b hx
+        obtain ⟨han, hbp⟩ := hPar i n p a b hx
         simp only [DagNode.eval, dagParallelCode_eq, Circuit.appendCode, List.mem_append,
           List.mem_map, DagNode.inputs] at hw ⊢
         rcases hw with ⟨u, hu, rfl⟩ | ⟨u, ⟨v, hv, rfl⟩, rfl⟩
@@ -575,7 +572,7 @@ theorem allGates_spec {D : Dag W S F}
           cases ho
       | balanced n op unit k fam =>
         simp only [DagNode.allGatesStep, DagNode.eval, DagNode.inputs] at h ⊢
-        obtain ⟨hunitIn, hopIn, hfam⟩ := hB.2.2.2.2.2.1 i n op unit k fam hx
+        obtain ⟨hunitIn, hopIn, hfam⟩ := hBal i n op unit k fam hx
         split_ifs at h with hk0 hk1
         · subst hk0
           simpa [balancedCode_eq_balancedFold, hunitIn] using
@@ -862,6 +859,7 @@ theorem outSupportDesc_spec {D : Dag WireExpr SubstExpr F}
       (D.outSupportDesc K fuel i w).1 ≤ o ∧ o < (D.outSupportDesc K fuel i w).2
   | 0, i, _, o, ho, _ => ⟨Nat.zero_le _, by simp only [outSupportDesc, (hK i).2.1]; exact ho⟩
   | fuel + 1, i, w, o, ho, hwo => by
+    have ⟨_, hComp, _, _, _, _, _, hSub⟩ := hB
     rcases hx : D.nodes[i]? with _ | x
     · simp only [outSupportDesc, hx, (hK i).2.1]; exact ⟨Nat.zero_le _, ho⟩
     · cases x with
@@ -870,7 +868,7 @@ theorem outSupportDesc_spec {D : Dag WireExpr SubstExpr F}
         rw [hD.code_eq hx] at ho hwo
         simp only [DagNode.eval, List.length_map, List.length_range] at ho
         simp only [DagNode.eval, getElem?_map_range, ho, ↓reduceIte, Option.some.injEq] at hwo
-        have hinl := hB.2.2.2.2.2.2.2 i n m ρ hx o ho
+        have hinl := hSub i n m ρ hx o ho
         rw [← hwo, SubstExpr.subst_eq_eval]
         rcases hr : ρ.eval o with p | b
         · have hp := hinl p hr
@@ -890,9 +888,9 @@ theorem outSupportDesc_spec {D : Dag WireExpr SubstExpr F}
               simp only [DagNode.eval, getElem?_map_range, ho, ↓reduceIte, Option.map_some,
                 Option.some.injEq] at hwo
               have hdIn : n' = (D.code c).2.length := by
-                have := (hB.2.1 i n d c hx).2
+                have := (hComp i n d c hx).2
                 rwa [D.inputs_of_getElem? hxd, DagNode.inputs] at this
-              have hinl := hB.2.2.2.2.2.2.2 d n' m' ρ' hxd o ho
+              have hinl := hSub d n' m' ρ' hxd o ho
               rcases hr : ρ'.eval o with p | b
               · have hpn : p < (D.code c).2.length := hdIn ▸ hinl p hr
                 simp only [SubstExpr.subst_eq_eval, dagSubstWire, hr, Sum.elim_inl, id_eq,
@@ -1192,9 +1190,7 @@ theorem outPreimagesDesc_spec {D : Dag WireExpr SubstExpr F}
       ∀ o, o ∈ os ↔ o < (D.code i).2.length ∧ (D.code i).2[o]? = some w
   | 0, i, h, _, _, _, _ => absurd h (Nat.not_lt_zero i)
   | fuel + 1, i, hi, w, os, hres, o => by
-    have ih : ∀ j < i, ∀ w os, D.outPreimagesDesc K D.allGates fuel j w = some os →
-        ∀ o, o ∈ os ↔ o < (D.code j).2.length ∧ (D.code j).2[o]? = some w :=
-      fun j hj => outPreimagesDesc_spec hD hB hK fuel j (by omega)
+    have ih (j) (hj : j < i) := outPreimagesDesc_spec hD hB hK fuel j (by omega)
     rcases hx : D.nodes[i]? with _ | x
     · simp only [outPreimagesDesc, hx, Option.some.injEq] at hres
       subst hres
@@ -1202,6 +1198,7 @@ theorem outPreimagesDesc_spec {D : Dag WireExpr SubstExpr F}
       simp
     · have hlt : ∀ j ∈ x.children, j < i := fun j hj => hD.lt hx hj
       rw [hD.code_eq hx]
+      have ⟨hBound, hComp, _, hRep, hPar, _, hPi, _⟩ := hB
       cases x with
       | leaf | gen =>
         simp only [outPreimagesDesc, hx, Option.some.injEq] at hres
@@ -1261,14 +1258,14 @@ theorem outPreimagesDesc_spec {D : Dag WireExpr SubstExpr F}
           simp [ih b hb _ osB hBres, h1, le_of_not_gt h1, h2, not_le.mpr h2, h3]
         · simp [ih a ha _ os hres, h1, h2, le_of_not_gt h2, not_le.mpr h3]
         · obtain ⟨osB, hBres, rfl⟩ := Option.map_eq_some_iff.mp hres
-          have hBa : CodeBounded n (D.code a) := (hB.2.2.2.2.1 i n p a b hx).1 ▸ hB.1 a
+          have hBa : CodeBounded n (D.code a) := (hPar i n p a b hx).1 ▸ hBound a
           have hleft : (D.code a).2[o]? ≠ some (w - p) := fun he =>
             (show n + (D.code a).1.length ≤ w - p by omega).not_gt
               (hBa.2 _ (List.mem_of_getElem? he))
           simp [ih b hb _ osB hBres, hleft, h1, h2, le_of_not_gt h3]
       | replicate n k c =>
         have hc := hlt c (by simp [DagNode.children])
-        have hBc : CodeBounded n (D.code c) := hB.2.2.2.1 i n k c hx ▸ hB.1 c
+        have hBc : CodeBounded n (D.code c) := hRep i n k c hx ▸ hBound c
         simp only [outPreimagesDesc, hx, (hK c).1, (hK c).2.1] at hres
         -- Input and gate wires use different copy indices but the same output offsets.
         have copy (q u : ℕ) (hq : q < k)
@@ -1318,7 +1315,7 @@ theorem outPreimagesDesc_spec {D : Dag WireExpr SubstExpr F}
       | comp n d c =>
         have hd := hlt d (by simp [DagNode.children])
         have hc := hlt c (by simp [DagNode.children])
-        have hBc : CodeBounded n (D.code c) := (hB.2.1 i n d c hx).1 ▸ hB.1 c
+        have hBc : CodeBounded n (D.code c) := (hComp i n d c hx).1 ▸ hBound c
         simp only [outPreimagesDesc, hx, (hK c).1, (hK c).2.1] at hres
         simp only [DagNode.eval, length_compCode_outputs, getElem?_compCode_snd]
         split_ifs at hres with hge hag
@@ -1329,7 +1326,7 @@ theorem outPreimagesDesc_spec {D : Dag WireExpr SubstExpr F}
           simp only [List.not_mem_nil, false_iff, not_and, Option.map_eq_some_iff]
           rintro _ ⟨u, hu, hcw⟩
           have hgeu := allGates_spec hD hB d hag u (List.mem_of_getElem? hu)
-          rw [(hB.2.1 i n d c hx).2] at hgeu
+          rw [(hComp i n d c hx).2] at hgeu
           exact hgeu.not_gt ((compCodeWire_eq_iff_of_lt (lt_of_not_ge hge)).mp hcw).1
         · cases hC : D.outPreimagesDesc K D.allGates fuel c w with
           | none => simp [hC] at hres
@@ -1351,7 +1348,7 @@ theorem outPreimagesDesc_spec {D : Dag WireExpr SubstExpr F}
             · rintro ⟨ho, p, he, hp⟩
               exact ⟨p, hp, ho, he⟩
       | pi n k fam =>
-        have hfam := hB.2.2.2.2.2.2.1 i n k fam hx
+        have hfam := hPi i n k fam hx
         simp only [outPreimagesDesc, hx] at hres
         simp only [funext (DagCodeFamilySums.memberSizeSum_eq fam),
           funext (DagCodeFamilySums.memberOutputSum_eq fam)] at hres
