@@ -107,15 +107,8 @@ theorem RawABBundleLinked.of_words (T : NativePreparedCDRawLookup.Arrays)
   intro b outgoing i k
   let tape := step.abBundleTape N b
   let pieces (t : Fin Q) := words (step.abBundleArc b t) outgoing
-  let loc := (tape.numberedSlice i).start + k.val
-  have hloc : loc < tape.extent :=
-    (Nat.add_lt_add_left k.isLt _).trans_le (tape.numberedSlice i).endpoint
-  have bit := congrFun (tape.read_numberedSlice pieces i) k
-  change tape.pack pieces ⟨loc, hloc⟩ = words (step.abBundleArc b i) outgoing k at bit
-  have value := bundles b outgoing ⟨loc, hloc⟩
-  change mem (abBundleBase base cap b outgoing + loc) = _ at value
-  rw [Nat.add_assoc]
-  exact value.trans ((congrArg Bool.toNat bit).trans (old _ _ k).symm)
+  have read := (tape.pack_bits_iff pieces).mp (bundles b outgoing) i k
+  exact read.trans (old _ _ k).symm
 
 variable (S : ShrinkGrid K) (grid : S.SelectedGridTerm (step.inputNetwork N) term)
   (v : Fin ((n * 2 ^ tagBits (2 ^ j)) * 2 ^ r))
@@ -219,15 +212,10 @@ theorem rawABRequests_of_bundle (h : step.PreparedHidden N term siteV)
       rw [divEq, descriptors]
       rfl
     have equal := step.abBundleTape_eq N term siteV m canonical
-    have packed (k : Fin layout.extent) : mem (dst + k.val) = (layout.pack thick k).toNat := by
-      let pair := (finSigmaFinEquiv (n := layout.lengths)).symm k
-      let i := pair.fst
-      let bit := pair.snd
+    have packed : ∀ k : Fin layout.extent, mem (dst + k.val) = (layout.pack thick k).toNat := by
+      apply (layout.pack_bits_iff thick).mpr
+      intro i bit
       let cut := (layout.numberedSlice i).start
-      have addr := congrArg Fin.val ((finSigmaFinEquiv (n := layout.lengths)).apply_symm_apply k)
-      change (finSigmaFinEquiv (n := layout.lengths) pair).val = k.val at addr
-      rw [finSigmaFinEquiv_apply, ← Packing.offset_id_eq_sum] at addr
-      change cut + bit.val = k.val at addr
       have locEq : ((step.abBundleTape N b).numberedSlice i).start = cut :=
         congrArg (fun l : FieldTape (Fin Q) Q => (l.numberedSlice i).start) equal
       have widthEq : N.width (step.abBundleArc b i) = layout.lengths i :=
@@ -240,15 +228,7 @@ theorem rawABRequests_of_bundle (h : step.PreparedHidden N term siteV)
       rw [locEq, step.abBundleArc_eq N term siteV m canonical i] at link
       have input := abOldRaw_read step N term S grid v h bits m outgoing partyEq old mem
         original i bit
-      have stored := congrFun (layout.read_numberedSlice thick i) bit
-      change layout.pack thick ⟨cut + bit.val, _⟩ = thick i bit at stored
-      rw [show (⟨cut + bit.val, by rw [addr]; exact k.isLt⟩ : Fin layout.extent) =
-        k from Fin.ext addr] at stored
-      change mem (dst + cut + bit.val) =
-        mem (NativePreparedABGatherRows.rawPointer (A := A) old (!outgoing) mem
-          (step.abDeparture N term siteV m i) + bit.val) at link
-      rw [← addr, ← Nat.add_assoc]
-      exact link.trans (input.trans (congrArg Bool.toNat stored).symm)
+      exact link.trans input
     have demandRead (k : Fin (targetWidth width m.party)) :
         mem (request.src + k.val) =
           (step.demandWord siteV N term (ContractionReads.actual _ _) h.1 m k).toNat := by

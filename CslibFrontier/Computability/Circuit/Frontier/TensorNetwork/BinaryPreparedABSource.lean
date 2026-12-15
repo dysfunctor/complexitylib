@@ -154,29 +154,12 @@ theorem abGather_exec {w count rows dst : ℕ} (order : step.Records v ≃ Fin c
       (∀ j : Fin (tape).extent,
         y.mem (dst + j.val) = ((tape).pack (oldWords) j).toNat) ∧
       ∀ a, a < dst ∨ dst + (tape).extent ≤ a → y.mem a = mem a := by
-  obtain ⟨y, run, reads, frame⟩ :=
-    TerminalRecordGather.gather_exec (tape) mem src[order] image one fit
-  refine ⟨y, run, fun j => ?_, frame⟩
-  have loc := congrArg Fin.val ((finSigmaFinEquiv (n := (tape).lengths)).apply_symm_apply j)
-  change (finSigmaFinEquiv (n := (tape).lengths)
-    ((finSigmaFinEquiv (n := (tape).lengths)).symm j)).val = j.val at loc
-  let cut := (finSigmaFinEquiv (n := (tape).lengths)).symm j
-  let i := cut.fst
-  let bit := cut.snd
-  rw [finSigmaFinEquiv_apply, ← Packing.offset_id_eq_sum] at loc
-  change Packing.offset (tape).lengths id i + bit.val = j.val at loc
+  refine TerminalRecordGather.gatherPacked_exec (tape) (oldWords) mem src[order] image ?_ one fit
+  intro i bit
   have value := step.sourceWord_abHalf v N term m outgoing S grid h bits partyEq i
   obtain ⟨_, oldBit⟩ := (eval).sourceMemory_word v h bits order
     (step.abHalfKey v N term m outgoing partyEq i) (oldWords i) value
-  have packBit := congrFun ((tape).read_numberedSlice (oldWords) i) bit
-  change (tape).pack (oldWords) ⟨Packing.offset (tape).lengths id i + bit.val, _⟩ =
-    oldWords i bit at packBit
-  have idx : (⟨Packing.offset (tape).lengths id i + bit.val, by rw [loc]; exact j.isLt⟩ :
-      Fin (tape).extent) = j := Fin.ext loc
-  rw [idx] at packBit
-  rw [← loc, ← Nat.add_assoc]
-  exact (reads i bit).trans ((oldReads i bit).trans ((oldBit bit).trans
-    (congrArg Bool.toNat packBit).symm))
+  exact (oldReads i bit).trans (oldBit bit)
 
 local notation "piece" => Prod.snd (term.order.motifOrder.symm m.motif)
 local notation "chunks" =>

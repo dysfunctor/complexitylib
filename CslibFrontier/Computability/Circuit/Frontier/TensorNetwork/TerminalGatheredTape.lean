@@ -23,6 +23,20 @@ namespace Cslib.Circuits.Frontier.SixPartyLayout.NativeMotifInput.TerminalRecord
 
 open Cslib.WordRAM
 
+/-- A physical gather of numbered source words is the exact packed bitstring. -/
+theorem gatherPacked_exec {A : Type} {n w rows dst : ℕ} (layout : FieldTape A n)
+    (word : (key : A) → BitString (layout.width key))
+    (mem : ℕ → ℕ) (source : Fin n → ℕ) (image : RowImage layout rows dst mem source)
+    (reads : ∀ (i : Fin n) (j : Fin (layout.lengths i)),
+      mem (source i + j.val) = (word (layout.order.symm i) j).toNat)
+    (one : Fits w 1) (fit : Fits w (dst + layout.extent)) :
+    ∃ y, ExecWithin w code (initial rows n mem) y (7 * layout.extent + 13 * n + 2) ∧
+      (∀ j : Fin layout.extent, y.mem (dst + j.val) = (layout.pack word j).toNat) ∧
+      ∀ a, a < dst ∨ dst + layout.extent ≤ a → y.mem a = mem a := by
+  obtain ⟨y, run, cells, frame⟩ := gather_exec layout mem source image one fit
+  refine ⟨y, run, (layout.pack_bits_iff word).mpr ?_, frame⟩
+  exact fun i j => (cells i j).trans (reads i j)
+
 variable {A : Type} {n : ℕ} (layout : FieldTape A n)
 
 /-- Read the bit tape from its allocated native memory region. -/
@@ -39,23 +53,9 @@ theorem gather_packed_exec {w rows dst : ℕ} (mem : ℕ → ℕ) (source : Fin 
     ∃ y, ExecWithin w code (initial rows n mem) y (7 * layout.extent + 13 * n + 2) ∧
       readTape layout dst y.mem = layout.pack words ∧
       (∀ q, q < dst ∨ dst + layout.extent ≤ q → y.mem q = mem q) := by
-  obtain ⟨y, run, copied, frame⟩ := gather_exec layout mem source image hOne hEnd
+  obtain ⟨y, run, copied, frame⟩ := gatherPacked_exec layout words mem source image hWords hOne hEnd
   refine ⟨y, run, ?_, frame⟩
   funext j
-  let order := finSigmaFinEquiv (n := layout.lengths)
-  obtain ⟨⟨i, k⟩, rfl⟩ := order.surjective j
-  have location : dst + (order ⟨i, k⟩).val = destination layout dst i + k.val := by
-    have offset := Packing.val_pack_apply (v := layout.lengths) (key := id)
-      (Set.injOn_id _) ⟨i, k⟩
-    rw [Packing.pack_id_eq_finSigmaFinEquiv] at offset
-    change (order ⟨i, k⟩).val = (layout.numberedSlice i).start + k.val at offset
-    exact (congrArg (dst + ·) offset).trans (Nat.add_assoc ..).symm
-  have word := (copied i k).trans (hWords i k)
-  have packed := congrFun ((sliceFields layout.lengths).apply_symm_apply
-    (fun i => words (layout.order.symm i))) i
-  have packedBit : layout.pack words (order ⟨i, k⟩) = words (layout.order.symm i) k :=
-    congrFun packed k
-  simp only [readTape, location, word, packedBit]
-  cases words (layout.order.symm i) k <;> rfl
+  simp [readTape, copied]
 
 end Cslib.Circuits.Frontier.SixPartyLayout.NativeMotifInput.TerminalRecordGather

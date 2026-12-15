@@ -19,41 +19,6 @@ intervals, and write the selected balanced slice with its actual padding.
 
 public section
 
-namespace Cslib.Circuits.Frontier.SixPartyLayout.NativeMotifInput.TerminalRecordGather
-
-open WordRAM
-
-/-- A physical gather of numbered source words is the exact packed bitstring. -/
-theorem gatherPacked_exec {A : Type} {n w rows dst : ℕ} (layout : FieldTape A n)
-    (word : (key : A) → BitString (layout.width key))
-    (mem : ℕ → ℕ) (source : Fin n → ℕ) (image : RowImage layout rows dst mem source)
-    (reads : ∀ (i : Fin n) (j : Fin (layout.lengths i)),
-      mem (source i + j.val) = (word (layout.order.symm i) j).toNat)
-    (one : Fits w 1) (fit : Fits w (dst + layout.extent)) :
-    ∃ y, ExecWithin w code (initial rows n mem) y (7 * layout.extent + 13 * n + 2) ∧
-      (∀ j : Fin layout.extent, y.mem (dst + j.val) = (layout.pack word j).toNat) ∧
-      ∀ a, a < dst ∨ dst + layout.extent ≤ a → y.mem a = mem a := by
-  obtain ⟨y, run, cells, frame⟩ := gather_exec layout mem source image one fit
-  refine ⟨y, run, ?_, frame⟩
-  intro j
-  let cut := (finSigmaFinEquiv (n := layout.lengths)).symm j
-  let i := cut.fst
-  let bit := cut.snd
-  have loc := congrArg Fin.val ((finSigmaFinEquiv (n := layout.lengths)).apply_symm_apply j)
-  change (finSigmaFinEquiv (n := layout.lengths) cut).val = j.val at loc
-  rw [← Packing.pack_id_eq_finSigmaFinEquiv, Packing.val_pack_apply] at loc
-  change Packing.offset layout.lengths id i + bit.val = j.val at loc
-  have wordAt := congrFun (layout.read_numberedSlice word i) bit
-  have packed : layout.pack word j = word (layout.order.symm i) bit := by
-    change layout.pack word ⟨Packing.offset layout.lengths id i + bit.val, _⟩ = _ at wordAt
-    have key : (⟨Packing.offset layout.lengths id i + bit.val, by rw [loc]; exact j.isLt⟩ :
-        Fin layout.extent) = j := Fin.ext loc
-    rwa [key] at wordAt
-  rw [← loc, ← Nat.add_assoc]
-  exact (cells i bit).trans ((reads i bit).trans (congrArg Bool.toNat packed).symm)
-
-end Cslib.Circuits.Frontier.SixPartyLayout.NativeMotifInput.TerminalRecordGather
-
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
 
 open Geometry SixPartyLayout NativeMotifInput WordRAM PlacementTable

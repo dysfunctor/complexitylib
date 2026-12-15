@@ -89,28 +89,32 @@ theorem read_numberedSlice (words : (a : A) → BitString (layout.width a)) (i :
   exact (sliceFields_apply layout.lengths _ i j).symm.trans
     (congrFun (congrFun h i) j)
 
-private theorem read_transport {a b : A} (h : a = b) (f : Slice layout.extent (layout.width a))
-    (bits : BitString layout.extent) :
-    (h ▸ f : Slice layout.extent (layout.width b)).read bits =
-      (h ▸ f.read bits : BitString (layout.width b)) := by
-  cases h
-  rfl
-
-private theorem value_transport (words : (a : A) → BitString (layout.width a))
-    {a b : A} (h : a = b) : (h ▸ words a : BitString (layout.width b)) = words b := by
-  cases h
-  rfl
+/-- The packed bitstring occupies a memory band exactly when every numbered
+field occupies its own slice, including when some fields have zero width. -/
+theorem pack_bits_iff {mem : ℕ → ℕ} {base : ℕ} (words : (a : A) → BitString (layout.width a)) :
+    (∀ b : Fin layout.extent, mem (base + b.val) = (layout.pack words b).toNat) ↔
+      ∀ (i : Fin n) (j : Fin (layout.lengths i)),
+        mem (base + (layout.numberedSlice i).start + j.val) =
+          (words (layout.order.symm i) j).toNat := by
+  let pos : ((i : Fin n) × Fin (layout.lengths i)) ≃ Fin layout.extent :=
+    Packing.pack (v := layout.lengths) (key := id) (Set.injOn_id _)
+  rw [pos.surjective.forall, Sigma.forall]
+  refine forall_congr' fun i => forall_congr' fun j => ?_
+  have loc : (pos ⟨i, j⟩).val = (layout.numberedSlice i).start + j.val :=
+    Packing.val_pack_apply _ _
+  have bit : layout.pack words (pos ⟨i, j⟩) = words (layout.order.symm i) j :=
+    (congrArg (layout.pack words) (Fin.ext loc)).trans
+      (congrFun (layout.read_numberedSlice words i) j)
+  rw [bit, loc, Nat.add_assoc]
 
 /-- Every actual record recovers precisely the word used to fill the tape. -/
 theorem read_slice (words : (a : A) → BitString (layout.width a)) (a : A) :
     (layout.slice a).read (layout.pack words) = words a := by
-  let i := layout.order a
-  have h := layout.order.symm_apply_apply a
-  let transport (bits : BitString (layout.width (layout.order.symm (layout.order a)))) :
-      BitString (layout.width a) := h ▸ bits
-  have read := layout.read_numberedSlice words i
-  exact (layout.read_transport h (layout.numberedSlice i) (layout.pack words)).trans
-    ((congrArg transport read).trans (layout.value_transport words h))
+  obtain ⟨i, rfl⟩ := layout.order.symm.surjective a
+  funext j
+  refine Eq.trans ?_ (congrFun (layout.read_numberedSlice words i) j)
+  apply congrArg (layout.pack words)
+  exact Fin.ext (by simp [slice_start, numberedSlice])
 
 /-- The native private field reference reads the supplied value of its record. -/
 theorem read_internalRef {exterior : ℕ} (pub : BitString exterior)
