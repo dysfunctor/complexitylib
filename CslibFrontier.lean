@@ -5821,6 +5821,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtendBlock
 public import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Set
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Emission
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.UniformGram
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkOldWireKernel
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Circuits.SparseCarryAndRange
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.DrawnTransfer
 public import CslibFrontier.Computability.LogSpaceDerandomization.ProductError
