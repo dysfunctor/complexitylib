@@ -2016,12 +2016,32 @@ private theorem dagBalSize_halves (sop : ℕ) (fam : AugFamily) (lo : ℕ) {len 
   rw [show lo + len / 2 + (len - len / 2) = lo + len by omega, ops]
   omega
 
-private theorem dagBalSize_le_full (sop : ℕ) (fam : AugFamily) {lo len k : ℕ}
-    (hlo : lo + len ≤ k) (hlen : 1 ≤ len) :
-    dagBalSize sop fam lo len ≤ memberSizeSum fam k + (k - 1) * sop := by
-  unfold dagBalSize
-  have h1 := sizeSum_mono fam hlo
-  have h2 : (len - 1) * sop ≤ (k - 1) * sop := Nat.mul_le_mul_right sop (by omega)
+private theorem dagBalSize_one (sop : ℕ) (fam : AugFamily) (lo : ℕ) :
+    dagBalSize sop fam lo 1 = (DagCodeFamily.member fam lo).1.length := by
+  rw [dagBalSize, DagCodeFamilySums.memberSizeSum_eq, DagCodeFamilySums.memberSizeSum_eq,
+    Dag.dagPrefix_succ, Nat.add_sub_cancel_left]
+  simp
+
+private theorem dagBalSize_code {D : AugDag} (hD : D.ChildrenEarlier) {K : DagCache}
+    (hK : K.Valid D) {i n op unit k : ℕ} {fam : AugFamily}
+    (hx : D.nodes[i]? = some (.balanced n op unit k fam)) (hk : 0 < k) :
+    dagBalSize (K.size op) fam 0 k = (D.code i).1.length := by
+  rw [hD.code_eq hx, DagNode.eval, List.range_eq_range', ← dagBalancedRange,
+    (hK op).1, dagBalSize_eq n fam (D.code op) (D.code unit) hk]
+
+-- A nonempty subinterval uses at most the wires of the whole balanced node.
+private theorem dagBalSize_le_cap {D : AugDag} (hD : D.ChildrenEarlier) {K : DagCache}
+    (hK : K.Valid D) {wireCap i n op unit k lo len : ℕ} {fam : AugFamily}
+    (hcap : dagWireCap D K ≤ wireCap) (hx : D.nodes[i]? = some (.balanced n op unit k fam))
+    (hi : i < D.nodes.length) (hlen : 1 ≤ len) (hlo : lo + len ≤ k) :
+    n + dagBalSize (K.size op) fam lo len ≤ wireCap := by
+  have hb := dagWireCap_inputs_add_size_lt (K := K) hi
+  rw [D.inputs_of_getElem? hx, DagNode.inputs, (hK i).1,
+    ← dagBalSize_code hD hK hx (by omega)] at hb
+  have hs := sizeSum_mono fam hlo
+  have hm : (len - 1) * K.size op ≤ (k - 1) * K.size op := Nat.mul_le_mul_right _ (by omega)
+  have hz : memberSizeSum fam 0 = 0 := by simp [DagCodeFamilySums.memberSizeSum_eq, dagPrefix]
+  simp only [dagBalSize, Nat.zero_add, hz, Nat.sub_zero] at hb ⊢
   omega
 
 /-- Unwinding a balanced continuation computes its wire and keeps it within the block.
@@ -2050,7 +2070,6 @@ theorem outRun_bal_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBound
   have hWB := hB.2.2.2.2.2.1 balNode n op unit k fam hbal
   have hopOut : ∀ o, D.outDesc K f op o = (D.code op).2[o]? :=
     fun o => D.outDesc_eq hD hK f op hopLt o
-  have hInpN : D.inputs balNode = n := by rw [D.inputs_of_getElem? hbal]; rfl
   intro bf
   induction bf with
   | zero =>
@@ -2058,15 +2077,6 @@ theorem outRun_bal_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBound
     omega
   | succ bf' ih =>
     intro lo len hlen hlo hpow w ks hw
-    have hkNe : k ≠ 0 := by omega
-    have hKbal : K.size balNode = memberSizeSum fam k + (k - 1) * K.size op := by
-      rw [(hK balNode).1, hD.code_eq hbal]
-      simp only [DagNode.eval, (hK op).1, DagCodeFamilySums.memberSizeSum_eq, dagPrefix]
-      rw [length_balancedCode _ _ _ (by simp; omega)]
-      simp [Function.comp_def]
-    have hbalSizeLe : ∀ lo' len', 1 ≤ len' → lo' + len' ≤ k →
-        dagBalSize (K.size op) fam lo' len' ≤ K.size balNode := fun lo' len' h1 h2 => by
-      rw [hKbal]; exact dagBalSize_le_full (K.size op) fam h2 h1
     have hloL : 1 ≤ len / 2 := by omega
     have hloR : 1 ≤ len - len / 2 := by omega
     have hhalves := dag_halves_le hlen hpow
@@ -2088,12 +2098,11 @@ theorem outRun_bal_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBound
       · exact (hK op).2.1
     have hoL_eq : oL = (D.code op).2.length := outputs lo h (by omega)
     have hoR_eq : oR = (D.code op).2.length := outputs (lo + h) (len - h) (by omega)
-    have hsL_lt : sL < dagWireCap D K :=
-      lt_of_le_of_lt (hbalSizeLe lo h hloL (by omega)) dagWireCap_size_lt
-    have hnAddSize : n + dagBalSize sop fam lo len ≤ wireCap := by
-      have h1 : dagBalSize sop fam lo len ≤ K.size balNode := hbalSizeLe lo len (by omega) hlo
-      have h2 := dagWireCap_inputs_add_size_lt (K := K) hbalLt
-      omega
+    have hnAddSize : n + dagBalSize sop fam lo len ≤ wireCap :=
+      dagBalSize_le_cap hD hK hcap hbal hbalLt (by omega) hlo
+    have hopCap : (D.code op).2.length ≤ wireCap := by
+      rw [← (hK op).2.1]
+      exact dagWireCap_outputCount_lt.le.trans hcap
     have hwire_unfold : dagBalWire n fam sop oop (D.outDesc K f op) (bf' + 1) lo len w =
         if w < oL + oR then
           (if w < oL then dagBalOut n fam sop oop (D.outDesc K f op) (bf' + 1) lo h w
@@ -2101,135 +2110,79 @@ theorem outRun_bal_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBound
              (w - oL)).map (Circuit.shiftCodeWire n sL)).getD 0
         else n + (sL + sR) + (w - (oL + oR)) := by
       simp only [dagBalWire, dagCompWire, dagAppendOut, sL, sR, oL, oR, h]
+    -- Either child returns a bounded wire. A singleton reads it directly from
+    -- the family, while a longer interval runs the operator and then its frame.
+    have descend (start count u : ℕ) (stack : List OutCont)
+        (nonempty : 1 ≤ count) (fits : start + count ≤ k) (depth : 2 * count ≤ 2 ^ (bf' + 1))
+        (hu : u < (D.code op).2.length) :
+        ∃ v, dagBalOut n fam sop oop (D.outDesc K f op) (bf' + 1) start count u = some v ∧
+          v < n + dagBalSize sop fam start count ∧
+          (¬ count ≤ 1 → ∃ s ≤ dagOutSteps D op + bf' * (dagOutSteps D op + 3) + 1,
+            (outRunStep ((D, K), wireCap))^[s]
+              (.call f op u (.bal f balNode bf' start count :: stack)) = .ret (some v) stack) := by
+      rw [dagBalOut_succ]
+      split
+      · obtain rfl : count = 1 := by omega
+        obtain ⟨bounded, length⟩ := hWB.2.2 start (by omega)
+        have hindex : u < (DagCodeFamily.member fam start).2.length := by rwa [length]
+        rw [List.getElem?_eq_getElem hindex, dagBalSize_one]
+        exact ⟨_, rfl, bounded.2 _ (List.getElem_mem hindex), fun h => (h le_rfl).elim⟩
+      · have hop : D.outDesc K f op u = some ((D.code op).2[u]'hu) := by
+          rw [hopOut u, List.getElem?_eq_getElem hu]
+        have eval := hOpEval u (.bal f balNode bf' start count :: stack) (hu.le.trans hopCap)
+        rw [hop] at eval
+        obtain ⟨s, hs, run⟩ := eval
+        have bound := (hB.1 op).2 _ (List.getElem_mem hu)
+        rw [hWB.2.1] at bound
+        obtain ⟨t, ht, finish, hv⟩ := ih start count (by omega) fits depth _ stack bound
+        rw [hop, Option.map_some]
+        refine ⟨_, rfl, hv, fun _ => ⟨t + s, by omega, ?_⟩⟩
+        rw [Function.iterate_add_apply, run, finish]
+    have hcost : (bf' + 1) * (dagOutSteps D op + 3) =
+        bf' * (dagOutSteps D op + 3) + (dagOutSteps D op + 3) := Nat.succ_mul _ _
     by_cases htot : w < oL + oR
     · by_cases hL : w < oL
-      · by_cases hh1 : h ≤ 1
-        · -- Left half is a single member `lo`
-          have hStep1 : outRunStep ((D, K), wireCap)
-              (.ret (some w) (.bal f balNode (bf' + 1) lo len :: ks)) =
-              outRetWire wireCap ((DagCodeFamily.member fam lo).2[w]?.getD 0) ks := by
-            dsimp only [outRunStep, Function.comp_apply]
-            rw [hbal]
-            dsimp only
-            rw [ite_eq_left htot, ite_eq_left hL, ite_eq_left hh1]
-          have hwMem : w < (DagCodeFamily.member fam lo).2.length := by
-            rw [(hWB.2.2 lo (by omega)).2, ← hoL_eq]; exact hL
-          have hresEq : dagBalWire n fam sop oop (D.outDesc K f op) (bf' + 1) lo len w =
-              (DagCodeFamily.member fam lo).2[w]?.getD 0 := by
-            rw [hwire_unfold, ite_eq_left htot, ite_eq_left hL, dagBalOut, ite_eq_left hh1]
-          have hvLt : (DagCodeFamily.member fam lo).2[w]?.getD 0 <
-              n + dagBalSize sop fam lo len := by
-            rw [List.getElem?_eq_getElem hwMem, Option.getD_some]
-            have hcb := (hWB.2.2 lo (by omega)).1.2 _ (List.getElem_mem hwMem)
-            have hsz1 : (DagCodeFamily.member fam lo).1.length = sL := by
-              have hhEq : h = 1 := by omega
-              have h1 := dagBalSize_eq (lo := lo) n fam (D.code op) (D.code unit) hloL
-              rw [← (hK op).1] at h1
-              dsimp only [sL]; rw [h1, hhEq, dagBalancedRange_one]
-            omega
-          refine ⟨1, by omega, ?_, by rw [hresEq]; exact hvLt⟩
-          rw [Function.iterate_one, hStep1, outRetWire, ite_eq_left (by omega), hresEq]
-        · -- Left half recurses with `h ≥ 2`
-          have hwLe : w ≤ wireCap := by
-            have := dagWireCap_outputCount_lt (D := D) (K := K) (j := op)
-            rw [(hK op).2.1] at this; omega
-          have hStep1 : outRunStep ((D, K), wireCap)
+      · obtain ⟨v, lookup, hv, run⟩ := descend lo h w ks hloL (by omega) hhalves.1 (by omega)
+        rw [hwire_unfold, ite_eq_left htot, ite_eq_left hL, lookup, Option.getD_some]
+        have hvLt : v < n + dagBalSize sop fam lo len := by omega
+        by_cases hh : h ≤ 1
+        · rw [dagBalOut_succ, ite_eq_left hh] at lookup
+          refine ⟨1, by omega, ?_, hvLt⟩
+          simp only [Function.iterate_one, outRunStep, Function.comp_apply, hbal]
+          rw [ite_eq_left htot, ite_eq_left hL, ite_eq_left hh, lookup, Option.getD_some,
+            outRetWire, ite_eq_left (hvLt.le.trans hnAddSize)]
+        · obtain ⟨s, hs, finish⟩ := run hh
+          have step : outRunStep ((D, K), wireCap)
               (.ret (some w) (.bal f balNode (bf' + 1) lo len :: ks)) =
               .call f op w (.bal f balNode bf' lo h :: ks) := by
-            dsimp only [outRunStep, Function.comp_apply]
-            rw [hbal]
-            dsimp only
-            rw [ite_eq_left htot, ite_eq_left hL, ite_eq_right hh1, ite_eq_left hwLe]
-          have hwOp : w < (D.code op).2.length := hoL_eq ▸ hL
-          have hopSome : D.outDesc K f op w = some ((D.code op).2[w]'hwOp) := by
-            rw [hopOut w, List.getElem?_eq_getElem hwOp]
-          set w' := (D.code op).2[w]'hwOp
-          have hEvalOp := hOpEval w (.bal f balNode bf' lo h :: ks) hwLe
-          rw [hopSome] at hEvalOp
-          obtain ⟨s1, hs1, hrun1⟩ := hEvalOp
-          have hw'Lt : w' < (D.code op).2.length + (D.code op).2.length + (D.code op).1.length := by
-            have h1 := (hB.1 op).2 w' (List.getElem_mem hwOp)
-            rw [hWB.2.1] at h1; exact h1
-          obtain ⟨s2, hs2, hrun2, hvLt2⟩ := ih lo h (by omega) (by omega) hhalves.1 w' ks hw'Lt
-          have hresEq : dagBalWire n fam sop oop (D.outDesc K f op) (bf' + 1) lo len w =
-              dagBalWire n fam sop oop (D.outDesc K f op) bf' lo h w' := by
-            rw [hwire_unfold, ite_eq_left htot, ite_eq_left hL, dagBalOut_succ, ite_eq_right hh1,
-              hopSome, Option.map_some, Option.getD_some]
-          refine ⟨s2 + (s1 + 1), ?_, ?_, ?_⟩
-          · have hmul : (bf' + 1) * (dagOutSteps D op + 3) =
-                bf' * (dagOutSteps D op + 3) + (dagOutSteps D op + 3) := by ring
-            omega
-          · rw [Function.iterate_add_apply, Function.iterate_succ_apply, hStep1, hrun1, hrun2,
-              hresEq]
-          · rw [hresEq]; omega
-      · -- Right half `oL ≤ w < oL + oR`
-        by_cases hh1 : len - h ≤ 1
-        · have hStep1 : outRunStep ((D, K), wireCap)
-              (.ret (some w) (.bal f balNode (bf' + 1) lo len :: ks)) =
-              outRetWire wireCap (((DagCodeFamily.member fam (lo + h)).2[w - oL]?.map
-                (Circuit.shiftCodeWire n sL)).getD 0) ks := by
-            simp [outRunStep, hbal, sop, oop, h, sL, oL, oR, htot, hL, hh1]
-          have hwMem : w - oL < (DagCodeFamily.member fam (lo + h)).2.length := by
-            rw [(hWB.2.2 (lo + h) (by omega)).2, ← hoR_eq]; omega
-          have hresEq : dagBalWire n fam sop oop (D.outDesc K f op) (bf' + 1) lo len w =
-              ((DagCodeFamily.member fam (lo + h)).2[w - oL]?.map
-                (Circuit.shiftCodeWire n sL)).getD 0 := by
-            rw [hwire_unfold, ite_eq_left htot, ite_eq_right hL, dagBalOut, ite_eq_left hh1]
-          have hvLt : ((DagCodeFamily.member fam (lo + h)).2[w - oL]?.map
-                (Circuit.shiftCodeWire n sL)).getD 0 < n + dagBalSize sop fam lo len := by
-            rw [List.getElem?_eq_getElem hwMem, Option.map_some, Option.getD_some]
-            have hcb := (hWB.2.2 (lo + h) (by omega)).1.2 _ (List.getElem_mem hwMem)
-            have hsz1 : (DagCodeFamily.member fam (lo + h)).1.length = sR := by
-              have hhEq : len - h = 1 := by omega
-              have h1 := dagBalSize_eq (lo := lo + h) n fam (D.code op) (D.code unit) hloR
-              rw [← (hK op).1] at h1
-              dsimp only [sR]; rw [h1, hhEq, dagBalancedRange_one]
-            unfold Circuit.shiftCodeWire; split_ifs <;> omega
-          refine ⟨1, by omega, ?_, by rw [hresEq]; exact hvLt⟩
-          rw [Function.iterate_one, hStep1, outRetWire, ite_eq_left (by omega), hresEq]
-        · have hwLe : w - oL ≤ wireCap := by
-            have := dagWireCap_outputCount_lt (D := D) (K := K) (j := op)
-            rw [(hK op).2.1] at this; omega
-          have hcond : sL ≤ wireCap ∧ w - oL ≤ wireCap := by omega
-          have hStep1 : outRunStep ((D, K), wireCap)
+            simp only [outRunStep, Function.comp_apply, hbal]
+            rw [ite_eq_left htot, ite_eq_left hL, ite_eq_right hh,
+              ite_eq_left (by omega : w ≤ wireCap)]
+          refine ⟨s + 1, by omega, ?_, hvLt⟩
+          rw [Function.iterate_succ_apply, step, finish]
+      · obtain ⟨v, lookup, hv, run⟩ := descend (lo + h) (len - h) (w - oL) (.shift n sL :: ks)
+          hloR (by omega) hhalves.2 (by omega)
+        rw [hwire_unfold, ite_eq_left htot, ite_eq_right hL, lookup, Option.map_some,
+          Option.getD_some]
+        have hvLt : Circuit.shiftCodeWire n sL v < n + dagBalSize sop fam lo len := by
+          unfold Circuit.shiftCodeWire
+          split_ifs <;> omega
+        by_cases hh : len - h ≤ 1
+        · rw [dagBalOut_succ, ite_eq_left hh] at lookup
+          refine ⟨1, by omega, ?_, hvLt⟩
+          simp only [Function.iterate_one, outRunStep, Function.comp_apply, hbal]
+          rw [ite_eq_left htot, ite_eq_right hL, ite_eq_left hh, lookup, Option.map_some,
+            Option.getD_some, outRetWire, ite_eq_left (hvLt.le.trans hnAddSize)]
+        · obtain ⟨s, hs, finish⟩ := run hh
+          have step : outRunStep ((D, K), wireCap)
               (.ret (some w) (.bal f balNode (bf' + 1) lo len :: ks)) =
               .call f op (w - oL) (.bal f balNode bf' (lo + h) (len - h) :: .shift n sL :: ks) := by
-            dsimp only [outRunStep, Function.comp_apply]
-            rw [hbal]
-            dsimp only
-            rw [ite_eq_left htot, ite_eq_right hL, ite_eq_right hh1, ite_eq_left hcond]
-          have hwOp : w - oL < (D.code op).2.length := by rw [← hoR_eq]; omega
-          have hopSome : D.outDesc K f op (w - oL) = some ((D.code op).2[w - oL]'hwOp) := by
-            rw [hopOut (w - oL), List.getElem?_eq_getElem hwOp]
-          set w' := (D.code op).2[w - oL]'hwOp
-          have hEvalOp := hOpEval (w - oL)
-            (.bal f balNode bf' (lo + h) (len - h) :: .shift n sL :: ks) hwLe
-          rw [hopSome] at hEvalOp
-          obtain ⟨s1, hs1, hrun1⟩ := hEvalOp
-          have hw'Lt : w' < (D.code op).2.length + (D.code op).2.length + (D.code op).1.length := by
-            have h1 := (hB.1 op).2 w' (List.getElem_mem hwOp)
-            rw [hWB.2.1] at h1; exact h1
-          obtain ⟨s2, hs2, hrun2, hvLt2⟩ := ih (lo + h) (len - h) (by omega) (by omega) hhalves.2
-            w' (.shift n sL :: ks) hw'Lt
-          set v := dagBalWire n fam sop oop (D.outDesc K f op) bf' (lo + h) (len - h) w'
-          have hshiftLt : Circuit.shiftCodeWire n sL v < n + dagBalSize sop fam lo len := by
-            unfold Circuit.shiftCodeWire; split_ifs <;> omega
-          have hStepLast : outRunStep ((D, K), wireCap) (.ret (some v) (.shift n sL :: ks)) =
-              .ret (some (Circuit.shiftCodeWire n sL v)) ks := by
-            simp only [outRunStep, outRetWire,
-              ite_eq_left (show Circuit.shiftCodeWire n sL v ≤
-              wireCap by omega)]
-          have hresEq : dagBalWire n fam sop oop (D.outDesc K f op) (bf' + 1) lo len w =
-              Circuit.shiftCodeWire n sL v := by
-            rw [hwire_unfold, ite_eq_left htot, ite_eq_right hL, dagBalOut_succ, ite_eq_right hh1,
-              hopSome, Option.map_some, Option.map_some, Option.getD_some]
-          refine ⟨s2 + (s1 + 1) + 1, ?_, ?_, ?_⟩
-          · have hmul : (bf' + 1) * (dagOutSteps D op + 3) =
-                bf' * (dagOutSteps D op + 3) + (dagOutSteps D op + 3) := by ring
-            omega
-          · rw [Function.iterate_succ_apply', Function.iterate_add_apply,
-              Function.iterate_succ_apply, hStep1, hrun1, hrun2, hStepLast, hresEq]
-          · rw [hresEq]; exact hshiftLt
+            simp only [outRunStep, Function.comp_apply, hbal]
+            rw [ite_eq_left htot, ite_eq_right hL, ite_eq_right hh,
+              ite_eq_left (by omega : sL ≤ wireCap ∧ w - oL ≤ wireCap)]
+          refine ⟨s + 1 + 1, by omega, ?_, hvLt⟩
+          rw [Function.iterate_succ_apply', Function.iterate_succ_apply, step, finish]
+          simp only [outRunStep, outRetWire, ite_eq_left (hvLt.le.trans hnAddSize)]
     · -- Gate wire of `op`: `w ≥ oL + oR`
       have hresEq : dagBalWire n fam sop oop (D.outDesc K f op) (bf' + 1) lo len w =
           n + (sL + sR) + (w - (oL + oR)) := by
@@ -3313,8 +3266,9 @@ private theorem gateDescStep_inr (par : AugDag × DagCache)
   | s + 1 => by
     rw [Function.iterate_succ_apply]; exact gateDescStep_inr par res s
 
-private theorem dagRelabel_comp (f g : ℕ → ℕ) (gate : Circuits.Boolean.Op × List ℕ) :
-    dagRelabel f (dagRelabel g gate) = dagRelabel (fun w => f (g w)) gate := by
+private theorem dagRelabel_comp (f g : ℕ → ℕ) :
+    dagRelabel f ∘ dagRelabel g = dagRelabel (f ∘ g) := by
+  funext gate
   rcases gate with ⟨op, ws⟩
   simp [dagRelabel, List.map_map, Function.comp_def]
 
@@ -3323,45 +3277,37 @@ private theorem codeBounded_gate_arg {n : ℕ} {cd : List (Circuits.Boolean.Op �
     {w : ℕ} (hw : w ∈ gate.2) : w < n + cd.1.length :=
   hcb.1 w (List.mem_flatMap.2 ⟨gate, hg, hw⟩)
 
-private theorem dagRelabel_id (gate : Circuits.Boolean.Op × List ℕ) :
-    dagRelabel id gate = gate := by
+private theorem dagRelabel_id : dagRelabel id = id := by
+  funext gate
   rcases gate with ⟨op, ws⟩
   simp [dagRelabel]
+
+-- A family gate needs at most one shift per split. An operator gate must also
+-- decode an operator output each time the continuation enters a smaller block.
+private def balGateCost (opSteps bf len : ℕ) (source : (ℕ × ℕ) ⊕ ℕ) : ℕ :=
+  source.elim (fun _ => if len ≤ 1 then 0 else bf) (fun _ => (bf - 1) * (opSteps + 3) + 1)
 
 private theorem balGateRun_spec {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {wireCap : ℕ} (hcap : dagWireCap D K ≤ wireCap)
     {f balNode n op unit k : ℕ} {fam : AugFamily}
     (hbal : D.nodes[balNode]? = some (.balanced n op unit k fam))
     (hbalLt : balNode < D.nodes.length) (hopLt : op < f)
-    (hOpEval : ∀ o ks, o ≤ wireCap →
-      match D.outDesc K f op o with
-      | some w =>
-        ∃ s ≤ dagOutSteps D op,
-          (outRunStep ((D, K), wireCap))^[s] (.call f op o ks) = .ret (some w) ks
-      | none =>
-        ∃ s ≤ dagOutSteps D op,
-          (outRunStep ((D, K), wireCap))^[s] (.call f op o ks) = .ret none []) :
+    (hOpEval : ∀ o ks, o ≤ wireCap → OutReturns D K wireCap (dagOutSteps D op)
+      (.call f op o ks) ks (D.outDesc K f op o)) :
     ∀ bf lo len, 1 ≤ len → lo + len ≤ k → 2 * len ≤ 2 ^ bf → ∀ g ks,
-      match balGateRun n (K.size op) fam f balNode bf lo len g ks with
-      | (.inl (lo', g'), ks') =>
-        lo' < k ∧ ∃ fW : ℕ → ℕ,
-          dagBalGate n fam (K.size op) (K.outputCount op) (D.gateDesc K f op)
-            (D.outDesc K f op) bf lo len g =
-            ((DagCodeFamily.member fam lo').1[g']?).map (dagRelabel fW) ∧
-          ∀ w, w < n + (DagCodeFamily.member fam lo').1.length →
-            ∃ s ≤ (if len ≤ 1 then 0 else bf),
-              (outRunStep ((D, K), wireCap))^[s] (.ret (some w) ks') = .ret (some (fW w)) ks ∧
-              fW w < n + dagBalSize (K.size op) fam lo len
-      | (.inr g', ks') =>
+      let result := balGateRun n (K.size op) fam f balNode bf lo len g ks
+      let source := result.1
+      let lookup := source.elim (fun p => (DagCodeFamily.member fam p.1).1[p.2]?)
+        (D.gateDesc K f op)
+      let limit := source.elim (fun p => n + (DagCodeFamily.member fam p.1).1.length)
+        (fun _ => (D.code op).2.length + (D.code op).2.length + (D.code op).1.length)
+      source.elim (fun p => p.1 < k) (fun _ => 1 < len) ∧
         ∃ fW : ℕ → ℕ,
           dagBalGate n fam (K.size op) (K.outputCount op) (D.gateDesc K f op)
-            (D.outDesc K f op) bf lo len g =
-            (D.gateDesc K f op g').map (dagRelabel fW) ∧
-          ∀ w, w < (D.code op).2.length + (D.code op).2.length + (D.code op).1.length →
-            ∃ s ≤ (bf - 1) * (dagOutSteps D op + 3) + 1,
-              (outRunStep ((D, K), wireCap))^[s] (.ret (some w) ks') = .ret (some (fW w)) ks ∧
-              fW w < n + dagBalSize (K.size op) fam lo len := by
-  have hInpN : D.inputs balNode = n := by rw [D.inputs_of_getElem? hbal]; rfl
+            (D.outDesc K f op) bf lo len g = lookup.map (dagRelabel fW) ∧
+          ∀ w, w < limit → ∃ s ≤ balGateCost (dagOutSteps D op) bf len source,
+            (outRunStep ((D, K), wireCap))^[s] (.ret (some w) result.2) = .ret (some (fW w)) ks ∧
+            fW w < n + dagBalSize (K.size op) fam lo len := by
   intro bf
   induction bf with
   | zero =>
@@ -3369,142 +3315,104 @@ private theorem balGateRun_spec {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wi
     simp only [pow_zero] at hpow; omega
   | succ bf' ih =>
     intro lo len hlen hlo hpow g ks
-    have hkNe : k ≠ 0 := by omega
-    have hKbal : K.size balNode = memberSizeSum fam k + (k - 1) * K.size op := by
-      rw [(hK balNode).1, hD.code_eq hbal]
-      simp only [DagNode.eval, (hK op).1, DagCodeFamilySums.memberSizeSum_eq, dagPrefix]
-      rw [length_balancedCode _ _ _ (by simp; omega)]
-      simp [Function.comp_def]
-    have hbalSizeLe : ∀ lo' len', 1 ≤ len' → lo' + len' ≤ k →
-        dagBalSize (K.size op) fam lo' len' ≤ K.size balNode := fun lo' len' h1 h2 => by
-      rw [hKbal]; exact dagBalSize_le_full (K.size op) fam h2 h1
-    have hnAddSize : n + dagBalSize (K.size op) fam lo len ≤ wireCap := by
-      have h1 := hbalSizeLe lo len hlen hlo
-      have h2 := dagWireCap_inputs_add_size_lt (K := K) hbalLt
-      omega
-    unfold balGateRun
-    rw [Function.iterate_succ_apply]
+    have hnAddSize := dagBalSize_le_cap hD hK hcap hbal hbalLt hlen hlo
+    set sop := K.size op
     by_cases h1 : len ≤ 1
     · have hlenEq : len = 1 := by omega
-      have hStep : balGateStep ((n, K.size op, fam), (f, balNode))
-          (.inl (bf' + 1, lo, len, g, ks)) = .inr (.inl (lo, g), ks) := by
-        simp only [balGateStep, h1, ↓reduceIte]
-      rw [hStep, balGateStep_inr]
-      refine ⟨by omega, id, ?_, ?_⟩
-      · rw [dagBalGate, ite_eq_left h1]
-        cases (DagCodeFamily.member fam lo).1[g]? with
-        | none => rfl
-        | some gate => simp [dagRelabel_id]
-      · intro w hw
-        have hsz : (DagCodeFamily.member fam lo).1.length = dagBalSize (K.size op) fam lo len := by
-          have hsz1 := dagBalSize_eq (lo := lo) n fam (D.code op) (D.code unit) hlen
-          rw [← (hK op).1] at hsz1
-          rw [hsz1, hlenEq, dagBalancedRange_one]
-        exact ⟨0, by simp [h1], rfl, show w < n + dagBalSize (K.size op) fam lo len by omega⟩
-    · have hlen2 : 2 ≤ len := by omega
-      have hhalves := dag_halves_le hlen2 hpow
-      have hloL : 1 ≤ len / 2 := by omega
-      have hloR : 1 ≤ len - len / 2 := by omega
-      set sop := K.size op
-      set oop := K.outputCount op
-      set h := len / 2
-      set sL := dagBalSize sop fam lo h
-      set sR := dagBalSize sop fam (lo + h) (len - h)
-      have hsEq : sL + sR + sop = dagBalSize sop fam lo len :=
-        dagBalSize_halves sop fam lo hlen2
-      by_cases hgt : g < sL + sR
-      · by_cases hgL : g < sL
-        · have hStep : balGateStep ((n, sop, fam), (f, balNode))
-              (.inl (bf' + 1, lo, len, g, ks)) = .inl (bf', lo, h, g, ks) := by
-            dsimp only [balGateStep, Function.comp_apply]
-            rw [ite_eq_right h1, ite_eq_left hgt, ite_eq_left hgL]
-          rw [hStep]
-          have hIH := ih lo h hloL (by omega) hhalves.1 g ks
-          unfold balGateRun at hIH
-          have hgateEq : dagBalGate n fam sop oop (D.gateDesc K f op) (D.outDesc K f op)
-              (bf' + 1) lo len g =
-              dagBalGate n fam sop oop (D.gateDesc K f op) (D.outDesc K f op) bf' lo h g := by
-            rw [dagBalGate, ite_eq_right h1, dagCompGate, ite_eq_left hgt,
-              dagAppendGate, ite_eq_left hgL]
-          rw [hgateEq]
-          generalize (balGateStep ((n, sop, fam), (f, balNode)))^[bf']
-              (.inl (bf', lo, h, g, ks)) = result at hIH ⊢
-          match result with
-          | .inl _ | .inr (.inl _, _) =>
-            obtain ⟨hlo', fW, hEq, hRun⟩ := hIH
-            refine ⟨hlo', fW, hEq, fun w hw => ?_⟩
-            obtain ⟨s, hs, hr, hlt⟩ := hRun w hw
-            exact ⟨s, by split_ifs at hs ⊢ <;> omega, hr, by omega⟩
-          | .inr (.inr _, _) =>
-            obtain ⟨fW, hEq, hRun⟩ := hIH
-            refine ⟨fW, hEq, fun w hw => ?_⟩
-            obtain ⟨s, hs, hr, hlt⟩ := hRun w hw
-            have hle : (bf' - 1) * (dagOutSteps D op + 3) ≤ bf' * (dagOutSteps D op + 3) :=
-              Nat.mul_le_mul_right _ (Nat.sub_le bf' 1)
-            exact ⟨s, by simp only [Nat.add_sub_cancel]; omega, hr, by omega⟩
-        · have hStep : balGateStep ((n, sop, fam), (f, balNode))
-              (.inl (bf' + 1, lo, len, g, ks)) =
-              .inl (bf', lo + h, len - h, g - sL, .shift n sL :: ks) := by
-            dsimp only [balGateStep, Function.comp_apply]
-            rw [ite_eq_right h1, ite_eq_left hgt, ite_eq_right hgL]
-          rw [hStep]
-          have hIH := ih (lo + h) (len - h) hloR (by omega) hhalves.2 (g - sL) (.shift n sL :: ks)
-          unfold balGateRun at hIH
-          have hgateEq : dagBalGate n fam sop oop (D.gateDesc K f op) (D.outDesc K f op)
-              (bf' + 1) lo len g =
-              (dagBalGate n fam sop oop (D.gateDesc K f op) (D.outDesc K f op) bf'
-                (lo + h) (len - h) (g - sL)).map (dagRelabel (Circuit.shiftCodeWire n sL)) := by
-            rw [dagBalGate, ite_eq_right h1, dagCompGate, ite_eq_left hgt,
-              dagAppendGate, ite_eq_right hgL]; rfl
-          rw [hgateEq]
-          have hShiftStep : ∀ v, v < n + sR →
-              outRunStep ((D, K), wireCap) (.ret (some v) (.shift n sL :: ks)) =
-                .ret (some (Circuit.shiftCodeWire n sL v)) ks ∧
-              Circuit.shiftCodeWire n sL v < n + dagBalSize sop fam lo len := fun v hv => by
-            have hvLt : Circuit.shiftCodeWire n sL v < n + dagBalSize sop fam lo len := by
-              unfold Circuit.shiftCodeWire; split_ifs <;> omega
-            refine ⟨?_, hvLt⟩
-            simp only [outRunStep, outRetWire,
-              show Circuit.shiftCodeWire n sL v ≤ wireCap by omega,
-              ↓reduceIte]
-          have hbfPos : 1 ≤ bf' := by
-            cases bf' with
-            | zero => have := hhalves.2; simp only [pow_zero] at this; omega
-            | succ _ => omega
-          generalize (balGateStep ((n, sop, fam), (f, balNode)))^[bf']
-              (.inl (bf', lo + h, len - h, g - sL, .shift n sL :: ks)) = result at hIH ⊢
-          match result with
-          | .inl _ | .inr (.inl _, _) =>
-            obtain ⟨hlo', fW, hEq, hRun⟩ := hIH
-            refine ⟨hlo', fun w => Circuit.shiftCodeWire n sL (fW w), ?_, fun w hw => ?_⟩
-            · rw [hEq, Option.map_map]; congr 1; funext gate; exact dagRelabel_comp _ _ gate
-            · obtain ⟨s, hs, hr, hlt⟩ := hRun w hw
-              obtain ⟨hSh, hShLt⟩ := hShiftStep (fW w) hlt
-              refine ⟨s + 1, by split_ifs at hs ⊢ <;> omega, ?_, hShLt⟩
-              rw [Function.iterate_succ_apply', hr, hSh]
-          | .inr (.inr _, _) =>
-            obtain ⟨fW, hEq, hRun⟩ := hIH
-            refine ⟨fun w => Circuit.shiftCodeWire n sL (fW w), ?_, fun w hw => ?_⟩
-            · rw [hEq, Option.map_map]; congr 1; funext gate; exact dagRelabel_comp _ _ gate
-            · obtain ⟨s, hs, hr, hlt⟩ := hRun w hw
-              obtain ⟨hSh, hShLt⟩ := hShiftStep (fW w) hlt
-              have hmul : bf' * (dagOutSteps D op + 3) =
-                  (bf' - 1) * (dagOutSteps D op + 3) + (dagOutSteps D op + 3) := by
-                have : bf' = (bf' - 1) + 1 := by omega
-                conv_lhs => rw [this]
-                ring
-              refine ⟨s + 1, by simp only [Nat.add_sub_cancel]; omega, ?_, hShLt⟩
-              rw [Function.iterate_succ_apply', hr, hSh]
-      · have hStep : balGateStep ((n, sop, fam), (f, balNode))
-            (.inl (bf' + 1, lo, len, g, ks)) =
-            .inr (.inr (g - (sL + sR)), .bal f balNode bf' lo len :: ks) := by
+      simp only [balGateRun, Function.iterate_succ_apply, balGateStep, h1, ↓reduceIte,
+        balGateStep_inr, Sum.elim_inl]
+      refine ⟨by omega, id, ?_, fun w hw => ?_⟩
+      · rw [dagBalGate, ite_eq_left h1, dagRelabel_id,
+          Option.map_id, id_eq]
+      · rw [hlenEq, dagBalSize_one]
+        exact ⟨0, Nat.zero_le _, rfl, hw⟩
+    have hlen2 : 2 ≤ len := by omega
+    have hhalves := dag_halves_le hlen2 hpow
+    set h := len / 2
+    set sL := dagBalSize sop fam lo h
+    set sR := dagBalSize sop fam (lo + h) (len - h)
+    have hsEq : sL + sR + sop = dagBalSize sop fam lo len :=
+      dagBalSize_halves sop fam lo hlen2
+    -- Both children can afford the extra step used to shift the right child.
+    have grow (source : (ℕ × ℕ) ⊕ ℕ) (m : ℕ) :
+        balGateCost (dagOutSteps D op) bf' m source + 1 ≤
+          balGateCost (dagOutSteps D op) (bf' + 1) len source := by
+      cases source with
+      | inl _ =>
+        simp only [balGateCost, Sum.elim_inl, h1, ↓reduceIte]
+        split_ifs <;> omega
+      | inr _ =>
+        have hbf : 1 ≤ bf' := by
+          obtain _ | bf' := bf'
+          · have := hhalves.2
+            simp only [pow_zero] at this
+            omega
+          · omega
+        have cost := Nat.succ_mul (bf' - 1) (dagOutSteps D op + 3)
+        rw [Nat.succ_eq_add_one, Nat.sub_add_cancel hbf] at cost
+        simp only [balGateCost, Sum.elim_inr, Nat.add_sub_cancel]
+        omega
+    by_cases hgt : g < sL + sR
+    · by_cases hgL : g < sL
+      · have step : balGateRun n sop fam f balNode (bf' + 1) lo len g ks =
+            balGateRun n sop fam f balNode bf' lo h g ks := by
+          unfold balGateRun
+          rw [Function.iterate_succ_apply]
           dsimp only [balGateStep, Function.comp_apply]
-          rw [ite_eq_right h1, ite_eq_right hgt]
-        rw [hStep, balGateStep_inr]
-        refine ⟨dagBalWire n fam sop oop (D.outDesc K f op) bf' lo len, ?_, fun w hw => ?_⟩
-        · rw [dagBalGate, ite_eq_right h1, dagCompGate, ite_eq_right hgt]; rfl
-        · exact outRun_bal_eval hD hB hK hcap hbal hbalLt hopLt hOpEval bf' lo len hlen2 hlo
-            hpow w ks hw
+          rw [ite_eq_right h1, ite_eq_left hgt, ite_eq_left hgL]
+        rw [step, dagBalGate, ite_eq_right h1, dagCompGate, ite_eq_left hgt, dagAppendGate,
+          ite_eq_left hgL]
+        have child := ih lo h (by omega) (by omega) hhalves.1 g ks
+        rcases hr : balGateRun n sop fam f balNode bf' lo h g ks with ⟨source, stack⟩
+        rw [hr] at child
+        obtain ⟨valid, label, eq, run⟩ := child
+        refine ⟨?_, label, eq, fun w hw => ?_⟩
+        · cases source
+          · exact valid
+          · exact hlen2
+        · obtain ⟨s, hs, finish, bound⟩ := run w hw
+          exact ⟨s, hs.trans ((Nat.le_succ _).trans (grow source h)), finish, by omega⟩
+      · have step : balGateRun n sop fam f balNode (bf' + 1) lo len g ks =
+            balGateRun n sop fam f balNode bf' (lo + h) (len - h) (g - sL) (.shift n sL :: ks) := by
+          unfold balGateRun
+          rw [Function.iterate_succ_apply]
+          dsimp only [balGateStep, Function.comp_apply]
+          rw [ite_eq_right h1, ite_eq_left hgt, ite_eq_right hgL]
+        rw [step, dagBalGate, ite_eq_right h1, dagCompGate, ite_eq_left hgt, dagAppendGate,
+          ite_eq_right hgL]
+        have child := ih (lo + h) (len - h) (by omega) (by omega) hhalves.2 (g - sL)
+          (.shift n sL :: ks)
+        rcases hr : balGateRun n sop fam f balNode bf' (lo + h) (len - h) (g - sL)
+            (.shift n sL :: ks) with ⟨source, stack⟩
+        rw [hr] at child
+        obtain ⟨valid, label, eq, run⟩ := child
+        refine ⟨?_, fun w => Circuit.shiftCodeWire n sL (label w), ?_, fun w hw => ?_⟩
+        · cases source
+          · exact valid
+          · exact hlen2
+        · rw [eq, Option.map_map]
+          congr 1
+          exact dagRelabel_comp _ _
+        · obtain ⟨s, hs, finish, bound⟩ := run w hw
+          have hshift : Circuit.shiftCodeWire n sL (label w) < n + dagBalSize sop fam lo len := by
+            unfold Circuit.shiftCodeWire
+            split_ifs <;> omega
+          refine ⟨s + 1, (Nat.succ_le_succ hs).trans (grow source (len - h)), ?_, hshift⟩
+          rw [Function.iterate_succ_apply', finish]
+          simp only [outRunStep, outRetWire, ite_eq_left (hshift.le.trans hnAddSize)]
+    · have step : balGateRun n sop fam f balNode (bf' + 1) lo len g ks =
+          (.inr (g - (sL + sR)), .bal f balNode bf' lo len :: ks) := by
+        unfold balGateRun
+        rw [Function.iterate_succ_apply]
+        dsimp only [balGateStep, Function.comp_apply]
+        rw [ite_eq_right h1, ite_eq_right hgt, balGateStep_inr]
+      rw [step]
+      refine ⟨hlen2, dagBalWire n fam sop (K.outputCount op) (D.outDesc K f op) bf' lo len,
+        ?_, ?_⟩
+      · rw [dagBalGate, ite_eq_right h1, dagCompGate, ite_eq_right hgt]
+        rfl
+      · exact fun w => outRun_bal_eval hD hB hK hcap hbal hbalLt hopLt hOpEval bf' lo len
+          hlen2 hlo hpow w ks
 
 /-- At a returned gate the relabeling of each argument runs within the node's budget. -/
 private abbrev GateDescResult (D : AugDag) (K : DagCache) (wireCap fuel i g : ℕ)
@@ -3520,8 +3428,25 @@ private abbrev GateDescResult (D : AugDag) (K : DagCache) (wireCap fuel i g : �
           fW w < D.inputs i + (D.code i).1.length
   | .inl _ => False
 
-/-- Compose a child lookup with its wire continuation. The parent code bounds the relabeled
-arguments directly, independently of how the continuation computes them. -/
+-- At a completed lookup, the parent code bounds every relabeled argument.
+-- This lets the continuation assume its result fits within the wire cap.
+private theorem GateDescResult.returned {D : AugDag} (hD : D.ChildrenEarlier)
+    (hB : D.WiresBounded) {K : DagCache} (hK : K.Valid D)
+    {wireCap fuel i g il sub gl : ℕ} {ks stk : List OutCont}
+    (hi : i < fuel) (cap : D.inputs i + (D.code i).1.length ≤ wireCap) (label : ℕ → ℕ)
+    (eq : D.gateDesc K fuel i g = (gateLeafLookup D il sub gl).map (dagRelabel label))
+    (run : ∀ gate, gateLeafLookup D il sub gl = some gate → ∀ w ∈ gate.2, label w ≤ wireCap →
+      ∃ s ≤ dagOutSteps D i,
+        (outRunStep ((D, K), wireCap))^[s] (.ret (some w) stk) = .ret (some (label w)) ks) :
+    GateDescResult D K wireCap fuel i g ks (.inr (some (il, sub, gl), stk)) := by
+  refine ⟨label, eq, fun gate hg w hw => ?_⟩
+  rw [D.gateDesc_eq hD hK fuel i hi g, hg, Option.map_some] at eq
+  have bound : label w < D.inputs i + (D.code i).1.length :=
+    codeBounded_gate_arg (hB.1 i) (List.mem_of_getElem? eq) (List.mem_map.2 ⟨w, hw, rfl⟩)
+  obtain ⟨s, hs, finish⟩ := run gate hg w hw (bound.le.trans cap)
+  exact ⟨s, hs, finish, bound⟩
+
+/-- Compose a child lookup with its wire continuation. -/
 private theorem GateDescResult.relabel {D : AugDag} (hD : D.ChildrenEarlier)
     (hB : D.WiresBounded) {K : DagCache} (hK : K.Valid D)
     {wireCap fuel i g j g' cost : ℕ} {ks stk : List OutCont} {result : GateDescState}
@@ -3536,35 +3461,20 @@ private theorem GateDescResult.relabel {D : AugDag} (hD : D.ChildrenEarlier)
   · exact child
   · exact eq.trans (by rw [show D.gateDesc K fuel j g' = none from child]; rfl)
   obtain ⟨label, heq, run⟩ := child
-  have mapped : D.gateDesc K (fuel + 1) i g =
-      (gateLeafLookup D il sub gl).map (dagRelabel (fun w => f (label w))) := by
-    rw [eq, heq, Option.map_map]
-    congr 1
-    funext gate
-    exact dagRelabel_comp _ _ gate
-  refine ⟨_, mapped, fun gate hg w hw => ?_⟩
-  have bound : f (label w) < D.inputs i + (D.code i).1.length := by
-    rw [D.gateDesc_eq hD hK (fuel + 1) i hi g, hg, Option.map_some] at mapped
-    exact codeBounded_gate_arg (hB.1 i) (List.mem_of_getElem? mapped)
-      (List.mem_map.2 ⟨w, hw, rfl⟩)
-  obtain ⟨s, hs, childRun, hwChild⟩ := run gate hg w hw
-  obtain ⟨t, ht, finish⟩ := resume (label w) hwChild (bound.le.trans cap)
-  refine ⟨t + s, by omega, ?_, bound⟩
-  rw [Function.iterate_add_apply, childRun, finish]
+  refine GateDescResult.returned hD hB hK hi cap (f ∘ label) ?_ ?_
+  · rw [eq, heq, Option.map_map, dagRelabel_comp]
+  · intro gate hg w hw hcap
+    obtain ⟨s, hs, childRun, hwChild⟩ := run gate hg w hw
+    obtain ⟨t, ht, finish⟩ := resume (label w) hwChild hcap
+    refine ⟨t + s, by omega, ?_⟩
+    rw [Function.iterate_add_apply, childRun, finish]
+    rfl
 
 private theorem gateDescRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {wireCap : ℕ} (hcap : dagWireCap D K ≤ wireCap) :
     ∀ fuel i, i < fuel → i < D.nodes.length → ∀ g ks,
-      match (gateDescStep (D, K))^[fuel] (.inl (fuel, i, g, ks)) with
-      | .inr (none, _) => D.gateDesc K fuel i g = none
-      | .inr (some (il, sub, gl), ks') =>
-        ∃ fW : ℕ → ℕ,
-          D.gateDesc K fuel i g = (gateLeafLookup D il sub gl).map (dagRelabel fW) ∧
-          ∀ gate, gateLeafLookup D il sub gl = some gate → ∀ w ∈ gate.2,
-            ∃ s ≤ dagOutSteps D i,
-              (outRunStep ((D, K), wireCap))^[s] (.ret (some w) ks') = .ret (some (fW w)) ks ∧
-              fW w < D.inputs i + (D.code i).1.length
-      | .inl _ => False
+      GateDescResult D K wireCap fuel i g ks
+        ((gateDescStep (D, K))^[fuel] (.inl (fuel, i, g, ks)))
   | 0, i, hi, _, _, _ => absurd hi (Nat.not_lt_zero i)
   | fuel + 1, i, hi, hiN, g, ks => by
     have hx : D.nodes[i]? = some D.nodes[i] := List.getElem?_eq_getElem hiN
@@ -3578,48 +3488,31 @@ private theorem gateDescRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
     have hInpSizeCap : D.inputs i + (D.code i).1.length ≤ wireCap := by
       have h1 := dagWireCap_inputs_add_size_lt (K := K) hiN
       rw [(hK i).1] at h1; omega
+    unfold GateDescResult
     rw [Function.iterate_succ_apply]
     cases hnd : D.nodes[i] with
     | leaf | gen | subst | propagate =>
       rw [hnd] at hx
       simp only [gateDescStep, hx, gateDescStep_inr]
-      have lookup : D.gateDesc K (fuel + 1) i g = gateLeafLookup D i 0 g := by
-        simp only [Dag.gateDesc, gateLeafLookup, hx]
-      refine ⟨id, ?_, fun gate hg w hw => ?_⟩
-      · simp [lookup, show dagRelabel id = id from funext dagRelabel_id]
-      · rw [← lookup, D.gateDesc_eq hD hK (fuel + 1) i hi g] at hg
-        exact ⟨0, Nat.zero_le _, rfl, codeBounded_gate_arg (hB.1 i) (List.mem_of_getElem? hg) hw⟩
+      refine GateDescResult.returned hD hB hK hi hInpSizeCap id ?_
+        (fun _ _ _ _ _ => ⟨0, Nat.zero_le _, rfl⟩)
+      simp only [Dag.gateDesc, gateLeafLookup, hx, dagRelabel_id, Option.map_id, id_eq]
     | wire =>
       rw [hnd] at hx
       simp only [gateDescStep, hx, gateDescStep_inr, Dag.gateDesc]
     | pi n k fam =>
       rw [hnd] at hx hSteps
-      rw [hSteps]; simp only [dagOutStepsStep]
       by_cases hpi : g < memberSizeSum fam k
-      · set t := dagLocate (memberSizeSum fam) k g
-        have hStep : gateDescStep (D, K) (.inl (fuel + 1, i, g, ks)) =
-            .inr (some (i, t, g - memberSizeSum fam t), .shift n (memberSizeSum fam t) :: ks) := by
-          simp only [gateDescStep, hx, hpi, ↓reduceIte, t]
-        rw [hStep, gateDescStep_inr]
-        refine ⟨Circuit.shiftCodeWire n (memberSizeSum fam t), ?_, fun gate hg w hw => ?_⟩
+      · simp only [gateDescStep, hx, hpi, ↓reduceIte, gateDescStep_inr]
+        let t := dagLocate (memberSizeSum fam) k g
+        refine GateDescResult.returned hD hB hK hi hInpSizeCap
+          (Circuit.shiftCodeWire n (memberSizeSum fam t)) ?_ ?_
         · simp only [Dag.gateDesc, gateLeafLookup, hx, gateAt_eq_locate, hpi, ↓reduceIte, t]
-        · have hgt : D.gateDesc K (fuel + 1) i g =
-              some (dagRelabel (Circuit.shiftCodeWire n (memberSizeSum fam t)) gate) := by
-            simp only [Dag.gateDesc, hx, gateAt_eq_locate, hpi, ↓reduceIte]
-            simp only [gateLeafLookup, hx] at hg
-            rw [hg]; rfl
-          rw [D.gateDesc_eq hD hK (fuel + 1) i hi g] at hgt
-          have hwMem : Circuit.shiftCodeWire n (memberSizeSum fam t) w ∈
-              (dagRelabel (Circuit.shiftCodeWire n (memberSizeSum fam t)) gate).2 :=
-            List.mem_map.2 ⟨w, hw, rfl⟩
-          have hcb := codeBounded_gate_arg (hB.1 i) (List.mem_of_getElem? hgt) hwMem
-          refine ⟨1, le_rfl, ?_, hcb⟩
-          simp only [Function.iterate_one, outRunStep, outRetWire,
-            show Circuit.shiftCodeWire n (memberSizeSum fam t) w ≤ wireCap by omega, ↓reduceIte]
-      · have hStep : gateDescStep (D, K) (.inl (fuel + 1, i, g, ks)) = .inr (none, []) := by
-          simp only [gateDescStep, hx, hpi, ↓reduceIte]
-        rw [hStep, gateDescStep_inr]
-        simp only [Dag.gateDesc, hx, gateAt_eq_locate, hpi, ↓reduceIte]
+        · intro _ _ w _ hw
+          refine ⟨1, by rw [hSteps]; exact le_rfl, ?_⟩
+          simp [outRunStep, outRetWire, hw, t]
+      · simp only [gateDescStep, hx, hpi, ↓reduceIte, gateDescStep_inr, Dag.gateDesc,
+          gateAt_eq_locate]
     | append n c d =>
       rw [hnd] at hx hSteps ih
       by_cases hgc : g < K.size c
@@ -3627,7 +3520,7 @@ private theorem gateDescRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
         refine GateDescResult.relabel hD hB hK hi hInpSizeCap
           (ih c (by simp [DagNode.children]) g ks) id ?_ (cost := 0) ?_ ?_
         · simp only [Dag.gateDesc, hx, dagAppendGate, hgc, ↓reduceIte, Option.map_id, id_eq,
-            show dagRelabel id = id from funext dagRelabel_id]
+            dagRelabel_id]
         · rw [hSteps, dagOutStepsStep]; omega
         · exact fun _ _ _ => ⟨0, le_rfl, rfl⟩
       · simp only [gateDescStep, hx, hgc, ↓reduceIte]
@@ -3653,7 +3546,8 @@ private theorem gateDescRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
           (fun w => Circuit.shiftCodeWire (n + p) (K.size a) (dagParRight n p w))
           ?_ (cost := 1) ?_ ?_
         · simp only [Dag.gateDesc, hx, dagAppendGate, hga, ↓reduceIte, Option.map_map]
-          congr 1; funext gt; exact dagRelabel_comp _ _ gt
+          congr 1
+          exact dagRelabel_comp _ _
         · rw [hSteps, dagOutStepsStep]; omega
         · exact fun w _ hw => ⟨1, le_rfl, by simp [outRunStep, outRetWire, hw]⟩
     | replicate n k c =>
@@ -3675,7 +3569,7 @@ private theorem gateDescRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
         refine GateDescResult.relabel hD hB hK hi hInpSizeCap
           (ih c (by simp [DagNode.children]) g ks) id ?_ (cost := 0) ?_ ?_
         · simp only [Dag.gateDesc, hx, dagCompGate, hgc, ↓reduceIte, Option.map_id, id_eq,
-            show dagRelabel id = id from funext dagRelabel_id]
+            dagRelabel_id]
         · rw [hSteps, dagOutStepsStep]; omega
         · exact fun _ _ _ => ⟨0, le_rfl, rfl⟩
       · simp only [gateDescStep, hx, hgc, ↓reduceIte]
@@ -3695,25 +3589,17 @@ private theorem gateDescRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
         simp [DagNode.children]
       have hunitMem : unit ∈ (DagNode.balanced n op unit k fam : AugNode).children := by
         simp [DagNode.children]
-      have hInpI : D.inputs i = n := by rw [D.inputs_of_getElem? hx]; rfl
       by_cases hk0 : k = 0
       · simp only [gateDescStep, hx, hk0, ↓reduceIte]
         refine GateDescResult.relabel hD hB hK hi hInpSizeCap
           (ih unit hunitMem g ks) id ?_ (cost := 0) ?_ ?_
         · simp only [Dag.gateDesc, hx, hk0, ↓reduceIte, Option.map_id, id_eq,
-            show dagRelabel id = id from funext dagRelabel_id]
+            dagRelabel_id]
         · rw [hSteps, dagOutStepsStep, ite_eq_left hk0]; omega
         · exact fun _ _ _ => ⟨0, le_rfl, rfl⟩
       · have hopLt : op < fuel := by have := hch op hopMem; omega
         have hopLtN : op < D.nodes.length := by have := hch op hopMem; omega
         have hWB := hB.2.2.2.2.2.1 i n op unit k fam hx
-        have hSzBal : dagBalSize (K.size op) fam 0 k = (D.code i).1.length := by
-          rw [hD.code_eq hx]
-          simp only [DagNode.eval, (hK op).1, dagBalSize, Nat.zero_add,
-            DagCodeFamilySums.memberSizeSum_eq, dagPrefix, List.range_zero, List.map_nil,
-            List.sum_nil, Nat.sub_zero]
-          rw [length_balancedCode _ _ _ (by simp; omega)]
-          simp [Function.comp_def]
         have hBalSpec := balGateRun_spec hD hB hK hcap hx hiN hopLt
           (outRun_eval hD hB hK hcap fuel op hopLt hopLtN)
           (dagBalFuel k) 0 k (by omega) (by omega) (two_mul_le_two_pow_dagBalFuel k) g ks
@@ -3727,18 +3613,20 @@ private theorem gateDescRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
           cases res with
           | inl p =>
             rcases p with ⟨lo', g'⟩
+            simp only [Sum.elim_inl, balGateCost] at hBalSpec
             obtain ⟨_, fW, hfEq, hRun⟩ := hBalSpec
             have hStep : gateDescStep (D, K) (.inl (fuel + 1, i, g, ks)) =
                 .inr (some (i, lo', g'), ks') := by
               simp only [gateDescStep, hx, hk0, ↓reduceIte, hbr]
             rw [hStep, gateDescStep_inr]
-            refine ⟨fW, ?_, fun gate hg w hw => ?_⟩
+            refine GateDescResult.returned hD hB hK hi hInpSizeCap fW ?_ ?_
             · simp only [gateLeafLookup, hx]; rw [hEqBal, hfEq]
-            · simp only [gateLeafLookup, hx] at hg
+            · intro gate hg w hw _
+              simp only [gateLeafLookup, hx] at hg
               have hwLt : w < n + (DagCodeFamily.member fam lo').1.length :=
                 codeBounded_gate_arg (hWB.2.2 lo' (by omega)).1 (List.mem_of_getElem? hg) hw
-              obtain ⟨s, hs, hrun, hlt⟩ := hRun w hwLt
-              refine ⟨s, ?_, hrun, by omega⟩
+              obtain ⟨s, hs, hrun, _⟩ := hRun w hwLt
+              refine ⟨s, ?_, hrun⟩
               rw [hSteps, dagOutStepsStep]
               by_cases hk1 : k ≤ 1
               · simp only [hk0, hk1, ↓reduceIte] at hs ⊢; omega
@@ -3748,22 +3636,16 @@ private theorem gateDescRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
                   Nat.le_mul_of_pos_right _ hpos
                 omega
           | inr g' =>
-            obtain ⟨fW, hfEq, hRun⟩ := hBalSpec
+            simp only [Sum.elim_inr, balGateCost] at hBalSpec
+            obtain ⟨hlarge, fW, hfEq, hRun⟩ := hBalSpec
             have hStep : gateDescStep (D, K) (.inl (fuel + 1, i, g, ks)) =
                 .inl (fuel, op, g', ks') := by
               simp only [gateDescStep, hx, hk0, ↓reduceIte, hbr]
             rw [hStep]
-            have hkGt1 : ¬ k ≤ 1 := by
-              intro hk1
-              have hbfPos : dagBalFuel k = (dagBalFuel k - 1) + 1 := by unfold dagBalFuel; omega
-              unfold balGateRun at hbr
-              rw [hbfPos, Function.iterate_succ_apply] at hbr
-              simp only [balGateStep, hk1, ↓reduceIte, balGateStep_inr] at hbr
-              exact absurd (congrArg Prod.fst hbr) (by simp)
             refine GateDescResult.relabel hD hB hK hi hInpSizeCap (ih op hopMem g' ks')
               fW (hEqBal.trans hfEq) (cost := (dagBalFuel k - 1) * (dagOutSteps D op + 3) + 1)
               ?_ ?_
-            · rw [hSteps, dagOutStepsStep, ite_eq_right hk0, ite_eq_right hkGt1]
+            · rw [hSteps, dagOutStepsStep, ite_eq_right hk0, ite_eq_right (not_le.mpr hlarge)]
               have hbfPos : dagBalFuel k = (dagBalFuel k - 1) + 1 := by
                 unfold dagBalFuel; omega
               conv_rhs => rw [hbfPos, Nat.add_mul, Nat.one_mul]
@@ -3780,28 +3662,23 @@ theorem gateDescBounded_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBo
     gateDescBounded D K steps fuel i g = D.gateDesc K fuel i g := by
   unfold gateDescBounded
   have h := gateDescRun_eval hD hB hK (le_refl (dagWireCap D K)) fuel i hi hiN g []
-  cases hr : (gateDescStep (D, K))^[fuel] (.inl (fuel, i, g, [])) with
-  | inl _ => rw [hr] at h; exact False.elim h
-  | inr r =>
-    rw [hr] at h
-    rcases r with ⟨opt, ks'⟩
-    cases opt with
-    | none => exact h.symm
-    | some p =>
-      rcases p with ⟨il, sub, gl⟩
-      obtain ⟨fW, hfEq, hRun⟩ := h
-      rw [hfEq]
-      cases hg : gateLeafLookup D il sub gl with
-      | none => simp [hg]
-      | some gate =>
-        simp only [hg, Option.map_some, dagRelabel, Option.some.injEq, Prod.map, id_eq,
-          Prod.mk.injEq, true_and]
-        apply List.map_congr_left
-        intro w hw
-        obtain ⟨s, hs, hrun, _⟩ := hRun gate hg w hw
-        unfold outRun
-        rw [iterate_add_of_fixed _ hrun rfl (show s ≤ steps by omega)]
-        rfl
+  rcases hr : (gateDescStep (D, K))^[fuel] (.inl (fuel, i, g, [])) with
+    _ | ⟨_ | ⟨il, sub, gl⟩, ks'⟩ <;> rw [hr] at h
+  · exact False.elim h
+  · exact h.symm
+  · obtain ⟨fW, hfEq, hRun⟩ := h
+    rw [hfEq]
+    cases hg : gateLeafLookup D il sub gl with
+    | none => simp [hg]
+    | some gate =>
+      simp only [hg, Option.map_some, dagRelabel, Option.some.injEq, Prod.map, id_eq,
+        Prod.mk.injEq, true_and]
+      apply List.map_congr_left
+      intro w hw
+      obtain ⟨s, hs, hrun, _⟩ := hRun gate hg w hw
+      unfold outRun
+      rw [iterate_add_of_fixed _ hrun rfl (show s ≤ steps by omega)]
+      rfl
 
 private theorem balGateStep_polyTime :
     ComputableInPolyTime (fun q : BalGatePar × BalGateState => balGateStep q.1 q.2)

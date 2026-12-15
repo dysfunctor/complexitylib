@@ -24,6 +24,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.CourseOfValues
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryTestBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
@@ -81,31 +83,14 @@ variable {γ α β : Type} {encIn : γ ↪ List Bool} {encA : α ↪ List Bool} 
 /-- Binary equality of computed binary naturals. -/
 theorem binary_beq' {a b : γ → ℕ} (ha : ComputableInPolyTime a encIn encNat)
     (hb : ComputableInPolyTime b encIn encNat) :
-    ComputableInPolyTime (fun x => a x == b x) encIn encBool := by
-  have h := bool_and' (binary_le' ha hb) (binary_le' hb ha)
-  refine h.of_enc_eq fun x => ?_
-  by_cases he : a x = b x
-  · simp [he]
-  · rcases Nat.lt_or_gt_of_ne he with h1 | h1 <;> simp [he, Nat.not_le.mpr h1]
+    ComputableInPolyTime (fun x => a x == b x) encIn encBool :=
+  ha.beq hb
 
 /-- Exact `Nat.testBit` with both arguments in binary: returns `false` when `k ≥ n.size`. -/
 theorem binary_testBit_binary {n k : γ → ℕ} (hn : ComputableInPolyTime n encIn encNat)
     (hk : ComputableInPolyTime k encIn encNat) :
-    ComputableInPolyTime (fun x => (n x).testBit (k x)) encIn encBool := by
-  have hsz : ComputableInPolyTime (fun x => (n x).size) encIn encUnary := binary_size.comp hn
-  have hlt : ComputableInPolyTime (fun x => decide (k x < (n x).size)) encIn encBool :=
-    binary_lt' hk (unary_to_binary.comp hsz)
-  have hmin : ComputableInPolyTime (fun x => min (n x).size (k x)) encIn encUnary :=
-    binary_min_unary' hsz hk
-  have htb := binary_testBit hn hmin
-  have h := ite_decide hlt htb (const false)
-  refine h.of_enc_eq fun x => ?_
-  by_cases hkx : k x < (n x).size
-  · simp [hkx, Nat.min_eq_right hkx.le]
-  · have hge : (n x).size ≤ k x := Nat.not_lt.mp hkx
-    have hpow : n x < 2 ^ k x :=
-      lt_of_lt_of_le (Nat.lt_size_self (n x)) (Nat.pow_le_pow_right (by decide) hge)
-    simp [hkx, Nat.testBit_lt_two_pow hpow]
+    ComputableInPolyTime (fun x => (n x).testBit (k x)) encIn encBool :=
+  ComputableInPolyTime.binary_testBit_binary hn hk
 
 /-- Optional lookup `l[i]?` in a framed list at a binary index `i`. -/
 theorem listGetElem?_binary {l : γ → List α} {i : γ → ℕ}
@@ -121,72 +106,11 @@ theorem listGetElem?_binary {l : γ → List α} {i : γ → ℕ}
   rw [List.getD_eq_getElem?_getD, List.getElem?_map]
   cases (l x)[i x]? <;> rfl
 
-/-- Exact equality `l.reverse.foldl step [] = l.dedup` for `step acc a`. -/
-private theorem foldl_reverse_dedup_eq (l : List ℕ) :
-    l.reverse.foldl (fun acc a => if acc.any (· == a) then acc else a :: acc) [] = l.dedup := by
-  induction l with
-  | nil => rfl
-  | cons x xs ih =>
-    rw [List.reverse_cons, List.foldl_append, List.foldl_cons, List.foldl_nil, ih]
-    simp only [List.dedup_cons, List.any_eq_true, beq_iff_eq]
-    by_cases hx : x ∈ xs.dedup
-    · have h2 : x ∈ xs := List.mem_dedup.1 hx
-      simp [hx, h2]
-    · have h2 : x ∉ xs := fun h => hx (List.mem_dedup.2 h)
-      simp [hx, h2]
-
-private theorem length_encList_cons_le (enc : α ↪ List Bool) (a : α) (l : List α) :
-    (encList enc (a :: l)).length = (encList enc l).length + (2 * (enc a).length + 1) := by
-  simp only [Cslib.Encoding.length_encList, List.map_cons, List.sum_cons, List.length_cons]
-  omega
-
-private theorem length_encList_append (enc : α ↪ List Bool) (l₁ l₂ : List α) :
-    (encList enc (l₁ ++ l₂)).length = (encList enc l₁).length + (encList enc l₂).length := by
-  simp only [Cslib.Encoding.length_encList, List.map_append, List.sum_append, List.length_append]
-  omega
-
 /-- Deduplicate a list of binary naturals in polynomial time. -/
 theorem listDedup_polyTime {l : γ → List ℕ}
     (hl : ComputableInPolyTime l encIn (encList encNat)) :
-    ComputableInPolyTime (fun x => (l x).dedup) encIn (encList encNat) := by
-  let step : List ℕ → ℕ → List ℕ := fun acc a => if acc.any (· == a) then acc else a :: acc
-  have hstep : ComputableInPolyTime (fun p : List ℕ × ℕ => step p.1 p.2)
-      (encProd (encList encNat) encNat) (encList encNat) := by
-    have hany : ComputableInPolyTime (fun p : List ℕ × ℕ => p.1.any (· == p.2))
-        (encProd (encList encNat) encNat) encBool := by
-      refine anyWithInput (fst (encList encNat) encNat) ?_
-      exact binary_beq' (snd _ _) ((snd (encList encNat) encNat).comp (fst _ _))
-    exact hany.ite (fst (encList encNat) encNat)
-      (cons' (snd (encList encNat) encNat) (fst (encList encNat) encNat))
-  have hrev : ComputableInPolyTime (fun x => (l x).reverse) encIn (encList encNat) :=
-    (listReverse encNat).comp hl
-  have hfold : ComputableInPolyTime (fun x => (l x).reverse.foldl step [])
-      encIn (encList encNat) :=
-    (foldl_spec hrev (const []) hstep
-      (fun _ consumed acc => (encList encNat acc).length ≤ (encList encNat consumed).length)
-      (by intro _; simp)
-      (by
-        intro _ consumed acc a _ hinv
-        dsimp only [step]
-        rw [length_encList_append]
-        have hsing : (encList encNat [a]).length = 2 * (encNat a).length + 1 := by
-          simp
-        rw [hsing]
-        split_ifs
-        · omega
-        · rw [length_encList_cons_le]; omega)
-      (size := fun x => (encList encNat (l x)).length)
-      hl.polyBounded_length
-      (by
-        intro x consumed acc hpref hinv
-        have hle : (encList encNat consumed).length ≤ (encList encNat (l x).reverse).length := by
-          obtain ⟨t, ht⟩ := hpref
-          rw [← ht, length_encList_append]
-          omega
-        rw [length_encList_reverse] at hle
-        exact hinv.trans hle)).1
-  refine hfold.of_enc_eq fun x => ?_
-  rw [foldl_reverse_dedup_eq]
+    ComputableInPolyTime (fun x => (l x).dedup) encIn (encList encNat) :=
+  hl.dedup
 
 /-- One step of `lowerBound` for segment lookup on the closed interval `[lo, hi]`. -/
 private def dagSegStep (S : ℕ → ℕ) (x : ℕ) (lh : ℕ × ℕ) : ℕ × ℕ :=
@@ -511,27 +435,8 @@ theorem append' {a b : γ → List α}
 /-- Binary sum of a list of binary naturals in polynomial time. -/
 theorem listSum_binary {l : γ → List ℕ}
     (hl : ComputableInPolyTime l encIn (encList encNat)) :
-    ComputableInPolyTime (fun x => (l x).sum) encIn encNat := by
-  have hfold : ComputableInPolyTime (fun x => (l x).foldl (· + ·) 0) encIn encNat :=
-    (foldl_spec hl (const 0) (binary_add' (fst encNat encNat) (snd encNat encNat))
-      (fun _ consumed acc => (encNat acc).length ≤ (encList encNat consumed).length)
-      (by intro _; simp [encNat])
-      (by
-        intro _ consumed acc a _ hinv
-        have hadd := length_encNat_add_le_add acc a
-        rw [length_encList_append]
-        have hsing : (encList encNat [a]).length = 2 * (encNat a).length + 1 := by simp
-        rw [hsing]; omega)
-      (size := fun x => (encList encNat (l x)).length)
-      hl.polyBounded_length
-      (by
-        intro x consumed acc hpref hinv
-        obtain ⟨t, ht⟩ := hpref
-        rw [← ht, length_encList_append]
-        omega)).1
-  refine hfold.of_enc_eq fun x => ?_
-  congr 1
-  exact List.sum_eq_foldl
+    ComputableInPolyTime (fun x => (l x).sum) encIn encNat :=
+  binary_sum.comp hl
 
 /-- `intervalUnion` on binary pairs in polynomial time. -/
 theorem intervalUnion_polyTime {a b : γ → ℕ × ℕ}
@@ -864,14 +769,8 @@ end Transport
 
 theorem length_encList_le_of_forall {α : Type} (enc : α ↪ List Bool) (l : List α)
     (B : ℕ) (h : ∀ a ∈ l, (enc a).length ≤ B) :
-    (encList enc l).length ≤ l.length * (2 * B + 1) := by
-  induction l with
-  | nil => simp
-  | cons a tl ih =>
-    rw [length_encList_cons_le, List.length_cons, Nat.add_mul, Nat.one_mul]
-    have ha := h a List.mem_cons_self
-    have htl := ih fun x hx => h x (List.mem_cons_of_mem a hx)
-    omega
+    (encList enc l).length ≤ l.length * (2 * B + 1) :=
+  length_encList_le enc l h
 
 /-- Bound the encoding of the command and value stacks from their depths and
 the maximum encoded width of one entry in each stack. -/
@@ -897,28 +796,15 @@ theorem polyBounded_encStacks {α : Type} {size C V P B : α → ℕ}
   have hv := hV.mul (((PolyBounded.const 2).mul hB).add (PolyBounded.const 1))
   exact (((PolyBounded.const 2).mul hc).add hv).add (PolyBounded.const 1)
 
-theorem size_add_le_max (a b : ℕ) : (a + b).size ≤ max a.size b.size + 1 := by
-  refine Nat.size_le.mpr ?_
-  have ha := Nat.lt_size_self a
-  have hb := Nat.lt_size_self b
-  have h1 : 2 ^ a.size ≤ 2 ^ max a.size b.size :=
-    Nat.pow_le_pow_right (by decide) (le_max_left _ _)
-  have h2 : 2 ^ b.size ≤ 2 ^ max a.size b.size :=
-    Nat.pow_le_pow_right (by decide) (le_max_right _ _)
-  rw [pow_succ]
-  omega
+theorem size_add_le_max (a b : ℕ) : (a + b).size ≤ max a.size b.size + 1 :=
+  Nat.size_add_le_max a b
 
-theorem size_mul_le (a b : ℕ) : (a * b).size ≤ a.size + b.size := by
-  simpa only [length_encNat_eq_size] using length_encNat_mul_le a b
+theorem size_mul_le (a b : ℕ) : (a * b).size ≤ a.size + b.size :=
+  Nat.size_mul_le a b
 
-theorem size_sum_le (l : List ℕ) : l.sum.size ≤ (l.map Nat.size).sum + l.length := by
-  induction l with
-  | nil => simp
-  | cons a tl ih =>
-    simp only [List.sum_cons, List.map_cons, List.length_cons]
-    have hadd := length_encNat_add_le_add a tl.sum
-    simp only [length_encNat_eq_size] at hadd
-    omega
+theorem size_sum_le (l : List ℕ) : l.sum.size ≤ (l.map Nat.size).sum + l.length :=
+  (Nat.size_sum_le fun n hn => List.le_sum_of_mem (List.mem_map.2 ⟨n, hn, rfl⟩)).trans
+    (Nat.add_le_add_left (Nat.size_le_self l.length) _)
 
 theorem size_getD_le (l : List ℕ) (j : ℕ) :
     (l.getD j j).size ≤ j.size + (l.map Nat.size).sum := by
@@ -926,11 +812,8 @@ theorem size_getD_le (l : List ℕ) (j : ℕ) :
   cases h : l[j]? with
   | none => simp
   | some v =>
-    have hmem : v ∈ l := List.mem_of_getElem? h
-    have hv : v.size ≤ (l.map Nat.size).sum :=
-      List.le_sum_of_mem (List.mem_map.2 ⟨v, hmem, rfl⟩)
-    simp only [Option.getD_some]
-    omega
+    exact le_trans (List.le_sum_of_mem (List.mem_map.2 ⟨v, List.mem_of_getElem? h, rfl⟩))
+      (Nat.le_add_left _ _)
 
 /-- Matching a flattened expression at an offset determines its first token. -/
 theorem sub_head {α : Type} {toks rest : List α} {t : α} {pos : ℕ}
@@ -1043,16 +926,12 @@ private theorem wireTokBits_le_len (t : WireTok) :
   all_goals omega
 
 private theorem wireTokBits_mem_le {toks : List WireTok} {t : WireTok} (ht : t ∈ toks) :
-    wireTokBits t ≤ (encList eWireTok toks).length + 3 := by
-  have h1 := wireTokBits_le_len t
-  have h2 : (eWireTok t).length ≤ (toks.map fun u => (eWireTok u).length).sum :=
-    List.le_sum_of_mem (List.mem_map.2 ⟨t, ht, rfl⟩)
-  have h3 := sum_length_le_length_encList eWireTok toks
-  omega
+    wireTokBits t ≤ (encList eWireTok toks).length + 3 :=
+  (wireTokBits_le_len t).trans (Nat.add_le_add_right (length_le_encList_of_mem eWireTok ht) 3)
 
 theorem list_length_le_encList {α : Type} (enc : α ↪ List Bool) (l : List α) :
-    l.length ≤ (encList enc l).length := by
-  simp only [Cslib.Encoding.length_encList]; omega
+    l.length ≤ (encList enc l).length :=
+  length_le_length_encList enc l
 
 /-! #### `WireExpr.eval` stack evaluator -/
 
@@ -3062,7 +2941,8 @@ theorem wireInputImage_size_le (f : WireExpr) (m lo hi : ℕ) :
       obtain ⟨hhi1, hhi2⟩ := ihHi (m - c)
       have hlen1 : (eWireExpr loE).length ≤ (eWireExpr (WireExpr.cond 0 c loE hiE)).length := by
         change (encList eWireTok _).length ≤ (encList eWireTok _).length
-        simp only [wireToFlat, length_encList_cons_le, length_encList_append]; omega
+        simp only [wireToFlat, encList_cons, encList_append, List.length_append]
+        omega
       have hms : (min c m).size ≤ m.size := Nat.size_le_size (min_le_right c m)
       have hlo1' : (loE.inputImage (min c m) lo hi).1.size ≤
           max m.size lo.size + (eWireExpr (WireExpr.cond 0 c loE hiE)).length := by omega
