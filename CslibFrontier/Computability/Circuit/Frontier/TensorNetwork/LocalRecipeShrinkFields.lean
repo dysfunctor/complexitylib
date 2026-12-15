@@ -54,13 +54,8 @@ theorem flatMap_ofFn {α β : Type} {u : ℕ} (g : Fin u → α) (f : α → Lis
 /-- The block of copy `i` of a word of `u` equal blocks. -/
 theorem drop_take_ofFn_const {u c : ℕ} (g : BitString (∑ _ : Fin u, c)) (i : Fin u) :
     ((List.ofFn g).drop (i.val * c)).take c = List.ofFn (sliceFields (fun _ => c) g i) := by
-  rw [ofFn_eq_flatten_slices (fun _ => c) g]
-  have := drop_take_flatten_ofFn_block (fun i => List.ofFn (sliceFields (fun _ => c) g i)) i
-  simp only [List.length_ofFn] at this
-  have off : Packing.offset (fun _ : Fin u => c) id i = i.val * c := by
-    simp [Packing.offset_id_eq_sum]
-  rw [off] at this
-  exact this
+  simpa [sliceAtWidth, Packing.offset_id_eq_sum] using
+    (ofFn_sliceAtWidth (fun _ : Fin u => c) rfl g i).symm
 
 /-- The native copy-major target is the padded old demand. -/
 theorem ofFn_frameTarget {K : Type} (S : ShrinkGrid K) {u : ℕ} (old : Demand → ℕ)

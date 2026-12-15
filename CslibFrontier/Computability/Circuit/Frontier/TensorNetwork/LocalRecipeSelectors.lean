@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipe
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RefreshPortTemplate
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
 # Selector maps of local recipes decode the actual selector maps
@@ -49,26 +50,13 @@ open Cslib Circuits.Frontier.SixPartyLayout
 section Lists
 
 private theorem ofFn_drop_take {α : Type} {n : ℕ} (x : Fin n → α) (o w : ℕ) (h : o + w ≤ n) :
-    ((List.ofFn x).drop o).take w = List.ofFn fun j : Fin w => x ⟨o + j, by omega⟩ := by
+    ((List.ofFn x).drop o).take w =
+      List.ofFn fun j : Fin w => x ⟨o + j, (Nat.add_lt_add_left j.isLt o).trans_le h⟩ := by
   apply List.ext_getElem
-  · simp only [List.length_take, List.length_drop, List.length_ofFn]
-    omega
+  · rw [List.length_take, List.length_drop, List.length_ofFn, List.length_ofFn]
+    exact min_eq_left (Nat.le_sub_of_add_le' h)
   · intro i _ _
     simp [List.getElem_take, List.getElem_drop]
-
-private theorem map_range_eq_ofFn {α : Type} (f : ℕ → α) (n : ℕ) :
-    (List.range n).map f = List.ofFn fun i : Fin n => f i := by
-  apply List.ext_getElem <;> simp
-
-private theorem sum_take_ofFn {u : ℕ} (f : Fin u → ℕ) :
-    ∀ (t : ℕ) (ht : t ≤ u), ((List.ofFn f).take t).sum = ∑ j : Fin t, f (Fin.castLE ht j)
-  | 0, _ => by simp
-  | t + 1, ht => by
-    rw [List.take_add_one, List.sum_append, sum_take_ofFn f t (by omega), Fin.sum_univ_castSucc]
-    simp only [List.length_ofFn, show t < u by omega, getElem?_pos, List.getElem_ofFn,
-      Option.toList_some, List.sum_cons, List.sum_nil, add_zero, Fin.castLE_castSucc,
-      Nat.add_left_cancel_iff]
-    rfl
 
 /-- The physical header bits of a selector field, in copy order. -/
 private def headerWord {u s p : ℕ} (y : SelectorField u s p) : Fin (u * s) → Bool :=
@@ -78,64 +66,38 @@ private theorem ofFn_equivBits {u s p : ℕ} (y : SelectorField u s p) :
     List.ofFn (SelectorField.equivBits u s p y) = List.ofFn (headerWord y) ++ List.ofFn y.bits := by
   rw [List.ofFn_add]
   congr 1
-  · congr 1
-    funext k
+  · refine congrArg List.ofFn (funext fun k => ?_)
     change (finSumFinEquiv.symm (Fin.castAdd p k)).elim _ _ = _
     simp [headerWord]
-  · congr 1
-    funext k
-    simp [SelectorField.equivBits]
+  · simp [SelectorField.equivBits]
 
 private theorem header_slice {u s p : ℕ} (y : SelectorField u s p) (i : Fin u) :
     ((List.ofFn (headerWord y)).drop (i * s)).take s = List.ofFn (y.header i) := by
-  have hi : i.val * s + s ≤ u * s := by
-    have := Nat.mul_le_mul_right s (Nat.succ_le_of_lt i.isLt)
-    simpa [Nat.succ_mul] using this
+  have hi := Nat.mul_le_mul_right s (Nat.succ_le_of_lt i.isLt)
+  rw [Nat.succ_mul] at hi
   rw [ofFn_drop_take _ _ _ hi]
-  congr 1
-  funext j
-  have hp : finProdFinEquiv.symm ⟨i.val * s + j.val, by omega⟩ = (i, j) := by
+  refine congrArg List.ofFn (funext fun j => ?_)
+  have hp : finProdFinEquiv.symm
+      ⟨i.val * s + j.val, (Nat.add_lt_add_left j.isLt _).trans_le hi⟩ = (i, j) := by
     rw [Equiv.symm_apply_eq]
     ext
-    simp [finProdFinEquiv_apply_val]
-    ring
+    simp [finProdFinEquiv_apply_val, Nat.mul_comm, Nat.add_comm]
   simp only [headerWord, hp]
 
 private theorem ofFn_headerWord_iff {u s p q : ℕ} (y : SelectorField u s p)
     (y' : SelectorField u s q) :
     List.ofFn (headerWord y) = List.ofFn (headerWord y') ↔ y.header = y'.header := by
-  constructor
-  · intro h
-    have h' := List.ofFn_injective h
-    funext i j
-    simpa [headerWord] using congrFun h' (finProdFinEquiv (i, j))
-  · intro h
-    unfold headerWord
-    rw [h]
+  rw [List.ofFn_inj, funext_iff, ← finProdFinEquiv.forall_congr_right]
+  simp only [headerWord, Prod.forall, Equiv.symm_apply_apply, funext_iff]
 
-private theorem ofFn_sliceAtWidth {u b : ℕ} (width : Fin u → ℕ) (h : ∑ i, width i = b)
+/-- A selected payload slice is the window at its cumulative offset in the physical word.
+The equality of total widths changes the type of the word and leaves this offset unchanged. -/
+theorem ofFn_sliceAtWidth {u b : ℕ} (width : Fin u → ℕ) (h : ∑ i, width i = b)
     (x : BitString b) (i : Fin u) :
     List.ofFn (sliceAtWidth width h x i) =
-      ((List.ofFn x).drop (∑ j : Fin i, width (Fin.castLE i.isLt.le j))).take (width i) := by
-  subst h
-  have hle : (∑ j : Fin i, width (Fin.castLE i.isLt.le j)) + width i ≤ ∑ j, width j := by
-    have hs : (∑ j : Fin (i + 1), width (Fin.castLE i.isLt j)) ≤ ∑ j, width j := by
-      have hm : (∑ j : Fin (i + 1), width (Fin.castLE i.isLt j)) =
-          ∑ j ∈ Finset.univ.map (Fin.castLEEmb i.isLt), width j := by
-        rw [Finset.sum_map]
-        rfl
-      rw [hm]
-      exact Finset.sum_le_sum_of_subset (Finset.subset_univ _)
-    have hl : Fin.castLE i.isLt (Fin.last i) = i := Fin.ext rfl
-    rw [Fin.sum_univ_castSucc, hl] at hs
-    simpa using hs
-  rw [ofFn_drop_take _ _ _ hle]
-  congr 1
-  funext j
-  simp only [sliceAtWidth, Equiv.cast_refl, Equiv.refl_trans, sliceFields, Equiv.coe_fn_mk]
-  congr 1
-  ext
-  simp
+      ((List.ofFn x).drop (Packing.offset width id i)).take (width i) := by
+  rw [ofFn_drop_take _ _ _ ((Packing.offset_add_le_sum width id i).trans_eq h)]
+  exact congrArg List.ofFn (funext (sliceAtWidth_apply width h x i))
 
 end Lists
 
@@ -184,134 +146,86 @@ private theorem encodes_decodeFields (d : SelectorMap) (env : Env) {m : ℕ}
       ((List.ofFn fun k => List.ofFn (src (inc k))).flatten ++ outBits o)) 0 =
         number (mk sel src o)) :
     d.Encodes (decodeFields width payload anchor x output mk) number env := by
-  have hword (k : Fin m) : (d.supplyBits env).getD k [] =
-      List.ofFn (headerWord (x (inc k))) ++ List.ofFn (x (inc k)).bits := by
-    rw [hsupply, ← ofFn_equivBits]
-    simp
-  have hhead (k : Fin m) : ((d.supplyBits env).getD k []).take (u * s) =
-      List.ofFn (headerWord (x (inc k))) := by
-    rw [hword]
-    exact List.take_left' (by simp)
-  have hlen : d.supply.length = m := by
-    simpa [supplyBits] using congrArg List.length hsupply
+  have hhead (e : Subtype I) :
+      (List.ofFn (SelectorField.equivBits u s _ (x e))).take d.headerLength =
+        List.ofFn (headerWord (x e)) := by
+    rw [ofFn_equivBits]
+    exact List.take_left' (by simp [headerLength, hcopies, hheader])
   have hanchorHeader : d.anchorHeader env = List.ofFn (headerWord (x anchor)) := by
-    unfold anchorHeader headerLength
-    rw [hcopies, hheader, hanchor, hhead, Equiv.apply_symm_apply]
+    rw [anchorHeader, hsupply, hanchor, List.getD_ofFn, Equiv.apply_symm_apply, hhead]
   have hnums : d.selectorNumbers env =
       List.ofFn fun i => (BitString.equivFin s ((x anchor).header i)).val := by
-    unfold selectorNumbers
-    rw [hanchorHeader, hcopies, hheader, map_range_eq_ofFn]
-    congr 1
-    funext i
+    rw [selectorNumbers, hanchorHeader, hcopies, hheader, List.map_range_eq_ofFn]
+    refine congrArg List.ofFn (funext fun i => ?_)
     rw [header_slice, BitString.lsbValue_ofFn]
   have hagree : ((d.supplyBits env).all fun bits =>
       bits.take d.headerLength == d.anchorHeader env) = true ↔
         ∀ e, (x e).header = (x anchor).header := by
     rw [List.all_eq_true, hsupply, List.forall_mem_ofFn_iff, hanchorHeader,
       ← inc.forall_congr_right]
-    refine forall_congr' fun k => ?_
-    have hk := hhead k
-    rw [hsupply] at hk
-    simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, Fin.is_lt, ↓reduceDIte,
-      Option.getD_some] at hk
-    unfold headerLength
-    rw [hcopies, hheader, hk, beq_iff_eq, ofFn_headerWord_iff]
+    exact forall_congr' fun k => by rw [hhead, beq_iff_eq, ofFn_headerWord_iff]
   have hrange : ((d.selectorNumbers env).all (· < d.selectors)) = true ↔
       ∀ i, (BitString.equivFin s ((x anchor).header i)).val < N := by
     rw [List.all_eq_true, hnums, List.forall_mem_ofFn_iff, hselectors]
     simp
-  unfold Encodes
+  unfold Encodes admit decodeFields
+  simp only [Bool.and_eq_true, hagree, hrange]
   by_cases hA : ∀ e, (x e).header = (x anchor).header
-  · by_cases hR : ∀ i, (BitString.equivFin s ((x anchor).header i)).val < N
-    · let seq : Fin u → Fin N := fun i => ⟨_, hR i⟩
-      have hdec : decodeSelectors N (x anchor).header = some seq := by
-        unfold decodeSelectors
-        rw [dite_eq_left hR]
-      have hrow (e : E) :
-          (d.selectorNumbers env).map ((List.ofFn fun sel => width sel e).getD · 0) =
-            List.ofFn fun i => width (seq i) e := by
-        rw [hnums, List.map_ofFn]
-        congr 1
-        funext i
-        simp [List.getD_eq_getElem?_getD, List.getElem?_ofFn, hR i, seq]
-      have hcheck : (d.checks.all fun c =>
-          ((d.selectorNumbers env).map (c.1.getD · 0)).sum == c.2) = true ↔
-            payloadWidth width seq = payload := by
-        rw [List.all_eq_true]
-        constructor
-        · intro h
-          funext e
-          have he := h _ ((hchecks _).2 ⟨e, rfl⟩)
-          rw [beq_iff_eq, hrow, List.sum_ofFn] at he
-          exact he
-        · intro h c hc
-          obtain ⟨e, rfl⟩ := (hchecks c).1 hc
-          rw [beq_iff_eq, hrow, List.sum_ofFn]
-          exact congrFun h e
-      have hadmit : d.admit env = true ↔ payloadWidth width seq = payload := by
-        unfold admit
-        rw [Bool.and_eq_true, Bool.and_eq_true, hagree, hrange, hcheck]
-        exact ⟨fun h => h.2, fun h => ⟨⟨hA, hR⟩, h⟩⟩
-      by_cases hW : payloadWidth width seq = payload
-      · let src (i : Fin u) (e : Subtype I) : BitString (width (seq i) e.val) :=
-          sliceAtWidth (fun j => width (seq j) e.val) (congrFun hW e.val) (x e).bits i
-        have hD : decodeFields width payload anchor x output mk =
-            some fun i => mk (seq i) (src i) (output i) := by
-          unfold decodeFields
-          rw [ite_eq_left hA, hdec, Option.bind_some, dite_eq_left hW]
-        rw [hD]
-        refine ⟨by simpa using hadmit.2 hW, ?_⟩
-        rintro l ⟨⟩
-        have hsel (i : Fin u) : (d.selectorNumbers env).getD i 0 = seq i := by
-          rw [hnums]
-          simp [List.getD_eq_getElem?_getD, seq]
-        have hslice (k : Fin m) (i : Fin u) : d.slice env k i = List.ofFn (src i (inc k)) := by
-          have hoff : (((d.selectorNumbers env).take i).map ((d.widths.getD k []).getD · 0)).sum =
-              ∑ j : Fin i, width (seq (Fin.castLE i.isLt.le j)) (inc k).val := by
-            have hfun : ((fun n => (d.widths.getD k []).getD n 0) ∘
-                fun i => (BitString.equivFin s ((x anchor).header i)).val) =
-                  fun j => width (seq j) (inc k).val :=
-              funext fun j => hwidths k (seq j)
-            rw [List.map_take, hnums, List.map_ofFn, hfun]
-            exact sum_take_ofFn _ i i.isLt.le
-          unfold slice headerLength
-          simp only
-          rw [hsel, hwidths, hoff, hword, hcopies, hheader, ← List.drop_drop,
-            List.drop_left' (by simp)]
-          exact (ofFn_sliceAtWidth (fun j => width (seq j) (inc k).val) (congrFun hW (inc k).val)
-            (x (inc k)).bits i).symm
-        unfold labels
-        rw [hcopies, map_range_eq_ofFn]
-        congr 1
-        funext i
-        have hkey : d.key env i =
-            (List.ofFn fun k => List.ofFn (src i (inc k))).flatten ++ outBits (output i) := by
-          unfold key
-          rw [hdemand i, hlen, List.flatMap_def, map_range_eq_ofFn]
-          rw [show (fun k : Fin m => d.slice env k i) = fun k => List.ofFn (src i (inc k)) from
-            funext fun k => hslice k i]
-        rw [Function.comp_apply, hsel, hkey, htable]
-      · have hD : decodeFields width payload anchor x output mk = none := by
-          unfold decodeFields
-          rw [ite_eq_left hA, hdec, Option.bind_some, dite_eq_right hW]
-        rw [hD]
-        exact ⟨by simpa [hadmit] using hW, by simp⟩
-    · have hD : decodeFields width payload anchor x output mk = none := by
-        unfold decodeFields decodeSelectors
-        rw [ite_eq_left hA, dite_eq_right hR, Option.bind_none]
-      rw [hD]
-      refine ⟨?_, by simp⟩
-      unfold admit
-      simp only [Bool.and_eq_true, Option.isSome_none, Bool.false_eq_true, iff_false]
-      exact fun h => hR (hrange.1 h.1.2)
-  · have hD : decodeFields width payload anchor x output mk = none := by
-      unfold decodeFields
-      rw [ite_eq_right hA]
-    rw [hD]
-    refine ⟨?_, by simp⟩
-    unfold admit
-    simp only [Bool.and_eq_true, Option.isSome_none, Bool.false_eq_true, iff_false]
-    exact fun h => hA (hagree.1 h.1.1)
+  case neg =>
+    rw [ite_eq_right hA]
+    exact ⟨iff_of_false (fun ⟨⟨h, _⟩, _⟩ => hA h) Bool.false_ne_true, fun _ h => nomatch h⟩
+  rw [ite_eq_left hA]
+  by_cases hR : ∀ i, (BitString.equivFin s ((x anchor).header i)).val < N
+  case neg =>
+    rw [decodeSelectors, dite_eq_right hR, Option.bind_none]
+    exact ⟨iff_of_false (fun ⟨⟨_, h⟩, _⟩ => hR h) Bool.false_ne_true, fun _ h => nomatch h⟩
+  let seq : Fin u → Fin N := fun i => ⟨_, hR i⟩
+  have numbers : d.selectorNumbers env = List.ofFn fun i => (seq i).val := hnums
+  have hrow (e : E) :
+      (d.selectorNumbers env).map ((List.ofFn fun sel => width sel e).getD · 0) =
+        List.ofFn fun i => width (seq i) e := by
+    rw [numbers, List.map_ofFn]
+    exact congrArg List.ofFn (funext fun i => List.getD_ofFn _ (seq i) 0)
+  -- Reindex the physical checks by edge, so their sums give the typed payload equation.
+  have hcheck : (d.checks.all fun c =>
+      ((d.selectorNumbers env).map (c.1.getD · 0)).sum == c.2) = true ↔
+        payloadWidth width seq = payload := by
+    rw [List.all_eq_true, funext_iff]
+    simp only [hchecks, forall_exists_index]
+    rw [forall_comm]
+    simp only [forall_eq, beq_iff_eq, hrow, List.sum_ofFn, payloadWidth]
+  have hdec : decodeSelectors N (x anchor).header = some seq := dite_eq_left hR
+  rw [hcheck, hdec, Option.bind_some]
+  by_cases hW : payloadWidth width seq = payload
+  case neg =>
+    rw [dite_eq_right hW]
+    exact ⟨iff_of_false (fun ⟨_, h⟩ => hW h) Bool.false_ne_true, fun _ h => nomatch h⟩
+  rw [dite_eq_left hW]
+  refine ⟨iff_of_true ⟨⟨hA, hR⟩, hW⟩ rfl, ?_⟩
+  rintro l ⟨⟩
+  let src (i : Fin u) (e : Subtype I) : BitString (width (seq i) e.val) :=
+    sliceAtWidth (fun j => width (seq j) e.val) (congrFun hW e.val) (x e).bits i
+  have hsel (i : Fin u) : (d.selectorNumbers env).getD i 0 = seq i := by
+    rw [numbers, List.getD_ofFn]
+  -- Each prefix sum in the interpreter is the packing offset of the corresponding slice.
+  have hslice (k : Fin m) (i : Fin u) : d.slice env k i = List.ofFn (src i (inc k)) := by
+    have widths : (d.selectorNumbers env).map ((d.widths.getD k []).getD · 0) =
+        List.ofFn fun j => width (seq j) (inc k).val := by
+      rw [numbers, List.map_ofFn]
+      exact congrArg List.ofFn (funext fun j => hwidths k (seq j))
+    unfold slice headerLength
+    dsimp only
+    rw [hsel, hwidths, List.map_take, widths, List.sum_take_ofFn, hsupply, List.getD_ofFn,
+      ofFn_equivBits, hcopies, hheader, ← List.drop_drop, List.drop_left' (by simp)]
+    exact (ofFn_sliceAtWidth (fun j => width (seq j) (inc k).val) (congrFun hW (inc k).val)
+      (x (inc k)).bits i).symm
+  have hlen : d.supply.length = m := by
+    simpa [supplyBits] using congrArg List.length hsupply
+  rw [labels, hcopies, List.map_range_eq_ofFn]
+  refine congrArg List.ofFn (funext fun i => ?_)
+  rw [hsel, key, hdemand i, hlen, List.flatMap_def, List.map_range_eq_ofFn]
+  simp only [hslice]
+  exact htable _ _ _
 
 end Generic
 
@@ -333,18 +247,10 @@ private theorem partyEntryLabels_eq_decodeFields :
           (BitString.zeroExtend x))
         (fun sel src o => (⟨sel, p, src, o⟩ : S.PartyParameters z)) := by
   unfold partyEntryLabels localEntry decodeFields
-  by_cases h : ∀ e : Incident p,
-      ((SelectorField.equivBits u S.power (v e.val).val).symm (input e)).header =
-        ((SelectorField.equivBits u S.power (v (SixPartyLayout.anchor p).val).val).symm
-          (input (SixPartyLayout.anchor p))).header
-  · rw [ite_eq_left (show HeadersAgree p _ from h), ite_eq_left h]
-    congr 1
-    funext seq
-    by_cases hw : payloadWidth (S.shape z).width seq = fun e => (v e).val
-    · rw [dite_eq_left hw, dite_eq_left hw]
-      rfl
-    · rw [dite_eq_right hw, dite_eq_right hw]
-  · rw [ite_eq_right (show ¬HeadersAgree p _ from h), ite_eq_right h]
+  symm
+  refine ite_congr rfl (fun _ => ?_) (fun _ => rfl)
+  refine congrArg (Option.bind _) (funext fun seq => ?_)
+  exact dite_congr rfl (fun _ => rfl) (fun _ => rfl)
 
 /-- A selector map decodes an actual six-party grid map.
 
@@ -401,27 +307,16 @@ private theorem portParameterLabelsAt_eq_decodeFields :
   unfold RefreshTable.portParameterLabelsAt RefreshTable.portParameterLabels readPortSelectors
     decodeFields
   dsimp only
-  by_cases h : ∀ e : G.PortArcs v,
-      ((SelectorField.equivBits u s (payload e.val)).symm (bits e)).header =
-        ((SelectorField.equivBits u s (payload (v, i₀))).symm (bits ⟨(v, i₀), Or.inl rfl⟩)).header
-  · rw [ite_eq_left h, ite_eq_left h]
-    cases decodeSelectors S.count _ with
-    | none => rfl
-    | some seq =>
-      simp only [Option.bind_some]
-      by_cases hw : payloadWidth S.width seq = payload
-      · rw [dite_eq_left hw, dite_eq_left hw, Option.map_some]
-        congr 1
-        funext i
-        congr 1
-        funext a j
-        unfold demandSlice
-        dsimp only
-        rw [dite_eq_left rfl]
-      · rw [dite_eq_right hw, dite_eq_right hw]
-        rfl
-  · rw [ite_eq_right h, ite_eq_right h]
-    rfl
+  rw [apply_ite (Option.map _)]
+  symm
+  refine ite_congr rfl (fun _ => ?_) (fun _ => rfl)
+  rw [Option.map_bind]
+  refine congrArg (Option.bind _) (funext fun seq => ?_)
+  simp only [Function.comp_apply, Option.map_dite]
+  refine dite_congr rfl (fun _ => ?_) (fun _ => rfl)
+  unfold demandSlice
+  dsimp only
+  rw [dite_eq_left rfl]
 
 /-- A selector map decodes an actual refresh port map at its own exterior word.
 

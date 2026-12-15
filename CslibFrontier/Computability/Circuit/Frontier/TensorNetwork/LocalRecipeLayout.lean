@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipeSelectors
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartySelectors
+import CslibFrontier.Foundations.Data.List.Flatten
 
 /-!
 # Stage data: local recipes from field pieces
@@ -261,34 +262,19 @@ theorem ofFn_eq_flatten_sliceAtWidth {u b : ℕ} (w : Fin u → ℕ) (h : ∑ i,
   subst h
   exact ofFn_eq_flatten_slices w g
 
-private theorem sum_take_lengths {α : Type} {u : ℕ} (L : Fin u → List α) :
-    ∀ (t : ℕ) (ht : t ≤ u), (((List.ofFn L).take t).map List.length).sum =
-      ∑ j : Fin t, (L (Fin.castLE ht j)).length
-  | 0, _ => by simp
-  | t + 1, ht => by
-    rw [List.take_add_one, List.map_append, List.sum_append, sum_take_lengths L t (by omega),
-      Fin.sum_univ_castSucc]
-    simp only [List.length_ofFn, show t < u by omega, getElem?_pos, List.getElem_ofFn,
-      Option.toList_some, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero,
-      Fin.castLE_castSucc, Nat.add_left_cancel_iff]
-    rfl
-
 /-- A window inside one block of a concatenation reads that block. -/
 theorem drop_take_flatten_ofFn {α : Type} {u : ℕ} (L : Fin u → List α) (i : Fin u)
     {a b : ℕ} (h : a + b ≤ (L i).length) :
     (((List.ofFn L).flatten).drop (Packing.offset (fun j => (L j).length) id i + a)).take b =
       ((L i).drop a).take b := by
-  have split : List.ofFn L = (List.ofFn L).take i ++ L i :: (List.ofFn L).drop (i + 1) := by
-    conv_lhs => rw [← List.take_append_drop i.val (List.ofFn L)]
-    congr 1
-    rw [List.drop_eq_getElem_cons (by simp)]
-    simp
   have hlen : ((List.ofFn L).take i).flatten.length =
       Packing.offset (fun j => (L j).length) id i := by
-    rw [List.length_flatten, sum_take_lengths L i i.isLt.le, Packing.offset_id_eq_sum]
-  rw [split, List.flatten_append, List.flatten_cons, ← hlen, List.drop_append,
-    List.drop_eq_nil_of_le (by omega), List.nil_append, Nat.add_sub_cancel_left,
-    List.drop_append_of_le_length (by omega), List.take_append_of_le_length (by simp; omega)]
+    rw [List.length_flatten, List.map_take, List.map_ofFn, List.sum_take_ofFn]
+    rfl
+  rw [← hlen, ← List.drop_drop, List.drop_flatten_take _ (by simp), List.getElem_ofFn,
+    List.drop_append_of_le_length ((Nat.le_add_right _ _).trans h), List.take_append_of_le_length]
+  rw [List.length_drop]
+  exact Nat.le_sub_of_add_le' h
 
 /-- A whole block of a concatenation. -/
 theorem drop_take_flatten_ofFn_block {α : Type} {u : ℕ} (L : Fin u → List α) (i : Fin u) :
@@ -314,10 +300,7 @@ theorem drop_take_ofFn_sliceFields_symm_block {u : ℕ} (w : Fin u → ℕ)
     (x : (i : Fin u) → BitString (w i)) (i : Fin u) :
     ((List.ofFn ((sliceFields w).symm x)).drop (Packing.offset w id i)).take (w i) =
       List.ofFn (x i) := by
-  have := drop_take_ofFn_sliceFields_symm w x i (a := 0) (b := w i) (by simp)
-  rw [Nat.add_zero, List.drop_zero, List.take_of_length_le (l := List.ofFn (x i)) (by simp)]
-    at this
-  exact this
+  simpa [sliceAtWidth] using (ofFn_sliceAtWidth w rfl ((sliceFields w).symm x) i).symm
 
 /-- The list of a dependent bit string at equal indices. -/
 theorem ofFn_congr_dep {α : Type} {W : α → ℕ} (f : (a : α) → BitString (W a)) {a b : α}
