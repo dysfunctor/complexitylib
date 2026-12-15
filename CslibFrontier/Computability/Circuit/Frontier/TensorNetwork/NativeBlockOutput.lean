@@ -39,35 +39,63 @@ theorem final_layout {K : Type} (S : ShrinkGrid K) (port suffix : ℕ) (js : Lis
     have orig := base_before_routes n j (shrinkBits next tail) (2 ^ next) c.base
     exact ⟨size, sep, (orig.trans ((Nat.le_add_right ..).trans limit)).trans low⟩
 
+section Tape
+
+variable {K : Type} [Field K] (S : ShrinkGrid K) {port suffix : ℕ}
+  {js : List ℕ} {n : ℕ} {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
+  {Z : Level (beforeRefresh js n) (2 ^ port) (port + suffix)}
+
+/-- The surviving widths and all payload words grow by the same factor at each step.
+The tail is read against the numbered output network of the selected term. -/
+private theorem tape_bounds (hist : ShrinkVertexHistory port suffix js A Z)
+    (N : A.Network K) (M : Z.Network K) (tape : PayloadTape (guessRows port suffix js n))
+    (matched : MatchesGuessTape S hist N M tape)
+    (R : ℕ) (bounded : ∀ e, N.width e ≤ R) :
+    (∀ e, M.width e + 1 ≤ (S.fieldFactor + 1) ^ js.length * (R + 1)) ∧
+      ∀ a c, tape a c ≤ (S.fieldFactor + 1) ^ js.length * (R + 1) := by
+  induction hist generalizing R with
+  | nil =>
+    cases matched
+    refine ⟨fun e => ?_, fun a => Fin.elim0 a⟩
+    simpa only [List.length_nil, pow_zero, one_mul] using Nat.add_le_add_right (bounded e) 1
+  | @cons n j js _ _ _ step after ih =>
+    obtain ⟨term, _, _, grid, head, tail⟩ := matched
+    let W := (R + 1) * S.fieldFactor
+    have grow : W + 1 ≤ (S.fieldFactor + 1) * (R + 1) := by
+      rw [Nat.mul_comm (S.fieldFactor + 1), Nat.mul_add, Nat.mul_one]
+      exact Nat.add_le_add_left (Nat.succ_pos R) W
+    obtain ⟨surviving, guesses⟩ := ih _ M _ tail W
+      (NativeGraphAdmission.selected_output_le step N term grid bounded)
+    have later := Nat.mul_le_mul_left ((S.fieldFactor + 1) ^ js.length) grow
+    rw [List.length_cons, pow_succ, Nat.mul_assoc]
+    refine ⟨fun e => (surviving e).trans later, fun a => ?_⟩
+    refine Fin.addCases (fun b c => ?_) (fun b c => (guesses b c).trans later) a
+    have eq := head b (NativeAdmission.supplyOrder c)
+    rw [Equiv.symm_apply_apply] at eq
+    have cap := NativeGraphAdmission.selected_supply_le step N term grid bounded
+      (step.motifAt b) (NativeAdmission.supplyOrder c)
+    rw [grid.width_eq] at cap
+    have one := Nat.pow_pos (Nat.succ_pos S.fieldFactor) (n := js.length)
+    have room := ((Nat.le_succ W).trans grow).trans (Nat.le_mul_of_pos_left _ one)
+    exact eq.symm.le.trans ((Nat.le_add_left ..).trans (cap.trans room))
+
 /-- The global surviving-width bound applies to every history represented by its guess tape. -/
-theorem width_of_tape {K : Type} [Field K] (S : ShrinkGrid K) {port suffix : ℕ}
-    {js : List ℕ} {n : ℕ} {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
-    {Z : Level (beforeRefresh js n) (2 ^ port) (port + suffix)}
-    (history : ShrinkVertexHistory port suffix js A Z) (N : A.Network K) (M : Z.Network K)
-    (tape : PayloadTape (guessRows port suffix js n))
+theorem width_of_tape (history : ShrinkVertexHistory port suffix js A Z)
+    (N : A.Network K) (M : Z.Network K) (tape : PayloadTape (guessRows port suffix js n))
     (matchTape : MatchesGuessTape S history N M tape)
     (R : ℕ) (bounded : ∀ e, N.width e ≤ R) :
-    ∀ e, M.width e + 1 ≤ (S.fieldFactor + 1) ^ js.length * (R + 1) := by
-  induction history generalizing R with
-  | nil =>
-    cases matchTape
-    intro e
-    simpa only [List.length_nil, pow_zero, one_mul] using Nat.add_le_add_right (bounded e) 1
-  | cons step after ih =>
-    obtain ⟨term, _, _, grid, _, tail⟩ := matchTape
-    have widths (a) : (step.outputNumbering.network term.network).width a ≤
-        (R + 1) * S.fieldFactor := by
-      change step.geometry.paddedWidth term.width (step.outputNumbering.edges.symm a) ≤ _
-      rw [show term.width = fun m => (grid.choice m).width from funext grid.width_eq]
-      exact S.paddedField_le term.order (step.inputNetwork N).width (fun arc => bounded _)
-        step.layout grid.direction grid.choice (step.outputNumbering.edges.symm a)
-    intro e
-    have h := ih _ M _ tail ((R + 1) * S.fieldFactor) widths e
-    refine h.trans ?_
-    rw [List.length_cons, pow_succ, Nat.mul_assoc]
-    apply Nat.mul_le_mul_left
-    simp only [Nat.add_mul, Nat.mul_add, Nat.one_mul, Nat.mul_one, Nat.mul_comm S.fieldFactor R]
-    omega
+    ∀ e, M.width e + 1 ≤ (S.fieldFactor + 1) ^ js.length * (R + 1) :=
+  (tape_bounds S history N M tape matchTape R bounded).1
+
+/-- Every word of a matching shrinking tape fits the bound propagated along the history. -/
+theorem guessWord_le (hist : ShrinkVertexHistory port suffix js A Z)
+    (N : A.Network K) (M : Z.Network K) (tape : PayloadTape (guessRows port suffix js n))
+    (matched : MatchesGuessTape S hist N M tape)
+    (R : ℕ) (bounded : ∀ e, N.width e ≤ R) :
+    ∀ a c, tape a c ≤ (S.fieldFactor + 1) ^ js.length * (R + 1) :=
+  (tape_bounds S hist N M tape matched R bounded).2
+
+end Tape
 
 /-- The old routes remain valid in any frame through the terminal arena. -/
 theorem routes_retained_of_frame {K : Type} (S : ShrinkGrid K) (port suffix : ℕ)

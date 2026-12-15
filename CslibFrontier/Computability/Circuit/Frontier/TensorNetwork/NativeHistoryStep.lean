@@ -155,16 +155,11 @@ theorem exists_history_step : ∃ (k k₁ k₂ C H : ℕ)
         (S.resolution + 1) * (S.resolution + 1) := by
       simpa only [finProdFinEquiv_apply_val, Nat.mul_comm, Nat.add_comm] using h
     exact (old _ ((Nat.add_lt_add_left h' shapes).trans_le shapeEnd)).trans (shape u)
-  refine ⟨z, run, owned, ready, routed, (run.bounded inputFit).2, nextShape,
+  exact ⟨z, run, owned, ready, routed, (run.bounded inputFit).2, nextShape,
     ⟨term, order, selected, ⟨grid, words⟩,
       NativeGraphAdmission.selected_supply_le step N term grid bounded,
       nextTape z.mem (fun a _ ha => old a (ha.trans_le guessCap)),
-      ?_, ws, rows, supplies, demandImage, pieceImage⟩, rs, departures, ids, old, layoutBit, accept⟩
-  intro a
-  change step.geometry.paddedWidth term.width (step.outputNumbering.edges.symm a) ≤ _
-  have eq : term.width = fun m => (grid.choice m).width := funext grid.width_eq
-  rw [eq]
-  exact S.paddedField_le term.order (step.inputNetwork N).width (fun arc => bounded _)
-    step.layout grid.direction grid.choice (step.outputNumbering.edges.symm a)
+      NativeGraphAdmission.selected_output_le step N term grid bounded,
+      ws, rows, supplies, demandImage, pieceImage⟩, rs, departures, ids, old, layoutBit, accept⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeShrinkTransition

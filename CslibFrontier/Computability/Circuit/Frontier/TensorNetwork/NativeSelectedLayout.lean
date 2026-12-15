@@ -59,6 +59,20 @@ theorem selected_supply_le {K : Type} [Field K] {S : ShrinkGrid K}
   exact S.supplyField_le term.order (step.inputNetwork N).width (fun arc => bounded _)
     a (grid.direction a) e (grid.choice a)
 
+/-- Every numbered output width, including a padded slot, satisfies the selected field bound. -/
+theorem selected_output_le {K : Type} [Field K] {S : ShrinkGrid K}
+    {n j r out R : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
+    {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B) (N : A.Network K)
+    (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
+      (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+    (grid : S.SelectedGridTerm (step.inputNetwork N) term) (bounded : ∀ e, N.width e ≤ R) :
+    ∀ a, (step.outputNumbering.network term.network).width a ≤ (R + 1) * S.fieldFactor := by
+  intro a
+  change step.geometry.paddedWidth term.width (step.outputNumbering.edges.symm a) ≤ _
+  rw [show term.width = fun m => (grid.choice m).width from funext grid.width_eq]
+  exact S.paddedField_le term.order (step.inputNetwork N).width (fun _ => bounded _)
+    step.layout grid.direction grid.choice (step.outputNumbering.edges.symm a)
+
 /-- Append the layout pass to the graph admission run on a tape representing the given child.
 The new register bank takes only the public width tape address and the number of motifs. -/
 theorem selected_layout_exec {K I : Type} [Field K] {S : ShrinkGrid K}

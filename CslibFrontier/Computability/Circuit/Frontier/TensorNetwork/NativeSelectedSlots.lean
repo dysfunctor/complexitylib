@@ -195,11 +195,8 @@ theorem accepted_exec {K I : Type} [Field K] {gridData : ShrinkGrid K} (N : A.Ne
     rw [data, ← Nat.add_assoc, tape]
     exact NativeGraphAdmission.accepted_width step N term grid idx child i _ c _ (matchesRows i)
       demand payload
-  have widths (a) (e) : Fits w (term.width a e) := by
-    apply fields.of_le
-    rw [grid.width_eq]
-    exact gridData.supplyField_le term.order (step.inputNetwork N).width (fun arc => bounded _)
-      a (grid.direction a) e (grid.choice a)
+  have widths (a) (e) : Fits w (term.width a e) :=
+    fields.of_le (NativeGraphAdmission.selected_supply_le step N term grid bounded a e)
   obtain ⟨z, done, written, frame, keep⟩ := exec step N term (Fin.natAdd k NativeLayout.result)
     calcLayout answer rows before scratch room degree widths
   exact ⟨z, done.mono (by omega), written,
