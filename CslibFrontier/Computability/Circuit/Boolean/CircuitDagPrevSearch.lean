@@ -259,6 +259,10 @@ private theorem listPrevIdx_rename {f : ℕ → ℕ} {l : List ℕ} {w u k : ℕ
   intro x hx
   rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, h x hx]
 
+private theorem listPrevIdx_of_not_mem {l : List ℕ} {w k : ℕ} (h : w ∉ l) :
+    listPrevIdx l (· == w) k = none :=
+  listPrevIdx_eq_none_of_all_false fun _ hx => beq_eq_false_iff_ne.mpr fun e => h (e ▸ hx)
+
 /-- No right-hand occurrence can change the result of a left-hand search. -/
 private theorem listPrevIdx_append_left {l r : List ℕ} {w k : ℕ} (h : w ∉ r) :
     listPrevIdx (l ++ r) (· == w) k = listPrevIdx l (· == w) (min k l.length) := by
@@ -266,8 +270,7 @@ private theorem listPrevIdx_append_left {l r : List ℕ} {w k : ℕ} (h : w ∉ 
   split
   · next hk => rw [Nat.min_eq_left hk]
   · next hk =>
-    rw [listPrevIdx_eq_none_of_all_false (l := r) (P := (· == w)) (fun x hx =>
-      beq_eq_false_iff_ne.mpr (fun e => h (e ▸ hx))), Nat.min_eq_right (by omega)]
+    rw [listPrevIdx_of_not_mem h, Nat.min_eq_right (by omega)]
 
 /-- If only the right part can read the wire, translate its local index by the
 length of the left part. This also handles a cutoff inside the left part. -/
@@ -277,9 +280,7 @@ private theorem sound_right {l r : List ℕ} {f : ℕ → ℕ} {w u off k b : �
     (hs : res.1.Sound (listPrevIdx r (· == u) (k - off))) :
     (if k ≤ off then (PrevResult.miss, b) else (res.1.shift off, res.2)).1.Sound
       (listPrevIdx (l ++ r.map f) (· == w) k) := by
-  have empty (t : ℕ) : listPrevIdx l (· == w) t = none :=
-    listPrevIdx_eq_none_of_all_false fun x hx => beq_eq_false_iff_ne.mpr (fun e => hl (e ▸ hx))
-  rw [listPrevIdx_append, hlen, listPrevIdx_rename hr, empty, empty]
+  simp only [listPrevIdx_append, hlen, listPrevIdx_rename hr, listPrevIdx_of_not_mem hl]
   split
   · rfl
   · have h := PrevResult.sound_shift off hs
@@ -339,10 +340,10 @@ theorem listPrevIdx_dagPropagateCode (count w k : ℕ) :
       4 (fun _ _ => rfl) hpos (Nat.mod_lt j (by decide : 0 < 4))
     rw [Nat.div_add_mod', List.getElem_range] at block
     rw [block]
-    have hm : j % 4 = 0 ∨ j % 4 = 1 ∨ j % 4 = 2 ∨ j % 4 = 3 := by omega
-    rcases hm with h | h | h | h <;>
-      simp only [h, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, cand] <;>
-      split_ifs <;> simp <;> omega
+    have hm := Nat.mod_lt j (by decide : 0 < 4)
+    interval_cases h : j % 4 <;>
+      simp only [List.getElem?_cons_zero, List.getElem?_cons_succ, cand, ite_eq_iff,
+        Option.some.injEq, reduceCtorEq, and_false, or_false] <;> omega
   have hit (j) : j < min k wires.length ∧ wires[j]? = some w ↔
       j < min k wires.length ∧ cand = some j :=
     and_congr_right fun hj => unique j (lt_min_iff.mp hj).2
@@ -930,21 +931,33 @@ private theorem sound_op_fallback {n w k off rem : ℕ} {c : List (Op × List �
     exact PrevResult.sound_fallback (argPrevList_sound (fun b u => hop b u (k - off)) rem os)
       hleft
 
+-- The shift fixes input wires, leaves a gap for the left gates and translates the right gates.
+private theorem shiftCodeWire_input {n off u w : ℕ} (hw : w < n) :
+    shiftCodeWire n off u = w ↔ u = w := by
+  rw [shiftCodeWire_eq_iff]
+  omega
+
+private theorem not_mem_shifted {l : List ℕ} {n off w : ℕ} (lo : n ≤ w) (hi : w < n + off) :
+    w ∉ l.map (shiftCodeWire n off) := by
+  simp [List.mem_map, shiftCodeWire_eq_iff, Nat.not_lt.mpr lo, Nat.not_le.mpr hi]
+
+private theorem shiftCodeWire_gate {n off u w : ℕ} (hw : n + off ≤ w) :
+    shiftCodeWire n off u = w ↔ u = w - off := by
+  rw [shiftCodeWire_eq_iff]
+  omega
+
 private theorem codeBounded_appendCode {n : ℕ} {c d : List (Op × List ℕ) × List ℕ}
     (hc : CodeBounded n c) (hd : CodeBounded n d) : CodeBounded n (Circuit.appendCode n c d) := by
-  constructor
-  · intro w hw
-    rw [argWires_appendCode, List.mem_append, List.mem_map] at hw
-    rw [length_appendCode]
+  have both {xs ys : List ℕ} (left : ∀ w ∈ xs, w < n + c.1.length)
+      (right : ∀ w ∈ ys, w < n + d.1.length) :
+      ∀ w ∈ xs ++ ys.map (shiftCodeWire n c.1.length), w < n + (c.1.length + d.1.length) := by
+    intro w hw
+    rw [List.mem_append, List.mem_map] at hw
     rcases hw with hw | ⟨u, hu, rfl⟩
-    · have := hc.1 w hw; omega
-    · have := hd.1 u hu; unfold shiftCodeWire; split_ifs <;> omega
-  · intro w hw
-    rw [Circuit.appendCode, List.mem_append, List.mem_map] at hw
-    rw [length_appendCode]
-    rcases hw with hw | ⟨u, hu, rfl⟩
-    · have := hc.2 w hw; omega
-    · have := hd.2 u hu; unfold shiftCodeWire; split_ifs <;> omega
+    · have := left w hw; omega
+    · have := right u hu; unfold shiftCodeWire; split <;> omega
+  rw [CodeBounded, length_appendCode, argWires_appendCode]
+  exact ⟨both hc.1 hd.1, both hc.2 hd.2⟩
 
 private theorem codeBounded_compCode {n : ℕ} {d c : List (Op × List ℕ) × List ℕ}
     (hc : CodeBounded n c) (hd : CodeBounded c.2.length d) :
@@ -970,85 +983,57 @@ private theorem codeBounded_compCode {n : ℕ} {d c : List (Op × List ℕ) × L
     rw [length_compCode]
     exact translate _ (hd.2 _ hu)
 
+-- Only nonempty subtrees occur below a nonempty balanced range.
+private theorem dagBalancedRange_closed {n lo len : ℕ}
+    {opc unit : List (Op × List ℕ) × List ℕ} {B : ℕ → List (Op × List ℕ) × List ℕ}
+    (P : List (Op × List ℕ) × List ℕ → Prop) (hlen : 0 < len)
+    (leaf : ∀ i, lo ≤ i → i < lo + len → P (B i))
+    (node : ∀ a b, P a → P b → P (Circuit.compCode n opc (Circuit.appendCode n a b))) :
+    P (dagBalancedRange n opc unit B lo len) := by
+  rw [dagBalancedRange, balancedCode_eq_balancedFold]
+  refine List.balancedFold_induction
+    (p := fun l c => l ≠ [] → (∀ a ∈ l, P a) → P c)
+    (fun h => (h rfl).elim) (fun a _ h => h a (.head _)) ?_ _ ?_ ?_
+  · intro l r a b hl hr ha hb _ h
+    exact node a b (ha hl fun x hx => h x (List.mem_append_left r hx))
+      (hb hr fun x hx => h x (List.mem_append_right l hx))
+  · simp [hlen.ne']
+  · simpa only [List.forall_mem_map, List.mem_range'_1, and_imp] using leaf
+
 private theorem codeBounded_dagBalancedRange {n : ℕ} {opc unit : List (Op × List ℕ) × List ℕ}
     {B : ℕ → List (Op × List ℕ) × List ℕ} (hOp : CodeBounded (opc.2.length + opc.2.length) opc) :
     ∀ len, 0 < len → ∀ lo,
       (∀ t, lo ≤ t → t < lo + len → CodeBounded n (B t) ∧ (B t).2.length = opc.2.length) →
       CodeBounded n (dagBalancedRange n opc unit B lo len) ∧
         (dagBalancedRange n opc unit B lo len).2.length = opc.2.length := by
-  intro len
-  induction len using Nat.strong_induction_on with
-  | _ len ih =>
-    intro hlen lo hB
-    by_cases h1 : len = 1
-    · subst h1
-      rw [dagBalancedRange_one]
-      exact hB lo le_rfl (by omega)
-    · have hge2 : 2 ≤ len := by omega
-      have hL := ih (len / 2) (by omega) (by omega) lo
-        (fun t h1 h2 => hB t h1 (by omega))
-      have hR := ih (len - len / 2) (by omega) (by omega) (lo + len / 2)
-        (fun t h1 h2 => hB t (by omega) (by omega))
-      rw [dagBalancedRange_split n opc unit B hge2]
-      have hApp : CodeBounded n (Circuit.appendCode n (dagBalancedRange n opc unit B lo (len / 2))
-          (dagBalancedRange n opc unit B (lo + len / 2) (len - len / 2))) :=
-        codeBounded_appendCode hL.1 hR.1
-      have hAppLen : (Circuit.appendCode n (dagBalancedRange n opc unit B lo (len / 2))
-          (dagBalancedRange n opc unit B (lo + len / 2) (len - len / 2))).2.length =
-          opc.2.length + opc.2.length := by
-        rw [length_appendCode_outputs, hL.2, hR.2]
-      refine ⟨codeBounded_compCode hApp (hAppLen.symm ▸ hOp), ?_⟩
-      simp [Circuit.compCode]
+  intro len hlen lo hB
+  refine dagBalancedRange_closed (fun c => CodeBounded n c ∧ c.2.length = opc.2.length)
+    hlen hB ?_
+  rintro a b ⟨ha, la⟩ ⟨hb, lb⟩
+  have length : (Circuit.appendCode n a b).2.length = opc.2.length + opc.2.length := by
+    rw [length_appendCode_outputs, la, lb]
+  exact ⟨codeBounded_compCode (codeBounded_appendCode ha hb) (length.symm ▸ hOp),
+    List.length_map _⟩
 
 private theorem dagBalancedRange_not_mem {n w : ℕ} {opc unit : List (Op × List ℕ) × List ℕ}
     {B : ℕ → List (Op × List ℕ) × List ℕ} (hwn : w < n) :
     ∀ len, 0 < len → ∀ lo,
       (∀ t, lo ≤ t → t < lo + len → w ∉ (B t).2 ∧ w ∉ argWires (B t)) →
-      w ∉ argWires (dagBalancedRange n opc unit B lo len) ∧
-        w ∉ (dagBalancedRange n opc unit B lo len).2 := by
-  intro len
-  induction len using Nat.strong_induction_on with
-  | _ len ih =>
-    intro hlen lo hB
-    by_cases h1 : len = 1
-    · subst h1
-      rw [dagBalancedRange_one]
-      exact ⟨(hB lo le_rfl (by omega)).2, (hB lo le_rfl (by omega)).1⟩
-    · have hge2 : 2 ≤ len := by omega
-      have hL := ih (len / 2) (by omega) (by omega) lo (fun t h1 h2 => hB t h1 (by omega))
-      have hR := ih (len - len / 2) (by omega) (by omega) (lo + len / 2)
-        (fun t h1 h2 => hB t (by omega) (by omega))
-      set L := dagBalancedRange n opc unit B lo (len / 2)
-      set R := dagBalancedRange n opc unit B (lo + len / 2) (len - len / 2)
-      have hAppOut : w ∉ (Circuit.appendCode n L R).2 := by
-        rw [Circuit.appendCode, List.mem_append, List.mem_map]
-        rintro (h | ⟨u, hu, heq⟩)
-        · exact hL.2 h
-        · rw [shiftCodeWire_eq_iff] at heq
-          rcases heq with ⟨_, rfl⟩ | ⟨_, _, _⟩
-          · exact hR.2 hu
-          · omega
-      have hCompW : ∀ u, compCodeWire n (Circuit.appendCode n L R) u ≠ w := by
-        intro u heq
-        unfold compCodeWire at heq
-        split_ifs at heq with hu
-        · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hu, Option.getD_some] at heq
-          exact hAppOut (heq ▸ List.getElem_mem hu)
-        · omega
-      rw [dagBalancedRange_split n opc unit B hge2]
-      constructor
-      · rw [argWires_compCode, argWires_appendCode, List.mem_append, List.mem_append,
-          List.mem_map, List.mem_map]
-        rintro ((h | ⟨u, hu, heq⟩) | ⟨u, _, heq⟩)
-        · exact hL.1 h
-        · rw [shiftCodeWire_eq_iff] at heq
-          rcases heq with ⟨_, rfl⟩ | ⟨_, _, _⟩
-          · exact hR.1 hu
-          · omega
-        · exact hCompW u heq
-      · simp only [Circuit.compCode, List.mem_map]
-        rintro ⟨u, _, heq⟩
-        exact hCompW u heq
+      w ∉ (dagBalancedRange n opc unit B lo len).2 ∧
+        w ∉ argWires (dagBalancedRange n opc unit B lo len) := by
+  intro len hlen lo hB
+  refine dagBalancedRange_closed (fun c => w ∉ c.2 ∧ w ∉ argWires c) hlen hB ?_
+  intro a b ha hb
+  have shifted {l : List ℕ} (h : w ∉ l) : w ∉ l.map (shiftCodeWire n a.1.length) := by
+    simpa [List.mem_map, shiftCodeWire_input hwn] using h
+  have hout : w ∉ (Circuit.appendCode n a b).2 := List.not_mem_append ha.1 (shifted hb.1)
+  have mapped (l : List ℕ) : w ∉ l.map (compCodeWire n (Circuit.appendCode n a b)) := by
+    intro hw
+    obtain ⟨u, _, he⟩ := List.mem_map.mp hw
+    rw [compCodeWire_eq_iff_of_lt (hwn.trans_le (Nat.le_add_right ..))] at he
+    exact hout (List.mem_of_getElem? he.2)
+  rw [argWires_compCode, argWires_appendCode]
+  exact ⟨mapped _, List.not_mem_append (List.not_mem_append ha.2 (shifted hb.2)) (mapped _)⟩
 
 /-- Step-budgeted previous argument slot search over an interval `[lo, lo + len)` of a
 `balanced` node. -/
@@ -1163,9 +1148,9 @@ theorem dagBalArgPrev_sound (n : ℕ) (fam : F) (opc unit : List (Op × List ℕ
         have hlPos : 0 < len / 2 := by omega
         have hrPos : 0 < len - len / 2 := by omega
         have hhalves := dag_halves_le hge2 hpow
-        have hLB := codeBounded_dagBalancedRange hOpB (len / 2) hlPos lo
+        have ⟨hLB, _⟩ := codeBounded_dagBalancedRange hOpB (len / 2) hlPos lo
           (B := DagCodeFamily.member fam) (unit := unit) (n := n) (fun t _ _ => hfamB t (by omega))
-        have hRB := codeBounded_dagBalancedRange hOpB (len - len / 2) hrPos (lo + len / 2)
+        have ⟨hRB, _⟩ := codeBounded_dagBalancedRange hOpB (len - len / 2) hrPos (lo + len / 2)
           (B := DagCodeFamily.member fam) (unit := unit) (n := n) (fun t _ _ => hfamB t (by omega))
         have hLout := dagBalOut_eq n fam opc unit hopOut balFuel lo (len / 2) hlPos hhalves.1
         have hRout := dagBalOut_eq n fam opc unit hopOut balFuel (lo + len / 2) (len - len / 2)
@@ -1183,7 +1168,7 @@ theorem dagBalArgPrev_sound (n : ℕ) (fam : F) (opc unit : List (Op × List ℕ
         set L := dagBalancedRange n opc unit (DagCodeFamily.member fam) lo (len / 2)
         set R := dagBalancedRange n opc unit (DagCodeFamily.member fam)
           (lo + len / 2) (len - len / 2)
-        have hAppB : CodeBounded n (Circuit.appendCode n L R) := codeBounded_appendCode hLB.1 hRB.1
+        have hAppB : CodeBounded n (Circuit.appendCode n L R) := codeBounded_appendCode hLB hRB
         have hAppLen : (argWires (Circuit.appendCode n L R)).length =
             (argWires L).length + (argWires R).length := by
           rw [argWires_appendCode, List.length_append, List.length_map]
@@ -1207,19 +1192,17 @@ theorem dagBalArgPrev_sound (n : ℕ) (fam : F) (opc unit : List (Op × List ℕ
           refine sound_op_fallback (c := Circuit.appendCode n L R) hAppLen hw hopPrev ?_ ?_
           · intro u
             have hleft : L.2[u]? ≠ some w :=
-              fun he => h2.not_gt (hLB.1.2 w (List.mem_of_getElem? he))
+              fun he => h2.not_gt (hLB.2 w (List.mem_of_getElem? he))
             rw [appendCode_output_iff]
             simp only [map_shiftCodeWire_eq_some]
             simp [hRout, hleft, h2,
               show ¬ w < n by omega]
           · intro b
             rw [argWires_appendCode]
-            refine sound_right (u := w - L.1.length) rfl (fun h => h2.not_gt (hLB.1.1 w h)) ?_ ?_
-            · intro u _
-              rw [shiftCodeWire_eq_iff]
-              omega
-            · rw [← listPrevIdx_min]
-              exact ihR b _ _ (fun h => by omega)
+            refine sound_right rfl (fun h => h2.not_gt (hLB.1 w h))
+              (fun _ _ => shiftCodeWire_gate h2) ?_
+            rw [← listPrevIdx_min]
+            exact ihR b _ _ (fun h => by omega)
         rw [ite_eq_right h2]
         -- A gate of the left half cannot occur in the shifted right half.
         by_cases h3 : n ≤ w
@@ -1230,12 +1213,8 @@ theorem dagBalArgPrev_sound (n : ℕ) (fam : F) (opc unit : List (Op × List ℕ
             simp only [map_shiftCodeWire_eq_some]
             simp [hLout, h2, not_lt.mpr h3]
           · intro b
-            rw [argWires_appendCode, listPrevIdx_append_left]
-            · exact ihL b w _ (fun h => by omega)
-            · rintro h
-              obtain ⟨u, _, he⟩ := List.mem_map.mp h
-              rw [shiftCodeWire_eq_iff] at he
-              omega
+            rw [argWires_appendCode, listPrevIdx_append_left (not_mem_shifted h3 (lt_of_not_ge h2))]
+            exact ihL b w _ (fun h => by omega)
         rw [ite_eq_right h3]
         -- Shared inputs can occur on both sides. Check the support before recursing.
         have hwn : w < n := lt_of_not_ge h3
@@ -1251,13 +1230,11 @@ theorem dagBalArgPrev_sound (n : ℕ) (fam : F) (opc unit : List (Op × List ℕ
             by_cases hk : k ≤ (argWires L).length
             · rw [ite_eq_left hk, ite_eq_left hk]
               exact ihL b w k hts
-            · rw [ite_eq_right hk, ite_eq_right hk, listPrevIdx_rename (u := w)]
-              · have hR := ihR b w (min (argWires R).length (k - (argWires L).length)) hts
-                rw [listPrevIdx_min] at hR
-                exact PrevResult.sound_fallback hR (fun b' => ihL b' w (argWires L).length hts)
-              · intro u _
-                rw [shiftCodeWire_eq_iff]
-                omega
+            · rw [ite_eq_right hk, ite_eq_right hk,
+                listPrevIdx_rename (fun _ _ => shiftCodeWire_input hwn)]
+              have hR := ihR b w (min (argWires R).length (k - (argWires L).length)) hts
+              rw [listPrevIdx_min] at hR
+              exact PrevResult.sound_fallback hR (fun b' => ihL b' w (argWires L).length hts)
         · simp only [Bool.eq_false_iff.mpr hany, Bool.not_false, ↓reduceIte]
           have hnoMem (t) (ht : lo ≤ t) (hl : t < lo + len) :
               w ∉ (DagCodeFamily.member fam t).2 ∧ w ∉ argWires (DagCodeFamily.member fam t) := by
@@ -1265,11 +1242,10 @@ theorem dagBalArgPrev_sound (n : ℕ) (fam : F) (opc unit : List (Op × List ℕ
             exact fun h => hany (List.any_eq_true.mpr
               ⟨t, hts hwn t (by omega) h, decide_eq_true ⟨ht, hl⟩⟩)
           have hnot := (dagBalancedRange_not_mem (opc := opc) (unit := unit) hwn len hlen lo
-            hnoMem).1
+            hnoMem).2
           rw [dagBalancedRange_split n opc unit (DagCodeFamily.member fam) hge2,
             argWires_compCode] at hnot
-          exact listPrevIdx_eq_none_of_all_false fun x hx =>
-            beq_eq_false_iff_ne.mpr fun e => hnot (e ▸ hx)
+          exact listPrevIdx_of_not_mem hnot
 
 /-- Step-budgeted search for the largest argument slot `< k` of node `i` reading wire `w`. -/
 def argPrevDesc (D : Dag WireExpr SubstExpr F) (K : DagCache) (AG : List Bool)
@@ -1441,29 +1417,19 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
           have hsc : K.size c = (D.code c).1.length := (hK c).1
           simp only [DagNode.eval, argWires_appendCode, hAc, hsc]
           by_cases h1 : n ≤ w ∧ w < n + (D.code c).1.length
-          · rw [ite_eq_left h1, listPrevIdx_append_left]
-            · exact ih rem c hc w _
-            · rintro hw
-              obtain ⟨u, _, hu⟩ := List.mem_map.mp hw
-              rw [shiftCodeWire_eq_iff] at hu
-              omega
+          · rw [ite_eq_left h1, listPrevIdx_append_left (not_mem_shifted h1.1 h1.2)]
+            exact ih rem c hc w _
           rw [ite_eq_right h1]
           by_cases h2 : n + (D.code c).1.length ≤ w
           · rw [ite_eq_left h2]
-            refine sound_right rfl (fun hw => ?_) ?_ (ih rem d hd _ _)
-            · exact (Nat.not_lt.mpr h2) (hBc.1 w hw)
-            · intro u _
-              rw [shiftCodeWire_eq_iff]
-              omega
+            exact sound_right rfl (fun hw => h2.not_gt (hBc.1 w hw))
+              (fun _ _ => shiftCodeWire_gate h2) (ih rem d hd _ _)
           rw [ite_eq_right h2, listPrevIdx_append]
           split
           · exact ih rem c hc w k
           · refine PrevResult.sound_fallback ?_ (fun r => ih r c hc w _)
-            rw [listPrevIdx_rename (u := w)]
-            · exact ih rem d hd w _
-            · intro u _
-              rw [shiftCodeWire_eq_iff]
-              omega
+            rw [listPrevIdx_rename (fun _ _ => shiftCodeWire_input (show w < n by omega))]
+            exact ih rem d hd w _
         | parallel n p a b =>
           have ha := hlt a (by simp [DagNode.children])
           have hb := hlt b (by simp [DagNode.children])
@@ -1594,9 +1560,7 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
               · rw [listPrevIdx_rename
                     (u := w - dagPrefix (·.1.length) (DagCodeFamily.member fam) t)]
                 · exact PrevResult.sound_ofOption _
-                · intro u _
-                  rw [shiftCodeWire_eq_iff]
-                  omega
+                · exact fun _ _ => shiftCodeWire_gate (by omega)
             · rw [ite_eq_right hg]
               exact listPrevIdx_empty_blocks fun s hs x hx =>
                 beq_eq_false_iff_ne.mpr fun hit => hg (locate s hs x hx hit).1
@@ -1604,19 +1568,14 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
             have hcover : ∀ s < m, s ∉ DagCodeFamilyPrev.inputMembers fam n m w →
                 ∀ x ∈ B s, (x == w) = false := by
               intro s hs hnot x hx
-              rw [List.mem_map] at hx; obtain ⟨u, hu, rfl⟩ := hx
-              rw [beq_eq_false_iff_ne]
-              intro hsh
-              rw [shiftCodeWire_eq_iff] at hsh
-              rcases hsh with ⟨hun, rfl⟩ | ⟨_, _, _⟩
-              · exact hnot (DagCodeFamilyPrev.mem_inputMembers fam n m u s hun hs (Or.inr hu))
-              · omega
+              obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hx
+              rw [beq_eq_false_iff_ne, ne_eq, shiftCodeWire_input (lt_of_not_ge hwn)]
+              rintro rfl
+              exact hnot (DagCodeFamilyPrev.mem_inputMembers fam n m u s (lt_of_not_ge hwn) hs
+                (Or.inr hu))
             have localHit (t lim) : listPrevIdx (B t) (· == w) lim =
-                listPrevIdx (argWires (DagCodeFamily.member fam t)) (· == w) lim := by
-              apply listPrevIdx_rename
-              intro u _
-              rw [shiftCodeWire_eq_iff]
-              omega
+                listPrevIdx (argWires (DagCodeFamily.member fam t)) (· == w) lim :=
+              listPrevIdx_rename fun _ _ => shiftCodeWire_input (lt_of_not_ge hwn)
             rw [listPrevIdx_flatMap_range_var B m (· == w) k _ hcover]
             simp only [hprefLen, hBlen, localHit]
             exact PrevResult.sound_ofOption _
