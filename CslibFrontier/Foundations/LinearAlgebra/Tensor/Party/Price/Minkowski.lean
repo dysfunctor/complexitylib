@@ -83,12 +83,11 @@ include hadd in
 /-- Common translation preserves a Minkowski-subadditive spectral diagonal price. -/
 theorem delta_image_add_singleton {A : Finset E} (hA : A.Nonempty) (v : E) :
     S.delta ((A + {v}).image e) = S.delta (A.image e) := by
-  have hsingle (x : E) : S.delta (({x} : Finset E).image e) = 0 := by
-    rw [image_singleton, ← insert_eq_of_mem (mem_singleton_self (e x)), S.delta_pair, dist_self]
-  refine le_antisymm (by simpa only [hsingle, add_zero] using hadd hA (singleton_nonempty v)) ?_
-  have h := hadd (hA.add (singleton_nonempty v)) (singleton_nonempty (-v))
-  simpa only [add_assoc, singleton_add_singleton, add_neg_cancel, singleton_zero, add_zero, hsingle]
-    using h
+  refine le_antisymm ?_ ?_
+  · simpa only [image_singleton, S.delta_singleton, add_zero] using hadd hA (singleton_nonempty v)
+  · simpa only [add_assoc, singleton_add_singleton, add_neg_cancel, singleton_zero, add_zero,
+      image_singleton, S.delta_singleton] using
+      hadd (hA.add (singleton_nonempty v)) (singleton_nonempty (-v))
 
 include hadd in
 /-- Adding a segment with one endpoint at the origin increases the diagonal rate by its

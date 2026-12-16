@@ -59,13 +59,6 @@ theorem meanWidth_le_of_polytopeSupport_le {A B : Finset E} (hA : A.Nonempty)
   exact mul_le_mul_of_nonneg_left (integral_mono (integrable_support hA) (integrable_support hB) h)
     (sqrt_nonneg _)
 
-private theorem triangleSum_nonempty {ι : Type*} (F : Finset ι) (a b c : ι → E) :
-    (∑ i ∈ F, ({a i, b i, c i} : Finset E)).Nonempty := by
-  classical
-  induction F using Finset.induction_on with
-  | empty => exact ⟨0, by simp [← singleton_zero]⟩
-  | insert i F hi ih => rw [sum_insert hi]; exact (insert_nonempty ..).add ih
-
 private theorem polytopeSupport_sum_triangles {ι : Type*} (F : Finset ι) (a b c : ι → E) (g : E) :
     polytopeSupport (triangleSum_nonempty F a b c) g =
       ∑ i ∈ F, max ⟪a i, g⟫ (max ⟪b i, g⟫ ⟪c i, g⟫) := by
@@ -82,9 +75,7 @@ private theorem meanWidth_sum_triangles {ι : Type*} (F : Finset ι) (a b c : ι
       ∑ i ∈ F, (dist (a i) (b i) + dist (b i) (c i) + dist (c i) (a i)) / 2 := by
   classical
   induction F using Finset.induction_on with
-  | empty =>
-    have hzero := meanWidth_triple (0 : E) 0 0
-    simpa [← singleton_zero] using hzero
+  | empty => rw [sum_empty, sum_empty, ← singleton_zero, meanWidth_singleton]
   | insert i F hi ih =>
     rw [sum_insert hi, sum_insert hi, meanWidth_add (insert_nonempty ..)
       (triangleSum_nonempty F a b c), meanWidth_triple, ih]
@@ -163,10 +154,12 @@ theorem abs_sub_le_of_uniform_polytopeSupport (e : E → Y) (he : Isometry e)
     rw [S.delta_image_add_sum_triangles e he hadd univ (fun i => -w i) w w hV, hw] at hp
     rw [meanWidth_add hV hQ, hw] at hm
     exact ⟨hp, hm⟩
-  have hab := hpad hA hB fun g hg => by linarith [(abs_le.mp (h g hg)).2]
-  have hba := hpad hB hA fun g hg => by linarith [(abs_le.mp (h g hg)).1]
-  constructor <;> apply abs_le.mpr <;> constructor <;> linarith [hab.1, hab.2, hba.1, hba.2]
+  have hab := hpad hA hB fun g hg => sub_le_iff_le_add'.mp (abs_sub_le_iff.mp (h g hg)).1
+  have hba := hpad hB hA fun g hg => sub_le_iff_le_add'.mp (abs_sub_le_iff.mp (h g hg)).2
+  simp only [abs_sub_le_iff, sub_le_iff_le_add']
+  exact ⟨⟨hab.1, hba.1⟩, hab.2, hba.2⟩
 
+open Filter Topology in
 /-- For a finite polytope on a homogeneous convex spectral flat, uniform approximation of its
 support by signed linear combinations of triangle supports identifies its diagonal rate. -/
 theorem delta_eq_meanWidth_of_triangle_approximation (e : E → Y) (he : Isometry e)
@@ -208,25 +201,19 @@ theorem delta_eq_meanWidth_of_triangle_approximation (e : E → Y) (he : Isometr
     have hpadd (s) {U : Finset E} (hU : U.Nonempty) : S.delta ((U + P s).image e) =
         S.delta (U.image e) + meanWidth (P s) :=
       S.delta_image_add_sum_triangles e he hadd univ _ _ _ hU
-    have hzero : S.delta {e 0} = 0 := by
-      rw [← insert_eq_of_mem (mem_singleton_self (e 0)), S.delta_pair, dist_self]
     have hpp := hpadd pos (singleton_nonempty (0 : E))
-    rw [singleton_zero, zero_add] at hpp
-    rw [show (0 : Finset E).image e = {e 0} from image_singleton .., hzero, zero_add] at hpp
+    rw [singleton_zero, zero_add, show (0 : Finset E).image e = {e 0} from image_singleton ..,
+      S.delta_singleton, zero_add] at hpp
     rw [hpadd neg hV, hpp] at hp
-    rw [meanWidth_add hV (hn neg)] at hw
-    apply abs_le.mpr
-    obtain ⟨hp₁, hp₂⟩ := abs_le.mp hp
-    obtain ⟨hw₁, hw₂⟩ := abs_le.mp hw
-    constructor <;> linarith
-  by_contra hne
-  let d := |S.delta (V.image e) - meanWidth V|
-  have hd : 0 < d := abs_pos.mpr (sub_ne_zero.mpr hne)
-  have hk : 0 < 4 * (k : ℝ) + 1 := by positivity
-  have hh := hbound (d / (4 * k + 1)) (div_pos hd hk)
-  change d ≤ _ at hh
-  rw [← mul_div_assoc, le_div_iff₀ hk] at hh
-  nlinarith
+    rw [meanWidth_add hV (hn neg), abs_sub_comm] at hw
+    have bound := (abs_sub_le _ _ _).trans (add_le_add hp hw)
+    rw [add_sub_add_right_eq_sub] at bound
+    exact bound.trans_eq (by ring)
+  have lim : Tendsto (fun ε : ℝ => 4 * k * ε) (𝓝[>] 0) (𝓝 0) := by
+    have h : Tendsto id (𝓝[>] (0 : ℝ)) (𝓝 0) := tendsto_id.mono_left nhdsWithin_le_nhds
+    simpa using h.const_mul (4 * (k : ℝ))
+  exact sub_eq_zero.mp (abs_nonpos_iff.mp (ge_of_tendsto lim
+    (eventually_mem_nhdsWithin.mono hbound)))
 
 /-- The diagonal rate on every finite polytope in a homogeneous convex Euclidean flat is
 its normalized Gaussian mean width. The cone placement preserves coordinate midpoints

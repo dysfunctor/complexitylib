@@ -182,6 +182,10 @@ theorem delta_image_insert_le [Infinite K] [Finite I] (z : I → Y) (R A : Finse
   rw [Nat.succ_mul C]
   exact Nat.add_le_add (Nat.mul_le_mul_left C (Nat.sub_le q 1)) hq
 
+/-- A diagonal supported at a single site has zero price. -/
+theorem delta_singleton (x : Y) : S.delta {x} = 0 := by
+  simpa using S.delta_pair x x
+
 /-- Adding a site costs at most its incremental diagonal price on any nonempty subset. -/
 theorem delta_insert_le [Infinite K] {R A : Finset Y} (hR : R.Nonempty) (hRA : R ⊆ A) (j : Y) :
     S.delta (insert j A) - S.delta A ≤ S.delta (insert j R) - S.delta R := by

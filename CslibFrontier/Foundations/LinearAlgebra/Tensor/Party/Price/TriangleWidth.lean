@@ -107,6 +107,16 @@ theorem meanWidth_triple (a b c : EuclideanSpace ℝ (Fin k)) :
   simp only [dist_eq_norm']
   linarith
 
+/-- The mean width of one point is zero. -/
+theorem meanWidth_singleton (x : EuclideanSpace ℝ (Fin k)) : meanWidth {x} = 0 := by
+  simpa using meanWidth_triple x x x
+
+/-- A finite Minkowski sum of triangles, including the empty sum, is nonempty. -/
+theorem triangleSum_nonempty {ι : Type*} (F : Finset ι) (a b c : ι → EuclideanSpace ℝ (Fin k)) :
+    (∑ i ∈ F, ({a i, b i, c i} : Finset (EuclideanSpace ℝ (Fin k)))).Nonempty :=
+  sum_induction _ _ (fun _ _ => Finset.Nonempty.add) (singleton_nonempty 0)
+    fun _ _ => insert_nonempty ..
+
 end Cslib.DiagonalRate
 
 namespace Cslib.PartyTensor.SpectralSpace
@@ -127,23 +137,13 @@ theorem delta_image_add_sum_triangles (S : SpectralSpace K Y) {k : ℕ}
     S.delta ((A + ∑ i ∈ F, {a i, b i, c i}).image e) =
       S.delta (A.image e) + meanWidth (∑ i ∈ F, {a i, b i, c i}) := by
   classical
-  let T (i : ι) : Finset (EuclideanSpace ℝ (Fin k)) := {a i, b i, c i}
-  have hT (i : ι) : (T i).Nonempty := insert_nonempty ..
-  have hn (U : Finset ι) : (∑ i ∈ U, T i).Nonempty := by
-    induction U using Finset.induction_on with
-    | empty => exact ⟨0, by simp [← singleton_zero]⟩
-    | insert i U hi ih => rw [sum_insert hi]; exact (hT i).add ih
-  change S.delta ((A + ∑ i ∈ F, T i).image e) = S.delta (A.image e) + meanWidth (∑ i ∈ F, T i)
   induction F using Finset.induction_on with
-  | empty =>
-    have hzero : meanWidth (0 : Finset (EuclideanSpace ℝ (Fin k))) = 0 := by
-      change meanWidth {0} = 0
-      simpa using meanWidth_triple (0 : EuclideanSpace ℝ (Fin k)) 0 0
-    simp only [sum_empty, add_zero, hzero]
+  | empty => rw [sum_empty, add_zero, ← singleton_zero, meanWidth_singleton, add_zero]
   | insert i F hi ih =>
-    rw [sum_insert hi, add_comm (T i), ← add_assoc, S.delta_image_add_triple e hadd he
-      (hA.add (hn F)) (a i) (b i) (c i), ih, meanWidth_add (hn F) (hT i)]
-    simp only [T, meanWidth_triple, add_assoc]
+    have hF := triangleSum_nonempty F a b c
+    rw [sum_insert hi, add_comm ({a i, b i, c i} : Finset _), ← add_assoc,
+      S.delta_image_add_triple e hadd he (hA.add hF), ih,
+      meanWidth_add hF (insert_nonempty ..), meanWidth_triple, add_assoc]
 
 /-- On a convex isometric patch, adjoining any finite subset of the convex hull preserves
 the price of the original finite configuration. -/
@@ -194,10 +194,8 @@ theorem delta_eq_meanWidth_of_triangle_hull (S : SpectralSpace K Y) {k : ℕ}
   have htri := S.delta_image_add_triple e hadd he
     (singleton_nonempty (0 : EuclideanSpace ℝ (Fin k))) a b c
   have hw : S.delta (T.image e) = meanWidth T := by
-    have hz : S.delta {e 0} = 0 := by
-      rw [← insert_eq_of_mem (mem_singleton_self (e 0)), S.delta_pair, dist_self]
     rw [show ({0} : Finset (EuclideanSpace ℝ (Fin k))) + {a, b, c} = {a, b, c} from zero_add _,
-      image_singleton, hz, zero_add] at htri
+      image_singleton, S.delta_singleton, zero_add] at htri
     exact htri.trans (meanWidth_triple a b c).symm
   have hprice : S.delta (V.image e) = S.delta (T.image e) :=
     le_antisymm (S.delta_image_le_of_subset_convexHull e he hT (by simpa [T] using hVT))
