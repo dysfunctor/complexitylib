@@ -901,7 +901,7 @@ theorem orbitCompactHead_and_seedBits_eq_of_width_eq
         ((paths j₀).compileQuantities v eD N₂ Wd x₀).1 hSkel
       dsimp only
       rw [hQ, hResL]
-      simp only [VertexIteration.appendDepartureWidths,
+      simp only [VertexIteration.appendDepartureWidths, VertexIteration.emitDepartureArcs,
         emitDepartureArc_eq_of_width_eq v eD (paths j₀) hW]
     · rw [dite_eq_right h, dite_eq_right h]
   · intro b l
