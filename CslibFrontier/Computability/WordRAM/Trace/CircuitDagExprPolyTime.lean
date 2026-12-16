@@ -114,13 +114,6 @@ private def dagSegStep (S : ℕ → ℕ) (x : ℕ) (lh : ℕ × ℕ) : ℕ × �
   else if S ((lh.1 + lh.2) / 2 + 1) ≤ x then ((lh.1 + lh.2) / 2 + 1, lh.2)
   else (lh.1, (lh.1 + lh.2) / 2)
 
-private theorem dagSegStep_fixed (S : ℕ → ℕ) (x : ℕ) {lo hi : ℕ} (h : hi ≤ lo) :
-    ∀ fuel, ((dagSegStep S x)^[fuel] (lo, hi)).1 = lo
-  | 0 => rfl
-  | fuel + 1 => by
-    rw [Function.iterate_succ_apply, dagSegStep, ite_eq_left h]
-    exact dagSegStep_fixed S x h fuel
-
 private theorem lowerBound_eq_iterate (S : ℕ → ℕ) (x : ℕ) :
     ∀ fuel lo hi, hi < lo + 2 ^ fuel →
       lowerBound (fun j => decide (S (j + 1) ≤ x)) lo hi =
@@ -133,13 +126,12 @@ private theorem lowerBound_eq_iterate (S : ℕ → ℕ) (x : ℕ) :
     rw [pow_succ] at h
     rw [lowerBound]
     by_cases hle : hi ≤ lo
-    · rw [dite_eq_right (not_lt.mpr hle), dagSegStep_fixed S x hle]
+    · have fixed : dagSegStep S x (lo, hi) = (lo, hi) := ite_eq_left hle
+      rw [dite_eq_right (not_lt.mpr hle), Function.iterate_fixed fixed]
     rw [dite_eq_left (lt_of_not_ge hle), Function.iterate_succ_apply,
       dagSegStep, ite_eq_right hle]
     simp only [decide_eq_true_eq]
-    split
-    · exact lowerBound_eq_iterate S x fuel _ _ (by omega)
-    · exact lowerBound_eq_iterate S x fuel _ _ (by omega)
+    split <;> exact lowerBound_eq_iterate S x fuel _ _ (by omega)
 
 /-- `dagLocate` in polynomial time for any binary polynomial-time prefix-sum function `S`. -/
 theorem dagLocate_polyTime {π : Type} {encP : π ↪ List Bool}
@@ -152,21 +144,12 @@ theorem dagLocate_polyTime {π : Type} {encP : π ↪ List Bool}
   have hstep : ComputableInPolyTime
       (fun q : (π × ℕ) × (ℕ × ℕ) => dagSegStep (S q.1.1) q.1.2 q.2)
       (encProd (encProd encP encNat) (encProd encNat encNat)) (encProd encNat encNat) := by
-    have hparP := (fst (encProd encP encNat) (encProd encNat encNat)).fst'
-    have hxP := (fst (encProd encP encNat) (encProd encNat encNat)).snd'
-    have hlo := (snd (encProd encP encNat) (encProd encNat encNat)).fst'
-    have hhi := (snd (encProd encP encNat) (encProd encNat encNat)).snd'
-    have hmid : ComputableInPolyTime (fun q : (π × ℕ) × (ℕ × ℕ) => (q.2.1 + q.2.2) / 2)
-        (encProd (encProd encP encNat) (encProd encNat encNat)) encNat :=
-      binary_div' (binary_add' hlo hhi) (const 2)
-    have hSmid : ComputableInPolyTime
-        (fun q : (π × ℕ) × (ℕ × ℕ) => S q.1.1 ((q.2.1 + q.2.2) / 2 + 1))
-        (encProd (encProd encP encNat) (encProd encNat encNat)) encNat :=
-      hS.comp (hparP.prod (binary_add' hmid (const 1)))
-    have hcond1 := binary_le' hhi hlo
-    have hcond2 := binary_le' hSmid hxP
-    exact ite_decide hcond1 (snd (encProd encP encNat) (encProd encNat encNat))
-      (ite_decide hcond2 ((binary_add' hmid (const 1)).prod hhi) (hlo.prod hmid))
+    poly_fields ⟨⟨hparP, hxP⟩, hlo, hhi⟩ from encProd (encProd encP encNat) (encProd encNat encNat)
+    have hmid := binary_div' (binary_add' hlo hhi) (const 2)
+    have hnext := binary_add' hmid (const 1)
+    have hprobe := hS.comp (hparP.prod hnext)
+    exact ite_decide (binary_le' hhi hlo) (hlo.prod hhi)
+      (ite_decide (binary_le' hprobe hxP) (hnext.prod hhi) (hlo.prod hmid))
   have hfuel : ComputableInPolyTime (fun a => Nat.log 2 (k a) + 1) encIn encUnary :=
     unary_add' (binary_log_two.comp hk) (const 1)
   have hinit : ComputableInPolyTime (fun a => (0, k a - 1)) encIn (encProd encNat encNat) :=
@@ -222,8 +205,8 @@ theorem foldlChoice_polyTime {l : γ → List α} {init : γ → α} {step : α 
     (fun _ => Or.inl rfl)
     (fun _ _ acc v hpre hacc => by
       rcases hchoice acc v with h | h
-      · rw [h]; exact hacc
-      · rw [h]; exact Or.inr (hpre.subset (by simp)))
+      · exact h.symm ▸ hacc
+      · exact Or.inr (h.symm ▸ hpre.subset (by simp)))
     (hinit.polyBounded_length.add hl.polyBounded_length)
     (fun _ _ acc _ h => by
       rcases h with rfl | hmem
@@ -764,13 +747,12 @@ theorem sub_right {α : Type} {toks l₁ l₂ : List α} {t : α} {pos : ℕ}
     List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
 
 theorem iterate_fixed {α : Type*} (f : α → α) {x : α} (hf : f x = x) :
-    ∀ k, f^[k] x = x
-  | 0 => rfl
-  | k + 1 => by rw [Function.iterate_succ_apply, hf]; exact iterate_fixed f hf k
+    ∀ k, f^[k] x = x :=
+  Function.iterate_fixed hf
 
 theorem iterate_add_of_fixed {α : Type*} (f : α → α) {x y : α} {k n : ℕ}
     (hk : f^[k] x = y) (hy : f y = y) (hle : k ≤ n) : f^[n] x = y := by
-  rw [show n = (n - k) + k by omega, Function.iterate_add_apply, hk]
+  rw [← Nat.sub_add_cancel hle, Function.iterate_add_apply, hk]
   exact iterate_fixed f hy (n - k)
 
 theorem wireToFlat_pos (f : WireExpr) : 0 < (wireToFlat f).length := by

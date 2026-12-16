@@ -35,13 +35,6 @@ open Cslib.WordRAM.RegisterTrace.Compiler.PairSweep.DescriptorRelocation
 
 section PrevPrimitives
 
-private theorem dagBalOut_succ {F : Type*} [DagCodeFamily F] [DagCodeFamilySums F] (n : ℕ)
-    (fam : F) (sop oop : ℕ) (opOut : ℕ → Option ℕ) (fuel lo len o : ℕ) :
-    dagBalOut n fam sop oop opOut (fuel + 1) lo len o =
-      if len ≤ 1 then (DagCodeFamily.member fam lo).2[o]?
-      else (opOut o).map (dagBalWire n fam sop oop opOut fuel lo len) :=
-  rfl
-
 /-- A miss chooses the alternate search, and a hit is shifted to the enclosing block. -/
 private theorem prevResult_fallback_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {off : γ → ℕ} {r retry : γ → PrevResult}
@@ -131,18 +124,12 @@ def PredStepsIn (m : ℕ) (steps : List PredStep) : Prop :=
 theorem predStepsIn_nil (m : ℕ) : PredStepsIn m [] := fun _ h => by simp at h
 
 theorem predStepsIn_cons_shift {m : ℕ} {off : ℕ} {steps : List PredStep}
-    (h : PredStepsIn m steps) : PredStepsIn m (.shift off :: steps) := by
-  intro s hs
-  rcases List.mem_cons.1 hs with rfl | hs
-  · trivial
-  · exact h s hs
+    (h : PredStepsIn m steps) : PredStepsIn m (.shift off :: steps) :=
+  List.forall_mem_cons.mpr ⟨trivial, h⟩
 
 theorem predStepsIn_cons_out {m c : ℕ} {lim : Option ℕ} {steps : List PredStep}
-    (hc : c < m) (h : PredStepsIn m steps) : PredStepsIn m (.out c lim :: steps) := by
-  intro s hs
-  rcases List.mem_cons.1 hs with rfl | hs
-  · exact hc
-  · exact h s hs
+    (hc : c < m) (h : PredStepsIn m steps) : PredStepsIn m (.out c lim :: steps) :=
+  List.forall_mem_cons.mpr ⟨hc, h⟩
 
 theorem evalPredStepBounded_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {outSteps outFuel : ℕ}
@@ -173,8 +160,7 @@ theorem evalPredBounded_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBo
   | nil => intro _ _ _; rfl
   | cons s rest ih =>
     intro hIn target u
-    have hs := hIn s List.mem_cons_self
-    have hrest : PredStepsIn D.nodes.length rest := fun x hx => hIn x (List.mem_cons_of_mem _ hx)
+    obtain ⟨hs, hrest⟩ := List.forall_mem_cons.mp hIn
     simp only [evalPredBounded, Dag.evalPred,
       evalPredStepBounded_eq hD hB hK hOS hOF hs u]
     cases D.evalPredStep K outFuel s u with
@@ -310,63 +296,65 @@ private abbrev EvalPredPar := (AugDag × DagCache) × (ℕ × ℕ)
 private def eEvalPredPar : EvalPredPar ↪ List Bool :=
   encProd (encProd eAugDag eDagCache) (encProd encUnary encUnary)
 
-private abbrev EvalPredState := List PredStep × Option ℕ
-private def eEvalPredState : EvalPredState ↪ List Bool :=
-  encProd (encList ePredStep) (encOption encNat)
+-- Fold the predicate steps from left to right. A failed lookup stays failed.
+private def evalPredFoldStep (par : EvalPredPar) (val : Option ℕ) (step : PredStep) : Option ℕ :=
+  let ((D, K), outSteps, outFuel) := par
+  val.elim none (evalPredStepBounded D K outSteps outFuel step)
 
-private def evalPredIterStep (par : EvalPredPar) (st : EvalPredState) : EvalPredState :=
-  match st with
-  | ([], v) => ([], v)
-  | (s :: rest, some u) => (rest, evalPredStepBounded par.1.1 par.1.2 par.2.1 par.2.2 s u)
-  | (_ :: rest, none) => (rest, none)
-
-private theorem evalPredIterStep_eval (par : EvalPredPar) (target : ℕ) :
-    ∀ steps u,
-      (match ((evalPredIterStep par)^[steps.length] (steps, some u)).2 with
-       | some v => v == target
-       | none => false) =
-        evalPredBounded par.1.1 par.1.2 par.2.1 par.2.2 steps target u
-  | [], _ => rfl
-  | s :: rest, u => by
-    rw [List.length_cons, Function.iterate_succ_apply]
-    simp only [evalPredIterStep, evalPredBounded]
-    cases evalPredStepBounded par.1.1 par.1.2 par.2.1 par.2.2 s u with
-    | some v => exact evalPredIterStep_eval par target rest v
-    | none =>
-      have hnone : ∀ l, ((evalPredIterStep par)^[l.length] (l, none)).2 = none := by
-        intro l
-        induction l with
-        | nil => rfl
-        | cons _ tl ih =>
-          rw [List.length_cons, Function.iterate_succ_apply]; exact ih
-      rw [hnone]
-
-private theorem evalPredIterStep_polyTime :
-    ComputableInPolyTime (fun p : EvalPredPar × EvalPredState => evalPredIterStep p.1 p.2)
-      (encProd eEvalPredPar eEvalPredState) eEvalPredState := by
-  let enc0 := encProd eEvalPredPar eEvalPredState
-  poly_fields ⟨hpar, hlist, hval⟩ from enc0
-  have hempty := (listIsEmpty' ePredStep).comp hlist
-  have hhd := (headD (encA := ePredStep) (encL := encList ePredStep) (.shift 0)).comp hlist
-  have htl := (listTail ePredStep).comp hlist
-  have hres := optionElimPair hval (const (encOut := encOption encNat) none)
-    (by
-      have hp1 := fst enc0 encNat
-      have hpar1 := hpar.comp hp1
-      exact evalPredStepBounded_polyTime (fst' (fst' hpar1)) (snd' (fst' hpar1))
-        (fst' (snd' hpar1)) (snd' (snd' hpar1)) (hhd.comp hp1) (snd enc0 encNat))
-  have h := hempty.ite ((const (encOut := encList ePredStep) []).prod hval) (htl.prod hres)
-  refine h.of_enc_eq fun p => ?_
-  apply congrArg eEvalPredState
-  rcases p with ⟨par, st⟩
-  rcases st with ⟨xs, val⟩
-  cases xs with
+private theorem evalPredBounded_eq_foldl (D : AugDag) (K : DagCache) (outSteps outFuel : ℕ)
+    (steps : List PredStep) (target u : ℕ) :
+    evalPredBounded D K outSteps outFuel steps target u =
+      (steps.foldl (evalPredFoldStep ((D, K), outSteps, outFuel)) (some u)).elim false
+        (· == target) := by
+  induction steps generalizing u with
   | nil => rfl
-  | cons s rest => cases val <;> rfl
+  | cons step rest ih =>
+    rw [evalPredBounded, List.foldl_cons]
+    simp only [evalPredFoldStep, Option.elim_some]
+    cases evalPredStepBounded D K outSteps outFuel step u with
+    | none =>
+      rw [List.foldl_fixed' (f := evalPredFoldStep ((D, K), outSteps, outFuel)) (a := none)
+        (fun _ => rfl)]
+      rfl
+    | some v => exact ih v
 
-private theorem size_predStep_shift_le (off : ℕ) :
-    off.size ≤ (ePredStep (.shift off)).length := by
-  enc_len [ePredStep_apply, ePredStep_toSum, length_encNat_eq_size]
+private theorem evalPredFoldStep_polyTime :
+    ComputableInPolyTime
+      (fun q : (EvalPredPar × Option ℕ) × PredStep => evalPredFoldStep q.1.1 q.1.2 q.2)
+      (encProd (encProd eEvalPredPar (encOption encNat)) ePredStep) (encOption encNat) := by
+  let encQ := encProd (encProd eEvalPredPar (encOption encNat)) ePredStep
+  poly_fields ⟨⟨hpar, hval⟩, hs⟩ from encQ
+  have hp := fst encQ encNat
+  poly_fields ⟨⟨hD, hK⟩, hOS, hOF⟩ := hpar.comp hp
+  have heval := evalPredStepBounded_polyTime hD hK hOS hOF (hs.comp hp) (snd encQ encNat)
+  exact optionElimPair hval (const none) heval
+
+-- A shift adds an encoded offset, while a lookup is bounded by the wire cap
+-- plus the current value, even for a malformed graph or an insufficient clock.
+private theorem evalPredFoldStep_growth (D : AugDag) (K : DagCache) (outSteps outFuel : ℕ)
+    (val : Option ℕ) (step : PredStep) :
+    (encOption encNat (evalPredFoldStep ((D, K), outSteps, outFuel) val step)).length ≤
+      (encOption encNat val).length + ((ePredStep step).length + (dagWireCap D K).size + 1) := by
+  cases val with
+  | none => exact Nat.le_add_right _ _
+  | some u =>
+    cases step with
+    | shift off =>
+      have := Nat.size_add_le off u
+      enc_len [evalPredFoldStep, evalPredStepBounded, Option.elim_some, ePredStep_apply,
+        ePredStep_toSum, length_encNat_eq_size]
+    | out c lim =>
+      simp only [evalPredFoldStep, Option.elim_some, evalPredStepBounded]
+      rcases h : outDescBounded D K outSteps outFuel c u with _ | (_ | w)
+      · simp
+      · simp
+      · have hw := (Nat.size_le_size (outDescBounded_le h)).trans
+          (Nat.size_add_le (dagWireCap D K) u)
+        cases lim with
+        | none => enc_len [length_encNat_eq_size]
+        | some n =>
+          dsimp only
+          split <;> enc_len [length_encNat_eq_size]
 
 theorem evalPredBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {D : γ → AugDag} {K : γ → DagCache} {outSteps outFuel : γ → ℕ}
@@ -383,98 +371,17 @@ theorem evalPredBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       encIn encBool := by
   have hpar : ComputableInPolyTime (fun x => ((D x, K x), (outSteps x, outFuel x)))
       encIn eEvalPredPar := (hD.prod hK).prod (hOS.prod hOF)
-  have hlen : ComputableInPolyTime (fun x => (steps x).length) encIn encUnary := by fun_prop
-  have hst0 : ComputableInPolyTime (fun x => (steps x, some (u x))) encIn eEvalPredState :=
-    hsteps.prod ((optionSome encNat).comp hu)
-  have hwc := dagWireCap_polyTime hD hK
-  let B : γ → ℕ := fun x =>
-    (encList ePredStep (steps x)).length + (dagWireCap (D x) (K x)).size + (u x).size + 2
-  have hiter := (iterateWith_spec
-    (step := evalPredIterStep) hpar hlen hst0 evalPredIterStep_polyTime
-    (fun x s st =>
-      (encList ePredStep st.1).length ≤ (encList ePredStep (steps x)).length ∧
-      (match st.2 with | some v => v.size ≤ B x + s | none => True))
-    (fun x => ⟨le_rfl, by dsimp only [B]; omega⟩)
-    (fun x s st _ hok => by
-      rcases st with ⟨xs, val⟩
-      obtain ⟨hxs, hv⟩ := hok
-      dsimp only at hxs hv
-      cases xs with
-      | nil =>
-        dsimp only [evalPredIterStep]
-        refine ⟨hxs, ?_⟩
-        cases val with
-        | none => trivial
-        | some v => dsimp only at hv ⊢; omega
-      | cons hd tl =>
-        have htl : (encList ePredStep tl).length ≤ (encList ePredStep (hd :: tl)).length := by
-          rw [encList_cons, List.length_append]
-          exact Nat.le_add_left _ _
-        cases val with
-        | none => exact ⟨htl.trans hxs, trivial⟩
-        | some v =>
-          dsimp only [evalPredIterStep]
-          refine ⟨htl.trans hxs, ?_⟩
-          cases hd with
-          | shift off =>
-            dsimp only [evalPredStepBounded]
-            have hoff : off.size ≤ (encList ePredStep (.shift off :: tl)).length :=
-              (size_predStep_shift_le off).trans
-                (length_le_encList_of_mem ePredStep List.mem_cons_self)
-            have hadd := size_add_le_max off v
-            dsimp only [B] at hv ⊢
-            omega
-          | out c lim =>
-            dsimp only [evalPredStepBounded]
-            cases hout : outDescBounded (D x) (K x) (outSteps x) (outFuel x) c v with
-            | none => trivial
-            | some wopt =>
-              cases wopt with
-              | none => trivial
-              | some w =>
-                have hle := outDescBounded_le hout
-                have hsz : w.size ≤ (dagWireCap (D x) (K x) + v).size := Nat.size_le_size hle
-                have hadd := size_add_le_max (dagWireCap (D x) (K x)) v
-                cases lim with
-                | none => dsimp only [B] at hv ⊢; omega
-                | some n =>
-                  dsimp only
-                  split_ifs
-                  · dsimp only [B] at hv ⊢; omega
-                  · trivial)
-    (size := fun x => 4 * (encList ePredStep (steps x)).length + 2 * (B x + (steps x).length) + 10)
-    (by
-      have hstPB := hsteps.polyBounded_length
-      have hlenPB := hlen.polyBounded
-      have hwcPB := (binary_size.comp hwc).polyBounded
-      have huPB := (binary_size.comp hu).polyBounded
-      have hBPB : PolyBounded (fun x => (encIn x).length) B :=
-        ((hstPB.add hwcPB).add huPB).add (PolyBounded.const 2)
-      exact (((PolyBounded.const 4).mul hstPB).add
-        ((PolyBounded.const 2).mul (hBPB.add hlenPB))).add (PolyBounded.const 10))
-    (fun x s st hs hok => by
-      rcases st with ⟨xs, val⟩
-      obtain ⟨hxs, hv⟩ := hok
-      dsimp only at hxs hv
-      have hval : (encOption encNat val).length ≤ B x + s + 2 := by
-        cases val with
-        | none => simp [encOption_none]
-        | some v =>
-          rw [encOption_some, List.length_cons, length_encNat_eq_size]
-          dsimp only at hv; omega
-      have hpair : (eEvalPredState (xs, val)).length ≤
-          2 * (encList ePredStep xs).length + (encOption encNat val).length + 4 := by
-        enc_len [eEvalPredState]
-      have hleB : B x + s ≤ B x + (steps x).length := Nat.add_le_add_left hs (B x)
-      omega)).1
-  have hres := optionElimPair (snd' hiter) (const false)
+  have hfold := foldlWith_of_bounded_growth (step := evalPredFoldStep) hpar hsteps
+    ((optionSome encNat).comp hu) evalPredFoldStep_polyTime
+    ((hsteps.polyBounded_length.add (dagWireCap_polyTime hD hK).polyBounded_length).add (.const 1))
+    (fun x val step hmem => by
+      have hs := length_le_encList_of_mem ePredStep hmem
+      refine (evalPredFoldStep_growth (D x) (K x) (outSteps x) (outFuel x) val step).trans ?_
+      rw [length_encNat_eq_size]
+      omega)
+  simp only [evalPredBounded_eq_foldl]
+  exact optionElimPair hfold (const false)
     (binary_beq' (snd encIn encNat) (htarget.comp (fst encIn encNat)))
-  refine hres.of_enc_eq fun x => ?_
-  apply congrArg encBool
-  dsimp only [Function.comp_apply]
-  rw [← evalPredIterStep_eval ((D x, K x), (outSteps x, outFuel x)) (target x) (steps x) (u x)]
-  cases ((evalPredIterStep ((D x, K x), (outSteps x, outFuel x)))^[(steps x).length]
-      (steps x, some (u x))).2 <;> rfl
 
 /-! #### `childSupportImage` poly-time and size bound -/
 
@@ -665,62 +572,43 @@ theorem dagBalOutBounded_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresB
     (hOS : dagOutSteps D balNode ≤ outSteps) :
     dagBalOutBounded D K outSteps f balNode bf lo len o =
       dagBalOut n fam (K.size op) (K.outputCount op) (D.outDesc K f op) bf lo len o := by
-  unfold dagBalOutBounded
-  rw [hbal]
-  dsimp only
-  by_cases h1 : len ≤ 1
-  · rw [ite_eq_left h1]
-    cases bf with
-    | zero => simp at hpow; omega
-    | succ bf' => rw [dagBalOut_succ, ite_eq_left h1]
-  · rw [ite_eq_right h1]
-    cases bf with
-    | zero => simp at hpow; omega
-    | succ bf' =>
-      rw [dagBalOut_succ, ite_eq_right h1]
-      have hWB := hB.2.2.2.2.2.1 balNode n op unit k fam hbal
-      have hopLtD : op < D.nodes.length := lt_trans (hD.lt hbal (by simp [DagNode.children])) hbalLt
-      have hbalSteps : dagOutSteps D balNode = dagBalFuel k * (dagOutSteps D op + 3) + 2 := by
-        rw [dagOutSteps_of_getElem? hD hbal]
-        simp only [dagOutStepsStep]
-        have hk2 : 2 ≤ k := by omega
-        split_ifs <;> omega
-      have evalOp := outRun_eval hD hB hK (wireCap := dagWireCap D K + o)
-        (Nat.le_add_right _ _) f op hopLt hopLtD
-      have hOpEval := evalOp o [.bal f balNode bf' lo len] (Nat.le_add_left _ _)
-      cases hop : D.outDesc K f op o with
-      | none =>
-        rw [hop] at hOpEval
-        obtain ⟨s1, hs1, hrun1⟩ := hOpEval
-        have hs1Le : s1 ≤ outSteps := by
-          have : 1 ≤ dagBalFuel k := by omega
-          have hmul : 1 * (dagOutSteps D op + 3) ≤ dagBalFuel k * (dagOutSteps D op + 3) :=
-            Nat.mul_le_mul_right _ this
-          omega
-        dsimp only [outRun]
-        rw [iterate_add_of_fixed _ hrun1 rfl hs1Le]
-        rfl
-      | some w =>
-        rw [hop] at hOpEval
-        obtain ⟨s1, hs1, hrun1⟩ := hOpEval
-        have hwOp : (D.code op).2[o]? = some w := by
-          rwa [← D.outDesc_eq hD hK f op hopLt o]
-        have hwLt : w < (D.code op).2.length + (D.code op).2.length + (D.code op).1.length := by
-          have hmem : w ∈ (D.code op).2 := List.mem_of_getElem? hwOp
-          have h1 := (hB.1 op).2 w hmem
-          rw [hWB.2.1] at h1; exact h1
-        obtain ⟨s2, hs2, hrun2, _⟩ := outRun_bal_eval hD hB hK (Nat.le_add_right _ _) hbal
-          hbalLt hopLt evalOp bf' lo len (by omega) hlo hpow w [] hwLt
-        have htot : s2 + s1 ≤ outSteps := by
-          have hmul : (bf' + 1) * (dagOutSteps D op + 3) ≤
-              dagBalFuel k * (dagOutSteps D op + 3) := Nat.mul_le_mul_right _ hbfLe
-          rw [Nat.succ_mul] at hmul
-          omega
-        dsimp only [outRun]
-        have hrun := (Function.iterate_add_apply _ s2 s1 _).trans
-          ((congrArg _ hrun1).trans hrun2)
-        rw [iterate_add_of_fixed _ hrun rfl htot]
-        rfl
+  cases bf with
+  | zero =>
+    simp at hpow
+    omega
+  | succ bf =>
+    simp only [dagBalOutBounded, hbal, dagBalOut]
+    split_ifs with hshort
+    · rfl
+    have hopLtD := (hD.lt hbal (j := op) (by simp [DagNode.children])).trans hbalLt
+    have budget : (bf + 1) * (dagOutSteps D op + 3) + 2 ≤ outSteps := by
+      refine (Nat.add_le_add_right (Nat.mul_le_mul_right _ hbfLe) 2).trans ?_
+      rw [dagOutSteps_of_getElem? hD hbal] at hOS
+      simp only [dagOutStepsStep] at hOS
+      split_ifs at hOS <;> omega
+    rw [Nat.succ_mul] at budget
+    have evalOp := outRun_eval hD hB hK (wireCap := dagWireCap D K + o)
+      (Nat.le_add_right _ _) f op hopLt hopLtD
+    have run := evalOp o [.bal f balNode bf lo len] (Nat.le_add_left _ _)
+    dsimp only [outRun]
+    cases hop : D.outDesc K f op o with
+    | none =>
+      rw [hop] at run
+      obtain ⟨s, hs, done⟩ := run
+      rw [iterate_add_of_fixed _ done rfl (show s ≤ outSteps by omega)]
+      rfl
+    | some w =>
+      rw [hop] at run
+      obtain ⟨s, hs, start⟩ := run
+      rw [D.outDesc_eq hD hK f op hopLt o] at hop
+      have hw := (hB.1 op).2 w (List.mem_of_getElem? hop)
+      rw [(hB.2.2.2.2.2.1 balNode n op unit k fam hbal).2.1] at hw
+      obtain ⟨t, ht, finish, _⟩ := outRun_bal_eval hD hB hK (Nat.le_add_right _ _) hbal
+        hbalLt hopLt evalOp bf lo len (by omega) hlo hpow w [] hw
+      have done := (Function.iterate_add_apply _ t s _).trans
+        ((congrArg _ start).trans finish)
+      rw [iterate_add_of_fixed _ done rfl (show t + s ≤ outSteps by omega)]
+      rfl
 
 /-! #### `AllNodesFamOk` invariant for `buildAugmentedGraphRaw` -/
 

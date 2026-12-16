@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagBuildPolyTime
 import all CslibFrontier.Computability.WordRAM.Trace.BroadcastSourceCode
-import all CslibFrontier.Computability.Circuit.Boolean.CircuitDag
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
@@ -36,35 +35,13 @@ open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 open Cslib.WordRAM.RegisterTrace.Compiler
 open Circuit (argSlots shiftCodeWire length_balancedCode balancedCode_eq_balancedFold)
 
-section FamilyLookup
-
-variable {F : Type*} [DagCodeFamily F] [DagCodeFamilySums F]
-
-/-- Family slot lookup unfolds to the `dagLocate` search. -/
-private theorem argAt_eq_locate (fam : F) (m k : ℕ) :
-    DagCodeFamily.argAt fam m k =
-      if k < memberAritySum fam m then
-        ((argSlots (DagCodeFamily.member fam (dagLocate (memberAritySum fam) m k)).1)[k -
-            memberAritySum fam (dagLocate (memberAritySum fam) m k)]?).map
-          (dagSlotShift (memberSizeSum fam (dagLocate (memberAritySum fam) m k)))
-      else none := rfl
-
-/-- Family output lookup unfolds to the `dagLocate` search. -/
-private theorem outAt_eq_locate (fam : F) (n k o : ℕ) :
-    DagCodeFamily.outAt fam n k o =
-      if o < memberOutputSum fam k then
-        ((DagCodeFamily.member fam (dagLocate (memberOutputSum fam) k o)).2[o -
-            memberOutputSum fam (dagLocate (memberOutputSum fam) k o)]?).map
-          (shiftCodeWire n (memberSizeSum fam (dagLocate (memberOutputSum fam) k o)))
-      else none := rfl
-
-/-- Family gate lookup unfolds to the `dagLocate` search. -/
-private theorem gateAt_eq_locate (fam : F) (n k g : ℕ) :
-    DagCodeFamily.gateAt fam n k g =
-      if g < memberSizeSum fam k then
-        ((DagCodeFamily.member fam (dagLocate (memberSizeSum fam) k g)).1[g -
-            memberSizeSum fam (dagLocate (memberSizeSum fam) k g)]?).map
-          (dagRelabel (shiftCodeWire n (memberSizeSum fam (dagLocate (memberSizeSum fam) k g))))
+/-- Read the block containing a slot, output or gate by the same prefix-sum search. -/
+private theorem lookup_eq_locate {α : Type*} (pref : ℕ → ℕ) (k i : ℕ)
+    (read : ℕ → ℕ → Option α) :
+    DagCodeFamily.lookup pref k i read =
+      if i < pref k then
+        let j := dagLocate pref k i
+        read j (i - pref j)
       else none := rfl
 
 /-- A sum over a range splits at any point into a prefix and an interval. -/
@@ -72,15 +49,6 @@ private theorem dag_sum_range_add (f : ℕ → ℕ) (lo len : ℕ) :
     ((List.range (lo + len)).map f).sum =
       ((List.range lo).map f).sum + ((List.range' lo len).map f).sum := by
   rw [List.range_add, List.map_append, List.sum_append, List.range'_eq_map_range, List.map_map]
-
-private theorem dagBalOut_succ (n : ℕ) (fam : F) (sop oop : ℕ) (opOut : ℕ → Option ℕ)
-    (fuel lo len o : ℕ) :
-    dagBalOut n fam sop oop opOut (fuel + 1) lo len o =
-      if len ≤ 1 then (DagCodeFamily.member fam lo).2[o]?
-      else (opOut o).map (dagBalWire n fam sop oop opOut fuel lo len) :=
-  rfl
-
-end FamilyLookup
 
 /-! ### Section 0: Shared cache, wire-renaming, and balanced-interval PolyTime helpers -/
 
@@ -302,9 +270,8 @@ private def balArgRun (fam : AugFamily) (sop aop fuel lo len i gOff : ℕ) :
   | .inr done => done
 
 private theorem balArgStep_inr (par : AugFamily × ℕ × ℕ) (d : Option (ℕ × ℕ) ⊕ (ℕ × ℕ)) :
-    ∀ fuel, (balArgStep par)^[fuel] (.inr d) = .inr d
-  | 0 => rfl
-  | fuel + 1 => by rw [Function.iterate_succ_apply, balArgStep, balArgStep_inr par d fuel]
+    ∀ fuel, (balArgStep par)^[fuel] (.inr d) = .inr d :=
+  Function.iterate_fixed rfl
 
 private theorem dagSlotShift_comp (m n : ℕ) :
     dagSlotShift m ∘ dagSlotShift n = dagSlotShift (m + n) := by
@@ -666,9 +633,8 @@ private def argDescStep (par : AugDag × DagCache) (st : ArgState) : ArgState :=
       else .inr none
 
 private theorem argDescStep_inr (par : AugDag × DagCache) (res : Option (ℕ × ℕ)) :
-    ∀ fuel, (argDescStep par)^[fuel] (.inr res) = .inr res
-  | 0 => rfl
-  | fuel + 1 => by rw [Function.iterate_succ_apply, argDescStep, argDescStep_inr par res fuel]
+    ∀ fuel, (argDescStep par)^[fuel] (.inr res) = .inr res :=
+  Function.iterate_fixed rfl
 
 private def argStateExtract : ArgState → Option (ℕ × ℕ)
   | .inl _ => none
@@ -701,9 +667,10 @@ private theorem argDesc_eq_iterate (D : AugDag) (K : DagCache) :
         · simp [argDescStep_inr, argStateExtract]
       | pi _ m fam =>
         dsimp only
-        rw [argAt_eq_locate]
+        simp only [DagCodeFamily.argAt, lookup_eq_locate]
         split_ifs with h
-        · rw [argDescStep_inr, Option.map_map, dagSlotShift_comp]; rfl
+        · rw [argDescStep_inr, Option.map_map, ← dagSlotShift, dagSlotShift_comp]
+          rfl
         · simp [argDescStep_inr, argStateExtract]
       | balanced _ op unit m fam =>
         dsimp only
@@ -1144,10 +1111,8 @@ private def outSupUnwind (D : AugDag) (r : ℕ × ℕ) (stk : List ℕ) : ℕ ×
   stk.foldl (outSupUnwindStep D) r
 
 private theorem outSupDescStep_inr (par : (AugDag × DagCache) × ℕ) (done : (ℕ × ℕ) × List ℕ) :
-    ∀ fuel, (outSupDescStep par)^[fuel] (.inr done) = .inr done
-  | 0 => rfl
-  | fuel + 1 => by
-    rw [Function.iterate_succ_apply, outSupDescStep, outSupDescStep_inr par done fuel]
+    ∀ fuel, (outSupDescStep par)^[fuel] (.inr done) = .inr done :=
+  Function.iterate_fixed rfl
 
 private theorem outSupUnwind_cons (D : AugDag) (r : ℕ × ℕ) (d : ℕ) (stk : List ℕ)
     {n' m' : ℕ} {ρ' : SubstExpr} (hd : D.nodes[d]? = some (DagNode.subst n' m' ρ')) :
@@ -1827,7 +1792,7 @@ theorem outRun_bal_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBound
           (¬ count ≤ 1 → ∃ s ≤ dagOutSteps D op + bf' * (dagOutSteps D op + 3) + 1,
             (outRunStep ((D, K), wireCap))^[s]
               (.call f op u (.bal f balNode bf' start count :: stack)) = .ret (some v) stack) := by
-      rw [dagBalOut_succ]
+      rw [dagBalOut]
       split
       · obtain rfl : count = 1 := by omega
         obtain ⟨bounded, length⟩ := hWB.2.2 start (by omega)
@@ -1845,6 +1810,7 @@ theorem outRun_bal_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBound
         rw [hop, Option.map_some]
         refine ⟨_, rfl, hv, fun _ => ⟨t + s, by omega, ?_⟩⟩
         rw [Function.iterate_add_apply, run, finish]
+        rfl
     have hcost : (bf' + 1) * (dagOutSteps D op + 3) =
         bf' * (dagOutSteps D op + 3) + (dagOutSteps D op + 3) := Nat.succ_mul _ _
     by_cases htot : w < oL + oR
@@ -1853,7 +1819,7 @@ theorem outRun_bal_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBound
         rw [hwire_unfold, ite_eq_left htot, ite_eq_left hL, lookup, Option.getD_some]
         have hvLt : v < n + dagBalSize sop fam lo len := by omega
         by_cases hh : h ≤ 1
-        · rw [dagBalOut_succ, ite_eq_left hh] at lookup
+        · rw [dagBalOut, ite_eq_left hh] at lookup
           refine ⟨1, by omega, ?_, hvLt⟩
           simp only [Function.iterate_one, outRunStep, Function.comp_apply, hbal]
           rw [ite_eq_left htot, ite_eq_left hL, ite_eq_left hh, lookup, Option.getD_some,
@@ -1875,7 +1841,7 @@ theorem outRun_bal_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBound
           unfold Circuit.shiftCodeWire
           split_ifs <;> omega
         by_cases hh : len - h ≤ 1
-        · rw [dagBalOut_succ, ite_eq_left hh] at lookup
+        · rw [dagBalOut, ite_eq_left hh] at lookup
           refine ⟨1, by omega, ?_, hvLt⟩
           simp only [Function.iterate_one, outRunStep, Function.comp_apply, hbal]
           rw [ite_eq_left htot, ite_eq_right hL, ite_eq_left hh, lookup, Option.map_some,
@@ -2010,7 +1976,8 @@ theorem outRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
       split <;> rfl
     | pi n k fam =>
       refine OutReturns.done hOutLt (by rw [hSteps]; exact le_rfl) ?_
-      simp only [Dag.outDesc, outAt_eq_locate, outRunStep, Function.comp_apply, ho, hx, ↓reduceIte]
+      simp only [Dag.outDesc, DagCodeFamily.outAt, lookup_eq_locate, outRunStep,
+        Function.comp_apply, ho, hx, ↓reduceIte]
       split <;> rfl
     | append n c d =>
       by_cases hoc : o < K.outputCount c
@@ -2084,7 +2051,7 @@ theorem outRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
           have hbfPos : 1 ≤ dagBalFuel k := by unfold dagBalFuel; omega
           have heq : D.outDesc K (fuel + 1) i o = (DagCodeFamily.member fam 0).2[o]? := by
             simp only [Dag.outDesc, hx, hk0, ↓reduceIte]
-            rw [show dagBalFuel k = (dagBalFuel k - 1) + 1 by omega, dagBalOut_succ,
+            rw [show dagBalFuel k = (dagBalFuel k - 1) + 1 by omega, dagBalOut,
               ite_eq_left hk1]
           refine OutReturns.done hOutLt le_rfl ?_
           simp [outRunStep, ho, hx, hk0, hk1, heq]
@@ -2097,7 +2064,8 @@ theorem outRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
             (extra := (dagBalFuel k - 1) * (dagOutSteps D op + 3) + 1) ?_ ?_ ?_
           · simp only [Dag.outDesc, hx, hk0, ↓reduceIte]
             conv_lhs => rw [hbfPos]
-            rw [dagBalOut_succ, ite_eq_right hk1]
+            rw [dagBalOut, ite_eq_right hk1]
+            rfl
           · conv_rhs => rw [hbfPos, Nat.add_mul, Nat.one_mul]
             omega
           · simp [outRunStep, ho, hx, hk0, hk1]
@@ -2961,17 +2929,13 @@ def gateDescBounded (D : AugDag) (K : DagCache) (steps fuel i g : ℕ) :
   | _ => none
 
 private theorem balGateStep_inr (par : BalGatePar) (res : ((ℕ × ℕ) ⊕ ℕ) × List OutCont) :
-    ∀ s, (balGateStep par)^[s] (.inr res) = .inr res
-  | 0 => rfl
-  | s + 1 => by
-    rw [Function.iterate_succ_apply]; exact balGateStep_inr par res s
+    ∀ s, (balGateStep par)^[s] (.inr res) = .inr res :=
+  Function.iterate_fixed rfl
 
 private theorem gateDescStep_inr (par : AugDag × DagCache)
     (res : Option (ℕ × ℕ × ℕ) × List OutCont) :
-    ∀ s, (gateDescStep par)^[s] (.inr res) = .inr res
-  | 0 => rfl
-  | s + 1 => by
-    rw [Function.iterate_succ_apply]; exact gateDescStep_inr par res s
+    ∀ s, (gateDescStep par)^[s] (.inr res) = .inr res :=
+  Function.iterate_fixed rfl
 
 private theorem dagRelabel_comp (f g : ℕ → ℕ) :
     dagRelabel f ∘ dagRelabel g = dagRelabel (f ∘ g) := by
@@ -3214,12 +3178,14 @@ private theorem gateDescRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
         let t := dagLocate (memberSizeSum fam) k g
         refine GateDescResult.returned hD hB hK hi hInpSizeCap
           (Circuit.shiftCodeWire n (memberSizeSum fam t)) ?_ ?_
-        · simp only [Dag.gateDesc, gateLeafLookup, hx, gateAt_eq_locate, hpi, ↓reduceIte, t]
+        · simp only [Dag.gateDesc, gateLeafLookup, hx, DagCodeFamily.gateAt, lookup_eq_locate,
+            hpi, ↓reduceIte, t]
+          rfl
         · intro _ _ w _ hw
           refine ⟨1, by rw [hSteps]; exact le_rfl, ?_⟩
           simp [outRunStep, outRetWire, hw, t]
       · simp only [gateDescStep, hx, hpi, ↓reduceIte, gateDescStep_inr, Dag.gateDesc,
-          gateAt_eq_locate]
+          DagCodeFamily.gateAt, lookup_eq_locate]
     | append n c d =>
       rw [hnd] at hx hSteps ih
       by_cases hgc : g < K.size c
