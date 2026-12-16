@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagAugmentedDensity
 import all CslibFrontier.Computability.WordRAM.Trace.CircuitDagAugmented
-import all CslibFrontier.Computability.Circuit.Boolean.CircuitDag
 import all CslibFrontier.Computability.WordRAM.Trace.CircuitDagWireClock
 import all CslibFrontier.Computability.WordRAM.Trace.AugmentedPublicGraph
 
@@ -185,25 +184,17 @@ private theorem table_eq_of_subst_diff {α : Type} {D₁ D₂ : AugDag}
     (hs₂ : D₂.nodes[subIdx]? = some (.subst inp mid ρ₂))
     (hstepSub : ∀ get, step (.subst inp mid ρ₁) get = step (.subst inp mid ρ₂) get) :
     D₁.table step junk = D₂.table step junk := by
-  rw [Dag.table_eq_map, Dag.table_eq_map, hlen]
-  congr 1
-  funext i
-  induction i using Nat.strong_induction_on with
-  | _ i ih =>
-    conv_lhs => rw [Dag.fold]
-    conv_rhs => rw [Dag.fold]
-    have children : (fun j => if _h : j < i then D₁.fold step junk j else junk) =
-        (fun j => if _h : j < i then D₂.fold step junk j else junk) := by
-      funext j
-      split_ifs with hj
-      · exact ih j hj
-      · rfl
-    rw [children]
+  have same : D₁.nodes.map step = D₂.nodes.map step := by
+    refine List.ext_getElem (by simp [hlen]) ?_
+    intro i hi₁ hi₂
+    apply Option.some.inj
+    rw [← List.getElem?_eq_getElem hi₁, ← List.getElem?_eq_getElem hi₂,
+      List.getElem?_map, List.getElem?_map]
     by_cases hi : i = subIdx
     · subst i
-      rw [hs₁, hs₂]
-      exact hstepSub _
+      rw [hs₁, hs₂, Option.map_some, Option.map_some, funext hstepSub]
     · rw [hne i hi]
+  rw [AugDag.table_eq_foldl, AugDag.table_eq_foldl, same]
 
 /-- Two DAGs that agree on all nodes except `subIdx` (where both hold `.subst inp mid _`)
 have identical `cache` and `allGates`. -/
@@ -417,6 +408,8 @@ private theorem LeafCountSpec.step {D : AugDag} {w : ℕ → ℕ} {d node l r : 
 private def dummyState (m : ℕ) : DagState :=
   ⟨List.replicate m (.wire 0 0 idE)⟩
 
+-- The appended nodes and the returned indices depend on the initial node list
+-- only through its length. In particular the prefix can contain either advice slice.
 private def PureBuilder {α : Type} (F : DagState → DagState × α) : Prop :=
   ∃ (tail : ℕ → List AugNode) (ret : ℕ → α),
     ∀ s : DagState, F s = (⟨s.nodes ++ tail s.nodes.length⟩, ret s.nodes.length)
@@ -432,6 +425,7 @@ private theorem PureBuilder.inDag {α : Type} {F : DagState → DagState × α}
     (heq : F s = (t, x)) (ht : t.InDag D) : s.InDag D :=
   (hF.extends s).inDag (by rw [heq]; exact ht)
 
+-- A dummy prefix of the same length gives canonical witnesses for both functions.
 private theorem pureBuilder_of_eq {α : Type} {F : DagState → DagState × α}
     (h : ∀ s : DagState, F s =
       (⟨s.nodes ++ ((F (dummyState s.nodes.length)).1.nodes.drop s.nodes.length)⟩,
@@ -471,78 +465,31 @@ private theorem pureBuilder_buildSortTraceAux (r cmpT cmpF : ℕ) :
     simp only [DagState.buildSortTraceAux, DagState.push, dummyState,
       List.length_replicate, drop_replicate_append]
   | d + 1 => by
-    obtain ⟨t0, r0, h0⟩ := pureBuilder_buildSortTraceAux r cmpT cmpF d
-    obtain ⟨tL1, rL1, hL1⟩ := pureBuilder_buildLayer r (arity d) cmpT
-    obtain ⟨tL2, rL2, hL2⟩ := pureBuilder_buildLayer r (arity d) cmpF
+    obtain ⟨tail, ret, ih⟩ := pureBuilder_buildSortTraceAux r cmpT cmpF d
+    -- Choose the suffix and return functions uniformly in the child indices,
+    -- so every level can use the same equations for its layers, halves and chains.
+    choose tLayer rLayer hLayer using pureBuilder_buildLayer
+    choose tHalves rHalves hHalves using pureBuilder_buildHalves
+    choose tChain rChain hChain using pureBuilder_buildChain
     refine pureBuilder_of_eq fun s => ?_
-    simp only [DagState.buildSortTraceAux, h0, hL1, hL2, dummyState, List.length_replicate]
-    rcases r0 s.nodes.length with ⟨mT, mF, sT, sF⟩
-    obtain ⟨tH1, rH1, hH1⟩ := pureBuilder_buildHalves (BitonicSort.mergeTraceSize d)
-      (BitonicSort.mergeTraceSize d) (arity d) r mT mT
-    obtain ⟨tH2, rH2, hH2⟩ := pureBuilder_buildHalves (BitonicSort.mergeTraceSize d)
-      (BitonicSort.mergeTraceSize d) (arity d) r mF mF
-    obtain ⟨tH3, rH3, hH3⟩ := pureBuilder_buildHalves (sortTraceSize d)
-      (sortTraceSize d) (arity d) r sT sF
-    simp only [hH1, hH2, List.length_append, List.length_replicate]
-    obtain ⟨tC1, rC1, hC1⟩ := pureBuilder_buildChain ((arity d + arity d) * r) (arity d)
-      (BitonicSort.mergeTraceSize d + BitonicSort.mergeTraceSize d) (arity d + arity d)
-      (arity d + arity d) r (rL1 (s.nodes.length + (t0 s.nodes.length).length))
-      (rH1 (s.nodes.length + (t0 s.nodes.length).length +
-        (tL1 (s.nodes.length + (t0 s.nodes.length).length)).length +
-        (tL2 (s.nodes.length + (t0 s.nodes.length).length +
-          (tL1 (s.nodes.length + (t0 s.nodes.length).length)).length)).length))
-    simp only [hC1, List.length_append, List.length_replicate]
-    set n4 := s.nodes.length + (t0 s.nodes.length).length +
-      (tL1 (s.nodes.length + (t0 s.nodes.length).length)).length +
-      (tL2 (s.nodes.length + (t0 s.nodes.length).length +
-        (tL1 (s.nodes.length + (t0 s.nodes.length).length)).length)).length
-    set lF := rL2 (s.nodes.length + (t0 s.nodes.length).length +
-      (tL1 (s.nodes.length + (t0 s.nodes.length).length)).length)
-    set hmF := rH2 (n4 + (tH1 n4).length)
-    obtain ⟨tC2, rC2, hC2⟩ := pureBuilder_buildChain ((arity d + arity d) * r) (arity d)
-      (BitonicSort.mergeTraceSize d + BitonicSort.mergeTraceSize d) (arity d + arity d)
-      (arity d + arity d) r lF hmF
-    simp only [hC2, hH3, List.length_append, List.length_replicate]
-    set n6 := n4 + (tH1 n4).length + (tH2 (n4 + (tH1 n4).length)).length
-    set mT' := rC1 n6
-    set n7 := n6 + (tC1 n6).length
-    set mF' := rC2 n7
-    set n8 := n7 + (tC2 n7).length
-    set hs := rH3 n8
-    obtain ⟨tS1, rS1, hS1⟩ := pureBuilder_buildChain ((arity d + arity d) * r)
-      (sortTraceSize d + sortTraceSize d) (BitonicSort.mergeTraceSize (d + 1))
-      (arity d + arity d) (arity d + arity d) r hs mT'
-    obtain ⟨tS2, rS2, hS2⟩ := pureBuilder_buildChain ((arity d + arity d) * r)
-      (sortTraceSize d + sortTraceSize d) (BitonicSort.mergeTraceSize (d + 1))
-      (arity d + arity d) (arity d + arity d) r hs mF'
-    simp only [hS1, hS2, List.append_assoc, List.length_append, List.length_replicate,
-      drop_replicate_append]
+    simp only [DagState.buildSortTraceAux, ih, hLayer, hHalves, hChain, dummyState,
+      List.append_assoc, List.length_append, List.length_replicate, drop_replicate_append]
 
 private theorem pureBuilder_buildSortTrace {k r : ℕ} (key : Fin k → Fin r) (d : ℕ) :
     PureBuilder (fun s => s.buildSortTrace key d) := by
+  choose tail ret hsort using pureBuilder_buildSortTraceAux
   refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildSortTrace, DagState.push, dummyState, List.length_append,
-    List.length_cons, List.length_nil, List.length_replicate]
-  obtain ⟨t, ret, h⟩ := pureBuilder_buildSortTraceAux r s.nodes.length (s.nodes.length + 1) d
-  simp only [h, List.append_assoc, List.length_append, List.length_cons, List.length_nil,
-    List.length_replicate, drop_replicate_append]
-
-private theorem pureBuilder_buildBitonicSort {k r : ℕ} (key : Fin k → Fin r) (d : ℕ) :
-    PureBuilder (fun s => s.buildBitonicSort key d) := by
-  obtain ⟨t, ret, h⟩ := pureBuilder_buildSortTrace key d
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildBitonicSort, h, DagState.push, dummyState, List.append_assoc,
+  simp only [DagState.buildSortTrace, hsort, DagState.push, dummyState, List.append_assoc,
     List.length_append, List.length_cons, List.length_nil, List.length_replicate,
     drop_replicate_append]
 
 private theorem pureBuilder_buildTraceCheck (d a w : ℕ) :
     PureBuilder (fun s => s.buildTraceCheck d a w) := by
-  obtain ⟨t, ret, h⟩ := pureBuilder_buildBitonicSort
-    (Fin.castAdd (a + (w + w) + 1) : Fin (a + d) → Fin ((a + d) + (a + (w + w) + 1))) d
+  choose tSort rSort hSort using @pureBuilder_buildSortTrace
   refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildTraceCheck, h, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
+  simp only [DagState.buildTraceCheck, DagState.buildBitonicSort, hSort, DagState.push, dummyState,
+    List.append_assoc, List.length_append, List.length_cons, List.length_nil,
+    List.length_replicate, drop_replicate_append]
 
 private theorem pureBuilder_buildUnlayer (r n sw : ℕ) :
     PureBuilder (fun s => s.buildUnlayer r n sw) := by
@@ -572,39 +519,21 @@ private theorem pureBuilder_buildUnsortAux (r sw : ℕ) :
     simp only [DagState.buildUnsortAux, DagState.push, dummyState,
       List.length_replicate, drop_replicate_append]
   | d + 1 => by
-    obtain ⟨t0, r0, h0⟩ := pureBuilder_buildUnsortAux r sw d
-    obtain ⟨tL, rL, hL⟩ := pureBuilder_buildUnlayer r (arity d) sw
+    obtain ⟨tail, ret, ih⟩ := pureBuilder_buildUnsortAux r sw d
+    choose tUnlayer rUnlayer hUnlayer using pureBuilder_buildUnlayer
+    choose tUnhalves rUnhalves hUnhalves using pureBuilder_buildUnhalves
+    choose tUnchain rUnchain hUnchain using pureBuilder_buildUnchain
     refine pureBuilder_of_eq fun s => ?_
-    simp only [DagState.buildUnsortAux, h0, dummyState, List.length_replicate]
-    rcases r0 s.nodes.length with ⟨um, us⟩
-    obtain ⟨tH1, rH1, hH1⟩ := pureBuilder_buildUnhalves (BitonicSort.mergeTraceSize d)
-      (BitonicSort.mergeTraceSize d) (arity d) r um um
-    obtain ⟨tH2, rH2, hH2⟩ := pureBuilder_buildUnhalves (sortTraceSize d)
-      (sortTraceSize d) (arity d) r us us
-    simp only [hL, hH1, List.length_append, List.length_replicate]
-    set n1 := s.nodes.length + (t0 s.nodes.length).length
-    set ul := rL n1
-    set n2 := n1 + (tL n1).length
-    set uhm := rH1 n2
-    obtain ⟨tC1, rC1, hC1⟩ := pureBuilder_buildUnchain (arity d)
-      (BitonicSort.mergeTraceSize d + BitonicSort.mergeTraceSize d) (arity d + arity d) r ul uhm
-    simp only [hC1, hH2, List.length_append, List.length_replicate]
-    set n3 := n2 + (tH1 n2).length
-    set um' := rC1 n3
-    set n4 := n3 + (tC1 n3).length
-    set uhs := rH2 n4
-    obtain ⟨tC2, rC2, hC2⟩ := pureBuilder_buildUnchain (sortTraceSize d + sortTraceSize d)
-      (BitonicSort.mergeTraceSize (d + 1)) (arity d + arity d) r uhs um'
-    simp only [hC2, List.append_assoc, List.length_append, List.length_replicate,
-      drop_replicate_append]
+    simp only [DagState.buildUnsortAux, ih, hUnlayer, hUnhalves, hUnchain, dummyState,
+      List.append_assoc, List.length_append, List.length_replicate, drop_replicate_append]
 
 private theorem pureBuilder_buildUnsort (width d : ℕ) :
     PureBuilder (fun s => s.buildUnsort width d) := by
+  choose tail ret hsort using pureBuilder_buildUnsortAux
   refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildUnsort, DagState.push, dummyState, List.length_replicate]
-  obtain ⟨t, ret, h⟩ := pureBuilder_buildUnsortAux width s.nodes.length d
-  simp only [h, List.append_assoc, List.length_append, List.length_cons, List.length_nil,
-    List.length_replicate, drop_replicate_append]
+  simp only [DagState.buildUnsort, hsort, DagState.push, dummyState, List.append_assoc,
+    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
+    drop_replicate_append]
 
 private theorem pureBuilder_buildBroadcast (count k width : ℕ) :
     PureBuilder (fun s => s.buildBroadcast count k width) := by
@@ -615,15 +544,13 @@ private theorem pureBuilder_buildBroadcast (count k width : ℕ) :
 
 private theorem pureBuilder_buildRouteValues (k d width : ℕ) :
     PureBuilder (fun s => s.buildRouteValues k d width) := by
-  obtain ⟨t1, r1, h1⟩ := pureBuilder_buildSortTrace
-    (routeValuesCircuit.matchingSelector (Fin.castSucc : Fin k → Fin (k + 1))
-      (Fin.last k) width) d
-  obtain ⟨t2, r2, h2⟩ := pureBuilder_buildBroadcast (arity d) k width
-  obtain ⟨t3, r3, h3⟩ := pureBuilder_buildUnsort width d
+  choose tSort rSort hSort using @pureBuilder_buildSortTrace
+  choose tBroadcast rBroadcast hBroadcast using pureBuilder_buildBroadcast
+  choose tUnsort rUnsort hUnsort using pureBuilder_buildUnsort
   refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildRouteValues, h1, h2, h3, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
+  simp only [DagState.buildRouteValues, hSort, hBroadcast, hUnsort, DagState.push, dummyState,
+    List.append_assoc, List.length_append, List.length_cons, List.length_nil,
+    List.length_replicate, drop_replicate_append]
 
 private theorem pureBuilder_buildShiftRows (D S t : ℕ) :
     PureBuilder (fun s => s.buildShiftRows D S t) := by
@@ -646,36 +573,12 @@ private theorem pureBuilder_buildPrepare (r w k t : ℕ) :
     List.length_append, List.length_cons, List.length_nil, List.length_replicate,
     drop_replicate_append]
 
-private theorem pureBuilder_buildInstructionDecoder (w : ℕ) :
-    PureBuilder (fun s => s.buildInstructionDecoder w) := by
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildInstructionDecoder, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
-
-private theorem pureBuilder_buildCompactLookupRaw (w ticks : ℕ) (L : ClockLeaves) :
-    PureBuilder (fun s => s.buildCompactLookupRaw w ticks L) := by
-  obtain ⟨t1, r1, h1⟩ := pureBuilder_buildRouteValues (pcBits L.progLen)
-    (batchLookupCircuit.depth ticks (pcBits L.progLen)) (5 + (w + (w + w)))
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildCompactLookupRaw, h1, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
-
-private theorem pureBuilder_buildFetchRaw (w ticks : ℕ) (L : ClockLeaves) :
-    PureBuilder (fun s => s.buildFetchRaw w ticks L) := by
-  obtain ⟨t1, r1, h1⟩ := pureBuilder_buildCompactLookupRaw w ticks L
-  obtain ⟨t2, r2, h2⟩ := pureBuilder_buildInstructionDecoder w
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildFetchRaw, h1, h2, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
-
 private theorem pureBuilder_buildFetchRowsRaw (w k ticks : ℕ) (L : ClockLeaves) :
     PureBuilder (fun s => s.buildFetchRowsRaw w k ticks L) := by
-  obtain ⟨t1, r1, h1⟩ := pureBuilder_buildFetchRaw w ticks L
+  choose tRoute rRoute hRoute using pureBuilder_buildRouteValues
   refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildFetchRowsRaw, h1, DagState.push, dummyState, List.append_assoc,
+  simp only [DagState.buildFetchRowsRaw, DagState.buildFetchRaw, DagState.buildCompactLookupRaw,
+    DagState.buildInstructionDecoder, hRoute, DagState.push, dummyState, List.append_assoc,
     List.length_append, List.length_cons, List.length_nil, List.length_replicate,
     drop_replicate_append]
 
@@ -695,73 +598,34 @@ private theorem pureBuilder_buildAfterFetch (a q n t rom c : ℕ) :
 
 private theorem pureBuilder_buildActionClockRaw (r w k t : ℕ) (L : ClockLeaves) :
     PureBuilder (fun s => s.buildActionClockRaw r w k t L) := by
-  obtain ⟨t1, r1, h1⟩ := pureBuilder_buildShiftRows ((r + 2) * k) (w + 1) t
-  obtain ⟨t2, r2, h2⟩ := pureBuilder_buildPrepare r w k t
-  obtain ⟨t3, r3, h3⟩ := pureBuilder_buildFetchRowsRaw w k t L
-  obtain ⟨t4, r4, h4⟩ := pureBuilder_buildJointRaw r w L
+  choose tShift rShift hShift using pureBuilder_buildShiftRows
+  choose tPrep rPrep hPrep using pureBuilder_buildPrepare
+  choose tFetch rFetch hFetch using pureBuilder_buildFetchRowsRaw
+  choose tJoint rJoint hJoint using pureBuilder_buildJointRaw
+  choose tAfter rAfter hAfter using pureBuilder_buildAfterFetch
   refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildActionClockRaw, h1, h2, h3, h4, dummyState, List.length_append,
-    List.length_replicate]
-  set n2 := s.nodes.length + (t1 s.nodes.length).length +
-    (t2 (s.nodes.length + (t1 s.nodes.length).length)).length
-  set fr := r3 n2
-  set jt := r4 (n2 + (t3 n2).length)
-  obtain ⟨t5, r5, h5⟩ := pureBuilder_buildAfterFetch (2 * k) (aluWidth w) (r * w + (w + 1)) t fr jt
-  simp only [h5, DagState.push, List.append_assoc, List.length_append, List.length_cons,
-    List.length_nil, List.length_replicate, drop_replicate_append]
+  simp only [DagState.buildActionClockRaw, hShift, hPrep, hFetch, hJoint, hAfter, DagState.push,
+    dummyState, List.append_assoc, List.length_append, List.length_cons, List.length_nil,
+    List.length_replicate, drop_replicate_append]
 
 private theorem pureBuilder_buildRowAux (D S t : ℕ) :
     PureBuilder (fun s => s.buildRowAux D S t) := by
-  obtain ⟨t1, r1, h1⟩ := pureBuilder_buildShiftRows D S t
-  dsimp only at h1
+  choose tShift rShift hShift using pureBuilder_buildShiftRows
+  choose tJoin rJoin hJoin using pureBuilder_buildJoin
   refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildRowAux, h1, DagState.push, dummyState, List.length_append,
-    List.length_cons, List.length_nil, List.length_replicate, Nat.zero_add]
-  obtain ⟨t2, r2, h2⟩ := pureBuilder_buildJoin (PublicClock.clockWidth D S t) t D S
-    (s.nodes.length + (t1 s.nodes.length).length + 1 + 1 + 1 + 1)
-    (s.nodes.length + (t1 s.nodes.length).length + 1 + 1 + 1 + 1 + 1)
-  dsimp only at h2
-  simp only [h2, List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    Nat.zero_add]
-  obtain ⟨t3, r3, h3⟩ := pureBuilder_buildJoin (PublicClock.clockWidth D S t) t D (D + S)
-    (s.nodes.length + (t1 s.nodes.length).length + 1)
-    (r2 (s.nodes.length + (t1 s.nodes.length).length + 1 + 1 + 1 + 1 + 1 + 1))
-  dsimp only at h3
-  simp only [h3, List.append_assoc, List.length_append, List.length_cons, List.length_nil,
-    List.length_replicate, Nat.zero_add, drop_replicate_append]
-
-private theorem pureBuilder_buildComparisonBankRaw (r w k : ℕ) (L : ClockLeaves) :
-    PureBuilder (fun s => s.buildComparisonBankRaw r w k L) := by
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildComparisonBankRaw, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
-
-private theorem pureBuilder_buildEmitRowRaw (r w k : ℕ) (L : ClockLeaves) :
-    PureBuilder (fun s => s.buildEmitRowRaw r w k L) := by
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildEmitRowRaw, DagState.push, dummyState, List.append_assoc,
+  simp only [DagState.buildRowAux, hShift, hJoin, DagState.push, dummyState, List.append_assoc,
     List.length_append, List.length_cons, List.length_nil, List.length_replicate,
     drop_replicate_append]
 
 private theorem pureBuilder_buildEventCircuitryRaw (r w k t : ℕ) (L : ClockLeaves) :
     PureBuilder (fun s => s.buildEventCircuitryRaw r w k t L) := by
-  obtain ⟨t1, r1, h1⟩ := pureBuilder_buildActionClockRaw r w k t L
-  obtain ⟨t2, r2, h2⟩ := pureBuilder_buildRowAux (OutputBuses.rowWidth r k) (w + 1) t
-  obtain ⟨t4, r4, h4⟩ := pureBuilder_buildComparisonBankRaw r w k L
-  obtain ⟨t5, r5, h5⟩ := pureBuilder_buildEmitRowRaw r w k L
-  dsimp only at h1 h2 h4 h5
+  choose tClock rClock hClock using pureBuilder_buildActionClockRaw
+  choose tRow rRow hRow using pureBuilder_buildRowAux
+  choose tJoin rJoin hJoin using pureBuilder_buildJoin
   refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildEventCircuitryRaw, h1, h2, dummyState, List.length_append,
-    List.length_replicate]
-  obtain ⟨t3, r3, h3⟩ := pureBuilder_buildJoin
-    (PublicClock.clockWidth (OutputBuses.rowWidth r k) (w + 1) t) t
-    (OutputBuses.actionWidth r w)
-    (OutputBuses.rowWidth r k + (OutputBuses.rowWidth r k + (w + 1)))
-    (r1 s.nodes.length) (r2 (s.nodes.length + (t1 s.nodes.length).length))
-  dsimp only at h3
-  simp only [h3, h4, h5, DagState.push, List.append_assoc, List.length_append, List.length_cons,
-    List.length_nil, List.length_replicate, Nat.zero_add, drop_replicate_append]
+  simp only [DagState.buildEventCircuitryRaw, hClock, hRow, hJoin, DagState.buildComparisonBankRaw,
+    DagState.buildEmitRowRaw, DagState.push, dummyState, List.append_assoc, List.length_append,
+    List.length_cons, List.length_nil, List.length_replicate, drop_replicate_append]
 
 private theorem pureBuilder_buildClockOutputs (x y n orig writ : ℕ) :
     PureBuilder (fun s => s.buildClockOutputs x y n orig writ) := by
@@ -770,30 +634,13 @@ private theorem pureBuilder_buildClockOutputs (x y n orig writ : ℕ) :
     List.length_append, List.length_cons, List.length_nil, List.length_replicate,
     drop_replicate_append]
 
-private theorem pureBuilder_buildAdviceTraceCheck {a w : ℕ} (n : ℕ)
-    (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) :
-    PureBuilder (fun s => s.buildAdviceTraceCheck n advice) := by
-  obtain ⟨t1, r1, h1⟩ := pureBuilder_buildTraceCheck (Nat.clog 2 (advice.length + n)) a w
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildAdviceTraceCheck, h1, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
-
-private theorem pureBuilder_buildAugmentedReadCheck {a w : ℕ} (u n : ℕ)
-    (advice : List (Fin (2 ^ a) × Fin (2 ^ (w + 1)))) (base : ℕ) :
-    PureBuilder (fun s => s.buildAugmentedReadCheck u n advice base) := by
-  obtain ⟨t1, r1, h1⟩ := pureBuilder_buildAdviceTraceCheck (u + n) advice
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildAugmentedReadCheck, h1, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
-
 private theorem pureBuilder_buildAugmentedWriterCheck {a w : ℕ} (d u n : ℕ)
     (advice : List (Fin (2 ^ a) × Fin (2 ^ (w + 1)))) (srcE : WireExpr) (base : ℕ) :
     PureBuilder (fun s => s.buildAugmentedWriterCheck d u n advice srcE base) := by
-  obtain ⟨t1, r1, h1⟩ := pureBuilder_buildAugmentedReadCheck (d + u) n advice base
+  choose tTrace rTrace hTrace using pureBuilder_buildTraceCheck
   refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildAugmentedWriterCheck, h1, DagState.push, dummyState, List.append_assoc,
+  simp only [DagState.buildAugmentedWriterCheck, DagState.buildAugmentedReadCheck,
+    DagState.buildAdviceTraceCheck, hTrace, DagState.push, dummyState, List.append_assoc,
     List.length_append, List.length_cons, List.length_nil, List.length_replicate,
     drop_replicate_append]
 
@@ -1358,32 +1205,14 @@ private def augTailBuilder (writL : ClockLeaves) (r w n t pc adviceLen origClock
 private theorem pureBuilder_augTail (writL : ClockLeaves)
     (r w n t pc adviceLen origClock idOut0 pins0 subIdx : ℕ) :
     PureBuilder (augTailBuilder writL r w n t pc adviceLen origClock idOut0 pins0 subIdx) := by
-  obtain ⟨t1, r1, h1⟩ := pureBuilder_buildTraceCheck (Nat.clog 2 (adviceLen + t)) ((w + 1) + 1)
-    (w + 1)
-  obtain ⟨t2, r2, h2⟩ := pureBuilder_buildEventCircuitryRaw 40 (w + 1)
-    (RowAdjacency.busWidth 40 (w + 1) 0 (writerTicks (w + 1) n t)) (writerTicks (w + 1) n t) writL
-  obtain ⟨t4, r4, h4⟩ := pureBuilder_buildAugmentedWriterCheck (a := (w + 1) + 1) (w := w) (t * 3)
-    (writerTicks (w + 1) n t) (Jobs.Writer.StreamPipeline.bitCount (w + 1) n t) []
-    (DagWires.writerSourceExpr r (w + 1) t) (writerBase r (w + 1) t)
-  dsimp only at h1 h2 h4
+  choose tTrace rTrace hTrace using pureBuilder_buildTraceCheck
+  choose tEvent rEvent hEvent using pureBuilder_buildEventCircuitryRaw
+  choose tClock rClock hClock using pureBuilder_buildClockOutputs
+  choose tWriter rWriter hWriter using @pureBuilder_buildAugmentedWriterCheck
   refine pureBuilder_of_eq fun s => ?_
-  simp only [augTailBuilder, h1, DagState.push, dummyState, List.length_append, List.length_cons,
-    List.length_nil, List.length_replicate, Nat.zero_add]
-  set n1 := s.nodes.length + (t1 s.nodes.length).length
-  simp only [h2, List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    Nat.zero_add]
-  set orig := n1 + 1 + 1 + 1
-  set writ := r2 (orig + 1)
-  obtain ⟨t3, r3, h3⟩ := pureBuilder_buildClockOutputs
-    (PublicClock.clockWidth (OutputBuses.rowWidth r (RowAdjacency.busWidth r (w + 1) pc t))
-      ((w + 1) + 1) t)
-    (PublicClock.clockWidth (OutputBuses.rowWidth 40
-      (RowAdjacency.busWidth 40 (w + 1) 0 (writerTicks (w + 1) n t)))
-      ((w + 1) + 1) (writerTicks (w + 1) n t))
-    (Jobs.Writer.StreamPipeline.bitCount (w + 1) n t) orig writ
-  dsimp only at h3
-  simp only [h3, h4, List.append_assoc, List.length_append, List.length_cons,
-    List.length_nil, List.length_replicate, Nat.zero_add, drop_replicate_append]
+  simp only [augTailBuilder, hTrace, hEvent, hClock, hWriter, DagState.push, dummyState,
+    List.append_assoc, List.length_append, List.length_cons, List.length_nil,
+    List.length_replicate, drop_replicate_append]
 
 /-- Any two `buildAugmentedGraphRaw` calls differing only in their advice slice produce DAGs with
 identical `nodes.length`, `root`, `subIdx`, `cache`, `allGates`, identical nodes at all

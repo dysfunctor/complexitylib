@@ -20,7 +20,6 @@ import all CslibFrontier.Computability.WordRAM.Trace.PublicSlotTape
 import all CslibFrontier.Computability.WordRAM.Trace.JobChunks
 import all CslibFrontier.Computability.WordRAM.Trace.BroadcastSourceCode
 import all CslibFrontier.Computability.WordRAM.Trace.BatcherDescriptor
-import all CslibFrontier.Computability.Circuit.Boolean.CircuitDag
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -2375,16 +2374,6 @@ private theorem stepFast_size_le (x : AugNode) (acc : List ℕ) (B : ℕ)
     have h4s : (4 : ℕ).size = 3 := by decide
   all_goals omega
 
-/-- `Dag.table` is the left fold that appends each node's step to the list built so far. -/
-private theorem table_eq_foldl {α : Type} (D : AugDag) (step : AugNode → (ℕ → α) → α)
-    (junk : α) :
-    D.table step junk =
-      D.nodes.foldl (fun acc x => acc ++ [step x fun j => acc.getD j junk]) [] := by
-  symm
-  apply List.foldl_hom Array.toList (g₁ := Dag.tableStep step junk) (init := #[])
-  intro acc x
-  simp [Dag.tableStep, List.getD_eq_getElem?_getD]
-
 private theorem dagTable_nat_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {D : γ → AugDag} (hD : ComputableInPolyTime D encIn eAugDag)
     (step : AugNode → (ℕ → ℕ) → ℕ)
@@ -2394,7 +2383,7 @@ private theorem dagTable_nat_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (hsize : ∀ (x : AugNode) (acc : List ℕ) (B : ℕ), (∀ v ∈ acc, v.size ≤ B) →
       (step x (fun j => acc.getD j 0)).size ≤ B + (eAugNode x).length + 15) :
     ComputableInPolyTime (fun z => (D z).table step 0) encIn (encList encNat) := by
-  simp only [table_eq_foldl]
+  simp only [AugDag.table_eq_foldl, List.foldl_map]
   have hns := augDag_nodes_polyTime hD
   have hfoldStep : ComputableInPolyTime
       (fun p : List ℕ × AugNode => p.1 ++ [step p.2 (fun j => p.1.getD j 0)])
@@ -2561,7 +2550,7 @@ theorem dagTable_bool_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       (fun p : List Bool × AugNode => step p.2 (fun j => p.1.getD j false))
       (encProd (encList encBool) eAugNode) encBool) :
     ComputableInPolyTime (fun z => (D z).table step false) encIn (encList encBool) := by
-  simp only [table_eq_foldl]
+  simp only [AugDag.table_eq_foldl, List.foldl_map]
   exact foldl_of_bounded_growth (growth := 3)
     (step := fun acc x => acc ++ [step x fun j => acc.getD j false])
     (augDag_nodes_polyTime hD) (const [])

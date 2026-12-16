@@ -32,6 +32,18 @@ abbrev AugNode := DagNode WireExpr SubstExpr AugFamily
 /-- Concrete `Dag` over `WireExpr`, `SubstExpr`, and `AugFamily`. -/
 abbrev AugDag := Dag WireExpr SubstExpr AugFamily
 
+/-- Each node contributes a lookup function to the table. Applying these functions
+from left to right makes the table depend only on their ordered list. -/
+theorem AugDag.table_eq_foldl {α : Type} (D : AugDag) (step : AugNode → (ℕ → α) → α)
+    (junk : α) :
+    D.table step junk = (D.nodes.map step).foldl
+      (fun acc run => acc ++ [run fun j => acc.getD j junk]) [] := by
+  rw [List.foldl_map]
+  symm
+  apply List.foldl_hom Array.toList (g₁ := Dag.tableStep step junk) (init := #[])
+  intro acc x
+  simp [Dag.tableStep, List.getD_eq_getElem?_getD]
+
 /-- Mutable-style builder state holding the accumulated `Dag` node list. -/
 structure DagState where
   /-- Accumulated nodes in topological order. -/
@@ -139,18 +151,7 @@ theorem Extends.has {s₁ s₂ : DagState} (hWF : s₁.WF) (h : s₁.Extends s�
 
 theorem code_toDag_congr (s : DagState) (r₁ r₂ i : ℕ) :
     (s.toDag r₁).code i = (s.toDag r₂).code i := by
-  induction i using Nat.strong_induction_on with
-  | ind i ih =>
-    simp only [Dag.code]
-    rw [Dag.fold, Dag.fold]
-    cases h : s.nodes[i]? with
-    | none => simp [toDag, h]
-    | some x =>
-      simp only [toDag, h]
-      refine DagNode.eval_congr x fun j _ => ?_
-      split_ifs with hj
-      · exact ih j hj
-      · rfl
+  simp only [Dag.code, ← Dag.getD_table, AugDag.table_eq_foldl, toDag]
 
 theorem toDag_wf {s : DagState} (h : s.Valid) (r : ℕ) : (s.toDag r).ChildrenEarlier := h.1
 
