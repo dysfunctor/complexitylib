@@ -49,16 +49,12 @@ theorem stageBits_next (W : ℕ) :
 
 /-- Private words at one visit, in physical shrinking and refresh order. -/
 def headWords (suffix n : ℕ) :=
-  guessRows T.port suffix ((T.degrees.headD T.port) :: T.degrees.tail) n * 8 +
-    beforeRefresh T.degrees n * 2 ^ suffix * (2 ^ T.port * Fintype.card D)
+  BitInput.gCount T suffix n + BitInput.iCount T suffix n
 
 theorem headWords_eq (suffix n : ℕ) :
     headWords T suffix n = (n * 2 ^ suffix) * (guessUnit T + indexUnit T) := by
-  have gs := guessRows_scale T.port suffix n ((T.degrees.headD T.port) :: T.degrees.tail) 1
-  have rs := beforeRefresh_scale T.degrees n 1
-  rw [Nat.mul_one] at gs rs
-  simp only [headWords, gs, rs, guessUnit, indexUnit]
-  ring
+  obtain ⟨g, i⟩ := BitInput.counts_eq T suffix n
+  rw [headWords, g, i, Nat.mul_add]
 
 /-- Exact length of a stage-dependent fixed-width representation of both full input tapes. -/
 def guessBitCharge (r : ℕ) : (depth n W : ℕ) → ℕ

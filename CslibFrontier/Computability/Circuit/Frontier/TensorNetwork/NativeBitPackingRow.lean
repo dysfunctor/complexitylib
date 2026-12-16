@@ -149,24 +149,6 @@ theorem exec {w : ℕ} (q growth volume block ug ur src g raw dst : ℕ) (mem : 
 
 variable {K D : Type} [Fintype D] (T : BlockTables K D)
 
-/-- Quotienting the physical volume recovers the multiplicities of both input tapes. -/
-theorem counts (suffix n : ℕ) :
-    let volume := n * 2 ^ laneBits T.port suffix T.degrees
-    let block := 2 ^ laneBits T.port 0 T.degrees
-    volume / block * guessUnit T = BitInput.gCount T suffix n ∧
-      volume / block * indexUnit T = BitInput.iCount T suffix n := by
-  intro volume block
-  have factor : volume = n * 2 ^ suffix * block := by
-    dsimp only [volume, block]
-    rw [laneBits_eq T.port suffix, pow_add]
-    ring
-  have gs := guessRows_scale T.port suffix n ((T.degrees.headD T.port) :: T.degrees.tail) 1
-  have rs := beforeRefresh_scale T.degrees n 1
-  rw [Nat.mul_one] at gs rs
-  rw [factor, Nat.mul_div_cancel _ (Nat.two_pow_pos _)]
-  simp only [BitInput.gCount, BitInput.iCount, guessUnit, indexUnit, gs, rs]
-  constructor <;> ring
-
 /-- Generate the public argument row used by the binary decoder at the live dimensions. -/
 theorem stage_exec {w : ℕ} (suffix n W src g raw dst : ℕ) (mem : ℕ → ℕ)
     (qRoom : Fits w (W + 1 + 1)) (bRoom : Fits w (stageBits T W))

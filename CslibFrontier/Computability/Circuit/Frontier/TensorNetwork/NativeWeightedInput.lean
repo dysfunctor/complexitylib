@@ -27,17 +27,23 @@ open WordRAM Geometry ShrinkVertexStep BlockTables
 
 variable {K D : Type} [Field K] [Fintype D] [DecidableEq D] {T : BlockTables K D} {v : T.Valid}
 
+/-- Number of shrinking words in one block at the current dimensions. -/
+def BitInput.gCount (T : BlockTables K D) (r n : ℕ) :=
+  guessRows T.port r (T.degrees.headD T.port :: T.degrees.tail) n * 8
+
+/-- Number of refresh indices in one block at the current dimensions. -/
+def BitInput.iCount (T : BlockTables K D) (r n : ℕ) :=
+  beforeRefresh T.degrees n * 2 ^ r * (2 ^ T.port * Fintype.card D)
+
 /-- Number of shrinking guess words over the prescribed physical dimensions. -/
 def guessSize (T : BlockTables K D) (r : ℕ) : ℕ → ℕ → ℕ
   | 0, _ => 0
-  | k + 1, n => guessRows T.port (T.inputLanes r k)
-      ((T.degrees.headD T.port) :: T.degrees.tail) n * 8 + guessSize T r k (T.nextBases n)
+  | k + 1, n => BitInput.gCount T (T.inputLanes r k) n + guessSize T r k (T.nextBases n)
 
 /-- Number of raw refresh indices over those same dimensions. -/
 def indexSize (T : BlockTables K D) (r : ℕ) : ℕ → ℕ → ℕ
   | 0, _ => 0
-  | k + 1, n => beforeRefresh T.degrees n * 2 ^ T.inputLanes r k *
-      (2 ^ T.port * Fintype.card D) + indexSize T r k (T.nextBases n)
+  | k + 1, n => BitInput.iCount T (T.inputLanes r k) n + indexSize T r k (T.nextBases n)
 
 theorem Encodes.sizes {n depth r : ℕ} {L : Level n T.degree (T.inputLanes r depth)}
     {F : Level (T.outputBases depth n) T.degree r} {N : L.Network K} {P : F.Network K}
@@ -50,9 +56,7 @@ theorem Encodes.sizes {n depth r : ℕ} {L : Level n T.degree (T.inputLanes r de
   | @cons k n L A F block rest N M P s ss choice first later ih =>
     obtain ⟨gs, rs⟩ := ih
     have nodes : s.nodes = beforeRefresh T.degrees n := by
-      rw [degrees_cons v]
-      change beforeRefresh T.degrees.tail (s.n * 2 ^ tagBits T.degree) = _
-      rw [first.nodes]
+      rw [← first.nodes, degrees_cons v]
       rfl
     constructor
     · change s.guessWords + _ = _

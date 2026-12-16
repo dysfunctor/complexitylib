@@ -124,12 +124,8 @@ theorem advanceAtBank (T : BlockTables K D) (depth : State → ℕ) (rowWords : 
     dsimp only [FrameLayout.frontier, FrameLayout.work, workspace]
     layout_forms
   have words : Scalar inputs (fun s => (x s).guessWords T) := by
-    let js := (T.degrees.headD T.port) :: T.degrees.tail
-    have eq (s : State) : (x s).guessWords T =
-        (s.n * 2 ^ (x s).suffix) * guessRows T.port 0 js 1 * 8 := by
-      change guessRows T.port (x s).suffix js s.n * 8 = _
-      simpa only [Nat.mul_one] using
-        congrArg (· * 8) (guessRows_scale T.port (x s).suffix s.n js 1)
+    have eq (s : State) : (x s).guessWords T = (s.n * 2 ^ (x s).suffix) * guessUnit T :=
+      (BitInput.counts_eq T (x s).suffix s.n).1
     simp_rw [eq]
     layout_forms
   have indices : Scalar inputs (fun s => (x s).indexWords T) := by

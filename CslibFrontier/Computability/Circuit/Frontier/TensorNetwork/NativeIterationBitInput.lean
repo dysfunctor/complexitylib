@@ -28,10 +28,6 @@ open WordRAM ShrinkVertexStep BlockTables SelectionDecoder
 
 variable {K D : Type} [Field K] [Fintype D] [DecidableEq D] (T : BlockTables K D)
 
-@[expose] def gCount (r n : ℕ) := guessRows T.port r
-  ((T.degrees.headD T.port) :: T.degrees.tail) n * 8
-@[expose] def iCount (r n : ℕ) := beforeRefresh T.degrees n * 2 ^ r * (2 ^ T.port * Fintype.card D)
-
 /-- All 28 register words for each visit depend only on public dimensions and addresses. -/
 @[expose] def rows (r : ℕ) : (k n W src g dest : ℕ) → InputWords
   | 0, _, _, _, _, _ => .empty

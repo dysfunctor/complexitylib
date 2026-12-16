@@ -52,16 +52,16 @@ theorem inputEnd_le (v : T.Valid) (i t : Params) (base suffix depth n : ℕ) (hn
     have sub : child ≤ volume := (Nat.le_mul_of_pos_right _ Nat.zero_lt_two).trans half
     have guesses := guessRows_le T.port r n deg T.degrees
       (fun j hj => List.le_sum_of_mem (List.mem_map_of_mem hj))
-    have first : guessRows T.port r ((T.degrees.headD T.port) :: T.degrees.tail) n * 8 ≤
-        volume * (16 * deg) := by
-      rw [← degrees_cons v]
+    have first : BitInput.gCount T r n ≤ volume * (16 * deg) := by
+      rw [BitInput.gCount, ← degrees_cons v]
       apply (Nat.mul_le_mul_right 8 guesses).trans_eq
       dsimp [volume, BlockTables.inputLanes, r]
       ring
-    have indices : beforeRefresh T.degrees n * 2 ^ r * (2 ^ T.port * Fintype.card D) ≤
-        volume * Fintype.card D := by
+    have indices : BitInput.iCount T r n ≤ volume * Fintype.card D := by
       calc
-        _ = child * Fintype.card D := by dsimp [child, nodes, BlockTables.nextBases]; ring
+        _ = child * Fintype.card D := by
+          dsimp only [BitInput.iCount, child, nodes, BlockTables.nextBases]
+          ac_rfl
         _ ≤ _ := Nat.mul_le_mul_right _ sub
     have row : rowSize i t T ≤ volume * rowSize i t T := Nat.le_mul_of_pos_left _ pos
     have head := Nat.add_le_add (Nat.add_le_add row first) indices

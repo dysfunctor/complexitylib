@@ -38,6 +38,33 @@ def guessUnit := guessRows T.port 0 ((T.degrees.headD T.port) :: T.degrees.tail)
 
 def indexUnit := beforeRefresh T.degrees 1 * (2 ^ T.port * Fintype.card D)
 
+omit [Field K] [DecidableEq D] in
+/-- Both word counts scale with the number of base and suffix pairs. -/
+theorem BitInput.counts_eq (suffix n : ℕ) :
+    BitInput.gCount T suffix n = (n * 2 ^ suffix) * guessUnit T ∧
+      BitInput.iCount T suffix n = (n * 2 ^ suffix) * indexUnit T := by
+  have gs := guessRows_scale T.port suffix n (T.degrees.headD T.port :: T.degrees.tail) 1
+  have rs := beforeRefresh_scale T.degrees n 1
+  rw [Nat.mul_one] at gs rs
+  simp only [BitInput.gCount, BitInput.iCount, guessUnit, indexUnit, gs, rs]
+  constructor <;> ac_rfl
+
+omit [Field K] [DecidableEq D] in
+/-- Quotienting the physical volume recovers the multiplicities of both input tapes. -/
+theorem PackingRow.counts (suffix n : ℕ) :
+    let volume := n * 2 ^ laneBits T.port suffix T.degrees
+    let block := 2 ^ laneBits T.port 0 T.degrees
+    volume / block * guessUnit T = BitInput.gCount T suffix n ∧
+      volume / block * indexUnit T = BitInput.iCount T suffix n := by
+  intro volume block
+  have factor : volume = n * 2 ^ suffix * block := by
+    dsimp only [volume, block]
+    rw [laneBits_eq T.port suffix, pow_add]
+    ac_rfl
+  rw [factor, Nat.mul_div_cancel _ (Nat.two_pow_pos _)]
+  obtain ⟨g, i⟩ := BitInput.counts_eq T suffix n
+  exact ⟨g.symm, i.symm⟩
+
 /-- Combined scale for the two input tapes, evaluated from the current volume. -/
 def tapeScale (width divisor : ℕ) : ℕ → ℕ → ℕ
   | 0, _ => 0
@@ -53,35 +80,18 @@ theorem selection_totals (v : T.Valid) (suffix depth n : ℕ) :
   | zero => simp [guessSize, indexSize, tapeScale]
   | succ k ih =>
     let r := T.inputLanes suffix k
-    let linear := n * 2 ^ r
     let volume := n * 2 ^ T.inputLanes suffix (k + 1)
     let lanes := laneBits T.port 0 T.degrees
     let d := divisor T.degrees
-    have current : volume / (2 ^ lanes) = linear := by
-      have eq : volume = linear * 2 ^ lanes := by
-        change n * 2 ^ laneBits T.port r T.degrees = _
-        rw [laneBits_eq, pow_add]
-        dsimp [linear, lanes]
-        ring
-      rw [eq, Nat.mul_div_cancel _ (Nat.two_pow_pos _)]
     have child : volume / d = T.nextBases n * 2 ^ r := by
       rw [show volume = T.nextBases n * 2 ^ r * d from T.positions_eq n r]
       exact Nat.mul_div_cancel _ (Nat.zero_lt_two.trans v.positions)
-    have g := guessRows_scale T.port r n ((T.degrees.headD T.port) :: T.degrees.tail) 1
-    rw [Nat.mul_one] at g
-    have ix := beforeRefresh_scale T.degrees n 1
-    rw [Nat.mul_one] at ix
+    obtain ⟨g, i⟩ := PackingRow.counts T r n
     obtain ⟨guess, index⟩ := ih (T.nextBases n)
     dsimp only [guessSize, indexSize, tapeScale]
     change _ = (volume / 2 ^ lanes + tapeScale (2 ^ lanes) d k (volume / d)) * guessUnit T ∧
       _ = (volume / 2 ^ lanes + tapeScale (2 ^ lanes) d k (volume / d)) * indexUnit T
-    rw [current, child]
-    constructor
-    · rw [guess, g, Nat.add_mul]
-      dsimp [guessUnit, linear, r, lanes, d]
-      ring
-    · rw [index, ix, Nat.add_mul]
-      dsimp [indexUnit, linear, r, lanes, d]
-      ring
+    rw [child, Nat.add_mul, Nat.add_mul]
+    exact ⟨congrArg₂ Nat.add g.symm guess, congrArg₂ Nat.add i.symm index⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock
