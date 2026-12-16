@@ -230,25 +230,19 @@ private theorem realize_cut {Ω : Type} [MeasurableSpace Ω] (μ : Measure Ω) [
   have hX : Measurable X := Measurable.iSup (fun q =>
     Measurable.ite (hm (q : ℝ)) measurable_const measurable_const)
   let emb := fun x : ℝ => (x : EReal)
-  have hemb : Measurable emb := by fun_prop
+  have hemb : MeasurableEmbedding emb := EReal.measurableEmbedding_coe
   have hun (a : EReal) : X ⁻¹' Ioi a = ⋃ q : {q : ℚ // a < ((q : ℝ) : EReal)}, A q := by
     ext ω
     simp only [Set.mem_preimage, Set.mem_Ioi, X, lt_iSup_iff, mem_iUnion, Subtype.exists]
-    constructor
-    · rintro ⟨q, hq⟩
-      by_cases h : ω ∈ A q
-      · exact ⟨q, by simpa [h] using hq, h⟩
-      · simp [h] at hq
-    · rintro ⟨q, haq, hq⟩
-      exact ⟨q, by simpa [hq] using haq⟩
+    apply exists_congr
+    intro q
+    by_cases h : ω ∈ A q <;> simp [h]
   have htail (a : EReal) : μ (X ⁻¹' Ioi a) = ρ (emb ⁻¹' Ioi a) := by
     let I := {q : ℚ // a < ((q : ℝ) : EReal)}
     have hdir {β : Type} (B : ℝ → Set β) (hB : Antitone B) :
         Directed (· ⊆ ·) (fun q : I => B q) := by
-      intro i j
-      rcases le_total i.val j.val with h | h
-      · exact ⟨i, Subset.rfl, hB (by exact_mod_cast h)⟩
-      · exact ⟨j, hB (by exact_mod_cast h), Subset.rfl⟩
+      apply Antitone.directed_le
+      exact fun i j h => hB (Rat.cast_le.mpr (show i.val ≤ j.val from h))
     have hreal : emb ⁻¹' Ioi a = ⋃ q : I, Ioi (q : ℝ) := by
       ext x
       simp only [Set.mem_preimage, Set.mem_Ioi, mem_iUnion, emb]
@@ -264,28 +258,20 @@ private theorem realize_cut {Ω : Type} [MeasurableSpace Ω] (μ : Measure Ω) [
   have hmap : μ.map X = ρ.map emb := by
     apply Measure.ext_of_Iic
     intro a
-    rw [← compl_Ioi, measure_compl measurableSet_Ioi (measure_ne_top _ _),
-      measure_compl measurableSet_Ioi (measure_ne_top _ _), measure_univ, measure_univ,
-      Measure.map_apply hX measurableSet_Ioi, Measure.map_apply hemb measurableSet_Ioi, htail]
+    simp only [← compl_Ioi, prob_compl_eq_one_sub measurableSet_Ioi,
+      Measure.map_apply hX measurableSet_Ioi, hemb.map_apply, htail]
   let f := fun ω => (X ω).toReal
   have hf : Measurable f := measurable_ereal_toReal.comp hX
-  have hpush : μ.map f = ρ := by
-    change μ.map (EReal.toReal ∘ X) = _
-    rw [← Measure.map_map measurable_ereal_toReal hX, hmap,
-      Measure.map_map measurable_ereal_toReal hemb]
-    simp only [Function.comp_def, emb, EReal.toReal_coe, Measure.map_id']
-  have hfinite : ∀ᵐ ω ∂μ, ((f ω : ℝ) : EReal) = X ω := by
-    apply (ae_map_iff hX.aemeasurable (measurableSet_eq_fun
-      (by fun_prop : Measurable (fun v : EReal => (v.toReal : EReal))) measurable_id)).mp
-    rw [hmap]
-    apply (ae_map_iff hemb.aemeasurable (measurableSet_eq_fun
-      (by fun_prop : Measurable (fun v : EReal => (v.toReal : EReal))) measurable_id)).mpr
+  have hfinite : emb ∘ f =ᵐ[μ] X := by
+    apply ae_of_ae_map hX.aemeasurable (p := fun x => emb x.toReal = x)
+    rw [hmap, hemb.ae_map_iff]
     exact .of_forall fun x => by simp [emb]
+  have hpush : μ.map f = ρ := by
+    apply hemb.map_injective
+    rw [Measure.map_map hemb.measurable hf, Measure.map_congr hfinite, hmap]
   refine ⟨f, hf, hpush, fun a => ?_⟩
   have hmid : f ⁻¹' Ioi a =ᵐ[μ] X ⁻¹' Ioi (a : EReal) := by
-    filter_upwards [hfinite] with ω hω
-    change a < f ω ↔ (a : EReal) < X ω
-    rw [← hω, EReal.coe_lt_coe_iff]
+    simpa [emb, preimage_comp] using hfinite.preimage (Ioi (a : EReal))
   apply hmid.trans
   apply ae_eq_of_subset_of_measure_ge
   · rw [hun]
