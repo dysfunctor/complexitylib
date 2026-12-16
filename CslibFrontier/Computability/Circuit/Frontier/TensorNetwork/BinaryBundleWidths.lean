@@ -128,8 +128,9 @@ theorem pieceBitEquiv_val (total : ℕ) {pieces : ℕ} (hp : 0 < pieces)
   rw [pieceStart_eq_sum]
   exact finSigmaFinEquiv_apply (n := Fin.balancedBlockSize total pieces) ⟨i, b⟩
 
-private theorem castBit {a b : ℕ} (eq : a = b) (word : BitString b) (i : Fin a) :
-    (Equiv.cast (congrArg BitString eq.symm) word) i = word (Fin.cast eq i) := by
+/-- Reading a bit after transporting the word amounts to transporting its index back. -/
+theorem castBit {a b : ℕ} (eq : a = b) (word : BitString a) (i : Fin b) :
+    (cast (congrArg BitString eq) word) i = word (Fin.cast eq.symm i) := by
   subst b
   rfl
 
@@ -141,7 +142,7 @@ theorem bundlePieces_bit {n q : ℕ} (width : Fin n → ℕ) (hq : 0 < q) (i : F
       ∀ fields : (j : Fin n) → BitString (width j),
         bundlePieces width hq fields i k = (sliceFields width).symm fields addr := by
   refine ⟨pieceBitEquiv _ hq ⟨i, k⟩, pieceBitEquiv_val _ hq i k, fun fields => ?_⟩
-  exact castBit (Fin.sum_balancedBlockSize _ hq) ((sliceFields width).symm fields)
+  exact castBit (Fin.sum_balancedBlockSize _ hq).symm ((sliceFields width).symm fields)
     (finSigmaFinEquiv (n := Fin.balancedBlockSize (∑ j, width j) q) ⟨i, k⟩)
 
 /-- Both physical demand widths of the actual paired motif, computed from the ordered tape. -/

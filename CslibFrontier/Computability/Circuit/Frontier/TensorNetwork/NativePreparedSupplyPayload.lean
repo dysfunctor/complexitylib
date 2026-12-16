@@ -70,6 +70,30 @@ structure Before (T : NativePreparedRetainedCopy.Arrays)
   childTable : T.child + arcs ≤ T.supply
   supply : T.supply + motifs * 8 ≤ base
 
+/-- Preserving the child pointer table and the words it addresses preserves the reads
+and the original endpoint bound, even when the table follows the data. -/
+theorem childImage_of_prefix {pointers limit cutoff : ℕ} {mem next : ℕ → ℕ}
+    {bits : (a : Arc Nodes out r) → BitString ((child).width a)}
+    (source : step.RawChildImage N term bits pointers mem)
+    (ends : ∀ a : Arc Nodes out r,
+      mem (pointers + (arcNumber Nodes out r a).val) + (child).width a ≤ limit)
+    (table : pointers + Arcs ≤ cutoff) (data : limit ≤ cutoff)
+    (frame : ∀ addr < cutoff, next addr = mem addr) :
+    step.RawChildImage N term bits pointers next ∧ ∀ a : Arc Nodes out r,
+      next (pointers + (arcNumber Nodes out r a).val) + (child).width a ≤ limit := by
+  have ptr (a : Arc Nodes out r) :
+      next (pointers + (arcNumber Nodes out r a).val) =
+        mem (pointers + (arcNumber Nodes out r a).val) :=
+    frame _ ((Nat.add_lt_add_left (arcNumber Nodes out r a).isLt _).trans_le table)
+  constructor
+  · intro a i
+    rw [ptr]
+    exact (frame _ ((Nat.add_lt_add_left i.isLt _).trans_le ((ends a).trans data))).trans
+      (source a i)
+  · intro a
+    rw [ptr]
+    exact ends a
+
 /-- Generate both raw supply payload predicates from the original child bits and the private
 projection of the same recursive assignment, with exact intervals and an explicit clock. -/
 theorem exec {w widths raw base U : ℕ} (T : NativePreparedRetainedCopy.Arrays)
@@ -131,39 +155,24 @@ theorem exec {w widths raw base U : ℕ} (T : NativePreparedRetainedCopy.Arrays)
     · intro i
       exact (prefixFrame _ ((Nat.add_lt_add_left i.isLt _).trans_le before.departures)).trans
         (departures i)
-  have arcPtr (e : Arc Nodes out r) :
-      a.mem (T.child + (arcNumber Nodes out r e).val) =
-      mem (T.child + (arcNumber Nodes out r e).val) := by
-    have inPrefix := (Nat.add_lt_add_left (arcNumber Nodes out r e).isLt _).trans_le
-      before.childTable
-    exact prefixFrame _ inPrefix
-  have values : step.RawChildImage N term bits T.child a.mem := by
-    intro e b
-    rw [arcPtr]
-    have inPrefix := (Nat.add_lt_add_left b.isLt _).trans_le (childData e)
-    exact (prefixFrame _ inPrefix).trans (childRead e b)
-  have ends (e : Arc Nodes out r) :
-      a.mem (T.child + (arcNumber Nodes out r e).val) + (child).width e ≤ base := by
-    rw [arcPtr]
-    exact (childData e).trans supplyBefore
+  obtain ⟨values, ends⟩ := childImage_of_prefix step N term childRead childData before.childTable
+    le_rfl prefixFrame
   have slotBefore : NativePreparedRetainedCopy.Before T Retained Arcs Motifs base := by
     have hslots := before.slotRows
     have hdeps := before.departures
     refine ⟨by omega, by omega, before.childTable.trans supplyBefore, before.supply⟩
   obtain ⟨s, scatter, kept, absorbedFrame, sFrame⟩ := step.retainedPayload_exec N term T bits
-    a.mem inputs values ends slotBefore bound one countFit room
+    a.mem inputs values (fun e => (ends e).trans supplyBefore) slotBefore bound one countFit room
   obtain ⟨last, write, sameMem⟩ := NativeOrdered.followedBy_exec copy scatter
   obtain ⟨y, run, outputMem⟩ := NativeOrdered.followedBy_exec alloc write
-  have yMem : y.mem = s.mem := outputMem.trans sameMem
-  refine ⟨y, run.mono (by omega), ?_, yMem.symm ▸ kept, ?_, ?_⟩
+  refine ⟨y, run.mono (by omega), ?_⟩
+  rw [outputMem, sameMem]
+  refine ⟨?_, kept, ?_, fun i hp hs => (sFrame i hs).trans ((aFrame i hs).trans (pFrame i hp))⟩
   · intro m e
-    exact (congrFun yMem _).trans
-      ((sFrame _ (.inl (pointerBefore m e))).trans (inputs.supply m e))
+    exact (sFrame _ (.inl (pointerBefore m e))).trans (inputs.supply m e)
   · intro v a e b
-    rw [yMem, absorbedFrame _ _ e.property.1 b]
+    rw [absorbedFrame _ _ e.property.1 b]
     exact privateAt v a e b
-  · intro i hp hs
-    exact (congrFun yMem _).trans ((sFrame i hs).trans ((aFrame i hs).trans (pFrame i hp)))
 
 end NativePreparedSupplyPayload
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep

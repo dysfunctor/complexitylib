@@ -108,16 +108,36 @@ theorem pointers_exec {X Y : Type} {w n m : ℕ} (T : Arrays)
   have runChild' : ExecWithin w NativePreparedOffsets.code ⟨right.regs, p.mem⟩ c (8 * m + 2) :=
     runChild
   obtain ⟨y, run, same⟩ := NativeOrdered.followedBy_exec runOld runChild'
-  refine ⟨y, run, ?_, ?_, ?_⟩
+  refine ⟨y, run, ?_⟩
+  rw [same]
+  refine ⟨?_, ?_, fun a ha hb => (childFrame a hb).trans (oldFrame a ha)⟩
   · intro q
     have b := (Nat.add_lt_add_left (old.order q).isLt _).trans_le before.pointers
-    rw [same, childFrame _ (.inl b), atOld, FieldTape.slice_start]
+    rw [childFrame _ (.inl b), atOld, FieldTape.slice_start]
     rfl
   · intro q
-    rw [same, atChild, FieldTape.slice_start]
+    rw [atChild, FieldTape.slice_start]
     rfl
-  · intro a ha hb
-    rw [same, childFrame a hb, oldFrame a ha]
+
+-- Giving the order and width separately keeps the child network folded when checking
+-- the dependent types of the raw reads.
+private theorem reads_of_offsets {X : Type} {count base ptr limit : ℕ}
+    (order : X ≃ Fin count) (width : X → ℕ) (words : (q : X) → BitString (width q))
+    {mem : ℕ → ℕ} :
+    let layout : FieldTape X count := ⟨order, width⟩
+    ChoiceTapeAt (layout.pack words) base mem →
+    (∀ q, mem (ptr + (order q).val) = base + (layout.slice q).start) →
+    base + layout.extent ≤ limit →
+    (∀ (q : X) (i : Fin (width q)), mem (mem (ptr + (order q).val) + i.val) = (words q i).toNat) ∧
+      ∀ q, mem (ptr + (order q).val) + width q ≤ limit := by
+  intro layout input offsets cap
+  constructor
+  · intro q i
+    rw [offsets]
+    exact ChoiceTapeAt.read layout words input q i
+  · intro q
+    rw [offsets, Nat.add_assoc]
+    exact (Nat.add_le_add_left (layout.slice q).endpoint _).trans cap
 
 variable {K : Type} [Field K] {n j r out : ℕ}
   {A : Level n (2 ^ j) (shrinkBits j r)} {B : Level (n * 2 ^ tagBits (2 ^ j)) out r}
@@ -148,13 +168,8 @@ def arcHalfKey (A : Level n D (shrinkBits j r)) (a : OldArc) (incoming : Bool) :
 theorem arcHalfKey_arc (a : OldArc) (side : Bool) :
     A.halfArc (arcHalfKey A a side).fst (arcHalfKey A a side).snd = a := by
   cases side
-  · obtain ⟨⟨v, s⟩, g⟩ := a
-    rfl
-  · simp only [arcHalfKey, ite_true]
-    generalize eq : A.route a = e
-    obtain ⟨⟨v, s⟩, g⟩ := e
-    change A.route.symm ((v, s), g) = a
-    rw [← eq, Equiv.symm_apply_apply]
+  · rfl
+  · exact A.route.symm_apply_apply a
 
 /-- The physical half-wire pointer lookup addresses the canonical old choice ordinal. -/
 theorem arcHalfKey_number (a : OldArc) (side : Bool) :
@@ -210,73 +225,31 @@ theorem execWithPointerFrame {w : ℕ} (T : Arrays) (gatherT : NativePreparedPar
   have ptrOrder : T.oldPointers ≤ T.childPointers := (Nat.le_add_right ..).trans before.pointers
   have keep (a : ℕ) (h : a < T.oldPointers) : y.mem a = mem a :=
     frame a (.inl h) (.inl (h.trans_le ptrOrder))
-  have oldRead : ChoiceTapeAt (step.oldChoiceBits N term hidden) T.oldBits y.mem :=
-    oldInput.congr_before before.oldBits keep
-  have childRead : ChoiceTapeAt (step.childChoiceBits N term bits) T.childBits y.mem :=
-    childInput.congr_before before.childBits keep
-  have oldPtr (q : HalfKey) :
-      y.mem (T.oldPointers + (halfChoiceNumber n j r q).val) = T.oldBits + ((old).slice q).start :=
-    atOld q
-  have childPtr (a : Arc Nodes out r) :
-      y.mem (T.childPointers + (arcNumber Nodes out r a).val) =
-        T.childBits + ((child).slice a).start := atChild a
-  have typed (q : HalfKey) : ∀ i : Fin ((old).width q),
-      y.mem (y.mem (T.oldPointers + (halfChoiceNumber n j r q).val) + i.val) =
-        (step.oldChoiceWord N term hidden q i).toNat := by
-    intro i
-    rw [oldPtr q]
-    exact ChoiceTapeAt.read (old) (step.oldChoiceWord N term hidden) oldRead q i
-  have ends (q : HalfKey) :
-      y.mem (T.oldPointers + (halfChoiceNumber n j r q).val) + (old).width q ≤ T.oldPointers := by
-    rw [oldPtr q]
-    exact ((Nat.add_assoc ..).trans_le (Nat.add_le_add_left ((old).slice q).endpoint _)).trans
-      before.oldBits
+  obtain ⟨typed, ends⟩ := reads_of_offsets (halfChoiceNumber n j r) (old).width
+    (step.oldChoiceWord N term hidden) (oldInput.congr_before before.oldBits keep)
+    atOld before.oldBits
+  obtain ⟨children, childEnds⟩ := reads_of_offsets (arcNumber Nodes out r) (Child).width bits
+    (childInput.congr_before before.childBits keep) atChild before.childBits
   have keepHigh (a : ℕ) (h : T.childPointers + ChildCount ≤ a) : y.mem a = mem a :=
     frame a (.inr (before.pointers.trans ((Nat.le_add_right ..).trans h))) (.inr h)
-  refine ⟨y, run, oldPtr, childPtr, ?_, ?_, ?_, ?_, ?_, keep, keepHigh⟩
-  · intro a i
-    rw [childPtr a]
-    exact ChoiceTapeAt.read (child) bits childRead a i
-  · intro a
-    rw [childPtr a]
-    exact ((Nat.add_assoc ..).trans_le (Nat.add_le_add_left ((child).slice a).endpoint _)).trans
-      before.childBits
+  refine ⟨y, run, atOld, atChild, children, childEnds, ?_, ?_, ?_, keep, keepHigh⟩
   · intro v
     constructor
-    · intro u s word i b
-      rw [oldAt]
-      have exactWord := step.oldChoiceWord_selected N term S grid hidden
-        ((positionNumber Nodes r).symm v) u s bits
-      let R (w : PreparedWord) : Prop :=
-        ∀ b : Fin w.fst, y.mem (y.mem (T.oldPointers + i) + b.val) = (w.snd b).toNat
-      have h : R ⟨(old).width (u.val, s), step.oldChoiceWord N term hidden (u.val, s)⟩ := by
-        intro b
-        have ord := halfChoiceNumber_val (u.val, s)
-        have hi := typed (u.val, s) b
-        rw [ord] at hi
-        exact hi
-      have wordEq : word = ⟨(old).width (u.val, s), step.oldChoiceWord N term hidden (u.val, s)⟩ :=
-        exactWord
-      exact (wordEq.symm ▸ h : R word) b
     · intro u s
       dsimp only
-      have widths := congrArg Sigma.fst (step.oldChoiceWord_selected N term S grid hidden
-        ((positionNumber Nodes r).symm v) u s bits)
-      change _ = (old).width (u.val, s) at widths
-      rw [oldAt, widths, ← halfChoiceNumber_val (u.val, s)]
+      rw [step.oldChoiceWord_selected, oldAt, ← halfChoiceNumber_val (u.val, s)]
+      exact typed (u.val, s)
+    · intro u s
+      dsimp only
+      rw [step.oldChoiceWord_selected, oldAt, ← halfChoiceNumber_val (u.val, s)]
       exact ends (u.val, s)
   · intro a side i
     let q := arcHalfKey A a (!side)
     have e : (old).width q = N.width a := congrArg N.width (arcHalfKey_arc a (!side))
     dsimp only [NativePreparedABGatherRows.rawPointer]
     rw [oldAt, ← arcHalfKey_number a (!side)]
-    have h := typed q (Fin.cast e.symm i)
-    have b : (arcChoiceWord step N term hidden a side) i =
-        step.oldChoiceWord N term hidden q (Fin.cast e.symm i) := by
-      have cast_read {u v : ℕ} (eq : u = v) (w : BitString u) (j : Fin v) :
-          (cast (congrArg BitString eq) w) j = w (Fin.cast eq.symm j) := by cases eq; rfl
-      exact cast_read e _ i
-    exact h.trans (congrArg Bool.toNat b).symm
+    exact (typed q (Fin.cast e.symm i)).trans
+      (congrArg Bool.toNat (castBit e (step.oldChoiceWord N term hidden q) i)).symm
   · intro a side
     let q := arcHalfKey A a (!side)
     have e : (old).width q = N.width a := congrArg N.width (arcHalfKey_arc a (!side))

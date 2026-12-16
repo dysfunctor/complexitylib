@@ -9,11 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedGuessInput
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedAbsorbedProjection
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedChoiceInputs
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedAbsorbedProjection
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedSupplyGather
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedLevelReady
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedABGatherRows
 
 /-!
 # One native input producer for the selected shrinking gather
@@ -118,9 +114,8 @@ theorem execWithPointers {w base U : ℕ} (T : NativePreparedChoiceInputs.Arrays
   have pToBase : P.pointers ≤ base := (Nat.le_add_right ..).trans before.projection
   have cToP : T.childPointers ≤ P.pointers :=
     (Nat.le_add_right ..).trans before.pointerBands
-  have oToC : T.oldPointers ≤ T.childPointers :=
-    (Nat.le_add_right ..).trans before.choices.pointers
-  have oToP := oToC.trans cToP
+  have oldBefore := before.choices.pointers.trans cToP
+  have oToP : T.oldPointers ≤ P.pointers := (Nat.le_add_right ..).trans oldBefore
   have ptrFit : Fits w (T.childPointers + ChildCount) :=
     room.of_le (before.pointerBands.trans (pToBase.trans (Nat.le_add_right ..)))
   obtain ⟨oldBits, absBits⟩ := step.privateChoiceBits_sections N term hidden guess
@@ -141,75 +136,31 @@ theorem execWithPointers {w base U : ℕ} (T : NativePreparedChoiceInputs.Arrays
     (before.compact.trans oToP) before.projection room small bound
   have zFrame (b : ℕ) (hb : b < P.pointers) : z.mem b = a.mem b :=
     absFrame _ (.inl hb) (.inl (hb.trans_le pToBase))
-  have lowerFrame (p : ℕ) (hp : p < T.oldPointers) : z.mem p = a.mem p :=
-    zFrame _ (hp.trans_le oToP)
-  have childPtr (e : Arc Nodes out r) :
-      z.mem (T.childPointers + (arcNumber Nodes out r e).val) =
-        a.mem (T.childPointers + (arcNumber Nodes out r e).val) :=
-    zFrame _ ((Nat.add_lt_add_left (arcNumber Nodes out r e).isLt _).trans_le before.pointerBands)
-  have oldTable : gatherT.old.hidden + HalfCount ≤ P.pointers := by
-    rw [oldAt]
-    exact before.choices.pointers.trans cToP
-  have halfPtr (e : OldArc) (s : Bool) :
-      NativePreparedABGatherRows.rawPointer (A := A) gatherT.old (!s) z.mem e =
-        NativePreparedABGatherRows.rawPointer (A := A) gatherT.old (!s) a.mem e := by
-    dsimp only [NativePreparedABGatherRows.rawPointer]
-    rw [← NativePreparedChoiceInputs.arcHalfKey_number e (!s)]
-    exact zFrame _ ((Nat.add_lt_add_left (halfChoiceNumber n j r
-      (NativePreparedChoiceInputs.arcHalfKey A e (!s))).isLt _).trans_le oldTable)
-  have rawChild : step.RawChildImage N term bits T.childPointers z.mem := by
-    intro e i
-    rw [childPtr, lowerFrame _ ((Nat.add_lt_add_left i.isLt _).trans_le (childEnd e))]
-    exact childRead e i
-  have oldLabel (v : Fin (Nodes * 2 ^ r)) :
-      NativePreparedSupplyGather.OldInput step N term S grid v gatherT z.mem T.oldPointers
-        (hidden ((positionNumber Nodes r).symm v)) bits := by
-    constructor
-    · intro u s word i b
-      let q := (u.val, s)
-      have num : (halfChoiceNumber n j r q).val = i := halfChoiceNumber_val q
-      have address : gatherT.old.hidden + i < P.pointers := by
-        rw [← num]
-        exact (Nat.add_lt_add_left (halfChoiceNumber n j r q).isLt _).trans_le oldTable
-      have sub : a.mem (gatherT.old.hidden + i) + word.fst ≤ T.oldPointers :=
-        (oldRead v).intervals u s
-      rw [zFrame _ address, lowerFrame _ ((Nat.add_lt_add_left b.isLt _).trans_le sub)]
-      exact (oldRead v).values u s b
-    · intro u s
-      dsimp only
-      rw [← halfChoiceNumber_val (u.val, s)]
-      have index := (halfChoiceNumber n j r (u.val, s)).isLt
-      have address := (Nat.add_lt_add_left index _).trans_le oldTable
-      rw [zFrame _ address, halfChoiceNumber_val]
-      exact (oldRead v).intervals u s
+  have oldTable : gatherT.old.hidden + HalfCount ≤ P.pointers := oldAt.symm ▸ oldBefore
+  obtain ⟨rawChild, ends⟩ := NativePreparedSupplyPayload.childImage_of_prefix step N term
+    childRead childEnd before.pointerBands oToP zFrame
   let regs := (NativePreparedAbsorbedProjection.initial P Motifs
     (NativePreparedAbsorbedProjection.groupStart step.layout) (T.oldBits + (OldTape).extent)
     base (SupplyTape).extent mem).regs
   have right : ExecWithin w NativePreparedAbsorbedProjection.code ⟨regs, a.mem⟩ z absorbedTicks :=
     expand
   obtain ⟨y, run, output⟩ := NativeOrdered.followedBy_exec setup right
-  refine ⟨y, run, ?_, ?_, output.symm ▸ absorbed, output.symm ▸ rawChild, ?_,
-    output.symm ▸ oldLabel, ?_, ?_, ?_⟩
+  refine ⟨y, run, ?_⟩
+  rw [output]
+  refine ⟨?_, ?_, absorbed, rawChild, ends, fun v => (oldRead v).congr_below oldTable oToP zFrame,
+    ?_, ?_, fun p hp => (zFrame p (hp.trans_le oToP)).trans (frame p hp)⟩
   · intro q
-    rw [output]
-    have qAt : T.oldPointers + (halfChoiceNumber n j r q).val < P.pointers :=
-      (Nat.add_lt_add_left (halfChoiceNumber n j r q).isLt _).trans_le
-        (before.choices.pointers.trans cToP)
-    exact (zFrame _ qAt).trans (oldPtrAt q)
+    exact (zFrame _ ((Nat.add_lt_add_left (halfChoiceNumber n j r q).isLt _).trans_le
+      oldBefore)).trans (oldPtrAt q)
   · intro e
-    rw [output, childPtr]
-    exact childPtrAt e
-  · intro e
-    rw [output, childPtr]
-    exact childEnd e
+    exact (zFrame _ ((Nat.add_lt_add_left (arcNumber Nodes out r e).isLt _).trans_le
+      before.pointerBands)).trans (childPtrAt e)
   · intro e s i
-    rw [output, halfPtr, lowerFrame _ ((Nat.add_lt_add_left i.isLt _).trans_le (halfEnd e s))]
-    exact halves e s i
+    exact (NativePreparedABGatherRows.rawBit_of_prefix oldTable zFrame
+      ((halfEnd e s).trans oToP) i).trans (halves e s i)
   · intro e s
-    rw [output, halfPtr]
+    rw [NativePreparedABGatherRows.rawPointer_of_prefix oldTable zFrame]
     exact halfEnd e s
-  · intro p hp
-    exact (congrFun output _).trans ((lowerFrame p hp).trans (frame p hp))
 
 /-- The physical raw-input witness on the full native choice bank. -/
 theorem exec {w base U : ℕ} (T : NativePreparedChoiceInputs.Arrays)

@@ -84,6 +84,23 @@ private theorem oldRawIndex_lt (p : Fin (n * H)) (s : Fin D ⊕ Fin D) :
   simpa only [Nat.mul_comm (D + D)] using
     Nat.mul_add_lt_mul_of_lt_of_lt p.isLt (finSumFinEquiv s).isLt
 
+variable {step N term S grid v} in
+/-- A prefix containing the old pointers and their words preserves both parts of the input. -/
+theorem OldInput.congr_below {T : Inputs} {mem next : ℕ → ℕ} {limit cutoff : ℕ}
+    {h : step.PreparedHidden N term siteV}
+    {bits : (a : Arc Nodes out r) → BitString ((child).width a)}
+    (source : OldInput step N term S grid v T mem limit h bits)
+    (table : T.old.hidden + n * H * (D + D) ≤ cutoff) (data : limit ≤ cutoff)
+    (frame : ∀ a < cutoff, next a = mem a) :
+    OldInput step N term S grid v T next limit h bits := by
+  refine ⟨RawOldHalfImage.congr_below step N term S grid v h bits source.values table
+    (fun u s => (source.intervals u s).trans data) frame, ?_⟩
+  intro u s
+  have good := oldRawIndex_lt (positionNumber n (shrinkBits j r) u.val) s
+  dsimp only
+  rw [frame _ ((Nat.add_lt_add_left good _).trans_le table)]
+  exact source.intervals u s
+
 private theorem below_mono {T : Inputs} {L L' : NativePreparedPartyBanks.Layout}
     (h : Below T L n j r)
     (room : L.prefixBase ≤ L'.prefixBase) : Below T L' n j r :=
@@ -188,28 +205,13 @@ theorem exec {w start oldWidth U W raw slots deps pointers : ℕ} (T : Inputs) (
   have table {base count i : ℕ} (endBefore : base + count ≤ pointers) (hi : i < count) :
       pre.mem (base + i) = mem (base + i) :=
     frame _ ((Nat.add_lt_add_left hi base).trans_le endBefore)
-  have childPtr (a : Arc Nodes out r) :
-      pre.mem (G.child.raw + (arcNumber Nodes out r a).val) =
-        mem (G.child.raw + (arcNumber Nodes out r a).val) :=
-    table before.childTable (arcNumber Nodes out r a).isLt
-  have childRead' : step.RawChildImage N term bits G.child.raw pre.mem := by
-    intro a i
-    rw [childPtr]
-    exact (table (childData a) i.isLt).trans (childRead a i)
-  have fresh : Payload step N term S grid v T L G (hidden siteV) bits pre.mem := by
-    refine ⟨retained, absorbed v, childRead', ?_, supplyBefore,
-      before.childTable.trans pStart, ?_, ?_⟩
-    · exact RawOldHalfImage.congr_below step N term S grid v (hidden siteV) bits old.values
-        below.hidden old.intervals frame
-    · intro a
-      rw [childPtr]
-      exact (childData a).trans pStart
-    · intro u s
-      let i := (positionNumber n (shrinkBits j r) u.val).val * (D + D) + (finSumFinEquiv s).val
-      have good : i < n * H * (D + D) := oldRawIndex_lt (positionNumber n (shrinkBits j r) u.val) s
-      change pre.mem (T.old.hidden + i) + _ ≤ _
-      rw [table below.hidden good]
-      exact (old.intervals u s).trans pStart
+  obtain ⟨childRead', childEnd⟩ := NativePreparedSupplyPayload.childImage_of_prefix step N term
+    childRead childData before.childTable le_rfl frame
+  have old' := old.congr_below below.hidden le_rfl frame
+  have fresh : Payload step N term S grid v T L G (hidden siteV) bits pre.mem :=
+    ⟨retained, absorbed v, childRead', old'.values, supplyBefore,
+      before.childTable.trans pStart, fun a => (childEnd a).trans pStart,
+      fun u s => (old'.intervals u s).trans pStart⟩
   have range' : InputPointerRange T G n j r out (floor(hidden siteV,bits)) start pre.mem := by
     refine ⟨?_, ?_, rawRange.supply⟩
     · intro i hi

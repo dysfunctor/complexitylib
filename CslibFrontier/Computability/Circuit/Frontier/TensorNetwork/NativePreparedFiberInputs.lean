@@ -11,11 +11,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeP
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedChoiceWitness
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedFiberMetadata
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedChoiceWitness
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedChoiceInputs
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedOffsets
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedAbsorbedProjection
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedAbsorbedCopy
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedPartyBankBounds
 
 /-!
 # Native pointer inputs from the actual private ownership fiber
@@ -103,6 +98,18 @@ structure Before (G : NativePreparedFiberMetadata.Graph) (T : NativePreparedChoi
   choices : NativePreparedChoiceWitness.Before T P base OldCount ChildCount Motifs
     (OldTape).extent (ChildTape).extent (AbsTape).extent
 
+private theorem pointerRange {X : Type} {count base ptr floor limit : ℕ}
+    (layout : FieldTape X count) {mem : ℕ → ℕ}
+    (offsets : ∀ q, mem (ptr + (layout.order q).val) = base + (layout.slice q).start)
+    (lo : floor ≤ base) (cap : base + layout.extent ≤ limit) :
+    ∀ i < count, floor ≤ mem (ptr + i) ∧ mem (ptr + i) ≤ limit := by
+  intro i hi
+  obtain ⟨q, hq⟩ := layout.order.surjective ⟨i, hi⟩
+  have index : (layout.order q).val = i := congrArg Fin.val hq
+  rw [← index, offsets]
+  have start := (Nat.le_add_right ..).trans (layout.slice q).endpoint
+  exact ⟨lo.trans (Nat.le_add_right ..), (Nat.add_le_add_left start _).trans cap⟩
+
 /-- From the actual graph and one compact guess, produce the immutable raw inputs for the
 selected record gather, including the lower and upper bounds on every generated pointer. -/
 theorem exec_with_offsets {w bank raw base floor start U : ℕ}
@@ -135,10 +142,12 @@ theorem exec_with_offsets {w bank raw base floor start U : ℕ}
         y.mem (gatherT.old.hidden + (halfChoiceNumber n j r q).val) =
           T.oldBits + ((OldTape).slice q).start) ∧
       ∀ a < bank, y.mem a = mem a := by
-  have bankLe : bank ≤ T.oldBits := by
-    have cap := before.metadata
-    change bank + 2 * OldCount + 2 * AbsCount ≤ T.oldBits at cap
-    omega
+  have bankLe : bank ≤ T.oldPointers :=
+    calc
+      bank ≤ bank + 2 * OldCount + 2 * AbsCount :=
+        (Nat.le_add_right ..).trans (Nat.le_add_right ..)
+      _ ≤ T.oldBits := before.metadata
+      _ ≤ T.oldPointers := (Nat.le_add_right ..).trans before.choices.choices.oldBits
   have pointerLe : T.oldPointers ≤ base :=
     (Nat.le_add_right ..).trans (before.choices.choices.pointers.trans
       ((Nat.le_add_right ..).trans (before.choices.pointerBands.trans
@@ -166,39 +175,18 @@ theorem exec_with_offsets {w bank raw base floor start U : ℕ}
       bits a.mem oldAt before.choices oldW childW supplyW choice
       (childInput.congr_before before.childBits frameA) room (small.of_le (by decide)) absBound
   obtain ⟨y, run, finalMem⟩ := NativeOrdered.followedBy_exec prepare pointers
-  refine ⟨y, run, ?_, ?_, ?_, ?_⟩
-  · rw [finalMem]
-    refine ⟨ab, childAt ▸ ch, ?_, old, reads, oldEnd, ?_⟩
-    · simpa only [childAt] using chEnd
-    refine ⟨?_, ?_, floorSupply⟩
-    · intro i hi
-      let q := (halfChoiceNumber n j r).symm ⟨i, hi⟩
-      have iq : (halfChoiceNumber n j r q).val = i :=
-        congrArg Fin.val ((halfChoiceNumber n j r).apply_symm_apply ⟨i, hi⟩)
-      rw [oldAt, ← iq, oldPtr]
-      refine ⟨floorOld.trans (Nat.le_add_right ..), ?_⟩
-      have endq := ((OldTape).slice q).endpoint
-      have oldCap := before.choices.choices.oldBits
-      omega
-    · intro i hi
-      let q := (arcNumber Nodes out r).symm ⟨i, hi⟩
-      have iq : (arcNumber Nodes out r q).val = i :=
-        congrArg Fin.val ((arcNumber Nodes out r).apply_symm_apply ⟨i, hi⟩)
-      rw [childAt, ← iq, childPtr]
-      refine ⟨floorChild.trans (Nat.le_add_right ..), ?_⟩
-      have endq := ((ChildTape).slice q).endpoint
-      have childCap := before.choices.choices.childBits
-      omega
-  · intro e
-    rw [finalMem, childAt]
-    exact childPtr e
-  · intro q
-    rw [finalMem, oldAt]
-    exact oldPtr q
-  · intro i hi
-    rw [finalMem, frameB _ (hi.trans_le (bankLe.trans (by
-      have cap := before.choices.compact
-      omega))), frameA _ hi]
+  refine ⟨y, run, ?_⟩
+  rw [finalMem]
+  refine ⟨⟨ab, childAt ▸ ch, childAt ▸ chEnd, old, reads, oldEnd, ?_⟩,
+    childAt ▸ childPtr, oldAt ▸ oldPtr,
+    fun i hi => (frameB i (hi.trans_le bankLe)).trans (frameA i hi)⟩
+  refine ⟨?_, ?_, floorSupply⟩
+  · rw [oldAt]
+    exact pointerRange (OldTape) oldPtr floorOld
+      (before.choices.choices.oldBits.trans pointersBefore)
+  · rw [childAt]
+    exact pointerRange (ChildTape) childPtr floorChild
+      (before.choices.choices.childBits.trans pointersBefore)
 
 /-- From the actual graph and one compact guess, produce the immutable raw inputs for the
 selected record gather, including the lower and upper bounds on every generated pointer. -/

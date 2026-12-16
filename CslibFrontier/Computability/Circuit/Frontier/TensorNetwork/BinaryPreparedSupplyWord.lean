@@ -129,11 +129,7 @@ theorem retainedRawWord_exec {w rows dst childRaw : ℕ} (mem : ℕ → ℕ)
         ((sliceFields sizes).symm (step.retainedRawPiece N term bits m e))
       rw [Equiv.cast_symm]
       rfl
-    have transport {a b : ℕ} (h : a = b) (word : BitString a) (i : Fin b) :
-        (cast (congrArg BitString h) word) i = word (Fin.cast h.symm i) := by
-      cases h
-      rfl
-    rw [← packed, transport extent]
+    rw [← packed, castBit extent]
     exact fields (Fin.cast extent.symm b)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
