@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedCDRawLookup
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedABSource
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryBundleWidths
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedABSource
 
 /-!
@@ -50,11 +49,8 @@ theorem abDeparture_ordinal (canonical : term.order = relativeBundleOrder step.g
       ⟨i.val, by unfold bundleStride; have := i.isLt; omega⟩).val =
         arcNumber n _ _ (step.abDeparture N term v m i) := by
   let b := bundle
-  let z : Fin (wires + 3 * wires) := finSumFinEquiv (.inl i)
-  have thick := (step.ordered_left b i).trans (step.ordinal_left _)
-  refine ((step.orderedAt_val b z).trans thick).trans ?_
-  change _ = arcNumber n _ _ (step.inputNumbering.edges.symm (term.order.abArc b i))
-  rw [canonical]
+  refine (step.orderedAt_ordinal b (.inl i)).trans ?_
+  rw [Sum.elim_inl, ← canonical]
   rfl
 
 /-- The actual numbered endpoint of a thick input word at one of its parties. -/

@@ -36,16 +36,6 @@ def dartOrdinal {n j r : ℕ}
     Fin (arcCount n j r) :=
   arcNumber n _ _ (dart.1, (readShrinkLane j r).symm dart.2)
 
-private theorem ordinal_left (e : step.geometry.Heavy) :
-    step.splitClass (.inl e) = dartOrdinal e.val := by
-  obtain ⟨⟨a, coords⟩, h⟩ := e
-  rfl
-
-private theorem ordinal_right (e : step.geometry.Motif) :
-    step.splitClass (.inr e) = dartOrdinal e.val := by
-  obtain ⟨⟨a, coords⟩, h⟩ := e
-  rfl
-
 private theorem ordinal_width (N : A.Network K) (e) :
     N.width ((arcNumber n _ _).symm (dartOrdinal e)) = (step.inputNetwork N).width e := by
   unfold dartOrdinal
@@ -55,10 +45,21 @@ private theorem ordinal_width (N : A.Network K) (e) :
 private theorem orderedAt_val (b : Bundles) (i : Fin (Q + 3 * Q)) :
     ((step.orderedAt (bundleNumber n j r b))
       ⟨i.val, by have := i.isLt; unfold bundleStride; omega⟩).val =
-      (step.orderedBundle b i).val := by
-  have eq (b' : Bundles) (same : b' = b) :
-      (step.orderedBundle b' i).val = (step.orderedBundle b i).val := by rw [same]
-  exact eq _ ((bundleNumber n j r).symm_apply_apply b)
+      (step.orderedBundle b i).val :=
+  congrArg (fun b' => (step.orderedBundle b' i).val) ((bundleNumber n j r).symm_apply_apply b)
+
+/-- Reading either part of the physical bundle gives the original arc ordinal. -/
+theorem orderedAt_ordinal (b : Bundles) (x : Fin Q ⊕ Fin (3 * Q)) :
+    let O := relativeBundleOrder step.geometry
+    (step.orderedAt (bundleNumber n j r b)
+      ⟨(finSumFinEquiv x).val, by
+        have := (finSumFinEquiv x).isLt
+        unfold bundleStride
+        omega⟩).val = dartOrdinal (Sum.elim (O.abArc b) (O.cdArc b) x) := by
+  dsimp only
+  rw [step.orderedAt_val b (finSumFinEquiv x), step.orderedBundle_val]
+  generalize relativeBundleOrder step.geometry = O
+  cases x <;> rfl
 
 /-- A two-read width lookup follows the original ordinal stored in the bundle list. -/
 def widthAt (mem : ℕ → ℕ) (widths list i : ℕ) := mem (widths + mem (list + i))
@@ -77,21 +78,17 @@ theorem widthAt_spec (N : A.Network K) (b : Bundles) (mem : ℕ → ℕ) (table 
       ∀ i : Fin (3 * Q), widthAt mem widths start (Q + i.val) =
         (step.inputNetwork N).width (O.cdArc b i) := by
   intro start O
-  have read (k : Fin (Q + 3 * Q)) : widthAt mem widths start k.val =
-      N.width ((arcNumber n _ _).symm (step.orderedBundle b k).val) := by
-    let a : Fin (bundleStride j) := ⟨k.val, by have := k.isLt; unfold bundleStride; omega⟩
-    unfold widthAt
-    rw [show start + k.val = table + ((bundleNumber n j r b).val * bundleStride j + a.val)
-      by dsimp [start, a]; omega, stored a, inputs, step.orderedAt_val b k]
-  constructor
-  · intro i
-    change widthAt mem widths start (finSumFinEquiv (.inl (β := Fin (3 * Q)) i)).val = _
-    rw [read, step.orderedBundle_val, Sum.map_inl, step.ordinal_left, step.ordinal_width]
-    rfl
-  · intro i
-    change widthAt mem widths start (finSumFinEquiv (.inr (α := Fin Q) i)).val = _
-    rw [read, step.orderedBundle_val, Sum.map_inr, step.ordinal_right, step.ordinal_width]
-    rfl
+  have read (x : Fin Q ⊕ Fin (3 * Q)) :
+      widthAt mem widths start (finSumFinEquiv x).val =
+        (step.inputNetwork N).width (Sum.elim (O.abArc b) (O.cdArc b) x) := by
+    let a : Fin (bundleStride j) := ⟨(finSumFinEquiv x).val, by
+      have := (finSumFinEquiv x).isLt
+      unfold bundleStride
+      omega⟩
+    rw [widthAt, show start + (finSumFinEquiv x).val =
+      table + ((bundleNumber n j r b).val * bundleStride j + a.val) from Nat.add_assoc ..,
+      stored a, inputs, step.orderedAt_ordinal b x, step.ordinal_width]
+  exact ⟨fun i => read (.inl i), fun i => read (.inr i)⟩
 
 /-- Total heavy width as read from the physical list. -/
 def heavyWidth (mem : ℕ → ℕ) (widths list q : ℕ) :=

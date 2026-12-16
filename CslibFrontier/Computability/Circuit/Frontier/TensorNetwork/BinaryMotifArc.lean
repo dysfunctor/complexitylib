@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryMotifOrder
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryBundleWidths
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryBundleWidths
 
 /-!
 # Original CD arcs of the numbered motif rows
@@ -39,11 +38,11 @@ theorem motifArc_ordinal (b) (i : Fin (3 * quarter (2 ^ j))) :
     (step.orderedAt (bundleNumber n j r b)
       ⟨q + i.val, by have := i.isLt; unfold bundleStride; omega⟩).val =
       arcNumber n _ _ (step.motifArc (O.motifOrder (b, i))) := by
-  intro q O
-  let z : Fin (q + 3 * q) := finSumFinEquiv (.inr i)
-  have order := step.orderedAt_val b z
-  have right := (step.ordered_right b i).trans (step.ordinal_right _)
-  exact order.trans right
+  dsimp only
+  refine (step.orderedAt_ordinal b (.inr i)).trans ?_
+  rw [Sum.elim_inr]
+  generalize relativeBundleOrder step.geometry = O
+  rfl
 
 /-- The descriptor may be built before a payload or its layout has been selected. -/
 theorem motifArc_at_eq {out' : ℕ} {B' : Level (n * 2 ^ tagBits (2 ^ j)) out' r}
