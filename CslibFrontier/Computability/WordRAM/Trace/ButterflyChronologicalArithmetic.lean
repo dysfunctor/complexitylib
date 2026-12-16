@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalAction
-import all CslibFrontier.Computability.WordRAM.Trace.ExactArithmetic
-import all CslibFrontier.Computability.WordRAM.Trace.PublicControl
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.RegisterFrame
@@ -218,60 +216,14 @@ theorem signal_writeback {r w : ℕ} (control : Family) (alu : ExactArithmetic.F
       ∀ i, z.arithmetic i = if i.val = f.a then n % 2 ^ w else pred.regs i := by
   intro f pred n z
   let rbits := stateBus w s
-  let input := encodeInputs (decoded w f) rbits x.1 ((BitString.equivFin w).symm x.2)
-  have hp : input ∘ PublicControl.aluPins r w = Fin.append (decoded w f) rbits := by
-    funext j
-    refine Fin.addCases (fun a => ?_) (fun b => ?_) j <;>
-      simp only [input, PublicControl.aluPins, Function.comp_apply, encodeInputs, Fin.addCases_left,
-        Fin.addCases_right, Fin.append_left, Fin.append_right]
-  have hmod := Nat.two_pow_pos w
-  have left : Fits w f.a := Nat.mod_lt _ hmod
-  have mid : Fits w f.b := Nat.mod_lt _ hmod
-  have right : Fits w f.c := Nat.mod_lt _ hmod
+  obtain ⟨left, mid, right⟩ := Action.boundedFields_fits w (fields p[s.pc]?)
   have hm : regWords rbits = pred.regs := Action.stateBus_value w s
   have hn (i : ℕ) : ExactArithmetic.readReg r w i (List.ofFn rbits) = register pred i := by
     rw [PublicControl.readReg_total s.pc rbits i, hm]
-  have hw : (alu.circuitry r w).eval interpretation (Fin.append (decoded w f) rbits) =
-      ExactArithmetic.written f.a n rbits := by
-    rw [ExactArithmetic.Family.eval_fields alu rbits f left mid right, hn, hn]
-  have he : (fun j : Fin (r * w + 1) =>
-      ((joint control alu r w).eval interpretation input) (Fin.natAdd _ j)) =
-      ExactArithmetic.written f.a n rbits := by
-    funext j
-    simp only [joint, Circuit.eval_append, Circuit.eval_comp, Circuit.eval_wiring, Fin.append_right]
-    rw [hp, hw]
-  have hz (j : Fin r) :
-      z.arithmetic j = regWords (Fin.init (ExactArithmetic.written f.a n rbits)) j := by
-    simp only [z, RowAdjacency.signals, RowAdjacency.tap,
-      Action.decoded_bounded w (fields p[s.pc]?)]
-    exact congrArg (fun u => regWords (Fin.init u) j) he
-  refine ⟨?_, fun i => ?_⟩
-  · simp only [z, RowAdjacency.signals, RowAdjacency.tap,
-      Action.decoded_bounded w (fields p[s.pc]?)]
-    exact (congrFun he (Fin.last (r * w))).trans (Fin.append_right _ _ (0 : Fin 1))
-  · rw [hz]
-    have block (b : Fin w) :
-        BitString.block (Fin.init (ExactArithmetic.written f.a n rbits)) i b =
-          if i.val = f.a then n.testBit b.val else BitString.block rbits i b := by
-      have q : (finProdFinEquiv (i, b)).val / w = i.val := by
-        simp [finProdFinEquiv_apply_val, Nat.add_mul_div_left, b.pos, Nat.div_eq_of_lt b.isLt]
-      have m : (finProdFinEquiv (i, b)).val % w = b.val := by
-        simp [finProdFinEquiv_apply_val, Nat.mod_eq_of_lt b.isLt]
-      simp only [BitString.block_apply, Fin.init, ExactArithmetic.written,
-        show (finProdFinEquiv (i,b)).castSucc = Fin.castAdd 1 (finProdFinEquiv (i,b)) from rfl,
-        Fin.append_left, q, m]
-    by_cases hi : i.val = f.a
-    · have hb : BitString.block (Fin.init (ExactArithmetic.written f.a n rbits)) i = word w n := by
-        funext b
-        rw [block, ite_eq_left hi, word, BitString.equivFin_symm_apply, Fin.val_ofNat,
-          Nat.testBit_mod_two_pow]
-        simp only [b.isLt, decide_true, Bool.true_and]
-      simp only [regWords, hb, word, Equiv.apply_symm_apply, Fin.val_ofNat, hi, ↓reduceIte]
-    · have hb : BitString.block (Fin.init (ExactArithmetic.written f.a n rbits)) i =
-          BitString.block rbits i := by
-        funext b
-        rw [block, ite_eq_right hi]
-      simp only [regWords, hb, ← hm, hi, ↓reduceIte]
+  have hw := alu.writeback rbits f left mid right
+  simp only [z, RowAdjacency.signals, RowAdjacency.tap,
+    Action.decoded_bounded w (fields p[s.pc]?), eval_joint, Fin.append_right]
+  simpa only [hn, hm] using hw
 
 namespace Clocked
 
@@ -341,11 +293,7 @@ theorem exec_tick {m r k w : ℕ} (control : Family) (alu : ExactArithmetic.Fami
   have hStatus : x.regs status = (row .status).val := rfl
   have hZero : x.regs (bank zero) = 0 := rfl
   by_cases h : (row .status).val = 0
-  · have hr (j : ℕ) : Fits w (register pred j) := by
-      unfold register
-      split
-      · exact Nat.mod_lt _ (Nat.two_pow_pos w)
-      · exact fits_zero w
+  · have hr := fits_register (w := w) pred (fun _ => Nat.mod_lt _ (Nat.two_pow_pos w))
     let arg := Arithmetic.initial w f.opcode f.b (register pred f.b) (register pred f.c) mem
     have hi : bank.Injective := Fin.castAdd_injective _ _
     have hView : x.comap bank = arg := by

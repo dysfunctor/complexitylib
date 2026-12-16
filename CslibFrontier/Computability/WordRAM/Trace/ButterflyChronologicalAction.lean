@@ -140,6 +140,13 @@ theorem exec_from {m : ℕ} (f : Fields) (left right : ℕ) (bit : Bool) (value 
 @[expose] def boundedFields (w : ℕ) (f : Fields) : Fields :=
   ⟨f.opcode, f.a % 2 ^ w, f.b % 2 ^ w, f.c % 2 ^ w⟩
 
+/-- Each physical operand fits its bus, including at zero width. -/
+theorem boundedFields_fits (w : ℕ) (f : Fields) :
+    let g := boundedFields w f
+    Fits w g.a ∧ Fits w g.b ∧ Fits w g.c := by
+  have pos := Nat.two_pow_pos w
+  exact ⟨Nat.mod_lt _ pos, Nat.mod_lt _ pos, Nat.mod_lt _ pos⟩
+
 /-- The physical register bus retains exactly the low simulated word bits. -/
 theorem stateBus_value {r : ℕ} (w : ℕ) (s : Registers r) :
     regWords (stateBus w s) = fun i => s.regs i % 2 ^ w := by
@@ -148,12 +155,7 @@ theorem stateBus_value {r : ℕ} (w : ℕ) (s : Registers r) :
 
 /-- The instruction decoder already truncates each fetched operand. -/
 theorem decoded_bounded (w : ℕ) (f : Fields) : decoded w f = decoded w (boundedFields w f) := by
-  have shift (v : ℕ) : word w (v % 2 ^ w) = word w v := by
-    unfold word
-    congr 1
-    apply Fin.ext
-    simp only [Fin.val_ofNat, Nat.mod_mod]
-  simp only [decoded_eq, boundedFields, shift]
+  simp only [decoded_eq, boundedFields, word, Fin.ofNat, Nat.mod_mod]
 
 /-- The public packet decoder selects words from the same truncated predecessor bank
 read by the native dispatcher, including at malformed predecessor rows. -/
@@ -165,13 +167,10 @@ theorem signal_action (control : Family) (alu : ExactArithmetic.Family)
     (RowAdjacency.signals control alu w p s x).action =
       packet f (register predecessor f.a) (register predecessor f.b) x.1 x.2.val := by
   intro f predecessor
-  have hn := Nat.two_pow_pos w
-  have hfitA : Fits w f.a := Nat.mod_lt _ hn
-  have hfitB : Fits w f.b := Nat.mod_lt _ hn
-  have hfitC : Fits w f.c := Nat.mod_lt _ hn
+  obtain ⟨hfitA, hfitB, hfitC⟩ := boundedFields_fits w (fields p[s.pc]?)
   have words : regWords (stateBus w s) = predecessor.regs := stateBus_value w s
   have hd : decoded w (fields p[s.pc]?) = decoded w f := decoded_bounded w _
-  simp only [RowAdjacency.signals, RowAdjacency.tap, joint, Circuit.eval_append, Fin.append_left]
+  simp only [RowAdjacency.signals, RowAdjacency.tap, eval_joint, Fin.append_left]
   rw [hd, control.correct, PublicControl.run_fields s.pc (stateBus w s) f x.1 x.2 hfitA hfitB hfitC]
   rw [words]
 

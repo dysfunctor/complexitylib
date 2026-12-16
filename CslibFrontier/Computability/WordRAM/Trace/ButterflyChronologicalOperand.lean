@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalFetch
-import all CslibFrontier.Computability.WordRAM.Trace.PublicControl
 import all CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalFetch
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Computability.WordRAM.Call

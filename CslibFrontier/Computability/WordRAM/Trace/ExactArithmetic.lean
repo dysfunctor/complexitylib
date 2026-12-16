@@ -42,7 +42,7 @@ open Circuits Circuits.Boolean Turing.MultiTapeTM ComputableInPolyTime
 
 /-- Compute a result or a number outside the word range. Immediate and source values come
 from the fetched operand and register buses. The shift cap preserves success and fault. -/
-def result (w tag imm a b : ℕ) : ℕ :=
+@[expose] def result (w tag imm a b : ℕ) : ℕ :=
   if tag = 1 then imm else if tag = 2 then a else if tag = 3 then w
   else if tag = 4 then a + b else if tag = 5 then (if b ≤ a then a - b else 2 ^ w)
   else if tag = 6 then a * b else if tag = 7 then (if b = 0 then 2 ^ w else a / b)
@@ -82,9 +82,10 @@ private def writeTape (r w d v : ℕ) (regs : List Bool) : List Bool :=
   (List.range (r * w)).map (fun j =>
     if j / w = d then v.testBit (j % w) else regs.getD j false) ++ [decide (2 ^ w ≤ v)]
 
-/-- Evaluate a decoded instruction row followed by its register bits. The output contains
-the complete next register file and a fault bit. It has the same width on malformed inputs. -/
-def runTape (r w : ℕ) (u : List Bool) : List Bool :=
+/-- Read the first asserted opcode, three operand words and the remaining tape.
+The arithmetic and control evaluators share this layout on arbitrary inputs. -/
+@[expose] def withDecoded (w : ℕ) (u : List Bool)
+    (k : ℕ → ℕ → ℕ → ℕ → List Bool → List Bool) : List Bool :=
   let tag := (u.take 32).idxOf true
   let args := u.drop 32
   let d := ofBits (args.take w)
@@ -92,8 +93,13 @@ def runTape (r w : ℕ) (u : List Bool) : List Bool :=
   let i := ofBits (rest.take w)
   let high := rest.drop w
   let j := ofBits (high.take w)
-  let regs := high.drop w
-  writeTape r w d (result w tag i (readReg r w i regs) (readReg r w j regs)) regs
+  k tag d i j (high.drop w)
+
+/-- Evaluate a decoded instruction row followed by its register bits. The output contains
+the complete next register file and a fault bit. It has the same width on malformed inputs. -/
+def runTape (r w : ℕ) (u : List Bool) : List Bool :=
+  withDecoded w u fun tag d i j regs =>
+    writeTape r w d (result w tag i (readReg r w i regs) (readReg r w j regs)) regs
 
 private theorem result_poly {α : Type} {enc : α ↪ List Bool} {w t v a b : α → ℕ}
     (hw : ComputableInPolyTime w enc encUnary) (ht : ComputableInPolyTime t enc encNat)
@@ -138,6 +144,22 @@ private theorem writeTape_poly {α : Type} {enc : α ↪ List Bool} {r w d v : �
     apply bitsCons _ (const [])
     fun_prop
 
+/-- A polynomial-time computation on decoded fields runs in polynomial time on raw tape. -/
+theorem withDecoded_poly {α : Type} {enc : α ↪ List Bool} {w : α → ℕ} {u : α → List Bool}
+    {k : α → ℕ → ℕ → ℕ → ℕ → List Bool → List Bool}
+    (hw : ComputableInPolyTime w enc encUnary) (hu : ComputableInPolyTime u enc encBits)
+    (hk : ∀ {t a b c : α → ℕ} {rest : α → List Bool},
+      ComputableInPolyTime t enc encNat → ComputableInPolyTime a enc encNat →
+      ComputableInPolyTime b enc encNat → ComputableInPolyTime c enc encNat →
+      ComputableInPolyTime rest enc encBits →
+      ComputableInPolyTime (fun x => k x (t x) (a x) (b x) (c x) (rest x)) enc encBits) :
+    ComputableInPolyTime (fun x => withDecoded (w x) (u x) (k x)) enc encBits := by
+  unfold withDecoded
+  apply hk
+  · exact unary_to_binary.comp (idxOfWithInput
+      (bitsToList.comp (bitsTakeWithInput hu (const 32))) (const true))
+  all_goals fun_prop
+
 /-- Native polynomial-time evaluation from unary register count and width, on arbitrary raw
 input bits. It bounds the indices and the output before emitting unary work tapes. -/
 theorem runTape_poly :
@@ -147,15 +169,9 @@ theorem runTape_poly :
   have hr := (fst encUnary encUnary).comp hpar
   have hw := (snd encUnary encUnary).comp hpar
   have hu := snd (encProd encUnary encUnary) encBits
-  have ht := unary_to_binary.comp (idxOfWithInput
-    (bitsToList.comp (bitsTakeWithInput hu (const 32))) (const true))
-  have ha := bitsDropWithInput hu (const 32)
-  have hd := bitsToNat.comp (bitsTakeWithInput ha hw)
-  have hrst := bitsDropWithInput ha hw
-  have hi := bitsToNat.comp (bitsTakeWithInput hrst hw)
-  have hh := bitsDropWithInput hrst hw
-  have hj := bitsToNat.comp (bitsTakeWithInput hh hw)
-  have hx := bitsDropWithInput hh hw
+  unfold runTape
+  apply withDecoded_poly hw hu
+  intro t d i j regs ht hd hi hj hx
   exact writeTape_poly hr hw hd (result_poly hw ht hi (readReg_poly hr hw hi hx)
     (readReg_poly hr hw hj hx)) hx
 
@@ -178,18 +194,14 @@ theorem readReg_eq {r w : ℕ} (x : BitString (r * w)) (i : Fin r) :
   rw [← BitString.listBlock, he, ofBits_ofFn]
   rfl
 
-private theorem run_fields {r w : ℕ} (x : BitString (r * w)) (f : Fields)
-    (ha : Fits w f.a) (hb : Fits w f.b) (hc : Fits w f.c) :
-    runTape r w (List.ofFn (Fin.append (decoded w f) x)) =
-      writeTape r w f.a (result w f.opcode.val f.b (readReg r w f.b (List.ofFn x))
-        (readReg r w f.c (List.ofFn x))) (List.ofFn x) := by
-  have ht {n : ℕ} (bits : BitString n) (tail : List Bool) :
-      (List.ofFn bits ++ tail).take n = List.ofFn bits := List.take_left' (by simp)
-  have hd {n : ℕ} (bits : BitString n) (tail : List Bool) :
-      (List.ofFn bits ++ tail).drop n = tail := List.drop_left' (by simp)
-  simp only [runTape, decoded_eq, List.ofFn_fin_append, List.append_assoc, ht, hd, oneHotIndex,
-    ofBits_ofFn, word, Equiv.apply_symm_apply, Fin.val_ofNat, Nat.mod_eq_of_lt ha,
-    Nat.mod_eq_of_lt hb, Nat.mod_eq_of_lt hc]
+/-- Reading a decoded row recovers its fields and leaves the suffix untouched. -/
+theorem withDecoded_append {w : ℕ} {f : Fields}
+    (ha : Fits w f.a) (hb : Fits w f.b) (hc : Fits w f.c)
+    (tail : List Bool) (k : ℕ → ℕ → ℕ → ℕ → List Bool → List Bool) :
+    withDecoded w (List.ofFn (decoded w f) ++ tail) k = k f.opcode.val f.a f.b f.c tail := by
+  simp (disch := simp) only [withDecoded, decoded_eq, List.ofFn_fin_append, List.append_assoc,
+    List.take_left', List.drop_left', oneHotIndex, ofBits_ofFn, word, Equiv.apply_symm_apply,
+    Fin.val_ofNat, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb, Nat.mod_eq_of_lt hc]
 
 private def written {r w : ℕ} (d v : ℕ) (x : BitString (r * w)) : BitString (r * w + 1) :=
   Fin.append (fun j => if j.val / w = d then v.testBit (j.val % w) else x j)
@@ -211,6 +223,24 @@ private def after {r w : ℕ} (x : BitString (r * w)) (dst : Fin r) (pc : ℕ)
   | none => .fault
   | some v => .next ⟨pc + 1, Function.update (regWords x) dst v, mem⟩
 
+-- The destination may be outside the register bank and the result may overflow.
+-- Either way the low bits still describe the actual output wires.
+private theorem written_reg {r w : ℕ} (d v : ℕ) (x : BitString (r * w)) (i : Fin r) :
+    regWords (Fin.init (written d v x)) i = if i.val = d then v % 2 ^ w else regWords x i := by
+  have block : BitString.block (Fin.init (written d v x)) i =
+      if i.val = d then word w v else BitString.block x i := by
+    funext k
+    have hq : (finProdFinEquiv (i,k)).val / w = i.val := by
+      simp [finProdFinEquiv_apply_val, Nat.add_mul_div_left, k.pos, Nat.div_eq_of_lt k.isLt]
+    have hm : (finProdFinEquiv (i,k)).val % w = k.val := by
+      simp [finProdFinEquiv_apply_val, Nat.mod_eq_of_lt k.isLt]
+    simp only [BitString.block_apply, Fin.init, written,
+      show (finProdFinEquiv (i,k)).castSucc = Fin.castAdd 1 (finProdFinEquiv (i,k)) from rfl,
+      Fin.append_left, hq, hm, ite_apply, word, BitString.equivFin_symm_apply, Fin.val_ofNat,
+      Nat.testBit_mod_two_pow, k.isLt, decide_true, Bool.true_and]
+  simp only [regWords, block, apply_ite (BitString.equivFin w), apply_ite Fin.val,
+    word, Equiv.apply_symm_apply, Fin.val_ofNat]
+
 private theorem written_outcome {r w : ℕ} (dst : Fin r) (v : ℕ) (x : BitString (r * w))
     (pc : ℕ) (mem : ℕ → ℕ) :
     writeOutcome (written dst.val v x) pc mem = after x dst pc mem (checked w v) := by
@@ -222,30 +252,8 @@ private theorem written_outcome {r w : ℕ} (dst : Fin r) (v : ℕ) (x : BitStri
       checked, hv, after]
     congr 3
     funext i
-    change (BitString.equivFin w (BitString.block (Fin.init (written dst.val v x)) i)).val = _
-    have hbit (k : Fin w) :
-        BitString.block (Fin.init (written dst.val v x)) i k =
-          if i.val = dst.val then v.testBit k.val else BitString.block x i k := by
-      have hq : (finProdFinEquiv (i,k)).val / w = i.val := by
-        simp [finProdFinEquiv_apply_val, Nat.add_mul_div_left, k.pos, Nat.div_eq_of_lt k.isLt]
-      have hm : (finProdFinEquiv (i,k)).val % w = k.val := by
-        simp [finProdFinEquiv_apply_val, Nat.mod_eq_of_lt k.isLt]
-      simp only [BitString.block_apply, Fin.init, written,
-        show (finProdFinEquiv (i,k)).castSucc = Fin.castAdd 1 (finProdFinEquiv (i,k)) from rfl,
-        Fin.append_left, hq, hm]
-    by_cases he : i = dst
-    · subst i
-      have h : BitString.block (Fin.init (written dst.val v x)) dst = word w v := by
-        funext k
-        rw [hbit]
-        simp [word, Fin.ofNat, Nat.mod_eq_of_lt hv]
-      rw [h]
-      simp [word, Fin.ofNat, Nat.mod_eq_of_lt hv]
-    · have h : BitString.block (Fin.init (written dst.val v x)) i = BitString.block x i := by
-        funext k
-        simp only [hbit, Fin.val_ne_iff.mpr he, ↓reduceIte]
-      rw [h, Function.update_of_ne he]
-      rfl
+    rw [written_reg, Nat.mod_eq_of_lt hv]
+    simp only [Function.update_apply, Fin.ext_iff]
   · have hn : 2 ^ w ≤ v := Nat.le_of_not_gt hv
     simp [writeOutcome, hf, hn, checked, hv, after]
 
@@ -274,7 +282,7 @@ theorem exists_family : Nonempty Family := by
   have hm : ComputableInPolyTime outputs (encProd encUnary encUnary) encUnary := by
     unfold outputs; fun_prop
   obtain ⟨cs, p, hcode, hbound, he⟩ := Complexity.CircuitValue.exists_uniformCircuitFamily_exact
-    hn hm runTape_poly (fun q u _ => by simp [runTape, writeTape, outputs])
+    hn hm runTape_poly (fun q u _ => by simp [runTape, withDecoded, writeTape, outputs])
   refine ⟨⟨fun r w => cs (r,w), hcode, p, fun r w => hbound (r,w), ?_⟩⟩
   intro r w x
   simpa only [Complexity.evalCircuitOutputs_code] using he (r,w) (List.ofFn x) (by simp [arity])
@@ -297,7 +305,20 @@ private theorem Family.eval_fields (family : Family) {r w : ℕ} (x : BitString 
       written f.a (result w f.opcode.val f.b (readReg r w f.b (List.ofFn x))
         (readReg r w f.c (List.ofFn x))) x := by
   apply List.ofFn_inj.mp
-  rw [family.correct, run_fields x f hd hi hj, writeTape_bits]
+  rw [family.correct, runTape, List.ofFn_fin_append, withDecoded_append hd hi hj, writeTape_bits]
+
+/-- The low output words and overflow wire of a decoded arithmetic row, even when the
+destination lies outside the register file or the computed value does not fit. -/
+theorem Family.writeback (family : Family) {r w : ℕ} (x : BitString (r * w))
+    (f : Fields) (hd : Fits w f.a) (hi : Fits w f.b) (hj : Fits w f.c) :
+    let v := result w f.opcode.val f.b (readReg r w f.b (List.ofFn x))
+      (readReg r w f.c (List.ofFn x))
+    let out := (family.circuitry r w).eval interpretation (Fin.append (decoded w f) x)
+    out (Fin.last (r * w)) = decide (2 ^ w ≤ v) ∧
+      ∀ i, regWords (Fin.init out) i = if i.val = f.a then v % 2 ^ w else regWords x i := by
+  dsimp only
+  rw [family.eval_fields x f hd hi hj]
+  exact ⟨Fin.append_right _ _ (0 : Fin 1), written_reg _ _ x⟩
 
 private theorem step_binary {r w : ℕ} (p : Program .exact r) (pc : ℕ) (x : BitString (r * w))
     (mem : ℕ → ℕ) (op : BinOp) (dst a b : Fin r) (hp : p[pc]? = some (.op (.exactBin op dst a b))) :

@@ -96,10 +96,18 @@ result is used only when the fetched opcode selects the checked arithmetic datap
   | _ => none
 
 /-- Read the operand register when its number belongs to the register file. -/
-def register (s : Registers r) (i : ℕ) : ℕ := if h : i < r then s.regs ⟨i,h⟩ else 0
+@[expose] def register (s : Registers r) (i : ℕ) : ℕ := if h : i < r then s.regs ⟨i,h⟩ else 0
 
 private theorem register_at (s : Registers r) (i : Fin r) : register s i.val = s.regs i := by
   simp [register, i.isLt]
+
+/-- Every selection from a bounded register bank fits the same width. -/
+theorem fits_register {w : ℕ} (s : Registers r) (hs : ∀ i, Fits w (s.regs i)) (j : ℕ) :
+    Fits w (register s j) := by
+  unfold register
+  split
+  · exact hs _
+  · exact fits_zero w
 
 /-- The decoded control action gives the exact local transition checked on native binary job
 paths, including the forced zero slots and rejection of nonbinary requests and nonbit appends. -/
@@ -134,26 +142,21 @@ theorem event_packet (w : ℕ) (p : List (Instruction .exact r)) (s : Registers 
         | alu op d args =>
           cases op with
           | width =>
+            have heq : (![] : Fin 0 → Fin r) = args := Subsingleton.elim _ _
             have hw : ExactArithmetic.Writes (.alu .width d args) := by
-              convert ExactArithmetic.Writes.width d using 1
-              unfold Op.exactWidth
-              congr 1
-              funext i
-              exact Fin.elim0 i
+              simpa only [Op.exactWidth, heq] using ExactArithmetic.Writes.width d
             rw [har _ hw hp]
             cases bit <;> by_cases hq : q.val = 0 <;>
               simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, Op.probes, he, hp,
                 Instruction.erase, packet, fields, dispatch, Packet.event, hq]
           | bin op =>
             change Fin 2 → Fin r at args
+            have heq : ![args 0, args 1] = args := by
+              rw [funext_iff, Fin.forall_fin_two]
+              exact ⟨rfl, rfl⟩
             have hw : ExactArithmetic.Writes (.alu (.bin op) d args) := by
-              convert ExactArithmetic.Writes.binary op d (args 0) (args 1) using 1
-              congr 1
-              funext i
-              have hv : ∀ j : Fin 2, args j = (![args 0,args 1] : Fin 2 → Fin r) j := by
-                rw [Fin.forall_fin_two]
-                simp
-              exact hv i
+              simpa only [Op.exactBin, heq] using
+                ExactArithmetic.Writes.binary op d (args 0) (args 1)
             rw [har _ hw hp]
             have hpos : 0 < (binaryTag op).val := by cases op <;> decide
             have hlt : (binaryTag op).val < 14 := by cases op <;> decide
@@ -173,13 +176,11 @@ theorem event_packet (w : ℕ) (p : List (Instruction .exact r)) (s : Registers 
             packet, fields, dispatch, Packet.event, hq, register_at, tick, step, Registers.attach,
             forget]
       | branch cond v =>
-        cases cond with
-        | eq a b | lt a b =>
-          cases bit <;> by_cases hq : q.val = 0 <;> by_cases hl : s.regs a < s.regs b <;>
-            by_cases heq : s.regs a = s.regs b <;>
-            simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, he, hp,
-              Instruction.erase, packet, fields, dispatch, Packet.event, register_at, tick, step,
-              Registers.attach, forget, hq, hl, heq]
+        cases cond <;> cases bit <;> by_cases hq : q.val = 0 <;>
+          simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, he, hp,
+            Instruction.erase, packet, fields, dispatch, Packet.event, register_at, tick, step,
+            Registers.attach, forget, hq]
+        all_goals split_ifs <;> rfl
       | rand d a =>
         have hfit (h : s.regs a = 1) : Fits w 1 := h ▸ hs a
         cases bit <;> by_cases hq : q.val = 0 <;> by_cases hb : s.regs a = 1 <;>
@@ -191,14 +192,10 @@ theorem event_packet (w : ℕ) (p : List (Instruction .exact r)) (s : Registers 
           packet, fields, dispatch, Packet.event, hq, tick, step, Registers.attach, forget]
     | appendBit i =>
       cases bit <;> by_cases hq : q.val = 0 <;>
-        cases hv : s.regs i with
-        | zero => simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, he, hp,
+        rcases hv : s.regs i with _ | _ | v <;>
+          simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, he, hp,
             Instruction.erase, packet, fields, dispatch, Packet.event, hq, register_at, hv, tick,
             step, Registers.attach, forget]
-        | succ v => cases v <;> simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, he,
-            hp, Instruction.erase, packet, fields, dispatch, Packet.event, hq, register_at, hv,
-            tick, step, Registers.attach, forget]
-
 
 /-- Encode the four-bit action and its three word operands. One spare operand bit
 represents the choice value even at zero word width. -/
@@ -227,38 +224,21 @@ theorem unpack_bounds (w : ℕ) (bits : BitString (4 + ((w + 1) + ((w + 1) + (w 
 private theorem unpack_pack (w m a b c : ℕ) (hm : m < 16) (ha : Fits (w + 1) a)
     (hb : Fits (w + 1) b) (hc : Fits (w + 1) c) :
     unpack w (pack w m a b c) = ⟨m,a,b,c⟩ := by
-  have ht (n v : ℕ) (tail : List Bool) : ((BitString.lowBits n v) ++ tail).take n =
-      BitString.lowBits n v := List.take_left' (by simp)
-  have hd (n v : ℕ) (tail : List Bool) : ((BitString.lowBits n v) ++ tail).drop n = tail :=
-    List.drop_left' (by simp)
-  simp only [unpack, pack, ht, hd, ofBits_lowBits (show m < 2 ^ 4 from hm),
-    ofBits_lowBits ha, ofBits_lowBits hb, ofBits_lowBits hc]
+  simp (disch := simp) only [unpack, pack, List.take_left', List.drop_left',
+    ofBits_lowBits (show m < 2 ^ 4 from hm), ofBits_lowBits ha, ofBits_lowBits hb,
+    ofBits_lowBits hc]
 
 private theorem unpack_dispatch (w t d c a b q : ℕ) (bit : Bool)
     (hd : Fits w d) (hc : Fits w c) (ha : Fits w a) (hb : Fits w b) (hq : Fits w q) :
     unpack w (dispatch (pack w) t d c a b bit q) = dispatch Packet.mk t d c a b bit q := by
-  have up (v : ℕ) (h : Fits w v) : Fits (w + 1) v := h.trans_le (Nat.pow_le_pow_right (by decide)
-    (Nat.le_succ w))
-  have hz : Fits (w + 1) 0 := Nat.two_pow_pos _
-  have hbit : Fits (w + 1) bit.toNat := by
-    have h := Nat.two_pow_pos w
-    cases bit <;> simp [Fits, pow_succ]; omega
-  have eq0 := unpack_pack w 0 0 0 0 (by decide) hz hz hz
-  have eq1 := unpack_pack w 2 0 0 0 (by decide) hz hz hz
-  have eq2 := unpack_pack w 1 0 0 0 (by decide) hz hz hz
-  have eq3 := unpack_pack w 6 d b q (by decide) (up d hd) (up b hb) (up q hq)
-  have eq4 := unpack_pack w 8 a b 0 (by decide) (up a ha) (up b hb) hz
-  have eq5 := unpack_pack w 5 d 0 0 (by decide) (up d hd) hz hz
-  have eq6 := unpack_pack w 5 c 0 0 (by decide) (up c hc) hz hz
-  have eq7 := unpack_pack w 3 0 0 0 (by decide) hz hz hz
-  have eq8 := unpack_pack w 4 a 0 0 (by decide) (up a ha) hz hz
-  have eq9 := unpack_pack w 7 d bit.toNat 0 (by decide) (up d hd) hbit hz
-  have eq10 := unpack_pack w 9 0 0 0 (by decide) hz hz hz
-  have eq11 := unpack_pack w 10 0 0 0 (by decide) hz hz hz
-  have eq12 := unpack_pack w 11 0 0 0 (by decide) hz hz hz
-  have eq13 := unpack_pack w 12 0 0 0 (by decide) hz hz hz
-  simp only [dispatch, apply_ite (unpack w), eq0, eq1, eq2, eq3, eq4, eq5,
-    eq6, eq7, eq8, eq9, eq10, eq11, eq12, eq13]
+  have hbit : Fits (w + 1) bit.toNat :=
+    (fits_one (Nat.succ_ne_zero w)).of_le (Bool.toNat_le bit)
+  have hz := fits_zero (w + 1)
+  have up {v : ℕ} (h : Fits w v) := h.mono (Nat.le_succ w)
+  simp only [dispatch, apply_ite (unpack w)]
+  repeat' refine ite_congr rfl (fun _ => ?_) (fun _ => ?_)
+  all_goals refine unpack_pack w _ _ _ _ (by decide) ?_ ?_ ?_
+  all_goals first | assumption | exact up (by assumption)
 
 /-- Wire one decoded instruction row, register file, load word and binary choice. -/
 @[expose] def encodeInputs {r w : ℕ} (row : BitString (aluWidth w)) (regs : BitString (r * w))
@@ -267,18 +247,11 @@ private theorem unpack_dispatch (w t d c a b q : ℕ) (bit : Bool)
 
 /-- Tape evaluation of the fetched address, register-value and slot-dependent packet. -/
 def runTape (r w : ℕ) (u : List Bool) : List Bool :=
-  let tag := (u.take 32).idxOf true
-  let args := u.drop 32
-  let d := ofBits (args.take w)
-  let rest := args.drop w
-  let a := ofBits (rest.take w)
-  let hi := rest.drop w
-  let c := ofBits (hi.take w)
-  let tail := hi.drop w
-  let regs := tail.take (r * w)
-  let slots := tail.drop (r * w)
-  dispatch (pack w) tag d c (ExactArithmetic.readReg r w d regs)
-    (ExactArithmetic.readReg r w a regs) (slots.getD w false) (ofBits (slots.take w))
+  ExactArithmetic.withDecoded w u fun tag d a c tail =>
+    let regs := tail.take (r * w)
+    let slots := tail.drop (r * w)
+    dispatch (pack w) tag d c (ExactArithmetic.readReg r w d regs)
+      (ExactArithmetic.readReg r w a regs) (slots.getD w false) (ofBits (slots.take w))
 
 private theorem pack_poly {α : Type} {enc : α ↪ List Bool} {w m a b c : α → ℕ}
     (hw : ComputableInPolyTime w enc encUnary) (hm : ComputableInPolyTime m enc encNat)
@@ -311,15 +284,9 @@ theorem runTape_poly :
   have hr := (fst encUnary encUnary).comp hp
   have hw := (snd encUnary encUnary).comp hp
   have hu := snd (encProd encUnary encUnary) encBits
-  have ht := unary_to_binary.comp (idxOfWithInput
-    (bitsToList.comp (bitsTakeWithInput hu (const 32))) (const true))
-  have hargs := bitsDropWithInput hu (const 32)
-  have hd := bitsToNat.comp (bitsTakeWithInput hargs hw)
-  have hrest := bitsDropWithInput hargs hw
-  have ha := bitsToNat.comp (bitsTakeWithInput hrest hw)
-  have hhi := bitsDropWithInput hrest hw
-  have hc := bitsToNat.comp (bitsTakeWithInput hhi hw)
-  have htail := bitsDropWithInput hhi hw
+  unfold runTape
+  apply ExactArithmetic.withDecoded_poly hw hu
+  intro t d a c tail ht hd ha hc htail
   have hrw := unary_mul' hr hw
   have hregs := bitsTakeWithInput htail hrw
   have hs := bitsDropWithInput htail hrw
@@ -328,7 +295,9 @@ theorem runTape_poly :
     (bitsToNat.comp (bitsTakeWithInput hs hw))
 
 
-private theorem readReg_total {r w : ℕ} (pc : ℕ) (regs : BitString (r * w)) (i : ℕ) :
+/-- Reading any register index from the tape agrees with register selection,
+including the default zero outside the register file. -/
+theorem readReg_total {r w : ℕ} (pc : ℕ) (regs : BitString (r * w)) (i : ℕ) :
     ExactArithmetic.readReg r w i (List.ofFn regs) = register ⟨pc,regWords regs⟩ i := by
   by_cases hi : i < r
   · simpa [register, hi] using ExactArithmetic.readReg_eq regs (⟨i,hi⟩ : Fin r)
@@ -340,23 +309,15 @@ private theorem run_fields {r w : ℕ} (pc : ℕ) (regs : BitString (r * w)) (f 
     unpack w (runTape r w (List.ofFn (encodeInputs (decoded w f) regs bit
       ((BitString.equivFin w).symm q)))) =
       packet f (register ⟨pc,regWords regs⟩ f.a) (register ⟨pc,regWords regs⟩ f.b) bit q.val := by
-  have ht {n : ℕ} (bits : BitString n) (tail : List Bool) :
-      (List.ofFn bits ++ tail).take n = List.ofFn bits := List.take_left' (by simp)
-  have hdrop {n : ℕ} (bits : BitString n) (tail : List Bool) :
-      (List.ofFn bits ++ tail).drop n = tail := List.drop_left' (by simp)
   have hend (bits : BitString w) :
       (List.ofFn bits ++ [bit]).getD w false = bit := by
     simp [List.getD_eq_getElem?_getD]
-  have hreg (i : ℕ) : Fits w (register ⟨pc,regWords regs⟩ i) := by
-    unfold register
-    split
-    · exact (BitString.equivFin w _).isLt
-    · exact Nat.two_pow_pos w
+  have hreg := fits_register (w := w) ⟨pc,regWords regs⟩
+    (fun i => (BitString.equivFin w (BitString.block regs i)).isLt)
   have hone : List.ofFn (fun _ : Fin 1 => bit) = [bit] := by simp [List.ofFn_succ]
-  simp only [runTape, encodeInputs, decoded_eq, List.ofFn_fin_append, List.append_assoc,
-    hone, ht, hdrop, hend,
-    ExactArithmetic.oneHotIndex, ofBits_ofFn, word, Equiv.apply_symm_apply, Fin.val_ofNat,
-    Nat.mod_eq_of_lt hd, Nat.mod_eq_of_lt hi, Nat.mod_eq_of_lt hc, readReg_total pc]
+  simp (disch := simp) only [runTape, encodeInputs, List.ofFn_fin_append,
+    ExactArithmetic.withDecoded_append hd hi hc, hone, List.take_left', List.drop_left', hend,
+    ofBits_ofFn, Equiv.apply_symm_apply, readReg_total pc]
   exact unpack_dispatch _ _ _ _ _ _ _ _ hd hc (hreg _) (hreg _) q.isLt
 
 /-- Uniform circuit for the complete control, memory-probe and job-command packet. -/
@@ -384,7 +345,7 @@ theorem exists_family : Nonempty Family := by
     unfold m; fun_prop
   have hlen (q : ℕ × ℕ) (u : List Bool) : (runTape q.1 q.2 u).length = m q := by
     have he (mode a b c : ℕ) : (pack q.2 mode a b c).length = m q := by simp [m,pack]
-    simp only [runTape, dispatch, apply_ite List.length, he, ite_self]
+    simp only [runTape, ExactArithmetic.withDecoded, dispatch, apply_ite List.length, he, ite_self]
   obtain ⟨cs,P,hcode,hsize,hout⟩ := Complexity.CircuitValue.exists_uniformCircuitFamily_exact
     hn hm runTape_poly (fun q u _ => hlen q u)
   refine ⟨⟨fun r w => cs (r,w), hcode, P, ?_, ?_⟩⟩
@@ -474,6 +435,20 @@ theorem size_joint_batch (family : Family) (alu : ExactArithmetic.Family) {r : �
   simpa [joint, length_encProd, encUnary_apply] using
     Nat.add_le_add (family.size_le r w) (alu.size_le r w)
 
+/-- The control circuit sees the full input. The arithmetic circuit receives
+just the instruction and registers, independently of the slot bits. -/
+theorem eval_joint (family : Family) (alu : ExactArithmetic.Family) {r w : ℕ}
+    (row : BitString (aluWidth w)) (regs : BitString (r * w)) (bit : Bool) (claim : BitString w) :
+    (joint family alu r w).eval interpretation (encodeInputs row regs bit claim) =
+      Fin.append ((family.circuitry r w).eval interpretation (encodeInputs row regs bit claim))
+        ((alu.circuitry r w).eval interpretation (Fin.append row regs)) := by
+  have hp : encodeInputs row regs bit claim ∘ aluPins r w = Fin.append row regs := by
+    funext i
+    refine Fin.addCases (fun a => ?_) (fun b => ?_) i <;>
+      simp only [aluPins, Function.comp_apply, encodeInputs, Fin.addCases_left,
+        Fin.addCases_right, Fin.append_left, Fin.append_right]
+  rw [joint, Circuit.eval_append, Circuit.eval_comp, Circuit.eval_wiring, hp]
+
 /-- Physical outputs of the joined circuit implement every native public opcode. -/
 theorem event_joint (family : Family) (alu : ExactArithmetic.Family) {r w : ℕ}
     (p : List (Instruction .exact r)) (pc : ℕ) (regs : BitString (r * w))
@@ -484,16 +459,8 @@ theorem event_joint (family : Family) (alu : ExactArithmetic.Family) {r w : ℕ}
     outputEvent ⟨pc,regWords regs⟩ q ((joint family alu r w).eval interpretation row) =
       nativeEvent w p ⟨pc,regWords regs⟩ (bit,q) := by
   intro f ha hb hc
-  dsimp only
-  let row := encodeInputs (decoded w f) regs bit ((BitString.equivFin w).symm q)
-  have hp : row ∘ aluPins r w = Fin.append (decoded w f) regs := by
-    funext i
-    refine Fin.addCases (fun a => ?_) (fun b => ?_) i <;>
-      simp only [row, aluPins, Function.comp_apply, encodeInputs, Fin.addCases_left,
-        Fin.addCases_right, Fin.append_left, Fin.append_right]
-  dsimp only [row] at hp
-  simpa only [outputEvent, joint, Circuit.eval_append, Circuit.eval_comp, Circuit.eval_wiring,
-    Fin.append_left, Fin.append_right, hp] using family.event_row alu p pc regs bit q ha hb hc
+  simpa only [outputEvent, eval_joint, Fin.append_left, Fin.append_right] using
+    family.event_row alu p pc regs bit q ha hb hc
 
 /-- Auxiliary input bus for batched execution, in chronological slot order. -/
 def slotsBus {r w t : ℕ} (regs : Fin t → BitString (r * w)) (xs : Fin t → Slot w) :
@@ -539,9 +506,8 @@ theorem block_stateBus (w : ℕ) (s : Registers r) (i : Fin r) :
 private theorem stateBus_regs (w : ℕ) (s : Registers r) (hs : ∀ i, Fits w (s.regs i)) :
     regWords (stateBus w s) = s.regs := by
   funext i
-  have h := congrFun (BitString.blocksEquiv.apply_symm_apply (fun j => word w (s.regs j))) i
-  change BitString.block (stateBus w s) i = _ at h
-  simp only [regWords, h, word, Equiv.apply_symm_apply, Fin.val_ofNat, Nat.mod_eq_of_lt (hs i)]
+  simp only [regWords, block_stateBus, word, Equiv.apply_symm_apply, Fin.val_ofNat,
+    Nat.mod_eq_of_lt (hs i)]
 
 /-- Read one tick's actual control and arithmetic circuit outputs on a native register state. -/
 @[expose] def compiledEvent (family : Family) (alu : ExactArithmetic.Family) (w : ℕ)
