@@ -1267,7 +1267,7 @@ theorem exists_compressed_graph_curve_nonsingular [Infinite k]
               aeval (fun o => o.elim t (fun i =>
                 aeval x (MvPolynomial.map (Int.castRingHom k) (coord m s n i.val)))) q = 0 →
               eval (fun o => o.elim 0 (fun i => P (graphChartOutput k m s n j i))) q = 0 := by
-  obtain ⟨a, hfin, _⟩ := hasCompressedGraphCurve_of_infinite k m s n j P (fun _ => 0)
+  obtain ⟨a, hfin⟩ := exists_finite_graph_weightedCuts k m s n j P
   obtain ⟨v, hv⟩ := exists_graph_displacement_nonsingular j P a
   obtain ⟨p, hp, hpm, ht, hdim⟩ := hasDominantCurve_of_finite_graph_weightedCuts j P a v hfin
   let : p.IsPrime := hp.isPrime

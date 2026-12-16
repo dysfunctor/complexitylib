@@ -50,15 +50,6 @@ theorem prod_congr_any {α M : Type*} [CommMonoid M] {s s' : Fintype α}
   obtain rfl : s = s' := Subsingleton.elim _ _
   exact Finset.prod_congr rfl fun a _ => h a
 
-/-- The balanced pieces of two equal bundles agree when their strings agree. -/
-theorem bundlePieces_heq {h q : ℕ} {thick thick' : Fin h → ℕ} (ht : thick = thick')
-    (hq hq' : 0 < q) {x : (j : Fin h) → BitString (thick j)}
-    {x' : (j : Fin h) → BitString (thick' j)} (hx : ∀ j, HEq (x j) (x' j)) (i : Fin q) :
-    HEq (bundlePieces thick hq x i) (bundlePieces thick' hq' x' i) := by
-  subst ht
-  obtain rfl : x = x' := funext fun j => eq_of_heq (hx j)
-  rfl
-
 /-- Reassembled balanced slices of equal widths agree when their slices agree. -/
 theorem balancedSlices_heq {W W' k : ℕ} (hW : W = W') (hk : 0 < k)
     {f : (j : Fin k) → BitString (Fin.balancedBlockSize W k j)}
@@ -77,11 +68,6 @@ theorem place_incidentDart (first : Bool) (u : OldPosition X T L d) (i : Fin d) 
     G.place first (incidentDart u i) = G.relocate first u := by
   obtain ⟨x, lane⟩ := u
   rfl
-
-/-- The widths read by the old tensors owned by a position: those of the darts that start or
-end at an owned old position. -/
-def WidthsAgreeAt (first : Bool) (v : Position X T L) (w w' : Dart X T L d → ℕ) : Prop :=
-  ∀ e, G.place first e = v ∨ G.place first (G.move e) = v → w e = w' e
 
 /-- Transport the old arguments of an owned position. -/
 def oldArgsEquiv {first : Bool} {v : Position X T L} {w w' : Dart X T L d → ℕ}
@@ -109,68 +95,6 @@ theorem rec_heq {α : Sort*} {β : α → Sort*} {a b : α} (h : a = b) (x : β 
     HEq (h ▸ x) x := by
   subst h
   rfl
-
-/-- **Width-local exterior fields.** The exterior field of a party read at a position depends
-only on the widths and old half-wires of the darts at that position. -/
-theorem exterior_heq_at (O : G.BundleOrder) (first : Bool)
-    {w w' : Dart X T L d → ℕ}
-    (src : (e : Dart X T L d) → BitString (w e))
-    (dst : (z : Dart X T L d) → BitString (w (G.move.symm z)))
-    (src' : (e : Dart X T L d) → BitString (w' e))
-    (dst' : (z : Dart X T L d) → BitString (w' (G.move.symm z)))
-    (b : Bundle X T L d) (i : Fin (3 * quarter d)) (p : Party) {v : Position X T L}
-    (hv : G.roleSite first (O.motif b i).val (site first p) = v)
-    (hw : G.WidthsAgreeAt first v w w')
-    (hs : ∀ e, G.place first e = v → HEq (src e) (src' e))
-    (ht : ∀ z, G.place first z = v → HEq (dst z) (dst' z)) :
-    HEq (O.exterior w src dst b i p) (O.exterior w' src' dst' b i p) := by
-  let m := (O.motif b i).val
-  have hin (e) (h : G.place first (G.move e) = v) :
-      HEq (G.move.symm_apply_apply e ▸ dst (G.move e) : BitString (w e))
-        (G.move.symm_apply_apply e ▸ dst' (G.move e) : BitString (w' e)) :=
-    (rec_heq (β := fun x => BitString (w x)) (G.move.symm_apply_apply e) _).trans
-      ((ht _ h).trans (rec_heq (β := fun x => BitString (w' x)) _ _).symm)
-  have heavy (side : Bool) (hp : p = if side then .a else .b) (j : Fin (quarter d)) :
-      G.place first (if side then O.abArc b j else G.move (O.abArc b j)) = v :=
-    (place_heavyEnd O first side b j).trans ((roleSite_AB O first side b i).symm.trans
-      (hp ▸ hv))
-  cases p with
-  | a =>
-    have hab : w ∘ O.abArc b = w' ∘ O.abArc b :=
-      funext fun j => hw _ (Or.inl (heavy true rfl j))
-    change HEq (bundlePieces (w ∘ O.abArc b) _ (fun j => src (O.abArc b j)) i)
-      (bundlePieces (w' ∘ O.abArc b) _ (fun j => src' (O.abArc b j)) i)
-    exact bundlePieces_heq hab _ _ (fun j => hs _ (heavy true rfl j)) i
-  | b =>
-    have hab : w ∘ O.abArc b = w' ∘ O.abArc b :=
-      funext fun j => hw _ (Or.inr (heavy false rfl j))
-    change HEq (bundlePieces (w ∘ O.abArc b) _
-        (fun j => (G.move.symm_apply_apply (O.abArc b j) ▸ dst (G.move (O.abArc b j)) :
-          BitString (w (O.abArc b j)))) i)
-      (bundlePieces (w' ∘ O.abArc b) _
-        (fun j => (G.move.symm_apply_apply (O.abArc b j) ▸ dst' (G.move (O.abArc b j)) :
-          BitString (w' (O.abArc b j)))) i)
-    exact bundlePieces_heq hab _ _ (fun j => hin _ (heavy false rfl j)) i
-  | c =>
-    change HEq (if G.thick m.val then (G.move.symm_apply_apply m.val ▸ dst (G.move m.val) :
-        BitString (w m.val)) else src m.val)
-      (if G.thick m.val then (G.move.symm_apply_apply m.val ▸ dst' (G.move m.val) :
-        BitString (w' m.val)) else src' m.val)
-    have hc : G.place first (G.thinEnd m) = v := (G.place_thinEnd first m).trans hv
-    cases h : G.thick m.val
-    · exact hs _ (by simpa [thinEnd, h] using hc)
-    · exact hin _ (by simpa [thinEnd, h] using hc)
-  | d =>
-    change HEq (if G.thick m.val then src m.val else
-        (G.move.symm_apply_apply m.val ▸ dst (G.move m.val) : BitString (w m.val)))
-      (if G.thick m.val then src' m.val else
-        (G.move.symm_apply_apply m.val ▸ dst' (G.move m.val) : BitString (w' m.val)))
-    have hd' : G.place first (G.otherEnd m) = v := hv
-    cases h : G.thick m.val
-    · exact hin _ (by simpa [otherEnd, h] using hd')
-    · exact hs _ (by simpa [otherEnd, h] using hd')
-  | m => exact HEq.rfl
-  | n => exact HEq.rfl
 
 /-- **Width-local exterior fields of a motif.** -/
 theorem fieldsAt_heq (O : G.BundleOrder) (first : Bool)

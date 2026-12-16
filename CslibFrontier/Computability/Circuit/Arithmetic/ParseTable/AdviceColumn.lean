@@ -54,7 +54,7 @@ theorem exists_binary_column_of_marked_graph_cut_budget
   have he : Fintype.card (Param (n * 2) s n) = h :=
     (Fintype.card_congr eParam).trans (Fintype.card_fin h)
   have hdim : Algebra.trdeg L R ≤ h := by
-    exact (trdeg_graphChart_le L (n * 2) s n j).trans_eq (by rw [he])
+    exact (trdeg_graphChart_eq L (n * 2) s n j).le.trans_eq (by rw [he])
   have hz : AlgebraicIndependent L z :=
     (algebraicIndependent_graphChartCoord L (n * 2) s n j).comp _ eParam.symm.injective
   have hgen : Algebra.adjoin L (Set.range (Sum.elim o z)) = ⊤ := by

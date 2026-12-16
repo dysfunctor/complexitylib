@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Placed
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierValue
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierConsolidation
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierOrder
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierConsolidation
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierProductPrice
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierZero
 
 /-!
 # Exterior supplier values in a spectral space
@@ -20,6 +20,21 @@ import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierZero
 The price-push rule identifies the scaled log price of every nonzero sector before
 and after grouping its legs. Thus a placed supplier family can be evaluated using a
 larger family of site labels, even when the two placements have different rates.
+
+## Main definitions
+
+* `Cslib.PartyTensor.SpectralSpace.supplierValue`: the exterior supplier value of a family
+  of subspaces placed at labelled sites, using the spectral point of the occupied sites and
+  their rate.
+
+## Main results
+
+* `Cslib.PartyTensor.SpectralSpace.supplierValue_comp`: a placement pulled back along a map
+  of index types can be evaluated with the spectral point and rate of the larger label system.
+* `Cslib.PartyTensor.SpectralSpace.supplierValue_congr_labels`: the placed value depends only
+  on the subspace supplied at each label.
+* `Cslib.PartyTensor.SpectralSpace.supplierValue_productSummands`: spanning families in the
+  two summands of a direct sum have additive placed values.
 
 ## References
 
@@ -33,8 +48,8 @@ open Finset Module
 
 namespace Cslib.PartyTensor.SpectralSpace
 
-variable {K E X I J : Type} [Field K] [AddCommGroup E] [Module K E] [FiniteDimensional K E]
-  [PseudoMetricSpace X] [DecidableEq X] (S : SpectralSpace K X)
+variable {K E X : Type*} {I J : Type} [Field K] [AddCommGroup E] [Module K E]
+  [FiniteDimensional K E] [PseudoMetricSpace X] [DecidableEq X] (S : SpectralSpace K X)
   [Fintype I] [DecidableEq I] [Fintype J] [DecidableEq J]
 
 /-- The exterior supplier value at the occupied-site rate of a spectral space. -/
@@ -65,30 +80,22 @@ theorem supplierValue_congr_labels {I' : Type} [Fintype I'] [DecidableEq I']
     S.supplierValue A lab = S.supplierValue B lab' := by
   classical
   let L := univ.image lab ∪ univ.image lab'
-  let f (i : I) : L := ⟨lab i, mem_union_left _ (mem_image_of_mem _ (mem_univ i))⟩
-  let g (i : I') : L := ⟨lab' i, mem_union_right _ (mem_image_of_mem _ (mem_univ i))⟩
-  let labels : L → X × ℝ := Subtype.val
-  change S.supplierValue A (labels ∘ f) = S.supplierValue B (labels ∘ g)
-  rw [S.supplierValue_comp A labels f, S.supplierValue_comp B labels g]
+  let e := L.equivFin
+  let f (i : I) : Fin L.card := e ⟨lab i, mem_union_left _ (mem_image_of_mem _ (mem_univ i))⟩
+  let g (i : I') : Fin L.card := e ⟨lab' i, mem_union_right _ (mem_image_of_mem _ (mem_univ i))⟩
+  let labels (k : Fin L.card) : X × ℝ := (e.symm k).val
+  have hlf : labels ∘ f = lab := funext fun i => by simp [labels, f]
+  have hlg : labels ∘ g = lab' := funext fun i => by simp [labels, g]
+  rw [← hlf, ← hlg, S.supplierValue_comp A labels f, S.supplierValue_comp B labels g]
   refine finiteSupplierExteriorValue_congr_labels A B f g (S.point (Prod.fst ∘ labels))
     (S.delta_nonneg _) (Prod.snd ∘ labels) ?_
-  intro l
-  have hf (i : I) : f i = l ↔ lab i = l.val := Subtype.ext_iff
-  have hg (i : I') : g i = l ↔ lab' i = l.val := Subtype.ext_iff
-  simpa only [SubspaceExpr.labSum, hf, hg] using h l.val
-
-/-- Additional suppliers cannot lower the placed value of a spanning family. -/
-theorem supplierValue_le_add (A : I → Submodule K E) (B : J → Submodule K E)
-    (lab : I → X × ℝ) (lab' : J → X × ℝ) (hA : ⨆ i, A i = ⊤) :
-    S.supplierValue A lab ≤ S.supplierValue (Sum.elim A B) (Sum.elim lab lab') := by
-  let l := Sum.elim lab lab'
-  change S.supplierValue A (l ∘ Sum.inl) ≤ _
-  rw [S.supplierValue_comp A l Sum.inl]
-  exact finiteSupplierExteriorValue_le_add A B (S.point (Prod.fst ∘ l)) (S.delta_nonneg _)
-    (Prod.snd ∘ l) hA
+  intro k
+  have hf (i : I) : f i = k ↔ lab i = labels k := e.eq_symm_apply.symm.trans Subtype.ext_iff
+  have hg (i : I') : g i = k ↔ lab' i = labels k := e.eq_symm_apply.symm.trans Subtype.ext_iff
+  simpa only [SubspaceExpr.labSum, hf, hg] using h (labels k)
 
 /-- Spanning suppliers in complementary summands have additive placed values. -/
-theorem supplierValue_productSummands {H : Type} [AddCommGroup H] [Module K H]
+theorem supplierValue_productSummands {H : Type*} [AddCommGroup H] [Module K H]
     [FiniteDimensional K H] (A : I → Submodule K E) (B : J → Submodule K H)
     (lab : I → X × ℝ) (lab' : J → X × ℝ) (hA : ⨆ i, A i = ⊤) (hB : ⨆ j, B j = ⊤) :
     S.supplierValue (Sum.elim (fun i => (A i).map (LinearMap.inl K E H))

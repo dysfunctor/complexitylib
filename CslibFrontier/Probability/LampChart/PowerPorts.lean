@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Probability.PowerObstructionGraph
 public import CslibFrontier.Foundations.Geometry.CAT0.PowerSubclass
-public import CslibFrontier.Probability.LampChart.Placement
+public import CslibFrontier.Probability.LampChart.LampClass
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Combinatorics.Expander.Existence
 import CslibFrontier.Foundations.Combinatorics.Expander.Multigraph

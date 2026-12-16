@@ -19,6 +19,12 @@ The public program guesses a matrix row and an exponent vector of total weight a
 the wiring degree. Exactly those valid fixed-width binary guesses contribute. Each
 successful pair of guesses carries its own parse and matrix-entry witnesses.
 
+## Main results
+
+* `exponentBitsEquiv` codes the degree-bounded exponent vectors.
+* `exists_signed_binary_column_disagreement_bounded` separates signed wirings while
+  retaining the Frobenius power bound.
+
 ## References
 
 * [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 19,
@@ -80,7 +86,8 @@ abbrev GuessedColumnChoices (valid : M → Prop) (rowCode : I ≃ IBit)
 
 /-- Enforcing a canonical degree check loses no accepting column paths if it holds for
 every successful coefficient witness. The correspondence preserves the full witnesses. -/
-def columnGuessEquiv (valid : M → Prop) (rowCode : I ≃ IBit) (expCode : Subtype valid ≃ MBit)
+private def columnGuessEquiv (valid : M → Prop) (rowCode : I ≃ IBit)
+    (expCode : Subtype valid ≃ MBit)
     (C : I → M → Type*) (E : M → I → I → Type*) (H₀ H : I) (hvalid : ∀ i m, C i m → valid m) :
     ColumnChoices C E H₀ H ≃ GuessedColumnChoices valid rowCode expCode C E H₀ H := by
   apply Equiv.sumCongr (finCongr (by simp))
@@ -97,8 +104,8 @@ variable {Q β : Type*} [Fintype Q] {n s h b Hmax : ℕ}
 /-- Replacing the abstract row and exponent guesses of a processor wiring by the binary
 guesses of Section 19 preserves each accepting branch, including its particular matrix-entry
 witness. The entry witness family can be the finite-field procedure for the Cartier matrix. -/
-noncomputable def wiringColumnGuessEquiv (e : Param (n * 2) s n ≃ Fin h) (basisIndex : β ≃ Fin b)
-    (w : ℕ) (hH : 2 * Hmax < 2 ^ w) (hb : b ≤ 2 ^ w)
+private noncomputable def wiringColumnGuessEquiv (e : Param (n * 2) s n ≃ Fin h)
+    (basisIndex : β ≃ Fin b) (w : ℕ) (hH : 2 * Hmax < 2 ^ w) (hb : b ≤ 2 ^ w)
     (hL : Fintype.card Q * (2 * n - 1) < 2 ^ w)
     {A : Index (Param (n * 2) s n) β Hmax → Type*} [∀ i, Fintype (A i)]
     (word : (i : Index (Param (n * 2) s n) β Hmax) → A i → Q → Fin n → Bool)
@@ -147,7 +154,7 @@ theorem exists_signed_binary_column_disagreement_bounded [Finite κ] (B : Module
     (e : BranchEvaluation k κ⸨X⸩ (Param (n * 2) s n))
     (hg : ∀ i, Ordinary (g i)) (hz : ∀ i, e.evaluate (g i) = 0) (hJ : e.jacobian g ≠ 0)
     (hG : ∀ m ∈ (∏ i, g i).coeff.support, ∀ i, 0 ≤ m i ∧ m i ≤ S)
-    (ht : 0 < (e.parameter : κ⸨X⸩).order)
+    (ht : (e.parameter : κ⸨X⸩).order ≠ 0)
     (hs : ∃ s ∈ e.functionField, s.order = 1)
     (hlift : ∀ a : κ, a ≠ 0 → ∃ w ∈ e.functionField, w.order = 0 ∧ w.leadingCoeff = a)
     (hdt : LaurentSeries.derivative κ (e.parameter : κ⸨X⸩) ≠ 0)
@@ -181,7 +188,7 @@ theorem exists_signed_binary_column_disagreement_bounded [Finite κ] (B : Module
   have hH : 2 * Hmax < 2 ^ w := lt_of_lt_of_le (by omega) hfit
   have hb : b ≤ 2 ^ w := (le_max_right _ _).trans hfit
   have hL : L < 2 ^ w := by dsimp only [Hmax] at hH; omega
-  obtain ⟨P, hP, hres⟩ := e.exists_polynomial_tracedResidue_one ht.ne' hs hlift hη (p := p)
+  obtain ⟨P, hP, hres⟩ := e.exists_polynomial_tracedResidue_one ht hs hlift hη (p := p)
   obtain ⟨u, hbudget, H₀, hnz, hd⟩ := exists_signed_column_disagreement_bounded
     (Q := Q) B s S G P e η₀ hG hP (fun u => e.cartier_adjunction p u g hg hz hJ)
     (hres ▸ one_ne_zero) hx
@@ -192,36 +199,5 @@ theorem exists_signed_binary_column_disagreement_bounded [Finite κ] (B : Module
   have he := Nat.card_congr (wiringColumnGuessEquiv eParam basisIndex w hH hb hL word E H₀ H)
   refine ⟨H, fun ha => hne (ha.trans ?_)⟩
   exact congrArg (fun v : ℕ => (v : ZMod p)) he.symm
-
-/-- The same column disagreement after forgetting the Frobenius power budget. -/
-theorem exists_signed_binary_column_disagreement [Finite κ] (B : Module.Basis β (ZMod p) k)
-    (eParam : Param (n * 2) s n ≃ Fin h) (basisIndex : β ≃ Fin b) (S : ℕ)
-    (g : Param (n * 2) s n → AddMonoidAlgebra k (Option (Param (n * 2) s n) → ℤ))
-    (e : BranchEvaluation k κ⸨X⸩ (Param (n * 2) s n))
-    (hg : ∀ i, Ordinary (g i)) (hz : ∀ i, e.evaluate (g i) = 0) (hJ : e.jacobian g ≠ 0)
-    (hG : ∀ m ∈ (∏ i, g i).coeff.support, ∀ i, 0 ≤ m i ∧ m i ≤ S)
-    (ht : 0 < (e.parameter : κ⸨X⸩).order)
-    (hs : ∃ s ∈ e.functionField, s.order = 1)
-    (hlift : ∀ a : κ, a ≠ 0 → ∃ w ∈ e.functionField, w.order = 0 ∧ w.leadingCoeff = a)
-    (hdt : LaurentSeries.derivative κ (e.parameter : κ⸨X⸩) ≠ 0)
-    (hx : ∀ x, (1 : WithTop ℤ) ≤
-      (eval₂Hom (Int.castRingHom κ⸨X⸩) e.coordinates (coord (n * 2) s n (parseExponent x)) -
-        HahnSeries.C (universalCount (List.ofFn x) : κ)).orderTop) :
-    let G := ∏ i, g i
-    let η₀ := LaurentSeries.derivative κ (e.parameter : κ⸨X⸩) / e.jacobian g
-    let L := Fintype.card Q * (2 * n - 1)
-    let Hmax := 4 * (L + S + 2)
-    let J := Index (Param (n * 2) s n) β Hmax
-    let w := Nat.clog 2 (max (2 * Hmax + 1) b)
-    ∃ (u : ℕ) (H₀ : J) (hH : 2 * Hmax < 2 ^ w) (hb : b ≤ 2 ^ w) (hL : L < 2 ^ w),
-      residueVector B e.evaluate η₀ H₀ ≠ 0 ∧
-        ∀ {A : J → Type*} [∀ i, Fintype (A i)]
-          (word : (i : J) → A i → Q → Fin n → Bool), ∃ H : J,
-          (signedContraction (word H) : ZMod p) ≠
-            (Nat.card (BinaryProcessorColumn eParam basisIndex w hH hb hL word
-              (fun m => MatrixEntryChoices B u S Hmax G (ambientExponent m)) H₀ H) : ZMod p) := by
-  obtain ⟨u, _, hcol⟩ := exists_signed_binary_column_disagreement_bounded
-    (Q := Q) B eParam basisIndex S g e hg hz hJ hG ht hs hlift hdt hx
-  exact ⟨u, hcol⟩
 
 end Cslib.Circuits.Arithmetic.ParseTable

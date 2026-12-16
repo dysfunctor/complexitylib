@@ -49,7 +49,7 @@ theorem BundleOrder.abDart_owner (m : G.Motif) (first outgoing : Bool) (j : Fin 
   let bi := O.motifOrder.symm m
   have h : (O.motif bi.fst bi.snd).val = m := O.motifOrder.apply_symm_apply m
   change G.place first (if outgoing then O.abArc bi.fst j else G.move (O.abArc bi.fst j)) = _
-  rw [place_heavyEnd O first outgoing bi.fst j, ← roleSite_AB O first outgoing bi.fst bi.snd, h]
+  rw [place_abArc_eq_roleSite O first outgoing bi.fst bi.snd j, h]
   rfl
 
 /-- A or B's old words, in the original thick widths and order. -/

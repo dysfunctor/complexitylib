@@ -97,9 +97,8 @@ private theorem price_increment_scaled [Finite I] [Infinite K] (z : I → Y) (R 
   let zero := (⟨0,hq⟩ : Fin q)
   let x₀ := fun _ : I => (zero, zero)
   have ht : t.entry x₀ ≠ 0 := by simp [t, x₀, agree]
-  have hk : keep x₀ := ⟨rfl, fun _ _ => rfl⟩
   have hprice := S.toPricedSpace.price_copyCommonLabel_le z t π
-    (fun _ x => x.1) (fun _ x => x.2) Prod.fst Prod.snd Prod.fst ?_ keep ?_ ⟨x₀,ht,hk⟩
+    (fun _ x => x.1) (fun _ x => x.2) Prod.fst Prod.snd Prod.fst ?_ keep ?_
   case refine_1 =>
     intro x hx l
     have ha : agree A (fun i => (x i).1) := by simpa [t] using hx

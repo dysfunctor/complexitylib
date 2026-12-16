@@ -552,6 +552,7 @@ public import CslibFrontier.Computability.Complexity.Problems.STCON.LayeredCallb
 public import CslibFrontier.Algorithms.ThreeSum.SubsetConv.Parameters
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConstantDepthGenerator
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDirectoryReceivedTape
+public import CslibFrontier.Probability.LampChart.LampClass
 public import CslibFrontier.Algorithms.CommunityDetection.IntegerCentering
 public import CslibFrontier.MachineLearning.PACLearning.Compression.MoranYehudayoff
 public import CslibFrontier.Computability.Distributed.CRDT.Counters
@@ -16143,7 +16144,6 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Charpoly.ParameterD
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.SkewDeterminant
 public import CslibFrontier.Computability.Complexity.Problems.CMMSA.Size
 public import CslibFrontier.Probability.LocalitySensitiveHash.MinHash
-public import CslibFrontier.Foundations.RingTheory.LaurentSeries.JacobianPoleBound
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeChargedBitExecution
 public import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy
 public import CslibFrontier.Computability.Complexity.Classes.MIP.SumcheckVerifier.Tableau
@@ -17905,6 +17905,7 @@ public import CslibFrontier.Probability.IngletonConeFour.ExtremeRays
 public import CslibFrontier.Computability.Circuit.OutputDistribution
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.CountingClasses
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Padding
+public import CslibFrontier.Foundations.RingTheory.LaurentSeries.JacobianHilbert
 public import CslibFrontier.Foundations.Data.Finset.TopSelection
 public import CslibFrontier.MachineLearning.Kernel.Generalization
 public import CslibFrontier.Computability.Complexity.Classes.P.Complement
@@ -18292,7 +18293,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Pair
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.CompressionBlocks
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnCopyChainPorts
 public import CslibFrontier.Crypto.Computational.Lattice.GIVP
-public import CslibFrontier.Probability.LampChart.Placement
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
 public import CslibFrontier.Logics.Polymorphism
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Signature

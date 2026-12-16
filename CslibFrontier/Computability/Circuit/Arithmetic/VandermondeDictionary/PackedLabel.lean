@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.RetainedIndex
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.PackedEvaluation
-import Mathlib.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.Data.Fin.Prod
 
 /-!
 # Mixed-radix indices for all coordinates of a packed row
@@ -85,27 +85,11 @@ theorem readLabel_encode {q b M A D : ℕ} (v : PackedLabel q b M A D) :
   let main := finProdFinEquiv ((retainedEquivFin (q := q) b M A) letter,
     finProdFinEquiv (finFunctionFinEquiv address, exponent))
   let tags := finProdFinEquiv (finTwoEquiv.symm negative, bit)
-  let grid := finProdFinEquiv (finFunctionFinEquiv address, exponent)
-  have h (x : Fin (count (rowCosts M q b) (A * q) * ((D + 1) ^ q * (D ^ 2 + 1))))
-      (y : Fin (2 * (D + 1))) :
-      (finProdFinEquiv (x, y)).val / (2 * (D + 1)) = x.val ∧
-      (finProdFinEquiv (x, y)).val % (2 * (D + 1)) = y.val := by
-    exact ⟨congrArg (fun p => p.1.val) (finProdFinEquiv.symm_apply_apply (x, y)),
-      congrArg (fun p => p.2.val) (finProdFinEquiv.symm_apply_apply (x, y))⟩
   change readLabel q D (finProdFinEquiv (main, tags)).val = _
-  simp only [readLabel, (h main tags).1, (h main tags).2]
-  have hmain := finProdFinEquiv.symm_apply_apply ((retainedEquivFin (q := q) b M A) letter, grid)
-  have hgrid := finProdFinEquiv.symm_apply_apply (finFunctionFinEquiv address, exponent)
-  have htags := finProdFinEquiv.symm_apply_apply (finTwoEquiv.symm negative, bit)
-  change RowFields.mk _ _ _ _ _ = _
+  simp only [readLabel, main, tags, finProdFinEquiv_val_div, finProdFinEquiv_val_mod,
+    retainedEquivFin_apply]
   congr 1
-  · exact (congrArg (fun p => p.1.val) hmain).trans (retainedEquivFin_apply b M A letter)
-  · exact (congrArg (fun p => p.2.val / (D ^ 2 + 1)) hmain).trans
-      (congrArg (fun p => p.1.val) hgrid)
-  · exact (congrArg (fun p => p.2.val % (D ^ 2 + 1)) hmain).trans
-      (congrArg (fun p => p.2.val) hgrid)
-  · exact (congrArg (fun p => finTwoEquiv p.1) htags).trans (finTwoEquiv.apply_symm_apply negative)
-  · exact congrArg (fun p => p.2.val) htags
+  exact finTwoEquiv.apply_symm_apply negative
 
 /-- Slotwise division agrees with the address function encoded in the label. -/
 theorem address_encode {q b M A D : ℕ} (v : PackedLabel q b M A D) (j : Fin q) :
@@ -148,7 +132,7 @@ open Cslib.PartyTensor RowIndex RowLetters
   else false
 
 /-- Packing with the consecutive, executable row indices realizes the same universal table. -/
-theorem packedVandermondeBinary_le_indexed {K : Type} [Field K] {d q : ℕ} (i₀ : Fin d)
+theorem packedVandermondeBinary_le_indexed {K : Type*} [Field K] {d q : ℕ} (i₀ : Fin d)
     (b M A s : ℕ) (hs : labelCount q b M A (b * (d * q) ^ 2) ≤ s) :
     packedVandermondeBinary (K := K) i₀ (fun _ => retained (midpointGrid q M) b A) ≤
       ({Index := fun _ => Fin s,

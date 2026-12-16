@@ -56,7 +56,7 @@ theorem exists_graph_displacement_avoiding [Infinite k]
   let R := (graphChartEval k m s n j).range
   have : IsNoetherianRing R := Algebra.FiniteType.isNoetherianRing k R
   have hR : Ring.KrullDimLE (Fintype.card (Param m s n)) R :=
-    Algebra.krullDimLE_of_trdeg_le (trdeg_graphChart_le k m s n j)
+    Algebra.krullDimLE_of_trdeg_le (trdeg_graphChart_eq k m s n j).le
   have hdim : ringKrullDim (Polynomial R) ≤ Fintype.card (Option (Param m s n)) := by
     rw [Polynomial.ringKrullDim_of_isNoetherianRing, Fintype.card_option,
       Nat.cast_add, Nat.cast_one]
@@ -104,7 +104,7 @@ theorem exists_compressed_graph_curve_off_boundary [Infinite k] [Fintype (Degree
           Transcendental k (Ideal.Quotient.mk p (Polynomial.X : Polynomial R)) ∧
           Algebra.trdeg k (Polynomial R ⧸ p) = 1 ∧
           Polynomial.C (graphChartBoundary j) ∉ p := by
-  obtain ⟨a, hfin, _⟩ := hasCompressedGraphCurve_of_infinite k m s n j P (fun _ => 0)
+  obtain ⟨a, hfin⟩ := exists_finite_graph_weightedCuts k m s n j P
   let D := weightedCut (graphPointForms k m s n j P) cutExponent ∘ a
   obtain ⟨v, hv⟩ := exists_graph_displacement_avoiding j D
     (Polynomial.C_ne_zero.mpr (graphChartBoundary_ne_zero j))

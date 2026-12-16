@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SpectralPorts
 public import CslibFrontier.Foundations.Geometry.CAT0.FiniteTables
-public import CslibFrontier.Probability.LampChart.Placement
+public import CslibFrontier.Probability.LampChart.LampClass
 
 /-!
 # The Hadamard class of tensor wire-price metrics over a field

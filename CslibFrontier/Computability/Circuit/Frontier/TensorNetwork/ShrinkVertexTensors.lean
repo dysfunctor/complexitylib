@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkExteriorPlacement
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkPhysicalExpansion
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkVertexPlacement
 
 /-!
 # Contracting the old vertex tensors inside their new positions
@@ -59,13 +60,6 @@ def extendArgs {first : Bool} {v : Position X T L} (a : G.FiberArgs w first v)
     (u : OldPosition X T L d) : G.OldArgs w u :=
   if h : G.relocate first u = v then a ⟨u, h⟩ else (fun _ _ => false, fun _ _ => false)
 
-private theorem local_agree (first : Bool) (v : Position X T L)
-    (x : (u : OldPosition X T L d) → G.OldArgs w u) :
-    let y := extendArgs (fun a : {u // G.relocate first u = v} => x a.val)
-    AgreeAt (G := G) first v w (srcField x) (srcField y) (dstField x) (dstField y) := by
-  constructor <;> rintro ⟨⟨z, i⟩, lane⟩ h <;>
-    change G.relocate first (z, lane) = v at h <;> simp [srcField, dstField, extendArgs, h] <;> rfl
-
 variable [Fintype X] [Fintype T] [Fintype L] {R : Type*} [CommSemiring R]
 
 /-- Enumerate all old half-wire assignments at a specific packed vertex. -/
@@ -109,8 +103,8 @@ theorem fieldsAt_extend (first : Bool) (m : G.Motif) (p : Party)
       O.fieldsAt w (srcField y) (dstField y) m p := by
   let bi := O.motifOrder.symm m
   have hm : (O.motif bi.1 bi.2).val = m := O.motifOrder.apply_symm_apply m
-  apply exterior_congr_at O first w _ _ _ _ bi.1 bi.2 p
-  rw [hm]
-  exact local_agree first _ x
+  refine eq_of_heq (exterior_heq_at O first _ _ _ _ bi.1 bi.2 p (by rw [hm])
+    (fun _ _ => rfl) ?_ ?_) <;> rintro ⟨⟨z, i⟩, lane⟩ h <;>
+    change G.relocate first (z, lane) = _ at h <;> simp [srcField, dstField, extendArgs, h] <;> rfl
 
 end Cslib.Circuits.Frontier.ShrinkPacking.Geometry

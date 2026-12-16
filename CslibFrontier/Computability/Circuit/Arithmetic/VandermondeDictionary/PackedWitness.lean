@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictiona
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.PackingFormat
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Softplus
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
+import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.PackedCompression
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 
 /-!
@@ -218,7 +219,7 @@ theorem eventually_commonPackedEntry_witness (c : ℕ) :
     hw3 (packing_budget_bounds hm hwidth).2.1
     _ hE ?_ hξ⟩
   · simpa only [commonPackedEntry_eq_indexed] using
-      packedVandermonde_le_commonSide hm hlog hwidth hwr ξ
+      packedVandermonde_le_commonSide hm hlog hwidth hwr 0 ξ
   · exact (mul_le_mul_of_nonneg_right hr (Real.log_nonneg (by
       linarith [Nat.cast_nonneg d (α := ℝ)]))).trans hR
 

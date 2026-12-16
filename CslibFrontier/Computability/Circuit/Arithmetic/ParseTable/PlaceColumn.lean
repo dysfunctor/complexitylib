@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PolynomialColumn
 public import CslibFrontier.Foundations.RingTheory.LaurentSeries.PlaceBranch
 public import CslibFrontier.Foundations.RingTheory.LaurentSeries.CurveValuation
-import CslibFrontier.Foundations.RingTheory.LaurentSeries.JacobianPoleBound
+import CslibFrontier.Foundations.RingTheory.LaurentSeries.JacobianHilbert
 import CslibFrontier.Foundations.RingTheory.LaurentSeries.ResidueDegree
 import CslibFrontier.Foundations.RingTheory.MvPolynomial.JacobianFiberDegree
 
@@ -78,7 +78,6 @@ theorem exists_binary_column_of_place (B : Module.Basis β (ZMod p) k)
   let κ := ResidueField O
   let : CharP κ p := (CharP.charP_iff_prime_eq_zero Fact.out).mpr (by
     rw [← map_natCast (residue O), CharP.cast_eq_zero O p, map_zero])
-  let := ZMod.algebra κ p
   obtain ⟨φ, e, hc, hv, ht', hs, hl, hr⟩ :=
     BranchEvaluation.exists_branch_of_place p t ht ht₀ x hgen
   have he (P : MvPolynomial (Option (Param (n * 2) s n)) k) :
@@ -88,12 +87,9 @@ theorem exists_binary_column_of_place (B : Module.Basis β (ZMod p) k)
   have hdet : eval₂Hom e.constants e.values
       (Matrix.of (fun i j => pderiv (some j) (g i))).det ≠ 0 :=
     he _ ▸ (map_ne_zero _).mpr hJ
-  have hj : e.jacobian (polynomialAmbient ∘ g) ≠ 0 := (e.jacobian_polynomialAmbient g).symm ▸ hdet
   have hcard : Fintype.card (Param (n * 2) s n) = h := by simpa using Fintype.card_congr eParam
   have hHilb (N : ℕ) : e.hilbertFunction N ≤ (d + 1) ^ (h + 1) * N +
-      (d + 1) ^ (h + 1) * (h + 1) := by
-    simpa only [hcard, ← Nat.mul_add, Nat.add_assoc] using e.hilbertFunction_le_of_jacobian g hd
-      (fun i => (e.evaluate_polynomialAmbient _).trans (heq i)) hj N
+      (d + 1) ^ (h + 1) * (h + 1) := hcard ▸ e.hilbertFunction_le_of_jacobian g hd heq hdet N
   have hco : e.coordinates = φ ∘ x := funext fun j => congrFun hv (some j)
   have hboundary (v : Fin n → Bool) : (1 : WithTop ℤ) ≤
       (φ (spec x (coord (n * 2) s n (parseExponent v))) -
@@ -102,7 +98,7 @@ theorem exists_binary_column_of_place (B : Module.Basis β (ZMod p) k)
     have hh := hr a
     rw [ha, hb] at hh
     exact hh
-  obtain ⟨u, hbnd, H₀, hH, hb, hL, _, hw⟩ := exists_binary_column_of_polynomial_branch
+  obtain ⟨u, hbnd, H₀, hH, hb, hL, hw⟩ := exists_binary_column_of_polynomial_branch
     (Q := Q) B eParam basisIndex g e heq hdet hHilb ht' hs hl (fun v => by
       simpa only [spec, map_eval₂Hom, (φ.comp (Int.castRingHom K)).eq_intCast', hco,
         Function.comp_def] using hboundary v)

@@ -9,13 +9,24 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.PackedLabel
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.PackingScales
-import Mathlib.Data.List.GetD
 
 /-!
-# A list input for the common packed tensor
+# The common packed Boolean tensor
 
-Natural-number row indices provide the uniform input for the common-side tensor at
-the prescribed dimension and width [OpenAI2026HamiltonianPermanent, Theorem 11.2].
+[OpenAI2026HamiltonianPermanent, Theorem 11.2] gives one Boolean tensor that depends only on
+the dimension `d` and the width `w`, not on the coefficient field or the placement. Its proof
+takes `q = ⌈w / m²⌉` slots, block length `m ^ 3` and grid half-width `500 * m`, where
+`m = ⌈log₂ d⌉`. The tensor here has these parameters. Two choices are made in this
+formalization rather than taken from the paper: each party has `2 ^ (64 * w)` rows, and the
+retention threshold is `4 * w`. Each row is read as a natural-number label in the mixed-radix
+format of `indexedPackedEntry`.
+
+## Main definitions
+
+* `commonPackedEntry` is this tensor. Its interface lemma `commonPackedEntry_eq_indexed`
+  evaluates it as `indexedPackedEntry` at the first party with the parameters
+  `packingSlots w m`, `m ^ 3`, `500 * m` and `4 * w`, where `m = ⌈log₂ d⌉`. The file has no
+  other results.
 
 ## References
 
@@ -27,47 +38,26 @@ public section
 
 namespace Cslib.Circuits
 
-open Cslib.PartyTensor RowIndex RowLetters
+open Cslib.PartyTensor.RowLetters
 
-/-- The entry evaluator on a list of binary row indices, at arbitrary packing parameters. -/
-@[expose] def listPackedEntry (d q b M A i₀ : ℕ) (ys : List ℕ) : Bool :=
-  let D := b * (d * q) ^ 2
-  let v i := readLabel q D (ys.getD i 0)
-  if (List.range d).all (fun i => decide (ys.getD i 0 < labelCount q b M A D)) then
-    let x (j : ℕ) (e : ℕ) := decodeBit M A q b (v (j / q)).rank (j % q) e
-    let a (j : ℕ) := (v (j / q)).address D (j % q)
-    signedDigit (PackedCoefficient.evaluate (fun j : Fin (d * q) => a j)
-      (fun j (e : Fin b) => x j e) (v i₀).exponent) (v i₀).negative (v i₀).bit
+/-- The Boolean tensor of the packing witness at dimension `d` and width `w`: the indexed
+packed entry at the first party, with `m = ⌈log₂ d⌉` fixing the slot count `packingSlots w m`,
+the block length `m ^ 3`, the grid half-width `500 * m` and the retention threshold `4 * w`.
+With no parties (`d = 0`) it is `false`. Callers use it only at large `d`, since the witness
+statements are eventual in `d`. -/
+def commonPackedEntry {d w : ℕ} (y : Fin d → Fin (2 ^ (64 * w))) : Bool :=
+  if h : 0 < d then
+    let m := Nat.clog 2 d
+    indexedPackedEntry ⟨0, h⟩ (packingSlots w m) (m ^ 3) (500 * m) (4 * w) fun i => (y i).val
   else false
 
-theorem listPackedEntry_eq_indexed {d : ℕ} (i₀ : Fin d) (q b M A : ℕ) (y : Fin d → ℕ) :
-    listPackedEntry d q b M A i₀ (List.ofFn y) = indexedPackedEntry i₀ q b M A y := by
-  have hy (i : Fin d) : (List.ofFn y).getD i.val 0 = y i := by
-    rw [List.getD_eq_getElem _ _ (by simp), List.getElem_ofFn]
-  have hvalid (s : ℕ) : ((List.range d).all fun i => decide ((List.ofFn y).getD i 0 < s)) =
-      decide (∀ i, y i < s) := by
-    apply Bool.eq_iff_iff.mpr
-    simp only [List.all_eq_true, List.mem_range, decide_eq_true_eq]
-    exact ⟨fun h i => hy i ▸ h i i.isLt, fun h i hi => (hy ⟨i, hi⟩).symm ▸ h ⟨i, hi⟩⟩
-  have hj (j : Fin (d * q)) : (List.ofFn y).getD (j.val / q) 0 =
-      y (finProdFinEquiv.symm j).1 := hy (finProdFinEquiv.symm j).1
-  simp only [listPackedEntry, indexedPackedEntry, hvalid, decide_eq_true_eq, hy i₀, hj]
-  rfl
-
-/-- The common `2^(64w)`-side tensor evaluated from its binary row coordinates. -/
-@[expose] def packedEntryAtWidth (d w : ℕ) (ys : List ℕ) : Bool :=
-  let m := Nat.clog 2 d
-  listPackedEntry d (packingSlots w m) (m ^ 3) (500 * m) (4 * w) 0 ys
-
-/-- The named Boolean tensor in the explicit packing witness. -/
-@[expose] def commonPackedEntry {d w : ℕ} (y : Fin d → Fin (2 ^ (64 * w))) : Bool :=
-  packedEntryAtWidth d w (List.ofFn fun i => (y i).val)
-
+/-- At a positive dimension, `commonPackedEntry` is `indexedPackedEntry` at the first party with
+the parameters fixed by the dimension and width. -/
 theorem commonPackedEntry_eq_indexed {d w : ℕ} [NeZero d]
     (y : Fin d → Fin (2 ^ (64 * w))) :
     let m := Nat.clog 2 d
     commonPackedEntry y = indexedPackedEntry 0 (packingSlots w m) (m ^ 3) (500 * m) (4 * w)
       (fun i => (y i).val) :=
-  listPackedEntry_eq_indexed 0 _ _ _ _ _
+  dite_eq_left_of_eq_true (eq_true (NeZero.pos d))
 
 end Cslib.Circuits
