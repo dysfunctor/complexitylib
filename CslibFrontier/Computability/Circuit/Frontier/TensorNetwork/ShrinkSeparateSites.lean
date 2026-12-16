@@ -24,10 +24,10 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.Geometry
 
 open SixPartyLayout
 
-variable {T L : Type} [AddCommGroup T] {n d : ℕ} (G : Geometry (Fin n) T L d)
+variable {T L : Type*} [AddCommGroup T] {n d : ℕ} (G : Geometry (Fin n) T L d)
 
 /-- The new base is the old base paired with the retained tag. -/
-def packedBase {X : Type} : Position X T L → X × T
+def packedBase {X : Type*} : Position X T L → X × T
   | (x, t, _) => (x, t)
 
 private def oldTag (e : Dart (Fin n) T L d) := (packed e).2.1
@@ -118,11 +118,7 @@ theorem slotEnd_ne_of_injective (first : Bool) {out : ℕ}
     (a : G.PhysicalSlot first out) :
     packedBase (G.slotEnd first true a) ≠ packedBase (G.slotEnd first false a) := by
   obtain ⟨e, m, j⟩ := a
-  have h : firstGroup e ≠ first := by
-    intro he
-    have hj := j.isLt
-    simp [keptCount, he] at hj
-  exact fun eq => h ((internal_iff first e).mp (separated m eq))
+  exact fun eq => retained j ((internal_iff first e).mp (separated m eq))
 
 end Cslib.Circuits.Frontier.ShrinkPacking.Geometry
 
@@ -131,7 +127,7 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking
 open SixPartyLayout Geometry
 
 /-- Actual shrinking data for binary tag translations and a chosen offset scan. -/
-def translatedGeometry {n d k : ℕ} {L : Type} (base : Equiv.Perm (Fin n × Fin d))
+def translatedGeometry {n d k : ℕ} {L : Type*} (base : Equiv.Perm (Fin n × Fin d))
     (color : Fin n → Fin (2 * d + 1)) (proper : ∀ a, color (base a).1 ≠ color a.1)
     (shift : Fin n × Fin d → Fin k → ZMod 2) (offset : Fin n → Fin k → ZMod 2)
     (mask : Fin n × Fin d → Fin (2 * d + 1) → Bool) (slots : Fin n × Fin d → Equiv.Perm (Fin d))
@@ -139,7 +135,7 @@ def translatedGeometry {n d k : ℕ} {L : Type} (base : Equiv.Perm (Fin n × Fin
   ⟨base, color, proper, mask, slots, fun a => Equiv.addRight (shift a), rest, offset⟩
 
 /-- Fix the tag dimension before choosing a base or any of its displacements. -/
-theorem exists_loopless_layouts_at {n d k : ℕ} (L : Type) (base : Equiv.Perm (Fin n × Fin d))
+theorem exists_loopless_layouts_at {n d k : ℕ} (L : Type*) (base : Equiv.Perm (Fin n × Fin d))
     (hk : 2 * d * ((d + 1) + (d + 1) ^ 2) < 2 ^ k)
     (loopless : ∀ a, (base a).1 ≠ a.1) :
     ∃ (color : Fin n → Fin (2 * d + 1)) (proper : ∀ a, color (base a).1 ≠ color a.1),
@@ -160,20 +156,5 @@ theorem exists_loopless_layouts_at {n d k : ℕ} (L : Type) (base : Equiv.Perm (
     (fun j => funext fun i => by
       change j i + j i = 0
       rw [← two_mul, show (2 : ZMod 2) = 0 by decide, zero_mul]) first m
-
-/-- The greedy choices suffice for every physical occurrence in both layouts.
-The tag dimension is chosen before the arc translations, and the offsets before
-the other lane coordinates and the allocation of parallel slots. -/
-theorem exists_loopless_layouts {n d : ℕ} (L : Type) (base : Equiv.Perm (Fin n × Fin d))
-    (loopless : ∀ a, (base a).1 ≠ a.1) :
-    ∃ (color : Fin n → Fin (2 * d + 1)) (proper : ∀ a, color (base a).1 ≠ color a.1)
-      (k : ℕ), 2 * d * ((d + 1) + (d + 1) ^ 2) < 2 ^ k ∧
-      ∀ shift : Fin n × Fin d → Fin k → ZMod 2, ∃ offset : Fin n → Fin k → ZMod 2,
-        ∀ mask slots (rest : Fin n × Fin d → Equiv.Perm L) first out,
-          let G := translatedGeometry base color proper shift offset mask slots rest
-          ∀ a : G.PhysicalSlot first out,
-            packedBase (G.slotEnd first true a) ≠ packedBase (G.slotEnd first false a) := by
-  obtain ⟨color, proper, offsets⟩ := exists_loopless_layouts_at L base (tagBits_capacity d) loopless
-  exact ⟨color, proper, tagBits d, tagBits_capacity d, offsets⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking

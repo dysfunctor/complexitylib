@@ -320,7 +320,7 @@ private def argReg (i : Fin 3) : Fin 33 :=
   fetch (Fin.natAdd 8 (![Fetch.first, Fetch.second, Fetch.third] i))
 
 /-- The selected operand field of a fetched instruction. -/
-def field (f : Fields) (i : Fin 3) : ℕ := ![f.a, f.b, f.c] i
+def field (f : Uniform.Record) (i : Fin 3) : ℕ := ![f.first, f.second, f.third] i
 
 private def prepare (i : Fin 3) : Code .exact 33 :=
   .op (.exactBin .mod (read selector) (argReg i) (read span))
@@ -367,7 +367,7 @@ theorem exec_readback_with {m base r k w : ℕ} (dispatch : Fetch.Backend)
     ∃ y, ExecWithin m (codeWith dispatch.program i) (initialWith dispatch base r k w mem) y
         (22 * k + dispatch.ticks + 21) ∧
       y.mem = mem ∧ y.regs value = PublicControl.register s (field f i % 2 ^ w) ∧
-        y.regs opcode = f.opcode.val ∧ y.regs index = field f i % 2 ^ w := by
+        y.regs opcode = f.opcode ∧ y.regs index = field f i % 2 ^ w := by
   intro row s f
   let x := initialWith dispatch base r k w mem
   have hPcRead : PackedFieldScan.bits mem (base + k) k =
@@ -463,7 +463,7 @@ theorem exec_readback {m base r k w : ℕ} (p : List (Jobs.Instruction .exact r)
     let f := fields p[s.pc]?
     ∃ y, ExecWithin m (code p i) (initial base r k w mem) y (22 * k + 3 * p.length + 25) ∧
       y.mem = mem ∧ y.regs value = PublicControl.register s (field f i % 2 ^ w) ∧
-        y.regs opcode = f.opcode.val ∧ y.regs index = field f i % 2 ^ w := by
+        y.regs opcode = f.opcode ∧ y.regs index = field f i % 2 ^ w := by
   obtain ⟨y, hr, hm, hv, ht, hi⟩ := exec_readback_with (Fetch.Backend.embedded p) p i before mem
     indices room wide spanFits (Fetch.Backend.embedded_sound p mem hFits) image
   refine ⟨y, hr.mono ?_, hm, hv, ht, hi⟩

@@ -202,9 +202,8 @@ theorem fixedInstructionFields_fit {m : ℕ} (hOp : 5 ≤ m) (hWords : Fits m op
   obtain ⟨i, hIndex, rfl⟩ := List.mem_iff_getElem.mp hMem
   have bounds := operands_fit hWords i
   rw [List.getElem?_eq_getElem hIndex] at bounds
-  have tag : Fits m (fields (some (Memory.ordinary program)[i])).opcode.val :=
-    (fields (some (Memory.ordinary program)[i])).opcode.isLt.trans_le
-      (Nat.pow_le_pow_right (by decide : 0 < 2) hOp)
+  have tag : Fits m (fields (some (Memory.ordinary program)[i])).opcode :=
+    (fields_opcode_lt _).trans_le (Nat.pow_le_pow_right (by decide : 0 < 2) hOp)
   exact ⟨tag, bounds⟩
 
 /-- On the rounded border grid, a port plus one bit is at most the eighth

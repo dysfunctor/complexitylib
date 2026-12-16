@@ -221,10 +221,10 @@ def compactLookupSubstExpr {r : ℕ} (w ticks : ℕ) (p : List (Instruction .exa
   let v := 5 + (w + (w + w))
   let R := k + 1 + v
   let sources := 2 ^ k
-  let opcodes := (List.range sources).map fun s => (fields p[s]?).opcode.val
-  let as := (List.range sources).map fun s => (fields p[s]?).a
-  let bs := (List.range sources).map fun s => (fields p[s]?).b
-  let cs := (List.range sources).map fun s => (fields p[s]?).c
+  let opcodes := (List.range sources).map fun s => (fields p[s]?).opcode
+  let as := (List.range sources).map fun s => (fields p[s]?).first
+  let bs := (List.range sources).map fun s => (fields p[s]?).second
+  let cs := (List.range sources).map fun s => (fields p[s]?).third
   let queryKey : SubstExpr :=
     if k = 0 then .const false else .inp (digits R (affine k 0) idE)
   let queryRow : SubstExpr :=

@@ -56,7 +56,7 @@ native halted state, including its final memory. -/
 theorem clockHaltMemory_eq (emit : EventOutput.Family) (addr : AddressFamily)
     (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
     (alu : ExactArithmetic.Family) {r : ℕ} (w : ℕ) (p : List (Instruction .exact r))
-    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.a ∧ Fits w f.b ∧ Fits w f.c)
+    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.first ∧ Fits w f.second ∧ Fits w f.third)
     (hcmd : ∀ s : Registers r, Jobs.emit p s = some []) (t : ℕ) (s : Registers r)
     (xs : Fin t → Slot w) (y : BitString (t * rowWidth r (busWidth r w s.pc t)))
     (m : ℕ → ℕ) (hs : ∀ i, Fits w (s.regs i)) (hblank : m (2 ^ w) = 0) :
@@ -126,7 +126,7 @@ theorem sum_clockHaltMemory {M : Type*} [AddCommMonoid M]
     (emit : EventOutput.Family) (addr : AddressFamily)
     (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
     (alu : ExactArithmetic.Family) {r : ℕ} (w : ℕ) (p : List (Instruction .exact r))
-    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.a ∧ Fits w f.b ∧ Fits w f.c)
+    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.first ∧ Fits w f.second ∧ Fits w f.third)
     (hcmd : ∀ s : Registers r, Jobs.emit p s = some []) (t : ℕ) (s : Registers r)
     (m : ℕ → ℕ) (hs : (s.attach m).data.Bounded w) (hblank : m (2 ^ w) = 0)
     (f : (ℕ × (ℕ → ℕ)) → M) :

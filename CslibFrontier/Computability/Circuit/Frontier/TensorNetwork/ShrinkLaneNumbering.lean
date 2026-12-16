@@ -40,11 +40,11 @@ def relativeFiber (v : Position X T L) :
     {a : G.PaddedSlot first out // G.paddedEnd next first outgoing a = v} ≃
       {a : G.PaddedSlot first out // G.paddedEnd next first outgoing a = laneZero v} where
   toFun := fun ⟨a, h⟩ => ⟨G.shiftSlot (-laneCoord v) a, by
-    rw [G.paddedEnd_shift commutes, h]
+    rw [G.paddedEnd_laneShift commutes, h]
     obtain ⟨x, j, g⟩ := v
     simp [shiftPosition, laneCoord, laneZero]⟩
   invFun := fun ⟨a, h⟩ => ⟨G.shiftSlot (laneCoord v) a, by
-    rw [G.paddedEnd_shift commutes, h]
+    rw [G.paddedEnd_laneShift commutes, h]
     obtain ⟨x, j, g⟩ := v
     simp [shiftPosition, laneCoord, laneZero]⟩
   left_inv a := Subtype.ext (by simp [G.shiftSlot_add, G.shiftSlot_zero])
@@ -85,7 +85,7 @@ theorem relativeSlots_shift (t : L) (a : G.PaddedSlot first out) :
       Prod.map (shiftPosition t) id (G.relativeSlots commutes first outgoing next a) := by
   let endp := G.paddedEnd next first outgoing (out := out)
   rcases hv : endp a with ⟨x, j, g⟩
-  have ht : endp (G.shiftSlot t a) = (x, j, g + t) := (G.paddedEnd_shift commutes first outgoing
+  have ht : endp (G.shiftSlot t a) = (x, j, g + t) := (G.paddedEnd_laneShift commutes first outgoing
     next t a).trans (congrArg (shiftPosition t) hv)
   rw [G.slots_at commutes first outgoing next _ ⟨a, hv⟩,
     G.slots_at commutes first outgoing next _ ⟨G.shiftSlot t a, ht⟩]

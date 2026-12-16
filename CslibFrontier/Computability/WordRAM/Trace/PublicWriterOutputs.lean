@@ -119,7 +119,7 @@ theorem sum_augmented_writer {M : Type*} [AddCommMonoid M]
     (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
     (dst : Fin 23) (h : WriterFits r (w + 1) n t)
     (hp : ∀ pc : ℕ, let f := fields (writerInstructions dst)[pc]?
-      Fits (w + 1) f.a ∧ Fits (w + 1) f.b ∧ Fits (w + 1) f.c)
+      Fits (w + 1) f.first ∧ Fits (w + 1) f.second ∧ Fits (w + 1) f.third)
     (hs : ∀ i, Fits (w + 1) ((writerInitial r (w + 1) n t).regs i))
     (xs : Fin t → Slot (w + 1)) (y : BitString (t * rowWidth r (busWidth r (w + 1) s.pc t)))
     (f : BitString (StreamPipeline.bitCount (w + 1) n t) → M) :
@@ -229,7 +229,7 @@ theorem augmentedOutputCount_eq {M : Type*} [AddCommMonoid M]
     (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
     (dst : Fin 23) (h : WriterFits r (w + 1) n t)
     (hp : ∀ pc : ℕ, let f := fields (writerInstructions dst)[pc]?
-      Fits (w + 1) f.a ∧ Fits (w + 1) f.b ∧ Fits (w + 1) f.c)
+      Fits (w + 1) f.first ∧ Fits (w + 1) f.second ∧ Fits (w + 1) f.third)
     (hs : ∀ i, Fits (w + 1) ((writerInitial r (w + 1) n t).regs i))
     (xs : Fin t → Slot (w + 1)) (y : BitString (t * rowWidth r (busWidth r (w + 1) s.pc t)))
     (f : BitString (StreamPipeline.bitCount (w + 1) n t) → M)
@@ -304,7 +304,7 @@ theorem sum_augmentedOutputCount {M : Type*} [AddCommMonoid M]
     (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
     (dst : Fin 23) (h : WriterFits r (w + 1) n t)
     (hp : ∀ pc : ℕ, let f := fields p[pc]?
-      Fits (w + 1) f.a ∧ Fits (w + 1) f.b ∧ Fits (w + 1) f.c)
+      Fits (w + 1) f.first ∧ Fits (w + 1) f.second ∧ Fits (w + 1) f.third)
     (hs : ∀ i, Fits (w + 1) (s.regs i)) (ha : ∀ e ∈ advice, e.1.val < 2 ^ (w + 1))
     (hw : Fits (w + 1) writerOperandBound)
     (f : BitString (StreamPipeline.bitCount (w + 1) n t) → M)

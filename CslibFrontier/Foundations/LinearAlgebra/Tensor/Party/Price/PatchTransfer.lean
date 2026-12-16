@@ -37,7 +37,7 @@ variable {K Y : Type} [Field K] [Infinite K] [PseudoMetricSpace Y] [DecidableEq 
 local notation "E" => EuclideanSpace ℝ (Fin k)
 
 omit [Infinite K] in
-private theorem price_radial (V : Finset E) [Nonempty V] (e : E → Y) (t : ℝ) :
+private theorem price_radial (V : Finset E) (e : E → Y) (t : ℝ) :
     S.toPricedSpace.price (fun v : V => e (t • (v : E))) (unit K V 2) =
       S.delta (V.image (fun v => e (t • v))) * Real.log 2 := by
   rw [S.price_unit_two]

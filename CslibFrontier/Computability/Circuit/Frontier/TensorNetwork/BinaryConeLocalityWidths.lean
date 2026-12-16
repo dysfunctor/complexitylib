@@ -64,6 +64,10 @@ namespace Geometry
 
 variable {X T L : Type} {d : ℕ} [AddGroup T] {G : Geometry X T L d}
 
+/-- Two width assignments agree at every dart that starts or ends at the packed position `v`. -/
+def WidthsAgreeAt (first : Bool) (v : Position X T L) (w w' : Dart X T L d → ℕ) : Prop :=
+  ∀ e, G.place first e = v ∨ G.place first (G.move e) = v → w e = w' e
+
 theorem place_incidentDart (first : Bool) (u : OldPosition X T L d) (i : Fin d) :
     G.place first (incidentDart u i) = G.relocate first u := by
   obtain ⟨x, lane⟩ := u
@@ -104,13 +108,13 @@ theorem fieldsAt_heq (O : G.BundleOrder) (first : Bool)
     (src' : (e : Dart X T L d) → BitString (w' e))
     (dst' : (z : Dart X T L d) → BitString (w' (G.move.symm z)))
     (m : G.Motif) (p : Party) {v : Position X T L}
-    (hv : G.roleSite first m (site first p) = v) (hw : G.WidthsAgreeAt first v w w')
+    (hv : G.roleSite first m (site first p) = v)
     (hs : ∀ e, G.place first e = v → HEq (src e) (src' e))
     (ht : ∀ z, G.place first z = v → HEq (dst z) (dst' z)) :
     HEq (O.fieldsAt w src dst m p) (O.fieldsAt w' src' dst' m p) := by
   let bi := O.motifOrder.symm m
   have hm : (O.motif bi.1 bi.2).val = m := O.motifOrder.apply_symm_apply m
-  exact exterior_heq_at O first src dst src' dst' bi.1 bi.2 p (by rw [hm]; exact hv) hw hs ht
+  exact O.exterior_heq_at first src dst src' dst' bi.1 bi.2 p (by rw [hm]; exact hv) hs ht
 
 variable [DecidableEq X] [DecidableEq T] [DecidableEq L]
 
@@ -243,7 +247,7 @@ theorem packedTensor_eq_of_widthLocal (O : G.BundleOrder) {first : Bool}
   · beta_reduce
     unfold partyMaps
     exact maps m.motif m.party m.roleSite_eq _ _ _ _
-      (fieldsAt_heq O first _ _ _ _ m.motif m.party m.roleSite_eq hw
+      (fieldsAt_heq O first _ _ _ _ m.motif m.party m.roleSite_eq
         (srcField_extend_heq hw a) (dstField_extend_heq hw a))
       (localMapInput_heq pos next v hwidth z z' hz y m)
 

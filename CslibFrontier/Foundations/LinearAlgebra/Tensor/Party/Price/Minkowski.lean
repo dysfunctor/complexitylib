@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.SegmentWidth
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierCone
 public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.SpectralDiagonal
 
 /-!
 # Minkowski addition of spectral diagonals on a homogeneous flat

@@ -223,6 +223,15 @@ def fetchedDynamicAdd {r : ℕ} (w ticks : ℕ) (p : List (Jobs.Instruction .exa
   (dynamicAdd r w).comp
     (row.append (Circuit.wiring signature (Fin.natAdd (ticks * pcBits p.length))))
 
+/-- Operand wires of a fetched native addition carry its three register numbers. -/
+private theorem decoded_add_operands {r : ℕ} (w : ℕ) (dst a b : Fin r) :
+    decoded w (fields (some (.native (.op (.exactBin .add dst a b))))) ∘ Fin.natAdd 32 =
+      Fin.append ((BitString.equivFin w).symm (Fin.ofNat _ dst.val))
+        (Fin.append ((BitString.equivFin w).symm (Fin.ofNat _ a.val))
+          ((BitString.equivFin w).symm (Fin.ofNat _ b.val))) := by
+  funext i
+  simp [decoded_eq, word, fields, Uniform.record, Op.exactBin]
+
 /-- Dispatch from program memory to the arithmetic and writeback wires agrees with one
 actual native step. The three register names enter the circuit solely through the fetched row. -/
 theorem step_fetchedDynamicAdd {r w : ℕ} (ticks : ℕ) (p : List (Jobs.Instruction .exact r))

@@ -26,7 +26,7 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler.PublicCount
 
 open Jobs Jobs.Writer EventOutput
 
-private def fieldMax (f : Fields) : ℕ := max f.a (max f.b f.c)
+private def fieldMax (f : Uniform.Record) : ℕ := max f.first (max f.second f.third)
 
 private def operands : List ℕ := (List.ofFn fun dst : Fin 23 =>
   (writerInstructions dst).map (fun i => fieldMax (fields (some i)))).flatten
@@ -37,7 +37,7 @@ def writerOperandBound : ℕ := operands.sum
 /-- The actual fixed writer instructions fit any word width that covers their operand bound. -/
 theorem writer_fields_fit {w : ℕ} (dst : Fin 23) (hw : Fits w writerOperandBound)
     (pc : ℕ) : let f := fields (writerInstructions dst)[pc]?
-      Fits w f.a ∧ Fits w f.b ∧ Fits w f.c := by
+      Fits w f.first ∧ Fits w f.second ∧ Fits w f.third := by
   dsimp only
   cases hi : (writerInstructions dst)[pc]? with
   | none => simp [fields, Fits]

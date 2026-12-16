@@ -19,8 +19,11 @@ import Mathlib.Analysis.Complex.ExponentialBounds
 # The diagonal price of the lifted star placements
 
 This conditional step toward [OpenAI2026HamiltonianPermanent, Lemma 2.2] assumes
-`DiagonalRate.Axioms S.delta`. Verifying submodularity and the Euclidean patch law for
-the spectral space and obtaining the sharper Gaussian constant remain open under #8623.
+`DiagonalRate.Axioms S.delta`. Over an infinite field, monotonicity (`delta_mono`) and
+submodularity (`Cslib.PartyTensor.SpectralSpace.delta_submod`) hold in every spectral space, and
+`Cslib.PartyTensor.SpectralSpace.diagonalAxioms_of_patch` reduces the assumption to the Euclidean
+patch law. The patch law, finite fields and the sharper Gaussian constant remain open under
+#8623.
 
 On the actual finite row placement, the rate of the spectral price system is the
 diagonal rate of the occupied sites. The product ball estimate on a complete CAT(0)
@@ -59,7 +62,6 @@ theorem delta_mono (S : SpectralSpace K X) {A B : Finset X} (hAB : A ⊆ B) :
   · rw [S.delta_empty]
     exact S.delta_nonneg B
   have : Nonempty (Fin A.card) := ⟨⟨0, card_pos.mpr hA⟩⟩
-  have : Nonempty (Fin B.card) := ⟨⟨0, card_pos.mpr (hA.mono hAB)⟩⟩
   let ι : Fin A.card → Fin B.card := fun i =>
     B.equivFin ⟨A.equivFin.symm i, hAB (A.equivFin.symm i).property⟩
   let z : Fin B.card → X := fun i => B.equivFin.symm i
@@ -101,7 +103,8 @@ variable [DecidableEq (WithLp 2 (Y × SpareHilbert))]
 
 /-- Assuming the lifted spectral rate satisfies the diagonal rate axioms, a nonempty
 unit star has scale at most five times the square root of the logarithm of the label
-count. This conditional step leaves verification of the axioms open. -/
+count. This conditional step assumes the axioms; of these, the patch law (and every axiom over a
+finite field) remains open under #8623. -/
 theorem rate_zeroLift_le_of_axioms [CompleteCAT0Space Y]
     (S : SpectralSpace K (WithLp 2 (Y × SpareHilbert)))
     (hδ : DiagonalRate.Axioms S.delta)
@@ -113,9 +116,7 @@ theorem rate_zeroLift_le_of_axioms [CompleteCAT0Space Y]
   · change S.delta (univ.image (zeroLift ∘ u)) ≤ _
     match d with
     | 0 => omega
-    | 1 =>
-      have h := S.delta_pair (zeroLift (u 0)) (zeroLift (u 0))
-      simpa [Finset.univ_unique, Function.comp_def] using h.le
+    | 1 => simp [Finset.univ_unique, S.delta_singleton]
     | 2 =>
       have he : (univ : Finset (Fin 2)) = {0, 1} := by decide
       rw [he, image_insert, image_singleton, S.delta_pair, Function.comp_apply,

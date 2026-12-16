@@ -39,12 +39,12 @@ open Turing.MultiTapeTM ComputableInPolyTime
 private abbrev Entry := ℕ × (ℕ × (ℕ × ℕ))
 private abbrev entryEnc := encProd encNat (encProd encNat (encProd encNat encNat))
 
-private def entry (f : Fields) : Entry := (f.opcode.val, f.a, f.b, f.c)
+private def entry (f : Uniform.Record) : Entry := (f.opcode, f.first, f.second, f.third)
 
 private theorem entry_injective : Function.Injective entry := by
   intro a b
   cases a; cases b
-  simp [entry, Fin.ext_iff]
+  simp [entry]
 
 private def records {r : ℕ} (p : List (Instruction .exact r)) : List Entry :=
   p.map (fun i => entry (fields (some i)))

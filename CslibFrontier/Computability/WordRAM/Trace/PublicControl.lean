@@ -70,8 +70,8 @@ private def dispatch {α : Type} (out : ℕ → ℕ → ℕ → ℕ → α)
   else if tag = 23 then out 12 0 0 0 else out 2 0 0 0
 
 /-- Resolve the control action using the register words actually selected by operands A and B. -/
-def packet (f : Fields) (left right : ℕ) (bit : Bool) (claim : ℕ) : Packet :=
-  dispatch Packet.mk f.opcode.val f.a f.c left right bit claim
+def packet (f : Uniform.Record) (left right : ℕ) (bit : Bool) (claim : ℕ) : Packet :=
+  dispatch Packet.mk f.opcode f.first f.third left right bit claim
 
 /-- Decode the action as a native transition and its probe and job command. The arithmetic
 result is used only when the fetched opcode selects the checked arithmetic datapath. -/
@@ -116,7 +116,7 @@ theorem event_packet (w : ℕ) (p : List (Instruction .exact r)) (s : Registers 
     (har : ∀ o, ExactArithmetic.Writes o → p[s.pc]? = some (.native (.op o)) →
       arithmetic = tick w (erase p) s x.2.val) :
     let f := fields p[s.pc]?
-    (packet f (register s f.a) (register s f.b) x.1 x.2.val).event s
+    (packet f (register s f.first) (register s f.second) x.1 x.2.val).event s
       arithmetic = nativeEvent w p s x := by
   rcases x with ⟨bit,q⟩
   dsimp only
@@ -138,7 +138,7 @@ theorem event_packet (w : ℕ) (p : List (Instruction .exact r)) (s : Registers 
           rw [heq]
           cases bit <;> by_cases hq : q.val = 0 <;>
             simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, Op.probes, he, hp,
-              Instruction.erase, packet, fields, dispatch, Packet.event, hq]
+              Instruction.erase, packet, fields, Uniform.record, dispatch, Packet.event, hq]
         | alu op d args =>
           cases op with
           | width =>
@@ -148,7 +148,7 @@ theorem event_packet (w : ℕ) (p : List (Instruction .exact r)) (s : Registers 
             rw [har _ hw hp]
             cases bit <;> by_cases hq : q.val = 0 <;>
               simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, Op.probes, he, hp,
-                Instruction.erase, packet, fields, dispatch, Packet.event, hq]
+                Instruction.erase, packet, fields, Uniform.record, dispatch, Packet.event, hq]
           | bin op =>
             change Fin 2 → Fin r at args
             have heq : ![args 0, args 1] = args := by
@@ -158,34 +158,35 @@ theorem event_packet (w : ℕ) (p : List (Instruction .exact r)) (s : Registers 
               simpa only [Op.exactBin, heq] using
                 ExactArithmetic.Writes.binary op d (args 0) (args 1)
             rw [har _ hw hp]
-            have hpos : 0 < (binaryTag op).val := by cases op <;> decide
-            have hlt : (binaryTag op).val < 14 := by cases op <;> decide
+            have hpos : 0 < Uniform.binaryTag op := by cases op <;> decide
+            have hlt : Uniform.binaryTag op < 14 := by cases op <;> decide
             cases bit <;> by_cases hq : q.val = 0 <;>
               simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, Op.probes, he, hp,
-                Instruction.erase, packet, fields, dispatch, Packet.event, hq,
-                show (binaryTag op).val ≠ 0 by omega, show (binaryTag op).val ≠ 14 by omega,
-                show (binaryTag op).val ≠ 20 by omega, hlt]
+                Instruction.erase, packet, fields, Uniform.record, dispatch, Packet.event, hq,
+                show Uniform.binaryTag op ≠ 0 by omega, show Uniform.binaryTag op ≠ 14 by omega,
+                show Uniform.binaryTag op ≠ 20 by omega, hlt]
         | load d a | store d a =>
           cases bit <;> by_cases hq : q.val = 0 <;>
             simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, Op.probes, he, hp,
-              Instruction.erase, packet, fields, dispatch, Packet.event, hq, register_at, tick,
-              step, Registers.attach, forget, Data.set, Data.write, d.isLt]
+              Instruction.erase, packet, fields, Uniform.record, dispatch, Packet.event, hq,
+              register_at, tick, step, Registers.attach, forget, Data.set, Data.write, d.isLt]
       | jump v | halt v =>
         cases bit <;> by_cases hq : q.val = 0 <;>
           simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, he, hp, Instruction.erase,
-            packet, fields, dispatch, Packet.event, hq, register_at, tick, step, Registers.attach,
-            forget]
+            packet, fields, Uniform.record, dispatch, Packet.event, hq, register_at, tick, step,
+            Registers.attach, forget]
       | branch cond v =>
         cases cond <;> cases bit <;> by_cases hq : q.val = 0 <;>
           simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, he, hp,
-            Instruction.erase, packet, fields, dispatch, Packet.event, register_at, tick, step,
-            Registers.attach, forget, hq]
+            Instruction.erase, packet, fields, Uniform.record, dispatch, Packet.event, register_at,
+            tick, step, Registers.attach, forget, hq]
         all_goals split_ifs <;> rfl
       | rand d a =>
         have hfit (h : s.regs a = 1) : Fits w 1 := h ▸ hs a
         cases bit <;> by_cases hq : q.val = 0 <;> by_cases hb : s.regs a = 1 <;>
           simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, he, hp, Instruction.erase,
-            packet, fields, dispatch, Packet.event, hq, register_at, hb, hs, hfit, d.isLt]
+            packet, fields, Uniform.record, dispatch, Packet.event, hq, register_at, hb, hs, hfit,
+            d.isLt]
     | beginJob | endJob =>
       cases bit <;> by_cases hq : q.val = 0 <;>
         simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, he, hp, Instruction.erase,
@@ -304,11 +305,13 @@ theorem readReg_total {r w : ℕ} (pc : ℕ) (regs : BitString (r * w)) (i : ℕ
   · have hd : (List.ofFn regs).drop (r * w) = [] := List.drop_eq_nil_of_le (by simp)
     simp [ExactArithmetic.readReg, Nat.min_eq_left (by omega : r ≤ i), hd, register, hi, ofBits]
 
-private theorem run_fields {r w : ℕ} (pc : ℕ) (regs : BitString (r * w)) (f : Fields)
-    (bit : Bool) (q : Fin (2 ^ w)) (hd : Fits w f.a) (hi : Fits w f.b) (hc : Fits w f.c) :
+private theorem run_fields {r w : ℕ} (pc : ℕ) (regs : BitString (r * w)) (f : Uniform.Record)
+    (ho : f.opcode < 32) (bit : Bool) (q : Fin (2 ^ w)) (hd : Fits w f.first)
+    (hi : Fits w f.second) (hc : Fits w f.third) :
     unpack w (runTape r w (List.ofFn (encodeInputs (decoded w f) regs bit
       ((BitString.equivFin w).symm q)))) =
-      packet f (register ⟨pc,regWords regs⟩ f.a) (register ⟨pc,regWords regs⟩ f.b) bit q.val := by
+      packet f (register ⟨pc,regWords regs⟩ f.first) (register ⟨pc,regWords regs⟩ f.second) bit
+        q.val := by
   have hend (bits : BitString w) :
       (List.ofFn bits ++ [bit]).getD w false = bit := by
     simp [List.getD_eq_getElem?_getD]
@@ -316,7 +319,7 @@ private theorem run_fields {r w : ℕ} (pc : ℕ) (regs : BitString (r * w)) (f 
     (fun i => (BitString.equivFin w (BitString.block regs i)).isLt)
   have hone : List.ofFn (fun _ : Fin 1 => bit) = [bit] := by simp [List.ofFn_succ]
   simp (disch := simp) only [runTape, encodeInputs, List.ofFn_fin_append,
-    ExactArithmetic.withDecoded_append hd hi hc, hone, List.take_left', List.drop_left', hend,
+    ExactArithmetic.withDecoded_append ho hd hi hc, hone, List.take_left', List.drop_left', hend,
     ofBits_ofFn, Equiv.apply_symm_apply, readReg_total pc]
   exact unpack_dispatch _ _ _ _ _ _ _ _ hd hc (hreg _) (hreg _) q.isLt
 
@@ -362,7 +365,7 @@ theorem Family.event_row (family : Family) (alu : ExactArithmetic.Family) {r w :
     (pc : ℕ) (regs : BitString (r * w)) (bit : Bool) (q : Fin (2 ^ w)) :
     let f := fields p[pc]?
     let s : Registers r := ⟨pc,regWords regs⟩
-    Fits w f.a → Fits w f.b → Fits w f.c →
+    Fits w f.first → Fits w f.second → Fits w f.third →
     let row := encodeInputs (decoded w f) regs bit ((BitString.equivFin w).symm q)
     let out := unpack w (List.ofFn ((family.circuitry r w).eval interpretation row))
     let regsOut := (alu.circuitry r w).eval interpretation (Fin.append (decoded w f) regs)
@@ -370,7 +373,7 @@ theorem Family.event_row (family : Family) (alu : ExactArithmetic.Family) {r w :
       nativeEvent w p s (bit,q) := by
   intro f s hd hi hc
   dsimp only
-  rw [family.correct, run_fields pc regs f bit q hd hi hc]
+  rw [family.correct, run_fields pc regs f (fields_opcode_lt _) bit q hd hi hc]
   apply event_packet w p s (bit,q) (fun i => (BitString.equivFin w (BitString.block regs i)).isLt)
   intro o ho hp
   have hpc : p[pc]? = some (.native (.op o)) := hp
@@ -454,7 +457,7 @@ theorem event_joint (family : Family) (alu : ExactArithmetic.Family) {r w : ℕ}
     (p : List (Instruction .exact r)) (pc : ℕ) (regs : BitString (r * w))
     (bit : Bool) (q : Fin (2 ^ w)) :
     let f := fields p[pc]?
-    Fits w f.a → Fits w f.b → Fits w f.c →
+    Fits w f.first → Fits w f.second → Fits w f.third →
     let row := encodeInputs (decoded w f) regs bit ((BitString.equivFin w).symm q)
     outputEvent ⟨pc,regWords regs⟩ q ((joint family alu r w).eval interpretation row) =
       nativeEvent w p ⟨pc,regWords regs⟩ (bit,q) := by
@@ -483,7 +486,7 @@ theorem event_batch (family : Family) (alu : ExactArithmetic.Family) {r w : ℕ}
     let pc := (BitString.equivFin _ (BitString.block pcs j)).val
     let s : Registers r := ⟨pc,regWords (regs j)⟩
     let f := fields p[pc]?
-    Fits w f.a → Fits w f.b → Fits w f.c →
+    Fits w f.first → Fits w f.second → Fits w f.third →
     let c := batchRows t p (joint family alu r w)
     outputEvent s (xs j).2
       (BitString.block (c.eval interpretation (Fin.append pcs (slotsBus regs xs))) j) =
@@ -522,7 +525,7 @@ theorem compiledEvent_eq (family : Family) (alu : ExactArithmetic.Family) (w : �
     (p : List (Instruction .exact r)) (s : Registers r) (x : Slot w)
     (hs : ∀ i, Fits w (s.regs i)) :
     let f := fields p[s.pc]?
-    Fits w f.a → Fits w f.b → Fits w f.c →
+    Fits w f.first → Fits w f.second → Fits w f.third →
       compiledEvent family alu w p s x = nativeEvent w p s x := by
   intro _ ha hb hc
   simpa only [compiledEvent, stateBus_regs w s hs] using
@@ -538,7 +541,7 @@ theorem compiledEvent_eq (family : Family) (alu : ExactArithmetic.Family) (w : �
 feeding the compiled event trace to the common sorter. -/
 theorem verifyCompiled_eq (family : Family) (alu : ExactArithmetic.Family) (w : ℕ)
     (p : List (Instruction .exact r))
-    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.a ∧ Fits w f.b ∧ Fits w f.c)
+    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.first ∧ Fits w f.second ∧ Fits w f.third)
     (t : ℕ) (xs : Fin t → Slot w) (s : Registers r) (m : ℕ → ℕ)
     (hs : ∀ i, Fits w (s.regs i)) :
     verifyCompiled family alu w p t xs s m = verifyJobs w p t xs s m := by
@@ -550,7 +553,7 @@ theorem verifyCompiled_eq (family : Family) (alu : ExactArithmetic.Family) (w : 
 with any weight on the actual commands and terminal state, including private completion counts. -/
 theorem sum_verifyCompiled {M : Type*} [AddCommMonoid M] (family : Family)
     (alu : ExactArithmetic.Family) (w : ℕ) (p : List (Instruction .exact r))
-    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.a ∧ Fits w f.b ∧ Fits w f.c)
+    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.first ∧ Fits w f.second ∧ Fits w f.third)
     (t : ℕ) (s : Registers r) (m : ℕ → ℕ) (hs : (s.attach m).data.Bounded w) (f : JobPath r → M) :
     ∑ xs : Fin t → Slot w, (verifyCompiled family alu w p t xs s m).elim 0 f =
       ((OracleComp.interpret (spec := unifSpec) answers

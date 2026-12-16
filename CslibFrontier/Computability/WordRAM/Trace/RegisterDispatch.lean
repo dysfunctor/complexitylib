@@ -49,7 +49,7 @@ def WriteKind.native {r : ℕ} (k : WriteKind) (d a b : Fin r) (v : ℕ) : Op .e
   | .bitOr => .exactBin .or d a b
   | .bitXor => .exactBin .xor d a b
 
-private def WriteKind.tag : WriteKind → Fin 32
+private def WriteKind.tag : WriteKind → ℕ
   | .literal => 1 | .copy => 2 | .width => 3 | .add => 4
   | .bitAnd => 9 | .bitOr => 10 | .bitXor => 11
 
@@ -63,7 +63,7 @@ private theorem fields_native {r : ℕ} (k : WriteKind) (d a b : Fin r) (v : ℕ
     fields (some (.native (.op (k.native d a b v)))) =
       ⟨k.tag, d.val, k.second a v, k.third b⟩ := by
   cases k <;> simp [WriteKind.native, WriteKind.tag, WriteKind.second, WriteKind.third,
-    fields, binaryTag, Op.exactBin, Op.exactWidth]
+    fields, Uniform.record, Uniform.binaryTag, Op.exactBin, Op.exactWidth]
 
 /-- Width of the one-hot opcode and three word buses. -/
 abbrev aluWidth (w : ℕ) := 32 + (w + (w + w))
@@ -135,8 +135,7 @@ private def readFile {r w : ℕ} (x : BitString (r * w)) (i : ℕ) : BitString w
 
 private theorem eval_read {r w : ℕ} (x : BitString (r * w)) (i : ℕ) (hi : Fits w i) :
     (registerRead r w).eval interpretation (Fin.append (word w i) x) = readFile x i := by
-  have hv : (BitString.equivFin w (word w i)).val = i := by
-    simp [word, Fin.ofNat, Nat.mod_eq_of_lt hi]
+  have hv := val_equivFin_word hi
   unfold readFile
   split
   · exact eval_registerRead _ _ _ hv
@@ -160,11 +159,9 @@ private theorem eval_dispatch {r w : ℕ} (k : WriteKind) (d : Fin r) (i j : ℕ
     (registerDispatch r w).eval interpretation (Fin.append (decoded w ⟨k.tag,d.val,i,j⟩) x) =
       (registerWrite r w).eval interpretation (Fin.append (fun q : Fin r => decide (d.val = q.val))
         (Fin.append x (k.result (word w i) (readFile x i) (readFile x j)))) := by
-  have hval : (BitString.equivFin w (word w d.val)).val = d.val := by
-    simp [word, Fin.ofNat, Nat.mod_eq_of_lt hd]
   simp only [registerDispatch, decoded_eq, Circuit.eval_comp, Circuit.eval_append,
     Circuit.eval_wiring, Function.comp_def, Fin.append_left, Fin.append_right, eval_registerMask,
-    hval, eval_read x i hi, eval_read x j hj, eval_alu]
+    val_equivFin_word hd, eval_read x i hi, eval_read x j hj, eval_alu]
 
 
 /-- Read a register file and fault flag as the outcome of a sequential writing instruction. -/
@@ -237,8 +234,7 @@ private theorem step_dispatch {r w : ℕ} (p : Program .exact r) (pc : ℕ)
       (Fin.append (decoded w (fields (some (.native (.op (k.native d a b v)))))) x)) pc mem := by
   rw [fields_native, eval_dispatch _ _ _ _ _ hd hi hj]
   have hreg (i : Fin r) : readFile x i = BitString.block x i := by simp [readFile, i.isLt]
-  have hval (n : ℕ) (h : Fits w n) : (BitString.equivFin w (word w n)).val = n := by
-    simp [word, Fin.ofNat, Nat.mod_eq_of_lt h]
+  have hval (n : ℕ) (h : Fits w n) := val_equivFin_word h
   have hw : Fits w w := Nat.lt_two_pow_self
   have hand := Nat.and_lt_two_pow (regWords x a) (BitString.equivFin w (BitString.block x b)).isLt
   have hor := Nat.or_lt_two_pow (BitString.equivFin w (BitString.block x a)).isLt
@@ -367,7 +363,7 @@ theorem step_batchRegisterDispatch {r w : ℕ} (ticks : ℕ) (p : List (Jobs.Ins
     let pc := (BitString.equivFin _ (BitString.block pcs j)).val
     let instr := Jobs.Instruction.native (.op (k.native d a b v))
     let f := fields (some instr)
-    Fits w f.a → Fits w f.b → Fits w f.c → p[pc]? = some instr →
+    Fits w f.first → Fits w f.second → Fits w f.third → p[pc]? = some instr →
     let batch := batchRegisterRows ticks p (registerDispatch r w)
     let out := BitString.block (batch.eval interpretation (Fin.append pcs xs)) j
     step w (Jobs.erase p) ⟨pc, regWords (BitString.block xs j), mem⟩ = writeOutcome out pc mem := by
@@ -380,9 +376,9 @@ theorem step_batchRegisterDispatch {r w : ℕ} (ticks : ℕ) (p : List (Jobs.Ins
   have he : (Jobs.erase p)[pc]? = some (.op (k.native d a b v)) := by
     rw [Jobs.getElem?_erase, hp]
     simp [instr]
-  change Fits w (fields (some (.native (.op (k.native d a b v))))).a at hd
-  change Fits w (fields (some (.native (.op (k.native d a b v))))).b at hi
-  change Fits w (fields (some (.native (.op (k.native d a b v))))).c at hj
+  change Fits w (fields (some (.native (.op (k.native d a b v))))).first at hd
+  change Fits w (fields (some (.native (.op (k.native d a b v))))).second at hi
+  change Fits w (fields (some (.native (.op (k.native d a b v))))).third at hj
   rw [fields_native] at hd hi hj
   exact step_dispatch _ pc k d a b v _ mem he hd hi hj
 

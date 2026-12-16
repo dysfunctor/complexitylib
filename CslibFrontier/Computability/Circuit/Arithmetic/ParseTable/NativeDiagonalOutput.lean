@@ -79,7 +79,7 @@ binary column at every target. The family is independent of the column's encodin
     (hfit : WriterFits r (w + 1) n t),
     threshold ≤ n → 0 < t → Fits (w + 1) n → Fits (w + 1) writerOperandBound →
     (∀ pc : ℕ, let f := fields p[pc]?
-      Fits (w + 1) f.a ∧ Fits (w + 1) f.b ∧ Fits (w + 1) f.c) →
+      Fits (w + 1) f.first ∧ Fits (w + 1) f.second ∧ Fits (w + 1) f.third) →
     (∀ i, Fits (w + 1) (regs i)) →
     ∀ {S H : ℕ},
     let L := Fintype.card (Fin R) * (2 * n - 1)

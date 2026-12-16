@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Minkowski
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.SpectralDiagonal
 
 /-!
 # Gaussian mean width and diagonal prices for triangles

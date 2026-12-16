@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMapAdmission
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorScalarScatter
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorScalarRows
+public import CslibFrontier.Computability.WordRAM.SelectedFieldColumns
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 
 /-!
@@ -45,8 +46,9 @@ structure Layout (v : Party) where
   counters : ℕ
 
 /-- The physical views for the nine source and target scans. -/
-@[expose] def Layout.scatter {v : Party} (L : Layout v) (u s : ℕ) : NativeScalarScatter.Layout where
-  numbers := L.admission.numbers
+@[expose] def Layout.scatter {v : Party} (L : Layout v) (u s : ℕ) :
+    SelectedFieldColumns.Layout 9 where
+  selectors := L.admission.numbers
   rows := L.rows
   columns := fun col => Fin.addCases (m := 8) (n := 1)
     (fun j =>
@@ -93,11 +95,11 @@ private abbrev rowsBank : Fin 26 → Fin 215 := Fin.natAdd 189
 
 /-- One fixed native program prepares the actual scalar-address tape. -/
 def code : Code .exact 215 :=
-  .seq (NativeScalarScatter.code.rename scatterBank) (NativeScalarRows.code.rename rowsBank)
+  .seq ((SelectedFieldColumns.code 9).rename scatterBank) (NativeScalarRows.code.rename rowsBank)
 
 /-- Register bank image using the descriptor's actual physical addresses. -/
 @[expose] def initial {v : Party} (L : Layout v) (u s B : ℕ) (mem : ℕ → ℕ) : Data 215 :=
-  ⟨fun j => Fin.addCases (NativeScalarScatter.initial (L.scatter u s) u mem).regs
+  ⟨fun j => Fin.addCases (SelectedFieldColumns.initial (L.scatter u s) u mem).regs
     (NativeScalarRows.initial L.lookup u (2 ^ B) v mem).regs j, mem⟩
 
 /-- All register setup depends only on lengths and addresses. -/
@@ -140,7 +142,7 @@ private theorem source_image (L : Layout v) (S : NativeScalar.Shape width target
     (j : Fin 8) (h : supplySrc (NativeAdmission.supplyOrder j) = v ∨
       supplyTgt (NativeAdmission.supplyOrder j) = v) :
     let e : Incident v := ⟨NativeAdmission.supplyOrder j, h⟩
-    ∃ A : NativeScalarScatter.Image (L.scatter u s) S.bits mem selector (Fin.castAdd 1 j),
+    ∃ A : SelectedFieldColumns.Image (L.scatter u s) S.bits mem selector (Fin.castAdd 1 j),
       ∀ i, (BitString.equivFin _ (A.fields i)).val =
         (BitString.equivFin _ (sliceAtWidth (fun l => width (selector l) e.val)
           (congrFun hPayload e.val) (fields e).bits i)).val := by
@@ -180,7 +182,7 @@ private theorem unused_image (L : Layout v) (S : NativeScalar.Shape width target
     (selector : Fin u → Fin N) (mem : ℕ → ℕ) (hZero : mem L.zeroWidth = 0)
     (j : Fin 8) (h : ¬(supplySrc (NativeAdmission.supplyOrder j) = v ∨
       supplyTgt (NativeAdmission.supplyOrder j) = v)) :
-    ∃ A : NativeScalarScatter.Image (L.scatter u s) S.bits mem selector (Fin.castAdd 1 j),
+    ∃ A : SelectedFieldColumns.Image (L.scatter u s) S.bits mem selector (Fin.castAdd 1 j),
       ∀ i, (BitString.equivFin _ (A.fields i)).val = 0 := by
   have layout : (L.scatter u s).columns (Fin.castAdd 1 j) = ⟨0, L.zeroWidth, 0⟩ := by
     simp only [Layout.scatter, Fin.addCases_left, dite_eq_right h]
@@ -204,7 +206,7 @@ private theorem target_image (L : Layout v) (S : NativeScalar.Shape width target
     (hTarget : ∀ (i : Fin u) (j : Fin (targetWidth target v)),
       mem (L.targetBits + i.val * targetWidth target v + j.val) = (output i j).toNat)
     (col : Fin 1) :
-    ∃ A : NativeScalarScatter.Image (L.scatter u s) S.bits mem selector (Fin.natAdd 8 col),
+    ∃ A : SelectedFieldColumns.Image (L.scatter u s) S.bits mem selector (Fin.natAdd 8 col),
       ∀ i, (BitString.equivFin _ (A.fields i)).val = (BitString.equivFin _ (output i)).val := by
   have layout : (L.scatter u s).columns (Fin.natAdd 8 col) =
       ⟨L.targetBits, L.targetWidthCell, 0⟩ := by
@@ -253,11 +255,11 @@ theorem exec_selected (L : Layout v) (S : NativeScalar.Shape width target)
   classical
   intro labels
   have hImg (col : Fin 9) :
-      ∃ C : NativeScalarScatter.Image (L.scatter u s) S.bits mem selector col,
+      ∃ C : SelectedFieldColumns.Image (L.scatter u s) S.bits mem selector col,
         ∀ i, (BitString.equivFin _ (C.fields i)).val =
           (NativeScalar.digits S (labels i) col).val := by
     refine Fin.addCases (m := 8) (n := 1) (motive := fun j =>
-      ∃ C : NativeScalarScatter.Image (L.scatter u s) S.bits mem selector j,
+      ∃ C : SelectedFieldColumns.Image (L.scatter u s) S.bits mem selector j,
         ∀ i, (BitString.equivFin _ (C.fields i)).val = (NativeScalar.digits S (labels i) j).val)
       ?_ ?_ col
     · intro j
@@ -286,7 +288,7 @@ theorem exec_selected (L : Layout v) (S : NativeScalar.Shape width target)
   have hDig := fun col => Classical.choose_spec (hImg col)
   have hFit : Fits w (L.rows + 9 + u * 9) :=
     valid.entries_fit.of_le (valid.rows_before.trans (Nat.le_add_right ..))
-  obtain ⟨a, ha, haRead, haFrame⟩ := NativeScalarScatter.exec (L.scatter u s) selector mem
+  obtain ⟨a, ha, haRead, haFrame⟩ := SelectedFieldColumns.exec (L.scatter u s) selector mem
     C valid.width_fit valid.two_fit hFit valid.numbers_before hNumbers
   have readRows (i : Fin u) (j : Fin 9) :
       a.mem (L.rows + i.val * 9 + j.val) = (NativeScalar.digits S (labels i) j).val :=
@@ -312,14 +314,14 @@ theorem exec_selected (L : Layout v) (S : NativeScalar.Shape width target)
   let z := a.extend scatterBank x
   have hi := Fin.castAdd_injective 189 26
   have hj := Fin.natAdd_injective 26 189
-  have hView : x.comap scatterBank = NativeScalarScatter.initial (L.scatter u s) u mem := by
+  have hView : x.comap scatterBank = SelectedFieldColumns.initial (L.scatter u s) u mem := by
     apply Data.ext
     · funext j
       simp only [x, initial, Data.comap_regs, Fin.addCases_left]
     · rfl
-  have hA : ExecWithin w (NativeScalarScatter.code.rename scatterBank) x z
+  have hA : ExecWithin w ((SelectedFieldColumns.code 9).rename scatterBank) x z
       (9 * (u * (11 * S.bits + 22) + 2) + 1) :=
-    ExecWithin.rename hi (hView.symm ▸ ha)
+    (ExecWithin.rename hi (hView.symm ▸ ha)).mono (Nat.le_succ _)
   have hViewB : z.comap rowsBank = NativeScalarRows.initial L.lookup u (2 ^ S.bits) v a.mem := by
     apply Data.ext
     · funext j
@@ -335,5 +337,4 @@ theorem exec_selected (L : Layout v) (S : NativeScalar.Shape width target)
     fun a h₁ h₂ => (hFrame a h₂).trans (haFrame a h₁)⟩
 
 end Cslib.Circuits.Frontier.SixPartyLayout.NativeLocalEntries
-
 end

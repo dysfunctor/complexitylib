@@ -121,7 +121,7 @@ theorem exec {w u s k : ℕ} (shape : Shape S v (extra + 1))
     (source : CopySources (G := G) (columnCount := columns) v)
     (valid : admit.Valid columns w S.count u s) (hSum : Fits w (u * shape.bits))
     (hCap : shape.bits ≤ w)
-    (sameNumbers : rows.scatter.numbers = admit.numbers)
+    (sameNumbers : rows.scatter.selectors = admit.numbers)
     (hEnd : Fits w (rows.scatter.rows + (extra + 1) + u * (extra + 1)))
     (hNumbers : admit.numbers + u ≤ rows.scatter.rows)
     (hTable : rows.table + slots S v shape ≤ admit.numbers)
@@ -231,8 +231,8 @@ theorem exec {w u s k : ℕ} (shape : Shape S v (extra + 1))
         simp only [x, initial, scanBank, rowsInitial, Fin.addCases_right, Fin.addCases_left]
         rfl
       · rfl
-    have nn (j : Fin u) : z.mem (rows.scatter.numbers + j.val) = (seq.val j).val := by
-      change a.mem (rows.scatter.numbers + j.val) = (seq.val j).val
+    have nn (j : Fin u) : z.mem (rows.scatter.selectors + j.val) = (seq.val j).val := by
+      change a.mem (rows.scatter.selectors + j.val) = (seq.val j).val
       rw [sameNumbers, hNumber]
       have dec := hr
       unfold readPortSelectors at dec

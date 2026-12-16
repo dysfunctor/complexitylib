@@ -22,7 +22,7 @@ import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorM
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorRawLocalJob
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorScalarKey
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorScalarRows
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorScalarScatter
+import all CslibFrontier.Computability.WordRAM.SelectedFieldColumns
 import all CslibFrontier.Computability.WordRAM.StridedColumn
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PayloadWidthCheck
 import all CslibFrontier.Computability.WordRAM.ClearExact

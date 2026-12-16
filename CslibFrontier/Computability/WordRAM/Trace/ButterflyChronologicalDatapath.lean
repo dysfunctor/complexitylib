@@ -59,10 +59,10 @@ abbrev value : Fin 51 := Fin.natAdd 26 Arithmetic.Clocked.value
 abbrev fault : Fin 51 := Fin.natAdd 26 Arithmetic.Clocked.fault
 
 /-- Install the decoded status, value/PC, operands and local binary/load slot. -/
-def initial (w status ret : ℕ) (f : Fields) (operA operB operC : ℕ)
+def initial (w status ret : ℕ) (f : Uniform.Record) (operA operB operC : ℕ)
     (slot : BinaryChoice.Slot w) (mem : ℕ → ℕ) : Data 51 :=
   BucketLaunch.pair (Action.Clocked.initial status ret f operA operB slot.1 slot.2.val mem)
-    (Arithmetic.Clocked.initial w status f.opcode f.b operB operC mem)
+    (Arithmetic.Clocked.initial w status f.opcode f.second operB operC mem)
 
 /-- The action, arithmetic word and fault leave the physical row packet
 untouched, and together specify the clock's complete arithmetic and action
@@ -77,25 +77,25 @@ theorem exec_tick {m r k w : ℕ} (control : PublicControl.Family) (alu : ExactA
     let slot := Clock.slotPart now
     let z := RowAdjacency.clockSignals control alu w p (RowAdjacency.readRow row) slot
     ∃ y, ExecWithin m code (initial w (row .status).val (row .value).val f
-          (register pred f.a) (register pred f.b) (register pred f.c) slot mem) y 63 ∧
+          (register pred f.first) (register pred f.second) (register pred f.third) slot mem) y 63 ∧
       y.mem = mem ∧ action y = z.action ∧ y.regs fault = z.fault.toNat ∧
       (z.current = if (row .status).val = 0 then s else ⟨0, fun _ => 0⟩) ∧
       (∀ i, z.arithmetic i = if (row .status).val = 0 then
-        (if i.val = f.a then y.regs value else pred.regs i) else 0) ∧
+        (if i.val = f.first then y.regs value else pred.regs i) else 0) ∧
       y.regs status = (row .status).val ∧ y.regs pcWord = (row .value).val ∧
-      y.regs destination = f.a := by
+      y.regs destination = f.first := by
   intro row s pred f slot z
   let x := initial w (row .status).val (row .value).val f
-    (register pred f.a) (register pred f.b) (register pred f.c) slot mem
+    (register pred f.first) (register pred f.second) (register pred f.third) slot mem
   have h12 : Fits m 12 := wide.of_le (by unfold Arithmetic.budget; omega)
   have hA : actionBank.Injective := Fin.castAdd_injective _ _
   have hB : arithmeticBank.Injective := Fin.natAdd_injective _ _
   have sep (i : Fin 26) (j : Fin 25) : actionBank i ≠ arithmeticBank j :=
     Fin.castAdd_ne_natAdd i j
   let left := Action.Clocked.initial (row .status).val (row .value).val f
-    (register pred f.a) (register pred f.b) slot.1 slot.2.val mem
-  let right := Arithmetic.Clocked.initial w (row .status).val f.opcode f.b
-    (register pred f.b) (register pred f.c) mem
+    (register pred f.first) (register pred f.second) slot.1 slot.2.val mem
+  let right := Arithmetic.Clocked.initial w (row .status).val f.opcode f.second
+    (register pred f.second) (register pred f.third) mem
   have haView : x.comap actionBank = left := by
     apply Data.ext
     · funext j
@@ -111,8 +111,8 @@ theorem exec_tick {m r k w : ℕ} (control : PublicControl.Family) (alu : ExactA
     · funext j
       rw [Data.comap_regs, Data.extend_regs_of_forall_ne a x _ (fun i => sep i j)]
       simp only [x, right, initial, BucketLaunch.pair, Fin.addCases_right]
-    · exact ham.trans (Arithmetic.Clocked.initial_mem w (row .status).val f.opcode f.b
-        (register pred f.b) (register pred f.c) mem).symm
+    · exact ham.trans (Arithmetic.Clocked.initial_mem w (row .status).val f.opcode f.second
+        (register pred f.second) (register pred f.third) mem).symm
   obtain ⟨c, hc, hcm, hcf, hcc, hcv⟩ :=
     Arithmetic.Clocked.exec_tick control alu p before now mem wide
   have hc' : ExecWithin m Arithmetic.Clocked.code right c 27 := hc
@@ -151,9 +151,9 @@ private def argument : Fin 14 → Fin 11 :=
   ![0, 1, 3, 4, 5, 7, 8, 9, 10, 0, 2, 5, 6, 9]
 
 /-- Words supplied by the native header, operand, and slot readers. -/
-def inputs {w : ℕ} (state ret : ℕ) (f : Fields) (a b c : ℕ)
+def inputs {w : ℕ} (state ret : ℕ) (f : Uniform.Record) (a b c : ℕ)
     (slot : BinaryChoice.Slot w) : Fin 11 → ℕ :=
-  ![f.opcode.val, f.a, f.b, f.c, a, b, c, slot.1.toNat, slot.2.val, state, ret]
+  ![f.opcode, f.first, f.second, f.third, a, b, c, slot.1.toNat, slot.2.val, state, ret]
 
 /-- Initial width and instruction constants, before loading the live inputs. -/
 def template (w : ℕ) (mem : ℕ → ℕ) : Data 51 :=
@@ -164,13 +164,13 @@ def code {s : ℕ} (source : Fin 11 → Fin s) : Code .exact (s + 51) :=
   copyBank (Fin.castAdd 51 ∘ source ∘ argument) (Fin.natAdd s ∘ destination)
     (Fin.natAdd s (0 : Fin 51))
 
-private theorem at_destination {w : ℕ} (state ret : ℕ) (f : Fields) (a b c : ℕ)
+private theorem at_destination {w : ℕ} (state ret : ℕ) (f : Uniform.Record) (a b c : ℕ)
     (slot : BinaryChoice.Slot w) (mem : ℕ → ℕ) (i : Fin 14) :
     (initial w state ret f a b c slot mem).regs (destination i) =
       inputs state ret f a b c slot (argument i) := by
   fin_cases i <;> rfl
 
-private theorem away_left {w : ℕ} (state ret : ℕ) (f : Fields) (a b : ℕ)
+private theorem away_left {w : ℕ} (state ret : ℕ) (f : Uniform.Record) (a b : ℕ)
     (slot : BinaryChoice.Slot w) (mem : ℕ → ℕ) (j : Fin 26)
     (hj : ∀ i, destination i ≠ Fin.castAdd 25 j) :
     (Action.Clocked.initial state ret f a b slot.1 slot.2.val mem).regs j =
@@ -179,15 +179,15 @@ private theorem away_left {w : ℕ} (state ret : ℕ) (f : Fields) (a b : ℕ)
     | rfl
     | exact False.elim (by revert hj; decide)
 
-private theorem away_right (w state : ℕ) (f : Fields) (b c : ℕ) (mem : ℕ → ℕ)
+private theorem away_right (w state : ℕ) (f : Uniform.Record) (b c : ℕ) (mem : ℕ → ℕ)
     (j : Fin 25) (hj : ∀ i, destination i ≠ Fin.natAdd 26 j) :
-    (Arithmetic.Clocked.initial w state f.opcode f.b b c mem).regs j =
+    (Arithmetic.Clocked.initial w state f.opcode f.second b c mem).regs j =
       (Arithmetic.Clocked.initial w 0 0 0 0 0 mem).regs j := by
   fin_cases j <;> first
     | rfl
     | exact False.elim (by revert hj; decide)
 
-private theorem away_from_destination {w : ℕ} (state ret : ℕ) (f : Fields) (a b c : ℕ)
+private theorem away_from_destination {w : ℕ} (state ret : ℕ) (f : Uniform.Record) (a b c : ℕ)
     (slot : BinaryChoice.Slot w) (mem : ℕ → ℕ) (j : Fin 51)
     (hj : ∀ i, destination i ≠ j) :
     (initial w state ret f a b c slot mem).regs j = (template w mem).regs j := by
@@ -204,7 +204,7 @@ private theorem away_from_destination {w : ℕ} (state ret : ℕ) (f : Fields) (
 /-- Installation prepares exactly the starting register file of the verified datapath.
 The source registers and every memory cell are preserved. -/
 theorem exec {m s w : ℕ} (source : Fin 11 → Fin s) (x : Data s)
-    (state ret : ℕ) (f : Fields) (a b c : ℕ) (slot : BinaryChoice.Slot w)
+    (state ret : ℕ) (f : Uniform.Record) (a b c : ℕ) (slot : BinaryChoice.Slot w)
     (values : ∀ i, x.regs (source i) = inputs state ret f a b c slot i) :
     ∃ y, ExecWithin m (code source) (BucketLaunch.pair x (template w x.mem)) y 15 ∧
       y.comap (Fin.castAdd 51) = x ∧

@@ -56,6 +56,11 @@ theorem card_roleSite (first : Bool)
 @[expose] def keptCount (d out : ℕ) (first : Bool) (e : Supply) : ℕ :=
   if firstGroup e = first then 0 else slotCount (2 ^ (2 * d + 1) * d) d out e
 
+/-- An allocated subdivision index witnesses that its supply edge survives absorption. -/
+theorem retained {out : ℕ} {first : Bool} {e : Supply} (j : Fin (keptCount d out first e)) :
+    firstGroup e ≠ first :=
+  fun he => by simpa [keptCount, he] using j.isLt
+
 /-- A supply edge, its old-arc motif, and one of the allocated parallel slots. -/
 abbrev PhysicalSlot (first : Bool) (out : ℕ) :=
   Σ e : Supply, G.Motif × Fin (keptCount d out first e)

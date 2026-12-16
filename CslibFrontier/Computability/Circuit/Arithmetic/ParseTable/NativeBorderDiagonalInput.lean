@@ -80,7 +80,7 @@ private theorem diagonalStore_inputs
     (hGraph : (graphColumnAdviceWords B e).length ≤ columnAdviceBudget M)
     (hBudget : 10 * diagonalVerifierBudget program.length extra M ≤ R)
     (hSizes : ∀ x ∈ [n, R, s, v, H, a, L], Fits v x)
-    (hOp : Fits v (fixedVerifierOperandBound program)) (hSmall : 5 ≤ v)
+    (hOp : Fits v (maxOperand program)) (hSmall : 5 ≤ v)
     (hH : 2 * H < 2 ^ v) (hA : a ≤ 2 ^ v) :
     let store := diagonalStore n R s L program words param seed B e
     store.program.length + store.advice.length + store.fixed.length ≤
@@ -186,7 +186,7 @@ theorem eventually_border_diagonalVerifier_inputs {σ ρ : ℝ} (hσ : 0 < σ) (
       let param := counterIndex (n * 2) s n
       4096 ≤ n ∧ r ≤ V ∧ 40 ≤ V ∧
       (∀ pc : ℕ, let f := fields program[pc]?
-        Fits V f.a ∧ Fits V f.b ∧ Fits V f.c) ∧
+        Fits V f.first ∧ Fits V f.second ∧ Fits V f.third) ∧
       (∀ {p₀ : ℕ} [Fact p₀.Prime], Nat.clog 2 p₀ ≤ columnPrimeBits M →
       HasEffectiveGraphColumn.{0} (Fin R) param p₀ →
       let F := graphAdviceField p₀ (n * 2) s n
@@ -222,7 +222,7 @@ theorem eventually_border_diagonalVerifier_inputs {σ ρ : ℝ} (hσ : 0 < σ) (
   let budget := diagonalVerifierBudget program.length extra
   let space (m : ℕ) :=
     m + (columnParameterBudget m * (2 * m) + columnGridWidth m) + budget m
-  let threshold := 4096 + 2 ^ r + fixedVerifierOperandBound program
+  let threshold := 4096 + 2 ^ r + maxOperand program
   have hBudget : PolynomiallyBounded budget :=
     polynomiallyBounded_diagonalVerifierBudget program.length hExtra
   have hSpace : PolynomiallyBounded space := by
@@ -258,9 +258,9 @@ theorem eventually_border_diagonalVerifier_inputs {σ ρ : ℝ} (hσ : 0 < σ) (
   have hRoom : Fits V (32 * X) := hBits.of_le (by omega)
   have hXfit : Fits V X := hRoom.of_le (by omega)
   have hRfit : Fits V R := hXfit.of_le hRX
-  have hOp : Fits V (fixedVerifierOperandBound program) :=
+  have hOp : Fits V (maxOperand program) :=
     hXfit.of_le ((Nat.le_add_left ..).trans (hnThreshold.trans hnX))
-  have hFields := fixedVerifier_fields_fit program hOp
+  have hFields := fields_fit_of_maxOperand hOp
   have hr : r ≤ V := by
     have hi : 2 ^ r ≤ n := (Nat.le_add_left ..).trans ((Nat.le_add_right ..).trans hnThreshold)
     exact (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp (hXfit.of_le (hi.trans hnX)).le

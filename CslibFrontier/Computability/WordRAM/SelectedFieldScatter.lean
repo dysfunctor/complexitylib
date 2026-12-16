@@ -226,8 +226,7 @@ theorem offset_eq {count : ℕ} (sizes : Fin count → ℕ) (i : Fin count) :
   rw [dite_eq_left (j.isLt.trans i.isLt)]
   rfl
 
-/-- The end of a selected slice lies within the complete sequence. The planned compressor
-scalar scatter for #8623 uses this bound to separate its payload from its output columns. -/
+/-- The end of a selected slice lies within the complete sequence. -/
 theorem offset_add_width_le {count : ℕ} (sizes : Fin count → ℕ) (i : Fin count) :
     bitOffset sizes i.val + sizes i ≤ bitOffset sizes count := by
   rw [← bitOffset_next]

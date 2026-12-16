@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.RingTheory.LaurentSeries.BranchApproxima
 public import CslibFrontier.Foundations.RingTheory.LaurentSeries.BoundaryPin
 import Mathlib.FieldTheory.Finite.Basic
 import CslibFrontier.Foundations.Data.MvPolynomial.TotalDegreeDimension
+import CslibFrontier.Foundations.RingTheory.MvPolynomial.CurveHilbert
 
 /-!
 # A common pole bound for the Cartier test box
@@ -21,6 +22,8 @@ import CslibFrontier.Foundations.Data.MvPolynomial.TotalDegreeDimension
 An affine Hilbert bound of slope `D` controls all test poles in the box of height `H`.
 The bound also depends on the number of coordinates and the degrees of the equations.
 The parameter differential is regular whenever the parameter has nonnegative order.
+A branch satisfying `h` equations in its `h + 1` coordinates has such a bound when the
+`h × h` Jacobian minor in the variables `some j` is nonzero along the branch.
 
 ## Main definitions
 
@@ -28,7 +31,11 @@ The parameter differential is regular whenever the parameter has nonnegative ord
 
 ## Main results
 
-* `poleBound_tests_le` controls all test differentials using a common Hilbert bound.
+* `Cslib.CartierRow.BranchEvaluation.hilbertFunction_le_of_jacobian`: a nonsingular system
+  of `h` equations of degree at most `d` bounds the Hilbert function of the branch by
+  `D * N + D * (h + 1)`, where `D = (d + 1) ^ (h + 1)`.
+* `Cslib.CartierRow.BranchEvaluation.poleBound_tests_le` controls all test differentials
+  using a common Hilbert bound.
 -/
 
 public section
@@ -60,6 +67,23 @@ private theorem derivative_regular (t : κ⸨X⸩) (ht : 0 ≤ t.order) :
 @[expose] noncomputable def hilbertFunction (N : ℕ) : ℕ :=
   letI := e.constants.toAlgebra
   Module.finrank k (evalFiltration k e.values N)
+
+/-- If the branch satisfies equations `g i` of total degree at most `d` and the `h × h`
+Jacobian determinant of the `g i` in the variables `some j` is nonzero along the branch,
+then the degree-`N` Hilbert function is at most `D * N + D * (h + 1)`, where
+`h = Fintype.card ι` and `D = (d + 1) ^ (h + 1)`. -/
+theorem hilbertFunction_le_of_jacobian [DecidableEq ι] (g : ι → MvPolynomial (Option ι) k)
+    {d : ℕ} (hd : ∀ i, (g i).totalDegree ≤ d)
+    (hg : ∀ i, eval₂Hom e.constants e.values (g i) = 0)
+    (hJ : eval₂Hom e.constants e.values (Matrix.of (fun i j => pderiv (some j) (g i))).det ≠ 0)
+    (N : ℕ) :
+    e.hilbertFunction N ≤ (d + 1) ^ (Fintype.card ι + 1) * N +
+      (d + 1) ^ (Fintype.card ι + 1) * (Fintype.card ι + 1) := by
+  let := e.constants.toAlgebra
+  rw [← Nat.mul_add, ← Nat.add_assoc]
+  refine curve_filtration_le_linear e.values g hd hg ?_ N
+  rw [RingHom.map_det] at hJ
+  exact isUnit_iff_ne_zero.mpr hJ
 
 omit [Fintype ι] in
 private theorem order_constant [Finite k] (b : k) : (e.constants b).order = 0 := by

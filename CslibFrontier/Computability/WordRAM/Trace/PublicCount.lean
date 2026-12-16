@@ -249,7 +249,7 @@ theorem observed_commands_le (emit : EventOutput.Family) (addr : AddressFamily) 
 theorem observed_eq (emit : EventOutput.Family) (addr : AddressFamily) (sel : SelectFamily)
     (cmp : RowAdjacency.Family) (family : PublicControl.Family) (alu : ExactArithmetic.Family)
     {r : ℕ} (w : ℕ) (p : List (Instruction .exact r))
-    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.a ∧ Fits w f.b ∧ Fits w f.c)
+    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.first ∧ Fits w f.second ∧ Fits w f.third)
     (t : ℕ) (s : Registers r) (hs : ∀ i, Fits w (s.regs i))
     (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (ha : ∀ e ∈ advice, e.1.val < 2 ^ w) (xs : Fin t → Slot w)
@@ -343,7 +343,7 @@ theorem sum_observed {M : Type*} [AddCommMonoid M] (emit : EventOutput.Family)
     (addr : AddressFamily) (sel : SelectFamily) (cmp : RowAdjacency.Family)
     (family : PublicControl.Family) (alu : ExactArithmetic.Family) {r : ℕ}
     (w : ℕ) (p : List (Instruction .exact r))
-    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.a ∧ Fits w f.b ∧ Fits w f.c)
+    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.first ∧ Fits w f.second ∧ Fits w f.third)
     (t : ℕ) (s : Registers r) (hs : ∀ i, Fits w (s.regs i))
     (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (ha : ∀ e ∈ advice, e.1.val < 2 ^ w) (g : JobPath r → M) :
@@ -372,7 +372,7 @@ theorem exists_completed_path_readback (w n t : ℕ) (hn : 4096 ≤ n) (hw : n.s
       ∀ (emit : EventOutput.Family) (addr : AddressFamily) (sel : SelectFamily)
         (cmp : RowAdjacency.Family) (family : PublicControl.Family) (alu : ExactArithmetic.Family)
         {r : ℕ} (p : List (Instruction .exact r)),
-        (∀ pc : ℕ, let f := fields p[pc]?; Fits w f.a ∧ Fits w f.b ∧ Fits w f.c) →
+        (∀ pc : ℕ, let f := fields p[pc]?; Fits w f.first ∧ Fits w f.second ∧ Fits w f.third) →
         ∀ (s : Registers r), (∀ i, Fits w (s.regs i)) →
         ∀ (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))),
           (∀ e ∈ advice, e.1.val < 2 ^ w) → ∀ d : MultiTapeTM.Universal.Desc,
@@ -420,7 +420,7 @@ theorem exists_native_completed_path_readback (d : MultiTapeTM.Universal.Desc) :
           ∀ (emit : EventOutput.Family) (addr : AddressFamily) (sel : SelectFamily)
             (cmp : RowAdjacency.Family) (family : PublicControl.Family)
             (alu : ExactArithmetic.Family) {r : ℕ} (p : List (Instruction .exact r)),
-            (∀ pc : ℕ, let f := fields p[pc]?; Fits w f.a ∧ Fits w f.b ∧ Fits w f.c) →
+            (∀ pc : ℕ, let f := fields p[pc]?; Fits w f.first ∧ Fits w f.second ∧ Fits w f.third) →
             ∀ (s : Registers r), (∀ i, Fits w (s.regs i)) →
             ∀ (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))),
               (∀ e ∈ advice, e.1.val < 2 ^ w) →

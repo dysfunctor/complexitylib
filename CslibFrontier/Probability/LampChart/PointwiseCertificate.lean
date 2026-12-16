@@ -29,7 +29,6 @@ namespace Cslib.Probability.LampChart.LampClass
 private theorem digitLampPlacement (M : LampClass) :
     LampPlacement M.Mem (1 / (72 * 10 ^ 13)) (72 * 10 ^ 13) := by
   intro B r d L _ Adj _ c hB hr hd hsymm hcs hconn hc _ hkraft
-  have : Nonempty (Member M.toHadamardClass) := M.nonempty
   have : ∀ i : Member M.toHadamardClass, Nonempty i.Y := fun i => i.ne
   have hlog : logb 2 (Fintype.card (Fin (B * r) → Fin d) : ℝ) = B * (r * logb 2 d) := by
     simp only [Fintype.card_fun, Fintype.card_fin, Nat.cast_pow]
@@ -54,7 +53,7 @@ private theorem digitLampPlacement (M : LampClass) :
     · exact (huv h.symm).elim
     · exact ⟨w, v, hw⟩
   obtain ⟨k, z, hz, hsum⟩ := MarkovChain.Lamp.exists_lampPlacement
-    (X := fun i : Member M.toHadamardClass => i.Y) M.noPorts M.scale M.prod
+    (X := fun i : Member M.toHadamardClass => i.Y) M.noPorts Member.scale Member.prod
     (fun g : Fin (B * r) → Fin d => (g, (none : Option L)))
     (fun _ _ h => (Prod.mk.inj h).1) Adj c hsymm (fun u v _ => hcs u v) hne hc
     (fun u => by linarith [hkraft u]) hN

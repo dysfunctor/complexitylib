@@ -781,7 +781,7 @@ private theorem generateRows_eq (cmp : Family) (family : PublicControl.Family)
 /-- A generated log from accepted physical rows has at most one bounded access per tick. -/
 theorem generateRows_log_bound (cmp : Family) (family : PublicControl.Family)
     (alu : ExactArithmetic.Family) {r : ℕ} (w : ℕ) (p : List (Instruction .exact r))
-    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.a ∧ Fits w f.b ∧ Fits w f.c)
+    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.first ∧ Fits w f.second ∧ Fits w f.third)
     (t : ℕ) (xs : Fin t → Slot w) (s : Registers r)
     (ys : Fin t → Row r (busWidth r w s.pc t)) (hs : ∀ i, Fits w (s.regs i))
     (hc : ChecksPath cmp (clockSignals family alu w p) t xs (some (.next s)) ys)
@@ -805,7 +805,7 @@ state of the next tick. This includes early termination, rejection and zero-leng
 theorem sum_checked {M : Type*} [AddCommMonoid M] (cmp : Family)
     (family : PublicControl.Family) (alu : ExactArithmetic.Family) {r : ℕ} (w : ℕ)
     (p : List (Instruction .exact r))
-    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.a ∧ Fits w f.b ∧ Fits w f.c)
+    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.first ∧ Fits w f.second ∧ Fits w f.third)
     (t : ℕ) (s : Registers r) (m : ℕ → ℕ) (hs : (s.attach m).data.Bounded w) :
     let step := clockSignals family alu w p
     let k := busWidth r w s.pc t
@@ -836,7 +836,7 @@ issued-job weights. The witness has exactly `t * (r + 2) * k` bits at the explic
 theorem sum_checkedBits {M : Type*} [AddCommMonoid M] (cmp : Family)
     (family : PublicControl.Family) (alu : ExactArithmetic.Family) {r : ℕ} (w : ℕ)
     (p : List (Instruction .exact r))
-    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.a ∧ Fits w f.b ∧ Fits w f.c)
+    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.first ∧ Fits w f.second ∧ Fits w f.third)
     (t : ℕ) (s : Registers r) (m : ℕ → ℕ) (hs : (s.attach m).data.Bounded w) :
     let k := busWidth r w s.pc t
     let step := clockSignals family alu w p

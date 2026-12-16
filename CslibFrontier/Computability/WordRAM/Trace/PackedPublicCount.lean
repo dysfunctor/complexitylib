@@ -77,7 +77,7 @@ of each accepting path. Both public graph encodings use this same stream identit
 theorem sum_observed_chunks (d : Desc) (emit : EventOutput.Family) (addr : AddressFamily)
     (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
     (alu : ExactArithmetic.Family) {r : ℕ} (w : ℕ) (p : List (Instruction .exact r))
-    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.a ∧ Fits w f.b ∧ Fits w f.c)
+    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.first ∧ Fits w f.second ∧ Fits w f.third)
     (t : ℕ) (s : Registers r) (hs : ∀ i, Fits w (s.regs i))
     (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (ha : ∀ e ∈ advice, e.1.val < 2 ^ w) {n : ℕ} (hn : 4096 ≤ n) (hw : n.sqrt < 2 ^ w)
@@ -121,7 +121,7 @@ theorem exists_packed_publicCount (d : Desc) :
         ∀ (emit : EventOutput.Family) (addr : AddressFamily) (sel : SelectFamily)
           (cmp : RowAdjacency.Family) (family : PublicControl.Family)
           (alu : ExactArithmetic.Family) {r : ℕ} (p : List (Instruction .exact r)),
-          (∀ pc : ℕ, let f := fields p[pc]?; Fits w f.a ∧ Fits w f.b ∧ Fits w f.c) →
+          (∀ pc : ℕ, let f := fields p[pc]?; Fits w f.first ∧ Fits w f.second ∧ Fits w f.third) →
           ∀ (s : Registers r), (∀ i, Fits w (s.regs i)) →
           ∀ (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))),
             (∀ e ∈ advice, e.1.val < 2 ^ w) →

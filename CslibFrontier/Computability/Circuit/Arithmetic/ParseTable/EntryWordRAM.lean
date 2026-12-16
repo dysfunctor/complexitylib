@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EntryCircuit
 public import CslibFrontier.Computability.WordRAM.AdditiveExact
 public import CslibFrontier.Computability.WordRAM.Trace.InstructionFetch
-import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
@@ -89,49 +88,6 @@ theorem exists_modularComparison_wordRAM :
   obtain ⟨ht, hd⟩ := hbound hlength
   obtain ⟨ticks, hticks, hrun⟩ := he (((p, inputs, code), row), guess) w (hd.trans_lt hb)
   exact ⟨ticks, hticks.trans ht, hrun⟩
-
-section PublicInstructionTable
-
-open WordRAM.RegisterTrace Jobs Compiler
-
-/-- The largest operand in a precompiled exact program's public instruction rows. -/
-def nativeProgramOperandBound {r : ℕ} (proc : WordRAM.Program .exact r) : ℕ :=
-  (proc.map fun i =>
-    let f := fields (some (Instruction.native i))
-    max f.a (max f.b f.c)).foldl max 0
-
-/-- The public trace uses the same program under the native instruction tag, with all
-three instruction fields fitting once the fixed operand bound fits. -/
-theorem nativeProgram_to_public {r w : ℕ} (proc : WordRAM.Program .exact r)
-    (hw : Fits w (nativeProgramOperandBound proc)) :
-    let pub := proc.map Instruction.native
-    erase pub = proc ∧
-      ∀ pc : ℕ, let f := fields pub[pc]?; Fits w f.a ∧ Fits w f.b ∧ Fits w f.c := by
-  intro pub
-  constructor
-  · apply List.ext_getElem?
-    intro pc
-    by_cases hi : pc < proc.length
-    · simp [pub, getElem?_erase, List.getElem?_eq_getElem hi]
-    · simp [pub, getElem?_erase, List.getElem?_eq_none (Nat.le_of_not_gt hi)]
-  · intro pc f
-    by_cases hi : pc < proc.length
-    · let g := fields (some (Instruction.native proc[pc]))
-      have hf : f = g := by
-        simp only [f, pub, List.getElem?_map, List.getElem?_eq_getElem hi, Option.map_some, g]
-      have hmax : max g.a (max g.b g.c) ≤ nativeProgramOperandBound proc :=
-        List.mem_le_foldl_max (List.mem_map.mpr ⟨proc[pc], List.getElem_mem hi, rfl⟩)
-      have ha := (le_max_left g.a (max g.b g.c)).trans hmax
-      have hb := (le_max_left g.b g.c).trans ((le_max_right _ _).trans hmax)
-      have hc := (le_max_right g.b g.c).trans ((le_max_right _ _).trans hmax)
-      rw [hf]
-      exact ⟨ha.trans_lt hw, hb.trans_lt hw, hc.trans_lt hw⟩
-    · have hf : f = fields (none : Option (Instruction .exact r)) := by
-        simp [f, pub, List.getElem?_eq_none (Nat.le_of_not_gt hi)]
-      rw [hf]
-      exact ⟨Nat.two_pow_pos _, Nat.two_pow_pos _, Nat.two_pow_pos _⟩
-
-end PublicInstructionTable
 
 namespace ParseTable
 

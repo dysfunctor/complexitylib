@@ -221,10 +221,10 @@ def ClockLeaves.ofFamilies (emit : EventOutput.Family) (addr : AddressFamily)
     cmpCode := (cmp.circuitry r k).code
     emitCode := (emit.circuitry w k).code
     progLen := p.length
-    opcodes := (List.range sources).map fun s => (fields p[s]?).opcode.val
-    argsA := (List.range sources).map fun s => (fields p[s]?).a
-    argsB := (List.range sources).map fun s => (fields p[s]?).b
-    argsC := (List.range sources).map fun s => (fields p[s]?).c }
+    opcodes := (List.range sources).map fun s => (fields p[s]?).opcode
+    argsA := (List.range sources).map fun s => (fields p[s]?).first
+    argsB := (List.range sources).map fun s => (fields p[s]?).second
+    argsC := (List.range sources).map fun s => (fields p[s]?).third }
 
 /-- Pure-data version of `compactLookupSubstExpr`. -/
 def compactLookupSubstExprRaw (w ticks progLen : ℕ)

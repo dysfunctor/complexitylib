@@ -315,8 +315,8 @@ theorem physical_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
         (88 * k + 3 * dispatch.ticks + 11 * (w + 1) + 86) ∧ y.mem = mem ∧
       y.comap (Fin.natAdd 126) =
         Datapath.initial w (row .status).val (row .value).val f
-          (PublicControl.register pred f.a) (PublicControl.register pred f.b)
-          (PublicControl.register pred f.c) slot mem := by
+          (PublicControl.register pred f.first) (PublicControl.register pred f.second)
+          (PublicControl.register pred f.third) slot mem := by
   intro L P prev atSlot row pred f slot hR hPrev hSlot hk hw span sound ho hi hf
   let before := predecessorTick v pre start out inc o
   have hHeader := hPrev.of_le (show prev + k + k ≤ prev + (r + 2) * k by
@@ -351,8 +351,9 @@ theorem physical_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
     have run := pair_exec hd haS (hmD.trans hmA.symm) (hdm.trans hmD.symm) (ham.trans hmA.symm)
     exact run.mono (by omega)
   have values : ∀ i, g.regs (source i) = Datapath.Install.inputs (row .status).val
-      (row .value).val f (PublicControl.register pred f.a) (PublicControl.register pred f.b)
-      (PublicControl.register pred f.c) slot i := by
+      (row .value).val f (PublicControl.register pred f.first)
+        (PublicControl.register pred f.second)
+      (PublicControl.register pred f.third) slot i := by
     intro i
     fin_cases i
     · exact hao
@@ -367,8 +368,8 @@ theorem physical_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
     · exact hds
     · exact hdv
   obtain ⟨y, hy, hyLeft, hyRight⟩ := Datapath.Install.exec (m := m) source g
-    (row .status).val (row .value).val f (PublicControl.register pred f.a)
-    (PublicControl.register pred f.b) (PublicControl.register pred f.c) slot values
+    (row .status).val (row .value).val f (PublicControl.register pred f.first)
+    (PublicControl.register pred f.second) (PublicControl.register pred f.third) slot values
   have runA := run_left (Datapath.Install.template w mem) hGather
   rw [show g.mem = mem from hdm] at hy
   refine ⟨y, (runA.seq hy).mono (by omega), ?_, ?_⟩
@@ -399,8 +400,8 @@ theorem physical_exec {h low r k w base m : ℕ} (p : List (Jobs.Instruction .ex
         (88 * k + 9 * p.length + 11 * (w + 1) + 98) ∧ y.mem = mem ∧
       y.comap (Fin.natAdd 126) =
         Datapath.initial w (row .status).val (row .value).val f
-          (PublicControl.register pred f.a) (PublicControl.register pred f.b)
-          (PublicControl.register pred f.c) slot mem := by
+          (PublicControl.register pred f.first) (PublicControl.register pred f.second)
+          (PublicControl.register pred f.third) slot mem := by
   intro L P prev atSlot row pred f slot hR hPrev hSlot hk hw span hFits ho hi hf
   obtain ⟨y, hr, hm, hv⟩ := physical_exec_with (Fetch.Backend.embedded p) p v o
     fixedAt pre ticks start mem out inc hR hPrev hSlot hk hw span
@@ -454,9 +455,10 @@ theorem evaluate_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
       Datapath.action result = z.action ∧ result.regs Datapath.fault = z.fault.toNat ∧
       (z.current = if (row .status).val = 0 then s else ⟨0, fun _ => 0⟩) ∧
       (∀ i, z.arithmetic i = if (row .status).val = 0 then
-        (if i.val = f.a then result.regs Datapath.value else pred.regs i) else 0) ∧
+        (if i.val = f.first then result.regs Datapath.value else pred.regs i) else 0) ∧
       result.regs Datapath.status = (row .status).val ∧
-      result.regs Datapath.pcWord = (row .value).val ∧ result.regs Datapath.destination = f.a := by
+      result.regs Datapath.pcWord = (row .value).val ∧
+        result.regs Datapath.destination = f.first := by
   intro L P prev atSlot before now row s pred f slot z hR hPrev hSlot hk hw wide sound ho hi hf
   have span : Fits m (2 ^ w) := wide.of_le (by unfold Arithmetic.budget; omega)
   obtain ⟨a, ha, ham, haReady⟩ :=
@@ -506,9 +508,10 @@ theorem evaluate_exec {h low r k w base m : ℕ}
       Datapath.action result = z.action ∧ result.regs Datapath.fault = z.fault.toNat ∧
       (z.current = if (row .status).val = 0 then s else ⟨0, fun _ => 0⟩) ∧
       (∀ i, z.arithmetic i = if (row .status).val = 0 then
-        (if i.val = f.a then result.regs Datapath.value else pred.regs i) else 0) ∧
+        (if i.val = f.first then result.regs Datapath.value else pred.regs i) else 0) ∧
       result.regs Datapath.status = (row .status).val ∧
-      result.regs Datapath.pcWord = (row .value).val ∧ result.regs Datapath.destination = f.a := by
+      result.regs Datapath.pcWord = (row .value).val ∧
+        result.regs Datapath.destination = f.first := by
   intro L P prev atSlot before now row s pred f slot z hR hPrev hSlot hk hw wide hFits ho hi hf
   obtain ⟨y, hr, hm, hv⟩ := evaluate_exec_with (Fetch.Backend.embedded p) control alu p v o
     fixedAt pre ticks start mem out inc hR hPrev hSlot hk hw wide

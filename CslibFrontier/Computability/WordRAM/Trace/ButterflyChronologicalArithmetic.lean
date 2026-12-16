@@ -94,22 +94,22 @@ private def reduce : Code .exact 24 :=
 def code : Code .exact 24 := .seq evaluate reduce
 
 /-- Geometry for the simulated word and the two selected, truncated register values. -/
-@[expose] def initial (w : ℕ) (opcode : Fin 32) (imm a b : ℕ) (mem : ℕ → ℕ) : Data 24 :=
-  ⟨![opcode.val, imm, a, b, w, 2 ^ w, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 0, 0, 0, 0],
+@[expose] def initial (w : ℕ) (opcode : ℕ) (imm a b : ℕ) (mem : ℕ → ℕ) : Data 24 :=
+  ⟨![opcode, imm, a, b, w, 2 ^ w, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 0, 0, 0, 0],
     mem⟩
 
 /-- Output registers and shift scratch can have any previous values. -/
-@[expose] def Ready (w : ℕ) (opcode : Fin 32) (imm a b : ℕ) (x : Data 24) : Prop :=
+@[expose] def Ready (w : ℕ) (opcode : ℕ) (imm a b : ℕ) (x : Data 24) : Prop :=
   ∀ j : Fin 24, j.val < 20 → x.regs j = (initial w opcode imm a b x.mem).regs j
 
 /-- The verifier has room for two public words and the width and opcode constants. -/
 @[expose] def budget (w : ℕ) : ℕ := (2 ^ w) * (2 ^ w) + 2 * (2 ^ w) + w + 32
 
-private theorem low_exec {m w imm a b : ℕ} (opcode : Fin 32) (x : Data 24)
-    (H : Ready w opcode imm a b x) (hTag : opcode.val < 9)
+private theorem low_exec {m w imm a b : ℕ} (opcode : ℕ) (x : Data 24)
+    (H : Ready w opcode imm a b x) (hTag : opcode < 9)
     (ha : Fits w a) (hb : Fits w b) (wide : Fits m (budget w)) :
     ∃ y, ExecWithin m low x y 20 ∧ y.mem = x.mem ∧
-      y.regs raw = ExactArithmetic.result w opcode.val imm a b := by
+      y.regs raw = ExactArithmetic.result w opcode imm a b := by
   unfold Ready at H
   change a < 2 ^ w at ha
   change b < 2 ^ w at hb
@@ -120,7 +120,7 @@ private theorem low_exec {m w imm a b : ℕ} (opcode : Fin 32) (x : Data 24)
   have hSub : Fits m (a - b) := hm _ ((Nat.sub_le ..).trans ha.le)
   have hDiv : Fits m (a / b) := hm _ ((Nat.div_le_self ..).trans ha.le)
   have hMod : Fits m (a % b) := hm _ ((Nat.mod_le ..).trans ha.le)
-  have nt (n : ℕ) (hn : 9 ≤ n) : opcode.val ≠ n := by omega
+  have nt (n : ℕ) (hn : 9 ≤ n) : opcode ≠ n := by omega
   wram_exec (disch := first | decide | fits | omega) [low, alu, poison, H, initial,
     Matrix.cons_val, hAdd, hMul, hSub, hDiv, hMod, tag, literal, left, right, width, top,
     zero, one, two, three, four, five, six, seven, eight]
@@ -129,11 +129,11 @@ private theorem low_exec {m w imm a b : ℕ} (opcode : Fin 32) (x : Data 24)
     clear H hm
     simp_all [ExactArithmetic.result]
 
-private theorem high_exec {m w imm a b : ℕ} (opcode : Fin 32) (x : Data 24)
-    (H : Ready w opcode imm a b x) (hTag : 9 ≤ opcode.val)
+private theorem high_exec {m w imm a b : ℕ} (opcode : ℕ) (x : Data 24)
+    (H : Ready w opcode imm a b x) (hTag : 9 ≤ opcode)
     (ha : Fits w a) (hb : Fits w b) (wide : Fits m (budget w)) :
     ∃ y, ExecWithin m high x y 15 ∧ y.mem = x.mem ∧
-      y.regs raw = ExactArithmetic.result w opcode.val imm a b := by
+      y.regs raw = ExactArithmetic.result w opcode imm a b := by
   unfold Ready at H
   change a < 2 ^ w at ha
   change b < 2 ^ w at hb
@@ -149,7 +149,7 @@ private theorem high_exec {m w imm a b : ℕ} (opcode : Fin 32) (x : Data 24)
     refine (Nat.mul_le_mul ha.le (Nat.pow_le_pow_right (by decide) hi)).trans ?_
     unfold budget
     omega)
-  have nt (n : ℕ) (hn : n < 9) : opcode.val ≠ n := by omega
+  have nt (n : ℕ) (hn : n < 9) : opcode ≠ n := by omega
   wram_exec (disch := first | decide | fits | omega) [high, alu, poison, shifted, H, initial,
     Matrix.cons_val, hAnd, hOr, hXor, hRight, hLeft, tag, left, right, width, top, nine, ten,
     eleven, twelve, thirteen]
@@ -158,13 +158,13 @@ private theorem high_exec {m w imm a b : ℕ} (opcode : Fin 32) (x : Data 24)
     clear H hm
     simp_all [ExactArithmetic.result, Nat.shiftLeft_eq, Nat.min_def]
 
-private theorem eval_exec {m w imm a b : ℕ} (opcode : Fin 32) (x : Data 24)
+private theorem eval_exec {m w imm a b : ℕ} (opcode : ℕ) (x : Data 24)
     (H : Ready w opcode imm a b x) (ha : Fits w a) (hb : Fits w b) (wide : Fits m (budget w)) :
     ∃ y, ExecWithin m evaluate x y 22 ∧ y.mem = x.mem ∧
-      y.regs raw = ExactArithmetic.result w opcode.val imm a b := by
-  have rt : x.regs tag = opcode.val := H tag (by decide)
+      y.regs raw = ExactArithmetic.result w opcode imm a b := by
+  have rt : x.regs tag = opcode := H tag (by decide)
   have r9 : x.regs nine = 9 := H nine (by decide)
-  by_cases ht : opcode.val < 9
+  by_cases ht : opcode < 9
   · obtain ⟨y, hy, hm, hv⟩ := low_exec opcode x H ht ha hb wide
     have ht' : (Cond.lt tag nine).Holds x := by simpa only [Cond.Holds, rt, r9] using ht
     have run : ExecWithin m evaluate x y 21 := ExecWithin.branch_pos ht' hy
@@ -176,9 +176,9 @@ private theorem eval_exec {m w imm a b : ℕ} (opcode : Fin 32) (x : Data 24)
 
 /-- The native writeback returns the same low bits and overflow test used in the
 public arithmetic circuit, including an undefined operation's canonical fault. -/
-theorem exec_from {m w imm a b : ℕ} (opcode : Fin 32) (x : Data 24)
+theorem exec_from {m w imm a b : ℕ} (opcode : ℕ) (x : Data 24)
     (H : Ready w opcode imm a b x) (ha : Fits w a) (hb : Fits w b) (wide : Fits m (budget w)) :
-    let n := ExactArithmetic.result w opcode.val imm a b
+    let n := ExactArithmetic.result w opcode imm a b
     ∃ y, ExecWithin m code x y 26 ∧ y.mem = x.mem ∧
       y.regs value = n % 2 ^ w ∧ y.regs fault = (decide (2 ^ w ≤ n)).toNat := by
   intro n
@@ -210,17 +210,18 @@ theorem signal_writeback {r w : ℕ} (control : Family) (alu : ExactArithmetic.F
     (p : List (Jobs.Instruction .exact r)) (s : Registers r) (x : BinaryChoice.Slot w) :
     let f := Action.boundedFields w (fields p[s.pc]?)
     let pred : Registers r := ⟨s.pc, fun i => s.regs i % 2 ^ w⟩
-    let n := ExactArithmetic.result w f.opcode.val f.b (register pred f.b) (register pred f.c)
+    let n := ExactArithmetic.result w f.opcode f.second (register pred f.second)
+      (register pred f.third)
     let z := RowAdjacency.signals control alu w p s x
     z.fault = decide (2 ^ w ≤ n) ∧
-      ∀ i, z.arithmetic i = if i.val = f.a then n % 2 ^ w else pred.regs i := by
+      ∀ i, z.arithmetic i = if i.val = f.first then n % 2 ^ w else pred.regs i := by
   intro f pred n z
   let rbits := stateBus w s
   obtain ⟨left, mid, right⟩ := Action.boundedFields_fits w (fields p[s.pc]?)
   have hm : regWords rbits = pred.regs := Action.stateBus_value w s
   have hn (i : ℕ) : ExactArithmetic.readReg r w i (List.ofFn rbits) = register pred i := by
     rw [PublicControl.readReg_total s.pc rbits i, hm]
-  have hw := alu.writeback rbits f left mid right
+  have hw := alu.writeback rbits f (fields_opcode_lt _) left mid right
   simp only [z, RowAdjacency.signals, RowAdjacency.tap,
     Action.decoded_bounded w (fields p[s.pc]?), eval_joint, Fin.append_right]
   simpa only [hn, hm] using hw
@@ -242,11 +243,11 @@ private def clear : Code .exact 25 := .seq (.op (.const value 0)) (.op (.const f
 def code : Code .exact 25 := .branch (.eq status (bank zero)) (Arithmetic.code.rename bank) clear
 
 /-- Insert the predecessor flag next to the arithmetic argument bank. -/
-@[expose] def initial (w state : ℕ) (opcode : Fin 32) (imm a b : ℕ) (mem : ℕ → ℕ) : Data 25 :=
+@[expose] def initial (w state : ℕ) (opcode : ℕ) (imm a b : ℕ) (mem : ℕ → ℕ) : Data 25 :=
   BucketLaunch.pair (Arithmetic.initial w opcode imm a b mem) (⟨fun _ : Fin 1 => state, mem⟩)
 
 /-- The arithmetic bank starts over the caller's original memory. -/
-@[simp] theorem initial_mem (w state : ℕ) (opcode : Fin 32) (imm a b : ℕ) (mem : ℕ → ℕ) :
+@[simp] theorem initial_mem (w state : ℕ) (opcode : ℕ) (imm a b : ℕ) (mem : ℕ → ℕ) :
     (initial w state opcode imm a b mem).mem = mem := by
   rw [initial]
   rfl
@@ -282,19 +283,21 @@ theorem exec_tick {m r k w : ℕ} (control : Family) (alu : ExactArithmetic.Fami
     let f := Action.boundedFields w (fields p[s.pc]?)
     let slot := Clock.slotPart now
     let z := RowAdjacency.clockSignals control alu w p (RowAdjacency.readRow row) slot
-    ∃ y, ExecWithin m code (initial w (row .status).val f.opcode f.b
-          (register pred f.b) (register pred f.c) mem) y 27 ∧
+    ∃ y, ExecWithin m code (initial w (row .status).val f.opcode f.second
+          (register pred f.second) (register pred f.third) mem) y 27 ∧
       y.mem = mem ∧ y.regs fault = z.fault.toNat ∧
       (z.current = if (row .status).val = 0 then s else ⟨0, fun _ => 0⟩) ∧
       (∀ i, z.arithmetic i = if (row .status).val = 0 then
-        (if i.val = f.a then y.regs value else pred.regs i) else 0) := by
+        (if i.val = f.first then y.regs value else pred.regs i) else 0) := by
   intro row s pred f slot z
-  let x := initial w (row .status).val f.opcode f.b (register pred f.b) (register pred f.c) mem
+  let x := initial w (row .status).val f.opcode f.second (register pred f.second)
+    (register pred f.third) mem
   have hStatus : x.regs status = (row .status).val := rfl
   have hZero : x.regs (bank zero) = 0 := rfl
   by_cases h : (row .status).val = 0
   · have hr := fits_register (w := w) pred (fun _ => Nat.mod_lt _ (Nat.two_pow_pos w))
-    let arg := Arithmetic.initial w f.opcode f.b (register pred f.b) (register pred f.c) mem
+    let arg := Arithmetic.initial w f.opcode f.second (register pred f.second)
+      (register pred f.third) mem
     have hi : bank.Injective := Fin.castAdd_injective _ _
     have hView : x.comap bank = arg := by
       apply Data.ext
@@ -302,7 +305,7 @@ theorem exec_tick {m r k w : ℕ} (control : Family) (alu : ExactArithmetic.Fami
         simp only [arg, x, initial, BucketLaunch.pair, Data.comap_regs, Fin.addCases_left]
       · rfl
     obtain ⟨a, ha, ham, hv, hf⟩ := exec_from f.opcode arg (fun _ _ => rfl)
-      (hr f.b) (hr f.c) wide
+      (hr f.second) (hr f.third) wide
     let y := a.extend bank x
     have run : ExecWithin m (Arithmetic.code.rename bank) x y 26 := (hView.symm ▸ ha).rename hi
     have hold : (Cond.eq status (bank zero)).Holds x := by

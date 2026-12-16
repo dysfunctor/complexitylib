@@ -38,7 +38,7 @@ structure Layout where
   count : ℕ
 
 /-- The four physical words of the public instruction format. -/
-def fieldWords (f : Fields) : Fin 4 → ℕ := ![f.opcode.val, f.a, f.b, f.c]
+def fieldWords (f : Uniform.Record) : Fin 4 → ℕ := ![f.opcode, f.first, f.second, f.third]
 
 /-- Serialize each actual opcode record, in program-counter order. -/
 def words {r : ℕ} (p : List (Jobs.Instruction .exact r)) : List ℕ :=
@@ -119,7 +119,7 @@ theorem exec_from {r m : ℕ} (L : Layout) (p : List (Jobs.Instruction .exact r)
     (x : Data 7) (ready : Ready L pc x) (img : Image L p x.mem)
     (room : Fits m (L.base + 4 * L.count)) :
     ∃ y, ExecWithin m code x y 13 ∧ y.mem = x.mem ∧
-      y.regs opcode = (fields p[pc]?).opcode.val ∧ output y = fields p[pc]? := by
+      y.regs opcode = (fields p[pc]?).opcode ∧ output y = fields p[pc]? := by
   obtain ⟨hPC, hBase, hCount⟩ := ready
   obtain ⟨hLen, hRows⟩ := img
   let guard := Cond.lt pointer limit
@@ -140,31 +140,26 @@ theorem exec_from {r m : ℕ} (L : Layout) (p : List (Jobs.Instruction .exact r)
     have hA1 : Fits m (addr + 1) := room.of_le (by dsimp only [addr]; omega)
     have hA2 : Fits m (addr + 1 + 1) := room.of_le (by dsimp only [addr]; omega)
     have hA3 : Fits m (addr + 1 + 1 + 1) := room.of_le (by dsimp only [addr]; omega)
-    have a0 : x.mem addr = f.opcode.val := by
+    have a0 : x.mem addr = f.opcode := by
       simpa only [Fin.val_zero, Nat.add_zero, fieldWords, Matrix.cons_val_zero, f, addr, i]
         using hRows i 0
-    have a1 : x.mem (addr + 1) = f.a := hRows i 1
-    have a2 : x.mem (addr + 1 + 1) = f.b := by
+    have a1 : x.mem (addr + 1) = f.first := hRows i 1
+    have a2 : x.mem (addr + 1 + 1) = f.second := by
       have ha := hRows i 2
-      change x.mem (addr + 2) = f.b at ha
+      change x.mem (addr + 2) = f.second at ha
       simpa only [Nat.add_assoc] using ha
-    have a3 : x.mem (addr + 1 + 1 + 1) = f.c := by
+    have a3 : x.mem (addr + 1 + 1 + 1) = f.third := by
       have ha := hRows i 3
-      change x.mem (addr + 3) = f.c at ha
+      change x.mem (addr + 3) = f.third at ha
       simpa only [Nat.add_assoc] using ha
     have hAddress : (pc + pc) + (pc + pc) + L.base = addr := by dsimp only [addr]; omega
     have hActual : Fits m ((pc + pc) + (pc + pc) + L.base) := hAddress.symm ▸ hAddr
     have read : ∃ y, ExecWithin m readFields x y 11 ∧
-        y.mem = x.mem ∧ y.regs opcode = f.opcode.val ∧ output y = f := by
+        y.mem = x.mem ∧ y.regs opcode = f.opcode ∧ output y = f := by
       apply WP.exists_execWithin
       wram_exec [readFields, hPC, hBase, hOne, h2pc, h4pc, hActual, hAddress,
         hA1, hA2, hA3, a0, a1, a2, a3]
       wram_simp [output]
-      cases f with
-      | mk tag a b c =>
-        congr 1
-        apply Fin.ext
-        exact Nat.mod_eq_of_lt tag.isLt
     obtain ⟨y, hy, hm, hTag, hF⟩ := read
     refine ⟨y, (ExecWithin.branch_pos (hGuard.mpr active) hy).mono (by decide), hm, ?_, ?_⟩
     · exact hLookup.symm ▸ hTag
@@ -177,7 +172,6 @@ theorem exec_from {r m : ℕ} (L : Layout) (p : List (Jobs.Instruction .exact r)
       apply WP.exists_execWithin
       wram_exec [absent, fits_zero m]
       wram_simp [output, fields]
-      rfl
     obtain ⟨y, hy, hm, ht, hf⟩ := read
     exact ⟨y, (ExecWithin.branch_neg (mt hGuard.mp active) hy).mono (by decide), hm,
       hLookup.symm ▸ ht, hf.trans hLookup.symm⟩

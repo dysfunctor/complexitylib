@@ -133,7 +133,6 @@ theorem exists_product_subclass (M : HadamardClass) (hi : M.IsometryInvariant)
   let L : LampClass := {
     toHadamardClass := C
     pi := prod
-    nonempty := ⟨i⟩
     noPorts := hmin.1.noPorts }
   exact ⟨L, hmin.1.le, hmin.1.isometry, hmin.1.ultralimits⟩
 

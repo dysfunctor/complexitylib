@@ -5684,7 +5684,6 @@ public import CslibFrontier.Crypto.Protocols.ORAM.PathORAM.Tree
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.PaddedCount
 public import CslibFrontier.Computability.MCSP.MultiNPHard.Window
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.PseudorandomShrinkage
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorScalarScatter
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.CompilePolyTime
 public import CslibFrontier.Logics.FirstOrder.Raw.Levels
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Basic
@@ -11283,6 +11282,7 @@ public import CslibFrontier.Foundations.Combinatorics.Additive.DyadicTransversal
 public import CslibFrontier.Computability.Circuit.Arithmetic.PowerInputBits
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 public import CslibFrontier.Logics.SecondOrder.Ordered.Grounding
+public import CslibFrontier.Computability.WordRAM.SelectedFieldColumns
 public import CslibFrontier.Foundations.LinearAlgebra.HermiteNormalForm.JordanCanonicalForm
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDiagonalBorder
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CompressorEnergyPath
@@ -16339,6 +16339,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPart
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.Convexity
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut
 public import CslibFrontier.Crypto.Protocols.VOLE.World
+public import CslibFrontier.Computability.WordRAM.UniformRecord
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.SpielmanConstants
 public import CslibFrontier.Computability.Complexity.Classes.EXPSPACE
 public import CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen.Concrete
@@ -17905,7 +17906,6 @@ public import CslibFrontier.Probability.IngletonConeFour.ExtremeRays
 public import CslibFrontier.Computability.Circuit.OutputDistribution
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.CountingClasses
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Padding
-public import CslibFrontier.Foundations.RingTheory.LaurentSeries.JacobianHilbert
 public import CslibFrontier.Foundations.Data.Finset.TopSelection
 public import CslibFrontier.MachineLearning.Kernel.Generalization
 public import CslibFrontier.Computability.Complexity.Classes.P.Complement

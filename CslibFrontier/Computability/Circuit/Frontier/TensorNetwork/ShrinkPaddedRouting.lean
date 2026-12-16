@@ -23,7 +23,7 @@ then gives the routing permutation.
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.Geometry
 
-variable {X T L : Type} {d : ℕ} (G : Geometry X T L d) [AddGroup T]
+variable {X T L : Type*} {d : ℕ} (G : Geometry X T L d) [AddGroup T]
 
 /-- Common incident count before padding. -/
 def physicalDegree (d out : ℕ) (first : Bool) : ℕ :=

@@ -393,9 +393,10 @@ theorem evaluate_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
         Datapath.action result = z.action ∧ result.regs Datapath.fault = z.fault.toNat ∧
         (z.current = if (row .status).val = 0 then s else ⟨0, fun _ => 0⟩) ∧
         (∀ i, z.arithmetic i = if (row .status).val = 0 then
-          (if i.val = f.a then result.regs Datapath.value else s.regs i % 2 ^ w) else 0) ∧
+          (if i.val = f.first then result.regs Datapath.value else s.regs i % 2 ^ w) else 0) ∧
         result.regs Datapath.status = (row .status).val ∧
-        result.regs Datapath.pcWord = (row .value).val ∧ result.regs Datapath.destination = f.a ∧
+        result.regs Datapath.pcWord = (row .value).val ∧
+          result.regs Datapath.destination = f.first ∧
         y.regs previousAddress = prev ∧ y.regs currentAddress = L.current o.val) := by
   intro L P prev atSlot before now row s f z hAbs hR hPrev hSlot hk hw wide sound ho hi hf
   have hCur := hSlot.of_le (show L.current o.val ≤ atSlot + (w + 1) by dsimp [atSlot]; omega)
@@ -474,9 +475,10 @@ theorem evaluate_exec {h low r k w base m : ℕ}
         Datapath.action result = z.action ∧ result.regs Datapath.fault = z.fault.toNat ∧
         (z.current = if (row .status).val = 0 then s else ⟨0, fun _ => 0⟩) ∧
         (∀ i, z.arithmetic i = if (row .status).val = 0 then
-          (if i.val = f.a then result.regs Datapath.value else s.regs i % 2 ^ w) else 0) ∧
+          (if i.val = f.first then result.regs Datapath.value else s.regs i % 2 ^ w) else 0) ∧
         result.regs Datapath.status = (row .status).val ∧
-        result.regs Datapath.pcWord = (row .value).val ∧ result.regs Datapath.destination = f.a ∧
+        result.regs Datapath.pcWord = (row .value).val ∧
+          result.regs Datapath.destination = f.first ∧
         y.regs previousAddress = prev ∧ y.regs currentAddress = L.current o.val) := by
   intro L P prev atSlot before now row s f z hAbs hR hPrev hSlot hk hw wide hFits ho hi hf
   obtain ⟨y, hr, hm, hy, ha, hLive⟩ := evaluate_exec_with (base := base)

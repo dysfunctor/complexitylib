@@ -381,7 +381,7 @@ theorem step_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
       rw [hbm]
       exact hf i
     obtain ⟨y, hy, hym, _, hyb, hyv⟩ := physical_exec (base := base) cmp z c v o
-      fixedAt pre ticks f.a start b out inc hR hPrev hk hK span h13 hClaim outImage incImage
+      fixedAt pre ticks f.first start b out inc hR hPrev hk hK span h13 hClaim outImage incImage
         fixedImage hPrev' hCur' hState hPC hDest hPacket hFault hCurrent hArithmetic
     refine ⟨y, (runA.seq (ExecWithin.branch_neg hGuard hy)).mono (by omega), hym.trans hbm,
       hyb, hyv.trans ⟨fun he _ => he, fun he => he (hbOk.mp hc)⟩⟩

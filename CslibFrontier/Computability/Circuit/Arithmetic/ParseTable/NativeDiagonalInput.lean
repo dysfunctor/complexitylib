@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CharTwoC
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeBoundaryDescription
 public import CslibFrontier.Computability.WordRAM.Trace.AdviceRecords
 import CslibFrontier.Foundations.Logic.Function.FoldlUpdate
-import CslibFrontier.Foundations.Data.List.FoldMax
 
 /-! # The fixed verifier's literal public memory in the signed-column diagonal -/
 
@@ -110,37 +109,12 @@ theorem contiguousAdvice_memory (v start : ℕ) (input : List ℕ)
       dsimp only [address] at hj
       omega)
 
-/-- A scalar bound on every operand of the same fixed source program, including its
-job begin, append and end instructions. -/
-def fixedVerifierOperandBound {r : ℕ} (program : List (Instruction .exact r)) : ℕ :=
-  (program.map fun i => let f := fields (some i); max f.a (max f.b f.c)).foldl max 0
-
-/-- The fixed program's actual instruction fields fit whenever its finite operand
-bound fits. Missing instruction slots have the original zero semantics. -/
-theorem fixedVerifier_fields_fit {r v : ℕ} (program : List (Instruction .exact r))
-    (hfit : Fits v (fixedVerifierOperandBound program)) (pc : ℕ) :
-    let f := fields program[pc]?
-    Fits v f.a ∧ Fits v f.b ∧ Fits v f.c := by
-  intro f
-  by_cases hi : pc < program.length
-  · let g := fields (some program[pc])
-    have hf : f = g := by simp only [f, g, List.getElem?_eq_getElem hi]
-    have he : max g.a (max g.b g.c) ≤ fixedVerifierOperandBound program :=
-      List.mem_le_foldl_max (List.mem_map.mpr ⟨program[pc], List.getElem_mem hi, rfl⟩)
-    rw [hf]
-    simp only [max_le_iff] at he
-    exact ⟨hfit.of_le he.1, hfit.of_le he.2.1, hfit.of_le he.2.2⟩
-  · have hf : f = fields (none : Option (Instruction .exact r)) := by
-      simp only [f, List.getElem?_eq_none (Nat.le_of_not_gt hi)]
-    rw [hf]
-    exact ⟨Nat.two_pow_pos _, Nat.two_pow_pos _, Nat.two_pow_pos _⟩
-
 /-- Every physical description word fits once its genuine fixed data, framed lengths,
 ordinary advice addresses, and the original source operands fit. -/
 theorem Stored.description_fits {r v h a H : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
     (D : Stored r v) (param : ι ≃ Fin h) (target : Index ι (Fin a) H)
     (hSize : Fits v D.serialize.length) (hSmall : 5 ≤ v)
-    (hOperands : Fits v (fixedVerifierOperandBound D.program))
+    (hOperands : Fits v (maxOperand D.program))
     (hAdvice : ∀ x ∈ D.advice, Fits v x.1.val) (hFixed : ∀ x ∈ D.fixed, Fits v x)
     (hIndex : 2 * H < 2 ^ v) (hBasis : a ≤ 2 ^ v) :
     ∀ x ∈ description D param target, Fits v x := by
@@ -150,11 +124,11 @@ theorem Stored.description_fits {r v h a H : ℕ} {ι : Type*} [Fintype ι] [Dec
     intro x hx
     obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hx
     let f := fields D.program[i.val / 4]?
-    obtain ⟨ha, hb, hc⟩ := fixedVerifier_fields_fit D.program hOperands (i.val / 4)
+    obtain ⟨ha, hb, hc⟩ := fields_fit_of_maxOperand hOperands (i.val / 4)
     let j : Fin 4 := ⟨i.val % 4, Nat.mod_lt _ (by decide)⟩
     change Fits v (fieldWord f j)
-    have ho : Fits v f.opcode.val :=
-      f.opcode.isLt.trans_le (Nat.pow_le_pow_right (by decide : 0 < (2 : ℕ)) hSmall)
+    have ho : Fits v f.opcode :=
+      (fields_opcode_lt _).trans_le (Nat.pow_le_pow_right (by decide : 0 < (2 : ℕ)) hSmall)
     have hWord (k : Fin 4) : Fits v (fieldWord f k) := by
       fin_cases k <;> first | exact ho | exact ha | exact hb | exact hc
     exact hWord j

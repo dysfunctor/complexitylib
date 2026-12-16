@@ -117,7 +117,7 @@ theorem CopySources.Image.transport
 /-- The native digit scans read the literal fields of the exact prepared copy. -/
 theorem copyColumns (image : CopySources.Image S v L shape old payload demand bits mem source)
     (j : Fin (extra + 1)) :
-    ∃ read : NativeScalarScatter.ColumnImage L.scatter shape.bits mem seq.val j,
+    ∃ read : SelectedFieldColumns.Image L.scatter shape.bits mem seq.val j,
       ∀ i, (BitString.equivFin _ (read.fields i)).val =
         (digits S v shape (copyEntry S v old payload seq demand bits i) j).val := by
   let entry := copyEntry S v old payload seq demand bits
@@ -183,11 +183,11 @@ theorem copyRows_exec {w k : ℕ} (number : S.PortParameter → Fin k)
     (image : CopySources.Image S v L shape old payload demand bits mem source)
     (hCap : shape.bits ≤ w) (hTwo : Fits w 2)
     (hEnd : Fits w (L.scatter.rows + (extra + 1) + u * (extra + 1)))
-    (hNumbers : L.scatter.numbers + u ≤ L.scatter.rows)
+    (hNumbers : L.scatter.selectors + u ≤ L.scatter.rows)
     (hTable : L.table + slots S v shape ≤ L.scatter.rows)
     (hRows : L.scatter.rows + u * (extra + 1) ≤ L.output)
     (hOutput : Fits w (L.output + u)) (hCounters : Fits w (L.counters + k))
-    (hSelectors : ∀ i : Fin u, mem (L.scatter.numbers + i.val) = (seq.val i).val)
+    (hSelectors : ∀ i : Fin u, mem (L.scatter.selectors + i.val) = (seq.val i).val)
     (hTableRead : ∀ i : Fin (slots S v shape),
       mem (L.table + i.val) = tableWord S v shape number i) :
     ∃ y, ExecWithin w (rowsCode extra) (rowsInitial L u shape.bits mem) y

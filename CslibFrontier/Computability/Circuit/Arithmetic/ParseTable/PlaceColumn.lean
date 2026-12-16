@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PolynomialColumn
 public import CslibFrontier.Foundations.RingTheory.LaurentSeries.PlaceBranch
 public import CslibFrontier.Foundations.RingTheory.LaurentSeries.CurveValuation
-import CslibFrontier.Foundations.RingTheory.LaurentSeries.JacobianHilbert
 import CslibFrontier.Foundations.RingTheory.LaurentSeries.ResidueDegree
 import CslibFrontier.Foundations.RingTheory.MvPolynomial.JacobianFiberDegree
 

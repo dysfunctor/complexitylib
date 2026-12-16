@@ -123,7 +123,7 @@ theorem exists_verifierDiagram_publicCount (d : Desc) :
         (dst : Fin 23) (h : WriterFits r (w + 1) n t),
         threshold ≤ n → 0 < t → Fits (w + 1) n.sqrt → Fits (w + 1) writerOperandBound →
         (∀ pc : ℕ, let f := fields p[pc]?
-          Fits (w + 1) f.a ∧ Fits (w + 1) f.b ∧ Fits (w + 1) f.c) →
+          Fits (w + 1) f.first ∧ Fits (w + 1) f.second ∧ Fits (w + 1) f.third) →
         (∀ i, Fits (w + 1) (s.regs i)) → (∀ e ∈ advice, e.1.val < 2 ^ (w + 1)) →
         ∀ (hn : 4096 ≤ n) (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
           (hp : 16 * (eDesc processor).length + 64 ≤ n) (src R : ℕ) (description : ℕ → ℕ),
@@ -167,7 +167,7 @@ theorem exists_verifierDiagram_publicCount_padded (d : Desc) :
         (dst : Fin 23) (h : WriterFits r (w + 1) n t),
         threshold ≤ n → 0 < t → Fits (w + 1) n.sqrt → Fits (w + 1) writerOperandBound →
         (∀ pc : ℕ, let f := fields p[pc]?
-          Fits (w + 1) f.a ∧ Fits (w + 1) f.b ∧ Fits (w + 1) f.c) →
+          Fits (w + 1) f.first ∧ Fits (w + 1) f.second ∧ Fits (w + 1) f.third) →
         (∀ i, Fits (w + 1) (s.regs i)) → (∀ e ∈ advice, e.1.val < 2 ^ (w + 1)) →
         ∀ (hn : 4096 ≤ n) (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
           (hp : 16 * (eDesc processor).length + 64 ≤ n) (src R : ℕ) (description : ℕ → ℕ),

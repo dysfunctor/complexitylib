@@ -16,17 +16,18 @@ public import CslibFrontier.Probability.MarkovChain.PortObstruction
 Section 7 of [OpenAI2026HamiltonianPermanent] builds the lamp certificate in a fixed nonempty
 class of Hadamard spaces without ports, closed under positive rescaling, closed convex subsets,
 pointed ultralimits and finite `ℓ²` products; Theorem 6.1 supplies such a class. This file
-bundles that class as `Cslib.Probability.LampChart.LampClass`, on top of
-`Cslib.CAT0.ProductClass`, and records its nonempty members as
-`Cslib.Probability.LampChart.Member`.
+records the nonempty members of a class of Hadamard spaces as
+`Cslib.Probability.LampChart.Member`, and bundles the class of Section 7 as
+`Cslib.Probability.LampChart.LampClass`, on top of `Cslib.CAT0.ProductClass`.
 
 Ports are stated through `RotationMap.HasPorts` over the family of nonempty members, which is
 the form in which the lamp placements of Lemma 7.3
 (`Cslib.Probability.MarkovChain.Lamp.exists_lampPlacement`) take the absence of ports. They take
-the class's rescaling and product closure in the form of `LampClass.scale` and `LampClass.prod`:
-a rescaled copy, and the binary `ℓ²` product, of members embed isometrically into members. The
-members carry instances `CompleteCAT0Space` and `Nonempty`, and a `LampClass` has a nonempty
-member as an instance.
+the class's rescaling and product closure in the form of `Member.scale` and `Member.prod`: a
+rescaled copy, and the binary `ℓ²` product, of members embed isometrically into members. The
+members carry instances `CompleteCAT0Space` and `Nonempty`. A class closed under finite `ℓ²`
+products has a member, the empty product, so nonemptiness of the class is an instance rather
+than a field of `LampClass`.
 
 ## Main definitions
 
@@ -35,8 +36,9 @@ member as an instance.
 
 ## Main results
 
-* `Cslib.Probability.LampChart.LampClass.scale`: positive rescalings of members are members.
-* `Cslib.Probability.LampChart.LampClass.prod`: binary `ℓ²` products of members embed
+* `Cslib.Probability.LampChart.Member.scale`: positive rescalings of members embed
+  isometrically into members.
+* `Cslib.Probability.LampChart.Member.prod`: binary `ℓ²` products of members embed
   isometrically into members.
 
 ## References
@@ -66,51 +68,50 @@ instance (M : CAT0.HadamardClass) (i : Member M) : CompleteCAT0Space i.Y := M.ca
 
 instance (M : CAT0.HadamardClass) (i : Member M) : Nonempty i.Y := i.ne
 
-/-- **The class of [OpenAI2026HamiltonianPermanent, Section 7]**: Hadamard spaces closed under
-positive rescaling, closed convex subsets, pointed ultralimits and finite `ℓ²` products, with a
-nonempty member and without ports. -/
-structure LampClass extends CAT0.ProductClass where
-  /-- The class has a nonempty member. -/
-  nonempty : Nonempty (Member toHadamardClass)
-  /-- The nonempty members of the class have no ports. -/
-  noPorts : ¬RotationMap.HasPorts fun i : Member toHadamardClass => i.Y
+/-- A class closed under finite `ℓ²` products has a member: the empty product, a point. -/
+instance (M : CAT0.ProductClass) : Nonempty (Member M.toHadamardClass) :=
+  ⟨⟨PiLp 2 fun _ : Empty => Unit, M.pi Empty _ Empty.elim, ⟨WithLp.toLp 2 Empty.elim⟩⟩⟩
 
-attribute [instance] LampClass.nonempty
+namespace Member
 
-namespace LampClass
-
-variable (M : LampClass)
-
-/-- The members of the class can be rescaled. -/
-theorem scale (i : Member M.toHadamardClass) (c : ℝ) (hc : 0 < c) :
-    ∃ j : Member M.toHadamardClass, ∃ e : i.Y → j.Y, ∀ a b, dist (e a) (e b) = c * dist a b := by
+/-- A positive rescaling of a member embeds isometrically into a member. -/
+theorem scale {M : CAT0.HadamardClass} (i : Member M) (c : ℝ) (hc : 0 < c) :
+    ∃ j : Member M, ∃ e : i.Y → j.Y, ∀ a b, dist (e a) (e b) = c * dist a b := by
   have : Fact (0 < c) := ⟨hc⟩
   exact ⟨⟨CAT0.Rescaled c i.Y, M.rescale i.Y c i.mem, ⟨CAT0.Rescaled.of i.ne.some⟩⟩,
     CAT0.Rescaled.of, fun a b => CAT0.Rescaled.dist_of a b⟩
 
-/-- The two factors of a binary product. -/
-private def binY (i j : Member M.toHadamardClass) : Bool → Type := fun b => Bool.rec j.Y i.Y b
+/-- The two factors of a binary product. `Bool.rec` takes the `false` branch first, so `j` is
+the factor at `false` and `i` the factor at `true`, as in `Fintype.sum_bool`. -/
+private def binY {M : CAT0.HadamardClass} (i j : Member M) : Bool → Type :=
+  fun b => Bool.rec j.Y i.Y b
 
-private instance binInst (i j : Member M.toHadamardClass) (b : Bool) :
-    MetricSpace (binY M i j b) :=
-  Bool.rec (motive := fun b => MetricSpace (binY M i j b)) j.inst i.inst b
+private instance binInst {M : CAT0.HadamardClass} (i j : Member M) (b : Bool) :
+    MetricSpace (binY i j b) :=
+  Bool.rec (motive := fun b => MetricSpace (binY i j b)) j.inst i.inst b
 
-private theorem binY_mem (i j : Member M.toHadamardClass) (b : Bool) : M.Mem (binY M i j b) := by
-  cases b
-  · exact j.mem
-  · exact i.mem
+private theorem binY_mem {M : CAT0.HadamardClass} (i j : Member M) (b : Bool) :
+    M.Mem (binY i j b) :=
+  Bool.rec (motive := fun b => M.Mem (binY i j b)) j.mem i.mem b
 
-/-- The binary `ℓ²` product of two members is (a copy of) a member. -/
-theorem prod (i j : Member M.toHadamardClass) :
+/-- The binary `ℓ²` product of two members embeds isometrically into a member. -/
+theorem prod {M : CAT0.ProductClass} (i j : Member M.toHadamardClass) :
     ∃ k : Member M.toHadamardClass, ∃ e : i.Y × j.Y → k.Y,
       ∀ p q, dist (e p) (e q) ^ 2 = dist p.1 q.1 ^ 2 + dist p.2 q.2 ^ 2 := by
-  let e : i.Y × j.Y → PiLp 2 (binY M i j) := fun p =>
-    WithLp.toLp 2 fun b => Bool.rec (motive := fun b => binY M i j b) p.2 p.1 b
-  refine ⟨⟨PiLp 2 (binY M i j), M.pi Bool (binY M i j) (binY_mem M i j),
+  let e : i.Y × j.Y → PiLp 2 (binY i j) := fun p =>
+    WithLp.toLp 2 fun b => Bool.rec (motive := fun b => binY i j b) p.2 p.1 b
+  refine ⟨⟨PiLp 2 (binY i j), M.pi Bool (binY i j) (binY_mem i j),
     ⟨e (i.ne.some, j.ne.some)⟩⟩, e, fun p q => ?_⟩
   rw [PiLp.dist_sq_eq_sum, Fintype.sum_bool]
   rfl
 
-end LampClass
+end Member
+
+/-- **The class of [OpenAI2026HamiltonianPermanent, Section 7]**: Hadamard spaces closed under
+positive rescaling, closed convex subsets, pointed ultralimits and finite `ℓ²` products, without
+ports. The class is nonempty by the instance for product classes. -/
+structure LampClass extends CAT0.ProductClass where
+  /-- The nonempty members of the class have no ports. -/
+  noPorts : ¬RotationMap.HasPorts fun i : Member toHadamardClass => i.Y
 
 end Cslib.Probability.LampChart

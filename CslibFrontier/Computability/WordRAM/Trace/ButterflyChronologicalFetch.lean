@@ -46,9 +46,10 @@ abbrev second : Fin 7 := 5
 /-- The third operand of the selected instruction. -/
 abbrev third : Fin 7 := 6
 
-private def emit (f : Fields) : Code .exact 7 :=
-  .seq (.op (.const opcode f.opcode.val)) <|
-    .seq (.op (.const first f.a)) (.seq (.op (.const second f.b)) (.op (.const third f.c)))
+private def emit (f : Uniform.Record) : Code .exact 7 :=
+  .seq (.op (.const opcode f.opcode)) <|
+    .seq (.op (.const first f.first))
+      (.seq (.op (.const second f.second)) (.op (.const third f.third)))
 
 /-- The program is fixed in the private code. The fetch uses a scratch copy of the PC. -/
 def code {r : ℕ} : List (Jobs.Instruction .exact r) → Code .exact 7
@@ -65,25 +66,20 @@ def code {r : ℕ} : List (Jobs.Instruction .exact r) → Code .exact 7
   x.regs 0 = pc ∧ x.regs 1 = 0 ∧ x.regs 2 = 1
 
 /-- The fetched numeric words, with opcode in the five-bit selector. -/
-@[expose] def output (x : Data 7) : Fields :=
-  ⟨Fin.ofNat 32 (x.regs opcode), x.regs first, x.regs second, x.regs third⟩
+@[expose] def output (x : Data 7) : Uniform.Record :=
+  ⟨x.regs opcode, x.regs first, x.regs second, x.regs third⟩
 
 /-- The instruction fields fit the private word width. -/
-def FitsFields (w : ℕ) (f : Fields) : Prop :=
-  Fits w f.opcode.val ∧ Fits w f.a ∧ Fits w f.b ∧ Fits w f.c
+def FitsFields (w : ℕ) (f : Uniform.Record) : Prop :=
+  Fits w f.opcode ∧ Fits w f.first ∧ Fits w f.second ∧ Fits w f.third
 
-private theorem emit_exec {m : ℕ} (f : Fields) (x : Data 7) (fits : FitsFields m f) :
+private theorem emit_exec {m : ℕ} (f : Uniform.Record) (x : Data 7) (fits : FitsFields m f) :
     ∃ y, ExecWithin m (emit f) x y 4 ∧ y.mem = x.mem ∧
-      y.regs opcode = f.opcode.val ∧ output y = f := by
+      y.regs opcode = f.opcode ∧ output y = f := by
   obtain ⟨ho, ha, hb, hc⟩ := fits
   apply WP.exists_execWithin
   wram_exec [emit, ho, ha, hb, hc]
   wram_simp [output]
-  cases f with
-  | mk t a b c =>
-    congr 1
-    apply Fin.ext
-    exact Nat.mod_eq_of_lt t.isLt
 
 /-- Exact dispatch through the fixed program with a clock independent of the PC.
 There is no initialized instruction memory to supply. -/
@@ -91,7 +87,7 @@ theorem exec_from {r m : ℕ} (p : List (Jobs.Instruction .exact r)) (pc : ℕ)
     (x : Data 7) (H : Ready pc x) (hPC : Fits m pc)
     (hFits : ∀ i ∈ p, FitsFields m (fields (some i))) :
     ∃ y, ExecWithin m (code p) x y (3 * p.length + 4) ∧ y.mem = x.mem ∧
-      y.regs opcode = (fields p[pc]?).opcode.val ∧ output y = fields p[pc]? := by
+      y.regs opcode = (fields p[pc]?).opcode ∧ output y = fields p[pc]? := by
   induction p generalizing pc x with
   | nil =>
     have hz := fits_zero m
@@ -152,7 +148,7 @@ structure Backend where
   ∀ (pc : ℕ) (x : Data 7), x.mem = mem → x.regs 0 = pc →
     x.regs 1 = b.argA → x.regs 2 = b.argB → Fits m pc →
     ∃ y, ExecWithin m b.program x y b.ticks ∧ y.mem = mem ∧
-      y.regs opcode = (fields p[pc]?).opcode.val ∧ output y = fields p[pc]?
+      y.regs opcode = (fields p[pc]?).opcode ∧ output y = fields p[pc]?
 
 /-- Dispatch from instruction literals embedded in the existing native code. -/
 @[expose] def Backend.embedded {r : ℕ} (p : List (Jobs.Instruction .exact r)) : Backend :=
@@ -193,7 +189,7 @@ def initial (atPc k : ℕ) (mem : ℕ → ℕ) : Data 15 :=
   BucketLaunch.pair (PackedFieldScan.initial atPc k mem) (Fetch.initial 0 mem)
 
 /-- Read back the result of the native instruction lookup. -/
-@[expose] def output (x : Data 15) : Fields := Fetch.output (x.comap (Fin.natAdd 8))
+@[expose] def output (x : Data 15) : Uniform.Record := Fetch.output (x.comap (Fin.natAdd 8))
 
 /-- Decoded numeric opcode at the output of the physical lookup. -/
 abbrev opcode : Fin 15 := Fin.natAdd 8 Fetch.opcode
@@ -204,7 +200,7 @@ theorem exec_readback_with {r m k : ℕ} (b : Backend) (p : List (Jobs.Instructi
     let pc := (BitString.equivFin k (PackedFieldScan.bits mem atPc k)).val
     ∃ y, ExecWithin m (codeWith b.program) (initialWith b atPc k mem) y (11 * k + (b.ticks + 3)) ∧
       y.mem = mem ∧ output y = fields p[pc]? ∧
-        y.regs opcode = (fields p[pc]?).opcode.val := by
+        y.regs opcode = (fields p[pc]?).opcode := by
   intro pc
   let x := initialWith b atPc k mem
   have hread : x.comap readBank = PackedFieldScan.initial atPc k mem := by
@@ -265,7 +261,7 @@ theorem exec_readback {r m k : ℕ} (p : List (Jobs.Instruction .exact r)) (atPc
     let pc := (BitString.equivFin k (PackedFieldScan.bits mem atPc k)).val
     ∃ y, ExecWithin m (code p) (initial atPc k mem) y (11 * k + 3 * p.length + 7) ∧
       y.mem = mem ∧ output y = fields p[pc]? ∧
-        y.regs opcode = (fields p[pc]?).opcode.val := by
+        y.regs opcode = (fields p[pc]?).opcode := by
   obtain ⟨y, hr, hm, ht, hf⟩ := exec_readback_with (Backend.embedded p) p atPc mem wide room
     (Backend.embedded_sound p mem hFits)
   refine ⟨y, hr.mono ?_, hm, ht, hf⟩

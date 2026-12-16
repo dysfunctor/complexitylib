@@ -69,9 +69,9 @@ private theorem capped_shift (w a b : ℕ) :
 /-- The numeric check agrees with all ten exact native binary operations, including
 underflow, zero divisors and shifts whose exponent is itself a full word. -/
 theorem checked_binary (w : ℕ) (op : BinOp) (imm a b : ℕ) :
-    checked w (result w (binaryTag op).val imm a b) =
+    checked w (result w (Uniform.binaryTag op) imm a b) =
       (op.evalExact a b).bind (checked w) := by
-  cases op <;> simp [result, binaryTag, capped_shift]
+  cases op <;> simp [result, Uniform.binaryTag, capped_shift]
   all_goals split <;> simp_all [checked, Fits]
 
 /-- Read a little-endian register block, capping the tape index by the register count. -/
@@ -177,14 +177,14 @@ theorem runTape_poly :
 
 
 /-- The unique asserted opcode wire is recovered by scanning from the first bit. -/
-theorem oneHotIndex (k : Fin 32) :
-    (List.ofFn (fun i : Fin 32 => decide (k = i))).idxOf true = k.val := by
-  let tags := List.ofFn (fun i : Fin 32 => decide (k = i))
-  have hm : true ∈ tags := List.mem_ofFn.mpr ⟨k, by simp⟩
+theorem oneHotIndex {n : ℕ} (h : n < 32) :
+    (List.ofFn (fun i : Fin 32 => decide (n = i))).idxOf true = n := by
+  let tags := List.ofFn (fun i : Fin 32 => decide (n = i))
+  have hm : true ∈ tags := List.mem_ofFn.mpr ⟨⟨n, h⟩, by simp⟩
   have hi := List.idxOf_lt_length_iff.mpr hm
   have hg := List.getElem_idxOf hi
   simp only [tags, List.getElem_ofFn, decide_eq_true_eq] at hg
-  exact (congrArg Fin.val hg).symm
+  exact hg.symm
 
 /-- Reading the packed register file agrees with its word-valued interpretation. -/
 theorem readReg_eq {r w : ℕ} (x : BitString (r * w)) (i : Fin r) :
@@ -195,12 +195,13 @@ theorem readReg_eq {r w : ℕ} (x : BitString (r * w)) (i : Fin r) :
   rfl
 
 /-- Reading a decoded row recovers its fields and leaves the suffix untouched. -/
-theorem withDecoded_append {w : ℕ} {f : Fields}
-    (ha : Fits w f.a) (hb : Fits w f.b) (hc : Fits w f.c)
+theorem withDecoded_append {w : ℕ} {f : Uniform.Record} (ho : f.opcode < 32)
+    (ha : Fits w f.first) (hb : Fits w f.second) (hc : Fits w f.third)
     (tail : List Bool) (k : ℕ → ℕ → ℕ → ℕ → List Bool → List Bool) :
-    withDecoded w (List.ofFn (decoded w f) ++ tail) k = k f.opcode.val f.a f.b f.c tail := by
+    withDecoded w (List.ofFn (decoded w f) ++ tail) k =
+      k f.opcode f.first f.second f.third tail := by
   simp (disch := simp) only [withDecoded, decoded_eq, List.ofFn_fin_append, List.append_assoc,
-    List.take_left', List.drop_left', oneHotIndex, ofBits_ofFn, word, Equiv.apply_symm_apply,
+    List.take_left', List.drop_left', oneHotIndex ho, ofBits_ofFn, word, Equiv.apply_symm_apply,
     Fin.val_ofNat, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb, Nat.mod_eq_of_lt hc]
 
 private def written {r w : ℕ} (d v : ℕ) (x : BitString (r * w)) : BitString (r * w + 1) :=
@@ -300,24 +301,27 @@ theorem Family.size_batch (family : Family) {r : ℕ} (w ticks : ℕ)
   simpa [length_encProd, encUnary_apply] using family.size_le r w
 
 private theorem Family.eval_fields (family : Family) {r w : ℕ} (x : BitString (r * w))
-    (f : Fields) (hd : Fits w f.a) (hi : Fits w f.b) (hj : Fits w f.c) :
+    (f : Uniform.Record) (ho : f.opcode < 32) (hd : Fits w f.first) (hi : Fits w f.second)
+    (hj : Fits w f.third) :
     (family.circuitry r w).eval interpretation (Fin.append (decoded w f) x) =
-      written f.a (result w f.opcode.val f.b (readReg r w f.b (List.ofFn x))
-        (readReg r w f.c (List.ofFn x))) x := by
+      written f.first (result w f.opcode f.second (readReg r w f.second (List.ofFn x))
+        (readReg r w f.third (List.ofFn x))) x := by
   apply List.ofFn_inj.mp
-  rw [family.correct, runTape, List.ofFn_fin_append, withDecoded_append hd hi hj, writeTape_bits]
+  rw [family.correct, runTape, List.ofFn_fin_append, withDecoded_append ho hd hi hj,
+    writeTape_bits]
 
 /-- The low output words and overflow wire of a decoded arithmetic row, even when the
 destination lies outside the register file or the computed value does not fit. -/
 theorem Family.writeback (family : Family) {r w : ℕ} (x : BitString (r * w))
-    (f : Fields) (hd : Fits w f.a) (hi : Fits w f.b) (hj : Fits w f.c) :
-    let v := result w f.opcode.val f.b (readReg r w f.b (List.ofFn x))
-      (readReg r w f.c (List.ofFn x))
+    (f : Uniform.Record) (ho : f.opcode < 32) (hd : Fits w f.first) (hi : Fits w f.second)
+    (hj : Fits w f.third) :
+    let v := result w f.opcode f.second (readReg r w f.second (List.ofFn x))
+      (readReg r w f.third (List.ofFn x))
     let out := (family.circuitry r w).eval interpretation (Fin.append (decoded w f) x)
     out (Fin.last (r * w)) = decide (2 ^ w ≤ v) ∧
-      ∀ i, regWords (Fin.init out) i = if i.val = f.a then v % 2 ^ w else regWords x i := by
+      ∀ i, regWords (Fin.init out) i = if i.val = f.first then v % 2 ^ w else regWords x i := by
   dsimp only
-  rw [family.eval_fields x f hd hi hj]
+  rw [family.eval_fields x f ho hd hi hj]
   exact ⟨Fin.append_right _ _ (0 : Fin 1), written_reg _ _ x⟩
 
 private theorem step_binary {r w : ℕ} (p : Program .exact r) (pc : ℕ) (x : BitString (r * w))
@@ -350,29 +354,30 @@ theorem Family.step_row (family : Family) {r w : ℕ} (p : Program .exact r) (pc
     (x : BitString (r * w)) (mem : ℕ → ℕ) (o : Op .exact r) (ho : Writes o)
     (hp : p[pc]? = some (.op o)) :
     let f := fields (some (.native (.op o)))
-    Fits w f.a → Fits w f.b → Fits w f.c →
+    Fits w f.first → Fits w f.second → Fits w f.third →
     step w p ⟨pc,regWords x,mem⟩ = writeOutcome
       ((family.circuitry r w).eval interpretation (Fin.append (decoded w f) x)) pc mem := by
   intro f hd hi hj
-  rw [family.eval_fields x f hd hi hj]
+  rw [family.eval_fields x f (fields_opcode_lt _) hd hi hj]
   cases ho with
   | binary op dst a b =>
-    have h : f = ⟨binaryTag op,dst.val,a.val,b.val⟩ := by simp [f, fields, Op.exactBin]
+    have h : f = ⟨Uniform.binaryTag op,dst.val,a.val,b.val⟩ := by
+      simp [f, fields, Uniform.record, Op.exactBin]
     rw [h]
     simp only [readReg_eq, written_outcome, checked_binary]
     exact step_binary p pc x mem op dst a b hp
   | literal dst v =>
-    have h : f = ⟨1,dst.val,v,0⟩ := by simp [f,fields]
+    have h : f = ⟨1,dst.val,v,0⟩ := by simp [f,fields,Uniform.record]
     rw [h] at hi ⊢
     simp only [written_outcome]
     simp [step, hp, result, checked, hi, after, Data.put, Data.set]
   | copy dst a =>
-    have h : f = ⟨2,dst.val,a.val,0⟩ := by simp [f,fields]
+    have h : f = ⟨2,dst.val,a.val,0⟩ := by simp [f,fields,Uniform.record]
     rw [h]
     have hv : Fits w (regWords x a) := (BitString.equivFin w (BitString.block x a)).isLt
     simp [written_outcome, step, hp, result, readReg_eq, checked, hv, after, Data.set]
   | width dst =>
-    have h : f = ⟨3,dst.val,0,0⟩ := by simp [f,fields,Op.exactWidth]
+    have h : f = ⟨3,dst.val,0,0⟩ := by simp [f,fields,Uniform.record,Op.exactWidth]
     rw [h]
     have hv : Fits w w := Nat.lt_two_pow_self
     simp [written_outcome, step, hp, result, checked, hv, after, Op.exactWidth, Op.eval,
@@ -388,7 +393,7 @@ theorem Family.step_batch (family : Family) {r w : ℕ} (ticks : ℕ)
     let pc := (BitString.equivFin _ (BitString.block pcs j)).val
     let instr := Jobs.Instruction.native (.op o)
     let f := fields (some instr)
-    Fits w f.a → Fits w f.b → Fits w f.c → p[pc]? = some instr →
+    Fits w f.first → Fits w f.second → Fits w f.third → p[pc]? = some instr →
     let c := batchRegisterRows ticks p (family.circuitry r w)
     let out := BitString.block (c.eval interpretation (Fin.append pcs xs)) j
     step w (Jobs.erase p) ⟨pc,regWords (BitString.block xs j),mem⟩ = writeOutcome out pc mem := by

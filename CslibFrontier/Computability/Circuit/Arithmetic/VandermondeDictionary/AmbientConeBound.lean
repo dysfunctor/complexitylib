@@ -68,13 +68,13 @@ private theorem isPrice_padded_of_product_subclass {K : Type} [Field K] (L : Lam
   intro A
   let p : A → WithLp 2 (Y × SpareHilbert) := Subtype.val
   obtain ⟨n, c, hc, f, hf⟩ := exists_finite_padded_hilbert_coordinates p hab
-  obtain ⟨R, emb, hdist⟩ := L.scale Z c hc
+  obtain ⟨R, emb, hdist⟩ := Z.scale c hc
   let V := PiLp 2 (fun _ : Fin n => R.Y)
   let w (i : A) : V := WithLp.toLp 2 fun k => emb (f i k)
   let H : Member L.toHadamardClass :=
     ⟨V, L.pi (Fin n) (fun _ => R.Y) (fun _ => R.mem), ⟨WithLp.toLp 2 fun _ => R.ne.some⟩⟩
   let B : Member L.toHadamardClass := ⟨Y, hY, ⟨C.tip⟩⟩
-  obtain ⟨W, g, hg⟩ := L.prod B H
+  obtain ⟨W, g, hg⟩ := B.prod H
   let t (i : A) : W.Y := g ((p i).fst, w i)
   have ht (i j : A) : dist (t i) (t j) = dist (p i) (p j) := by
     apply (pow_left_inj₀ dist_nonneg dist_nonneg (by decide : 2 ≠ 0)).mp

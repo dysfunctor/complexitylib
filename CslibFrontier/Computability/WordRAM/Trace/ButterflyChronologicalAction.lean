@@ -105,13 +105,13 @@ def code : Code .exact 23 :=
   .branch (.eq tag readTag) checkBit (.branch (.eq claim zero) checkBit (nullary 0))
 
 /-- The dispatch arguments, code constants, and clean scratch. -/
-@[expose] def initial (f : Fields) (left right : ℕ) (bit : Bool) (value : ℕ)
+@[expose] def initial (f : Uniform.Record) (left right : ℕ) (bit : Bool) (value : ℕ)
     (mem : ℕ → ℕ) : Data 23 :=
-  ⟨![f.opcode.val, f.a, f.c, left, right, bit.toNat, value, 0, 0, 0, 0,
+  ⟨![f.opcode, f.first, f.third, left, right, bit.toNat, value, 0, 0, 0, 0,
     0, 1, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23], mem⟩
 
 /-- The inputs and code constants are live, while the four output words may be dirty. -/
-@[expose] def Ready (f : Fields) (left right : ℕ) (bit : Bool) (value : ℕ)
+@[expose] def Ready (f : Uniform.Record) (left right : ℕ) (bit : Bool) (value : ℕ)
     (x : Data 23) : Prop :=
   ∀ j : Fin 23, j.val < 7 ∨ 11 ≤ j.val → x.regs j = (initial f left right bit value x.mem).regs j
 
@@ -121,7 +121,7 @@ def code : Code .exact 23 :=
 
 /-- The native dispatcher agrees with the public packet, including malformed slots,
 both branch directions, memory actions and job commands. It uses no memory. -/
-theorem exec_from {m : ℕ} (f : Fields) (left right : ℕ) (bit : Bool) (value : ℕ)
+theorem exec_from {m : ℕ} (f : Uniform.Record) (left right : ℕ) (bit : Bool) (value : ℕ)
     (x : Data 23) (H : Ready f left right bit value x) (wide : Fits m 12) :
     ∃ y, ExecWithin m code x y 35 ∧ y.mem = x.mem ∧
       output y = PublicControl.packet f left right bit value := by
@@ -137,13 +137,13 @@ theorem exec_from {m : ℕ} (f : Fields) (left right : ℕ) (bit : Bool) (value 
     simp_all [PublicControl.packet, PublicControl.dispatch, Bool.toNat_eq_zero]
 
 /-- Prefix truncation of all fetched operands to their physical instruction bus width. -/
-@[expose] def boundedFields (w : ℕ) (f : Fields) : Fields :=
-  ⟨f.opcode, f.a % 2 ^ w, f.b % 2 ^ w, f.c % 2 ^ w⟩
+@[expose] def boundedFields (w : ℕ) (f : Uniform.Record) : Uniform.Record :=
+  ⟨f.opcode, f.first % 2 ^ w, f.second % 2 ^ w, f.third % 2 ^ w⟩
 
 /-- Each physical operand fits its bus, including at zero width. -/
-theorem boundedFields_fits (w : ℕ) (f : Fields) :
+theorem boundedFields_fits (w : ℕ) (f : Uniform.Record) :
     let g := boundedFields w f
-    Fits w g.a ∧ Fits w g.b ∧ Fits w g.c := by
+    Fits w g.first ∧ Fits w g.second ∧ Fits w g.third := by
   have pos := Nat.two_pow_pos w
   exact ⟨Nat.mod_lt _ pos, Nat.mod_lt _ pos, Nat.mod_lt _ pos⟩
 
@@ -154,7 +154,8 @@ theorem stateBus_value {r : ℕ} (w : ℕ) (s : Registers r) :
   simp only [regWords, block_stateBus, word, Equiv.apply_symm_apply, Fin.val_ofNat]
 
 /-- The instruction decoder already truncates each fetched operand. -/
-theorem decoded_bounded (w : ℕ) (f : Fields) : decoded w f = decoded w (boundedFields w f) := by
+theorem decoded_bounded (w : ℕ) (f : Uniform.Record) :
+    decoded w f = decoded w (boundedFields w f) := by
   simp only [decoded_eq, boundedFields, word, Fin.ofNat, Nat.mod_mod]
 
 /-- The public packet decoder selects words from the same truncated predecessor bank
@@ -165,13 +166,14 @@ theorem signal_action (control : Family) (alu : ExactArithmetic.Family)
     let f := boundedFields w (fields p[s.pc]?)
     let predecessor : Registers r := ⟨s.pc, fun i => s.regs i % 2 ^ w⟩
     (RowAdjacency.signals control alu w p s x).action =
-      packet f (register predecessor f.a) (register predecessor f.b) x.1 x.2.val := by
+      packet f (register predecessor f.first) (register predecessor f.second) x.1 x.2.val := by
   intro f predecessor
   obtain ⟨hfitA, hfitB, hfitC⟩ := boundedFields_fits w (fields p[s.pc]?)
   have words : regWords (stateBus w s) = predecessor.regs := stateBus_value w s
   have hd : decoded w (fields p[s.pc]?) = decoded w f := decoded_bounded w _
   simp only [RowAdjacency.signals, RowAdjacency.tap, eval_joint, Fin.append_left]
-  rw [hd, control.correct, PublicControl.run_fields s.pc (stateBus w s) f x.1 x.2 hfitA hfitB hfitC]
+  rw [hd, control.correct, PublicControl.run_fields s.pc (stateBus w s) f
+    (fields_opcode_lt _) x.1 x.2 hfitA hfitB hfitC]
   rw [words]
 
 /-- At a running predecessor, the action calculation uses the actual decoded
@@ -183,15 +185,16 @@ theorem exec_tick {m r k w : ℕ} (control : Family) (alu : ExactArithmetic.Fami
     let s : Registers r := ⟨(y .value).val, fun i => (y (.reg i)).val % 2 ^ w⟩
     let f := boundedFields w (fields p[s.pc]?)
     let x := Clock.slotPart now
-    ∃ z, ExecWithin m code (initial f (register s f.a) (register s f.b) x.1 x.2.val mem) z 35 ∧
+    ∃ z, ExecWithin m code (initial f (register s f.first)
+      (register s f.second) x.1 x.2.val mem) z 35 ∧
       z.mem = mem ∧
       output z = (RowAdjacency.clockSignals control alu w p (RowAdjacency.readRow y) x).action := by
   intro y s f x
   let full : Registers r := ⟨(y .value).val, fun i => (y (.reg i)).val⟩
   have hs : RowAdjacency.readRow y = some (.next full) := by
     simp only [RowAdjacency.readRow, y, hRun, full]
-  obtain ⟨z, hz, hm, ho⟩ := exec_from f (register s f.a) (register s f.b) x.1 x.2.val
-    (initial f (register s f.a) (register s f.b) x.1 x.2.val mem) (fun _ _ => rfl) wide
+  obtain ⟨z, hz, hm, ho⟩ := exec_from f (register s f.first) (register s f.second) x.1 x.2.val
+    (initial f (register s f.first) (register s f.second) x.1 x.2.val mem) (fun _ _ => rfl) wide
   refine ⟨z, hz, hm, ?_⟩
   rw [hs, RowAdjacency.clockSignals]
   exact ho.trans (signal_action control alu w p full x).symm
@@ -231,8 +234,8 @@ def code : Code .exact 26 :=
   .branch (.eq status (route zero)) (Action.code.rename route) terminal
 
 /-- Live predecessor status and return value beside the decoded action inputs. -/
-@[expose] def initial (state result : ℕ) (f : Fields) (left right : ℕ) (bit : Bool) (value : ℕ)
-    (mem : ℕ → ℕ) : Data 26 :=
+@[expose] def initial (state result : ℕ) (f : Uniform.Record) (left right : ℕ) (bit : Bool)
+    (value : ℕ) (mem : ℕ → ℕ) : Data 26 :=
   BucketLaunch.pair (Action.initial f left right bit value mem)
     (⟨![state, result, 2], mem⟩ : Data 3)
 
@@ -240,10 +243,10 @@ def code : Code .exact 26 :=
 def output (x : Data 26) : Packet := Action.output (x.comap (Fin.castAdd 3))
 
 /-- Dispatch output preserves the predecessor header and decoded destination registers. -/
-theorem retained_inputs {m T state result left right value : ℕ} {f : Fields} {bit : Bool}
+theorem retained_inputs {m T state result left right value : ℕ} {f : Uniform.Record} {bit : Bool}
     {mem : ℕ → ℕ} {y : Data 26}
     (hy : ExecWithin m code (initial state result f left right bit value mem) y T) :
-    y.regs status = state ∧ y.regs returned = result ∧ y.regs destination = f.a :=
+    y.regs status = state ∧ y.regs returned = result ∧ y.regs destination = f.first :=
   ⟨(hy.regs_eq (by decide)).trans rfl, (hy.regs_eq (by decide)).trans rfl,
     (hy.regs_eq (by decide)).trans rfl⟩
 
@@ -252,8 +255,8 @@ private def padding (state result : ℕ) (bit : Bool) (value : ℕ) : Packet :=
     if state = 1 then ⟨4, result, 0, 0⟩ else if state = 2 then ⟨2, 0, 0, 0⟩ else ⟨0, 0, 0, 0⟩
   else ⟨0, 0, 0, 0⟩
 
-private theorem terminal_exec {m state result left right value : ℕ} {f : Fields} {bit : Bool}
-    (mem : ℕ → ℕ) (wide : Fits m 12) :
+private theorem terminal_exec {m state result left right value : ℕ} {f : Uniform.Record}
+    {bit : Bool} (mem : ℕ → ℕ) (wide : Fits m 12) :
     ∃ y, ExecWithin m terminal (initial state result f left right bit value mem) y 15 ∧
       y.mem = mem ∧ output y = padding state result bit value := by
   let x := initial state result f left right bit value mem
@@ -309,20 +312,20 @@ theorem exec_tick {m r k w : ℕ} (control : Family) (alu : ExactArithmetic.Fami
     let slot := Clock.slotPart now
     ∃ y, ExecWithin m code
         (initial (row .status).val (row .value).val f
-          (register s f.a) (register s f.b) slot.1 slot.2.val mem) y 36 ∧
+          (register s f.first) (register s f.second) slot.1 slot.2.val mem) y 36 ∧
       y.mem = mem ∧
       output y =
         (RowAdjacency.clockSignals control alu w p (RowAdjacency.readRow row) slot).action := by
   intro row s f slot
   let x := initial (row .status).val (row .value).val f
-    (register s f.a) (register s f.b) slot.1 slot.2.val mem
+    (register s f.first) (register s f.second) slot.1 slot.2.val mem
   have hStatus : x.regs status = (row .status).val := rfl
   have hZero : x.regs (route zero) = 0 := rfl
   by_cases h : (row .status).val = 0
   · obtain ⟨a, ha, ham, hav⟩ := Action.exec_tick control alu p before now h mem wide
     have hi : route.Injective := Fin.castAdd_injective _ _
     have hView : x.comap route =
-        Action.initial f (register s f.a) (register s f.b) slot.1 slot.2.val mem := by
+        Action.initial f (register s f.first) (register s f.second) slot.1 slot.2.val mem := by
       apply Data.ext
       · funext j
         simp only [x, initial, BucketLaunch.pair, Data.comap_regs, Fin.addCases_left]
@@ -335,7 +338,8 @@ theorem exec_tick {m r k w : ℕ} (control : Family) (alu : ExactArithmetic.Fami
     change Action.output (y.comap route) = _
     rw [Data.comap_extend hi a x, hav]
   · obtain ⟨y, hy, hm, hv⟩ := terminal_exec (state := (row .status).val)
-      (result := (row .value).val) (f := f) (left := register s f.a) (right := register s f.b)
+      (result := (row .value).val) (f := f) (left := register s f.first)
+      (right := register s f.second)
       (bit := slot.1) (value := slot.2.val) mem wide
     have hold : ¬ (Cond.eq status (route zero)).Holds x := by
       simpa only [Cond.Holds, hStatus, hZero] using h

@@ -111,7 +111,7 @@ predicates gives the true native terminal path sum over the public binary choice
 theorem sum_valid {R : Type*} [AddCommMonoid R] (emit : EventOutput.Family) (addr : AddressFamily)
     (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
     (alu : ExactArithmetic.Family) (w : ℕ) (p : List (Instruction .exact r))
-    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.a ∧ Fits w f.b ∧ Fits w f.c)
+    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.first ∧ Fits w f.second ∧ Fits w f.third)
     (t : ℕ) (s : Registers r) (hs : ∀ i, Fits w (s.regs i))
     (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (ha : ∀ e ∈ advice, e.1.val < 2 ^ w)
     (g : Result r → R) :

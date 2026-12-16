@@ -103,8 +103,8 @@ theorem fieldsAt_extend (first : Bool) (m : G.Motif) (p : Party)
       O.fieldsAt w (srcField y) (dstField y) m p := by
   let bi := O.motifOrder.symm m
   have hm : (O.motif bi.1 bi.2).val = m := O.motifOrder.apply_symm_apply m
-  refine eq_of_heq (exterior_heq_at O first _ _ _ _ bi.1 bi.2 p (by rw [hm])
-    (fun _ _ => rfl) ?_ ?_) <;> rintro ⟨⟨z, i⟩, lane⟩ h <;>
+  refine eq_of_heq (O.exterior_heq_at first _ _ _ _ bi.1 bi.2 p (by rw [hm]) ?_ ?_) <;>
+    rintro ⟨⟨z, i⟩, lane⟩ h <;>
     change G.relocate first (z, lane) = _ at h <;> simp [srcField, dstField, extendArgs, h] <;> rfl
 
 end Cslib.Circuits.Frontier.ShrinkPacking.Geometry

@@ -46,7 +46,7 @@ structure Stored (r w : ℕ) where
   fixed : List ℕ
 
 /-- One of the four native instruction fields in memory order. -/
-def fieldWord (f : Fields) (j : Fin 4) : ℕ := ![f.opcode.val, f.a, f.b, f.c] j
+def fieldWord (f : Uniform.Record) (j : Fin 4) : ℕ := ![f.opcode, f.first, f.second, f.third] j
 
 /-- The raw instruction words have exactly the compiler's opcode and operand format. -/
 def Stored.programWords {r w : ℕ} (D : Stored r w) : List ℕ :=
@@ -120,10 +120,7 @@ theorem Stored.advice_read {r w : ℕ} (D : Stored r w) (i : Fin D.advice.length
 def fetch (r : ℕ) (mem : ℕ → ℕ) (base pc : ℕ) :
     Option (Cslib.WordRAM.RegisterTrace.Jobs.Instruction .exact r) :=
   let pos := base + (3 + 4 * pc)
-  if pc < mem base then
-    if hp : mem pos < 32 then
-      decode r ⟨⟨mem pos, hp⟩, mem (pos + 1), mem (pos + 2), mem (pos + 3)⟩
-    else none
+  if pc < mem base then decode r ⟨mem pos, mem (pos + 1), mem (pos + 2), mem (pos + 3)⟩
   else none
 
 /-- A physical active prefix agrees with the typed native program at every PC. -/
@@ -143,13 +140,13 @@ theorem Stored.fetch_eq {r w : ℕ} (D : Stored r w) (mem : ℕ → ℕ) (base p
         rw [D.serialize_length]
         have := j.isLt
         omega), D.field_read ⟨pc, hpc⟩ j]
-    have h0 : mem (base + (3 + 4 * pc)) = f.opcode.val := by
-      have he : mem (base + (3 + 4 * pc) + 0) = f.opcode.val := hword 0
+    have h0 : mem (base + (3 + 4 * pc)) = f.opcode := by
+      have he : mem (base + (3 + 4 * pc) + 0) = f.opcode := hword 0
       simpa only [Nat.add_zero] using he
-    have h1 : mem (base + (3 + 4 * pc) + 1) = f.a := hword 1
-    have h2 : mem (base + (3 + 4 * pc) + 2) = f.b := hword 2
-    have h3 : mem (base + (3 + 4 * pc) + 3) = f.c := hword 3
-    rw [h0, dite_eq_left f.opcode.isLt, h1, h2, h3]
+    have h1 : mem (base + (3 + 4 * pc) + 1) = f.first := hword 1
+    have h2 : mem (base + (3 + 4 * pc) + 2) = f.second := hword 2
+    have h3 : mem (base + (3 + 4 * pc) + 3) = f.third := hword 3
+    rw [h0, h1, h2, h3]
     exact decode_fields _
   · rw [ite_eq_right hpc, List.getElem?_eq_none (by omega)]
 

@@ -186,7 +186,7 @@ theorem step_fetchedAdd {r w : ℕ} (ticks : ℕ) (p : List (Jobs.Instruction .e
     (x : BitString (r * w)) (dst a b : Fin r) (mem : ℕ → ℕ) :
     let pc := (BitString.equivFin _ (BitString.block pcs j)).val
     let f := fields p[pc]?
-    Fits w f.a → Fits w f.b → Fits w f.c →
+    Fits w f.first → Fits w f.second → Fits w f.third →
     readInstruction r w (BitString.block ((fetch w ticks p).eval interpretation pcs) j) =
       some (.native (.op (.exactBin .add dst a b))) →
     step w (Jobs.erase p) ⟨pc, regWords x, mem⟩ = addOutcome w dst a b x pc mem := by

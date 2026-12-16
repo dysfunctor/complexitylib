@@ -7,23 +7,21 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Defs
 public import CslibFrontier.Computability.GenericRAM.Native
 public import CslibFrontier.Computability.GenericRAM.SparseMemory.FromList
+public import CslibFrontier.Computability.WordRAM.UniformRecord
 
 /-!
 # One step of an exact word-RAM program given as data
 
 A program over the exact basis is recorded as four numbers per instruction: an opcode and
-three operands. The step function below reads the record at the current label from a sparse
-table and executes it on a state whose registers and memory are both sparse. Neither the
-program nor the number of registers enters the type of the state, so one machine can run
-this step for every program.
+three operands (`Cslib.WordRAM.Uniform.record`). The step function below reads the record at
+the current label from a sparse table and executes it on a state whose registers and memory
+are both sparse. Neither the program nor the number of registers enters the type of the
+state, so one machine can run this step for every program.
 
 ## Main definitions
 
-* `Cslib.WordRAM.Uniform.Record`, `Cslib.WordRAM.Uniform.record` and
-  `Cslib.WordRAM.Uniform.encode`: instruction records and their encoding.
 * `Cslib.WordRAM.Uniform.State` and `Cslib.WordRAM.Uniform.Result`: the sparse machine state
   and the three possible step outcomes.
 * `Cslib.WordRAM.Uniform.instr` and `Cslib.WordRAM.Uniform.step`: execute a single record
@@ -45,62 +43,6 @@ this step for every program.
 namespace Cslib.WordRAM.Uniform
 
 open GenericRAM (SparseMemory)
-
-/-- An opcode followed by three operands. -/
-structure Record where
-  /-- Which instruction to execute. -/
-  opcode : ℕ
-  /-- First operand, interpreted according to the opcode. -/
-  first : ℕ
-  /-- Second operand, interpreted according to the opcode. -/
-  second : ℕ
-  /-- Third operand, interpreted according to the opcode. -/
-  third : ℕ
-
-/-- The opcode of an exact binary operation. -/
-def binaryTag : BinOp → ℕ
-  | .add => 4
-  | .sub => 5
-  | .mul => 6
-  | .div => 7
-  | .mod => 8
-  | .and => 9
-  | .or => 10
-  | .xor => 11
-  | .shiftLeft => 12
-  | .shiftRight => 13
-
-/-- The binary operation of an opcode. -/
-def untag : ℕ → Option BinOp
-  | 4 => some .add
-  | 5 => some .sub
-  | 6 => some .mul
-  | 7 => some .div
-  | 8 => some .mod
-  | 9 => some .and
-  | 10 => some .or
-  | 11 => some .xor
-  | 12 => some .shiftLeft
-  | 13 => some .shiftRight
-  | _ => none
-
-/-- The record of an instruction of the exact basis. Random sampling has opcode twenty,
-which the step function rejects. -/
-def record {r : ℕ} : Instr .exact r → Record
-  | .op (.const d v) => ⟨1, d, v, 0⟩
-  | .op (.copy d s) => ⟨2, d, s, 0⟩
-  | .op (.alu .width d _) => ⟨3, d, 0, 0⟩
-  | .op (.alu (.bin f) d args) => ⟨binaryTag f, d, args (0 : Fin 2), args (1 : Fin 2)⟩
-  | .op (.load d a) => ⟨14, d, a, 0⟩
-  | .op (.store a s) => ⟨15, a, s, 0⟩
-  | .jump t => ⟨16, t, 0, 0⟩
-  | .branch (.eq i j) t => ⟨17, i, j, t⟩
-  | .branch (.lt i j) t => ⟨18, i, j, t⟩
-  | .halt i => ⟨19, i, 0, 0⟩
-  | .rand d s => ⟨20, d, s, 0⟩
-
-/-- The records of a program, in order. -/
-def encode {r : ℕ} (p : Program .exact r) : List Record := p.map record
 
 /-- A state whose registers and memory are sparse: the instruction label, the written
 registers, the value of an absent memory cell and the written memory cells. An absent
@@ -188,9 +130,6 @@ def instr (w : ℕ) (x : Record) (u : State) : Result :=
   | op => (untag op).elim .fault fun f => produce u x.first
       (Basis.exact.genericModel.checkedOp (.bin f)
         (w, ![getReg u x.second, getReg u x.third]))
-
-/-- The record of an absent label, which faults. -/
-abbrev noRecord : Record := ⟨0, 0, 0, 0⟩
 
 /-- One step on a table of records keyed by label. An absent label faults. -/
 def step (w : ℕ) (prog : SparseMemory ℕ Record) (u : State) : Result :=

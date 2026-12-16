@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.DiagonalCopying
 public import Mathlib.Analysis.Normed.Affine.Convex
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Copying
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.SpectralDiagonal
 
 /-!
 # The triangle diagonal and convex hulls
@@ -139,11 +141,12 @@ theorem two_mul_delta_triple_le [Infinite K] (a b c : Y) :
   have him : univ.image z = {a, b, c} := by
     rw [show (univ : Finset (Fin 3)) = {0, 1, 2} by decide]
     simp [z]
-  apply le_of_mul_log_le_mul_log_mul (by decide : 0 < (2 : ℕ))
+  apply Cslib.ForMathlib.Real.le_of_mul_log_le_mul_log_mul two_ne_zero
   intro q hq
   have hh := S.triangle_scaled z q hq
   rw [him, Nat.cast_mul q q, Real.log_mul (by positivity) (by positivity), ← two_mul,
     ← mul_assoc, mul_comm _ (2 : ℝ)] at hh
+  push_cast at hh
   exact hh
 
 /-- Adding a point on a metric segment between two members of a finite set leaves its

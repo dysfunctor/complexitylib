@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRefreshScalarKey
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorScalarScatter
+public import CslibFrontier.Computability.WordRAM.SelectedFieldColumns
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 
 /-!
@@ -28,7 +28,7 @@ open Cslib.WordRAM Cslib.Circuits.Frontier.SixPartyLayout
 /-- The physical digit columns and output addresses of a refresh extraction job. -/
 structure RowsLayout (extra : ℕ) where
   /-- The actual source and width table of every digit column. -/
-  scatter : NativeScalarScatter.ColumnsLayout extra
+  scatter : SelectedFieldColumns.Layout (extra + 1)
   /-- First output cell for the resolved global scalar addresses. -/
   output : ℕ
   /-- Base of the dense lookup for this fixed table and port. -/
@@ -38,7 +38,7 @@ structure RowsLayout (extra : ℕ) where
 
 /-- Both passes agree on the numeric selectors and the coordinate rows. -/
 @[expose] def RowsLayout.lookup {extra : ℕ} (L : RowsLayout extra) : NativeScalarRows.Layout :=
-  ⟨L.scatter.numbers, L.scatter.rows, L.output, L.table, L.counters⟩
+  ⟨L.scatter.selectors, L.scatter.rows, L.output, L.table, L.counters⟩
 
 private abbrev scatterBank {extra : ℕ} : Fin ((extra + 1) * 21) → Fin ((extra + 1) * 21 + 26) :=
   Fin.castAdd 26
@@ -48,13 +48,13 @@ private abbrev lookupBank {extra : ℕ} : Fin 26 → Fin ((extra + 1) * 21 + 26)
 
 /-- The native coordinate scatter followed by the scalar lookup pass. -/
 def rowsCode (extra : ℕ) : Code .exact ((extra + 1) * 21 + 26) :=
-  .seq ((NativeScalarScatter.columnsCode extra).rename scatterBank)
+  .seq ((SelectedFieldColumns.code (extra + 1)).rename scatterBank)
     (NativeScalarRows.code.rename lookupBank)
 
 /-- Initialize both native passes from the selected row's numeric dimensions and addresses. -/
 @[expose] def rowsInitial {extra : ℕ} (L : RowsLayout extra) (u bits : ℕ) (mem : ℕ → ℕ) :
     Data ((extra + 1) * 21 + 26) :=
-  ⟨fun j => Fin.addCases (NativeScalarScatter.columnsInitial L.scatter u mem).regs
+  ⟨fun j => Fin.addCases (SelectedFieldColumns.initial L.scatter u mem).regs
     (NativeScalarRows.initialColumns L.lookup u (2 ^ bits) (extra + 1) 1 0 mem).regs j, mem⟩
 
 /-- Charge each scanned coordinate bit and each scalar lookup in the two native passes. -/
@@ -68,17 +68,17 @@ variable {V D K : Type} {G : RotationMap V D} {base : RefreshTie V → ℕ}
 All original input cells and cells outside the digit and output allocations keep their values. -/
 theorem rows_exec {w u k extra : ℕ} (L : RowsLayout extra) (shape : Shape S v (extra + 1))
     (number : S.PortParameter → Fin k) (entry : Fin u → Entry S v) (mem : ℕ → ℕ)
-    (inputs : ∀ j : Fin (extra + 1), NativeScalarScatter.ColumnImage L.scatter shape.bits mem
+    (inputs : ∀ j : Fin (extra + 1), SelectedFieldColumns.Image L.scatter shape.bits mem
       (fun i => (entry i).term) j)
     (hDigits : ∀ (i : Fin u) (j : Fin (extra + 1)),
       (BitString.equivFin _ ((inputs j).fields i)).val = (digits S v shape (entry i) j).val)
     (hCap : shape.bits ≤ w) (hTwo : Fits w 2)
     (hEnd : Fits w (L.scatter.rows + (extra + 1) + u * (extra + 1)))
-    (hNumbers : L.scatter.numbers + u ≤ L.scatter.rows)
+    (hNumbers : L.scatter.selectors + u ≤ L.scatter.rows)
     (hTable : L.table + slots S v shape ≤ L.scatter.rows)
     (hRows : L.scatter.rows + u * (extra + 1) ≤ L.output)
     (hOutput : Fits w (L.output + u)) (hCounters : Fits w (L.counters + k))
-    (hSelectors : ∀ i : Fin u, mem (L.scatter.numbers + i.val) = (entry i).term.val)
+    (hSelectors : ∀ i : Fin u, mem (L.scatter.selectors + i.val) = (entry i).term.val)
     (hTableRead : ∀ i : Fin (slots S v shape),
       mem (L.table + i.val) = tableWord S v shape number i) :
     ∃ y, ExecWithin w (rowsCode extra) (rowsInitial L u shape.bits mem) y
@@ -88,15 +88,15 @@ theorem rows_exec {w u k extra : ℕ} (L : RowsLayout extra) (shape : Shape S v 
   let x := rowsInitial L u shape.bits mem
   let left := Fin.castAdd_injective ((extra + 1) * 21) 26
   let right := Fin.natAdd_injective 26 ((extra + 1) * 21)
-  have firstView : x.comap scatterBank = NativeScalarScatter.columnsInitial L.scatter u mem := by
+  have firstView : x.comap scatterBank = SelectedFieldColumns.initial L.scatter u mem := by
     apply Data.ext
     · funext j
       simp only [x, rowsInitial, Data.comap_regs, Fin.addCases_left]
     · rfl
-  obtain ⟨a, scatter, hCells, firstFrame⟩ := NativeScalarScatter.exec_columns L.scatter
+  obtain ⟨a, scatter, hCells, firstFrame⟩ := SelectedFieldColumns.exec L.scatter
     (fun i => (entry i).term) mem inputs hCap hTwo hEnd hNumbers hSelectors
   let z := a.extend scatterBank x
-  have hFirst := ExecWithin.rename left (firstView.symm ▸ scatter)
+  have hFirst := (ExecWithin.rename left (firstView.symm ▸ scatter)).mono (Nat.le_succ _)
   have secondView : z.comap lookupBank = NativeScalarRows.initialColumns L.lookup u
       (2 ^ shape.bits) (extra + 1) 1 0 z.mem := by
     apply Data.ext
@@ -111,7 +111,7 @@ theorem rows_exec {w u k extra : ℕ} (L : RowsLayout extra) (shape : Shape S v 
   have hRead (i : Fin u) (j : Fin (extra + 1)) :
       z.mem (L.scatter.rows + i.val * (extra + 1) + j.val) = (digits S v shape (entry i) j).val :=
     (hCells i j).trans (hDigits i j)
-  have numeric (i : Fin u) : z.mem (L.scatter.numbers + i.val) = (entry i).term.val :=
+  have numeric (i : Fin u) : z.mem (L.scatter.selectors + i.val) = (entry i).term.val :=
     (firstFrame _ (Or.inl (by have := i.isLt; omega))).trans (hSelectors i)
   have tableCell (i : Fin u) : z.mem (L.table + (key S v shape (entry i)).val) =
       (number (entry i).parameter).val := by

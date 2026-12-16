@@ -266,7 +266,7 @@ checks memory records from the verified witness. This includes zero clocks and p
 theorem sum_circuitry {M : Type*} [AddCommMonoid M] (addr : AddressFamily) (sel : SelectFamily)
     (cmp : RowAdjacency.Family) (family : PublicControl.Family) (alu : ExactArithmetic.Family)
     {r : ℕ} (w : ℕ) (p : List (Instruction .exact r))
-    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.a ∧ Fits w f.b ∧ Fits w f.c)
+    (hp : ∀ pc : ℕ, let f := fields p[pc]?; Fits w f.first ∧ Fits w f.second ∧ Fits w f.third)
     (t : ℕ) (s : Registers r) (m : ℕ → ℕ) (hs : (s.attach m).data.Bounded w) :
     let k := busWidth r w s.pc t
     ∀ g : JobPath r → M,
@@ -313,7 +313,7 @@ theorem actionClock_uniform (addr : AddressFamily)
     exact binary_clog_two.comp (binary_add' hl (const 1))
   have h3 := unary_add' hw (unary_add' hw hw)
   have hfetch : ComputableInPolyTime (fun x => (fetch (w x) (t x) (p x)).code) enc encCode := by
-    simp only [fetch_eq_compactLookup]
+    simp only [fetch]
     exact Circuit.computableInPolyTime_code_comp (unary_to_binary.comp (unary_mul' ht hbits))
       (Circuit.computableInPolyTime_code_replicate (unary_to_binary.comp (unary_add' (const 5) h3))
         ht (decoder_uniform hw)) hrom
