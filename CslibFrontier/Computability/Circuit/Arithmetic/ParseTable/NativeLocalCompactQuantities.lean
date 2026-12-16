@@ -302,8 +302,7 @@ theorem motifBounds {K : Type} [Field K] (S : ShrinkGrid K) (N : A.Network K)
       quarter (2 ^ j) * W := by
     rw [step.demandAt_ab_eq N m]
     let i := ((relativeBundleOrder step.geometry).motifOrder.symm m).2
-    exact (Nat.le_add_left ..).trans (((Packing.offset_add_le_sum _ id i).trans_eq
-      (Fin.sum_balancedBlockSize _ i.pos)).trans htotal)
+    exact (Nat.le_add_left ..).trans ((pieceOffset_add_le _ i).trans htotal)
   refine ⟨htotal, hpart, Nat.succ_le_succ ((Nat.div_le_self _ _).trans (max_le
     (hpart.trans (Nat.le_add_right ..)) ?_))⟩
   rw [step.demandAt_cd_eq N m]
@@ -530,10 +529,7 @@ theorem emitArcWidth_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.Networ
     have harcLe : (step.outputNumbering.network term.network).width arc ≤ term.width m e := by
       change step.geometry.paddedWidth term.width (step.outputNumbering.edges.symm arc) ≤ _
       rw [hedge]
-      exact (Finset.single_le_sum (f := Fin.balancedBlockSize (term.width m e)
-          (keptCount (2 ^ j) out step.layout e))
-        (fun _ _ => Nat.zero_le _) (Finset.mem_univ idx)).trans_eq
-        (Fin.sum_balancedBlockSize (term.width m e) idx.pos)
+      exact (Nat.le_add_left ..).trans (pieceOffset_add_le (term.width m e) idx)
     exact getD_runCompactRegs_append_last harcVal (harcLe.trans hsupLe)
 
 end ShrinkVertexStep

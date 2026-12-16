@@ -69,6 +69,15 @@ theorem emitFinRegs_bounded {m M L B : ℕ} (f : Fin m → CompactReg) (prog : L
   · obtain ⟨i, rfl⟩ := List.mem_ofFn.mp h
     exact hf i
 
+/-- Inside an appended batch, a register written by any prefix still has its original value. -/
+theorem getD_of_prefix_agreement {bound k val : ℕ} {input : List Bool} {rs : List ℕ}
+    {prog prefixProg : List CompactReg}
+    (agree : ∀ i < prog.length, rs.getD i 0 = (runCompactRegs bound input prog).getD i 0)
+    (hp : prefixProg <+: prog) (hk : k < prefixProg.length)
+    (hv : (runCompactRegs bound input prefixProg).getD k 0 = val) :
+    rs.getD k 0 = val :=
+  (agree _ (hk.trans_le hp.length_le)).trans ((getD_runCompactRegs_of_prefix hp hk).trans hv)
+
 /-- Read a single instruction of a batch. Only its own evaluation and bound are needed. -/
 theorem getD_runCompactRegs_emitFinRegs_at {m bound : ℕ} {input : List Bool}
     {prog : List CompactReg} (f : Fin m → CompactReg) (i : Fin m) {val : ℕ}
@@ -129,11 +138,10 @@ theorem getD_runCompactRegs_offsetsFrom {n bound base : ℕ} {input : List Bool}
     (Nat.add_le_add_left ((Nat.le_add_right ..).trans
       (Packing.offset_add_le_sum _ id (order i))) base).trans hsum
   intro i rs hrs
-  have read (j) := (hrs _ ((hw j).1.trans_le hp.length_le)).trans
-    ((getD_runCompactRegs_of_prefix hp (hw j).1).trans (hw j).2)
+  have read (j) := getD_of_prefix_agreement hrs hp (hw j).1 (hw j).2
   rw [Packing.offset_id_eq_sum]
   simp only [CompactReg.evalRaw, List.map_cons, List.sum_cons]
-  rw [hrs _ (hlt.trans_le hb.length_le), getD_runCompactRegs_of_prefix hb hlt, hbase]
+  rw [getD_of_prefix_agreement hrs hb hlt hbase]
   exact congrArg (base + ·) (CompactReg.evalRaw_sum_ofFn (input := input)
     (fun j : Fin (order i).val => read (Fin.castLE (order i).isLt.le j)))
 

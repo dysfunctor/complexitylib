@@ -703,7 +703,7 @@ theorem emitRefreshRecvRegs_sound {K D : Type} [Field K] [Fintype D] [DecidableE
         simp only [CompactReg.evalRaw]
         have ht := hmid_tie ((tieEnum T.port)[idx])
         have hr6_lt : r6.1 < r6.2.length := emitReg_lt ..
-        rw [hrs _ (ht.1.trans_le hp56.length_le), getD_runCompactRegs_of_prefix hp56 ht.1, ht.2.1,
+        rw [getD_of_prefix_agreement hrs hp56 ht.1 ht.2.1,
           ← blockWidth_eq_planTieArc, hrs _ hr6_lt, hr6_val,
           hdir here.1 ((tieEnum T.port)[idx])])
       (fun idx => (Nat.le_of_lt_succ (dir here.1 ((tieEnum T.port)[idx])).isLt).trans
@@ -731,8 +731,7 @@ theorem emitRefreshRecvRegs_sound {K D : Type} [Field K] [Fintype D] [DecidableE
       · refine ⟨hbundleSum vp hinc, fun rs hrs => ?_⟩
         refine CompactReg.evalRaw_sum_ofFn fun k => ?_
         have h := hbundle vp hinc k
-        rw [hrs _ (h.1.trans_le hp07.length_le), getD_runCompactRegs_of_prefix hp07 h.1]
-        exact h.2.1
+        exact getD_of_prefix_agreement hrs hp07 h.1 h.2.1
       · have hvp : vp.1 = here.1 := by
           rcases hinc with h | h
           · exact congrArg Prod.fst h
@@ -745,10 +744,8 @@ theorem emitRefreshRecvRegs_sound {K D : Type} [Field K] [Fintype D] [DecidableE
           (by omega), fun rs hrs => ?_⟩
         have hr6_lt : r6.1 < r6.2.length := emitReg_lt ..
         simp only [CompactReg.evalRaw]
-        rw [hrs _ (hr6_lt.trans_le hp67.length_le),
-          getD_runCompactRegs_of_prefix hp67 hr6_lt, hr6_val,
-          hrs _ (href'.1.trans_le hp07.length_le),
-          getD_runCompactRegs_of_prefix hp07 href'.1, href'.2.1, ← indexed.copies_eq here.1]
+        rw [getD_of_prefix_agreement hrs hp67 hr6_lt hr6_val,
+          getD_of_prefix_agreement hrs hp07 href'.1 href'.2.1, ← indexed.copies_eq here.1]
       · exact ⟨Nat.zero_le _, fun _ _ => rfl⟩
   have hr8_val : ∀ s, (runCompactRegs bound halo r8.2).getD (r8.1 s) 0 = widths s :=
     getD_runCompactRegs_emitFinRegs _ widths (fun s => (hrest s).2)

@@ -636,44 +636,26 @@ private theorem compileShrinkLowerLeaf_sound {K D : Type} [Field K] [ScalarIndex
         (compactCatalog T) bound (runCompactRegs bound halo prog')).Yields
       (runCompactRegs bound halo prog') ℓ.recipe := by
   subst hℓ
-  have hbd_step :
-      let O := (laneOrders canonicalOrders).shrink step u'
-      (O.ownerCount * (2 ^ j + 2 ^ j) + O.privCount +
-          2 ^ js.headD port + 2 ^ js.headD port + 2) *
-        ((quarter (2 ^ j) * Wmax + Wmax + 1) *
-          ((T.grid.resolution + 1) * (T.grid.power + 1)) + WordMax) ≤ bound := by
-    have hb := step.shrinkOrders_bounds u' ((laneOrders canonicalOrders).shrink step u')
-    have hfac : ((laneOrders canonicalOrders).shrink step u').ownerCount * (2 ^ j + 2 ^ j) +
-        ((laneOrders canonicalOrders).shrink step u').privCount +
-          2 ^ js.headD port + 2 ^ js.headD port + 2 ≤
-        shrinksMaxValFactor port (j :: js) := by
-      rw [hb.1]
-      unfold shrinksMaxValFactor
-      have hpriv := hb.2.1
-      exact (by omega : fiberCount j * (2 ^ j + 2 ^ j) +
-          ((laneOrders canonicalOrders).shrink step u').privCount +
-          2 ^ js.headD port + 2 ^ js.headD port + 2 ≤
-        fiberCount j * (2 ^ j + 2 ^ j) + 8 * (3 * roleCount j) +
-          2 ^ js.headD port + 2 ^ js.headD port + 2).trans (le_max_left ..)
-    have hqle : quarter (2 ^ j) ≤ maxStageDeg port (j :: js) :=
-      quarter_head_le_maxStageDeg port j js
-    have h1 := Nat.mul_le_mul hfac
-      (Nat.add_le_add_right
-        (Nat.mul_le_mul_right ((T.grid.resolution + 1) * (T.grid.power + 1))
-          (by have := Nat.mul_le_mul_right Wmax hqle; omega :
-            quarter (2 ^ j) * Wmax + Wmax + 1 ≤ maxStageDeg port (j :: js) * Wmax + Wmax + 1))
-        WordMax)
-    exact h1.trans hbd
   refine step.compileShrinkLeaf_sound (fun k => (ScalarIndex.number k).val)
     ScalarIndex.label_scalar T N' term' order' grid' u' bank
     (fun a => wMap 0 (ShrinkVertexStep.arcNumber _ _ _ a))
     (fun mo sup => rMap (Fin.castAdd _ (step.motifAt.symm mo))
       (NativeAdmission.supplyOrder.symm sup))
-    hpref_u (fun a ha => ?_) (fun mo s hs sup => ?_) hbd_step
+    (Wmax := Wmax) (WordMax := WordMax) hpref_u (fun a ha => ?_) (fun mo s hs sup => ?_) ?_
   · exact bounded_register_of_prefix hq (hw a ha)
   · have hst := stored' (step.motifAt.symm mo) sup
     rw [Equiv.apply_symm_apply] at hst
     exact readKey_of_prefix hq (hr mo s hs sup) hst.symm
+  · obtain ⟨owners, privateCount, _⟩ := step.shrinkOrders_bounds u'
+      ((laneOrders canonicalOrders).shrink step u')
+    dsimp only
+    rw [owners]
+    refine le_trans ?_ hbd
+    unfold shrinksMaxValFactor
+    refine Nat.mul_le_mul (le_trans ?_ (le_max_left ..)) ?_
+    · gcongr
+    · have := quarter_head_le_maxStageDeg port j js
+      gcongr
 
 private theorem compileShrinksLeafAt_cons_succ_sound {K D : Type} [Field K] [ScalarIndex K]
     [Fintype D]
@@ -898,22 +880,13 @@ theorem compileShrinksLeafAt_sound {K D : Type} [Field K] [ScalarIndex K] [Finty
         hw 0 (ShrinkVertexStep.arcNumber _ _ _ (A.halfArc v (finSumFinEquiv.symm i)))
           (List.mem_map_of_mem (List.mem_finRange i))
       have hsum_bd : ∑ i, levelRecWidth A v N'.width i ≤ bound := by
-        have hsum : ∑ i, levelRecWidth A v N'.width i ≤ (2 ^ port + 2 ^ port) * Wmax := by
-          calc
-            _ ≤ ∑ _ : Fin (2 ^ port + 2 ^ port), Wmax := Finset.sum_le_sum fun i _ =>
-              (widthNum_arcNumber N' _).symm.le.trans (hread i).2.2
-            _ = _ := by simp
-        have h1 : (2 ^ port + 2 ^ port) * Wmax ≤
-            shrinksMaxValFactor port [] *
-              ((maxStageDeg port [] * Wmax + Wmax + 1) *
-                ((T.grid.resolution + 1) * (T.grid.power + 1)) + WordMax) := by
-          refine Nat.mul_le_mul (by unfold shrinksMaxValFactor; omega) ?_
-          have h2 : Wmax ≤ (maxStageDeg port [] * Wmax + Wmax + 1) *
-              ((T.grid.resolution + 1) * (T.grid.power + 1)) :=
-            (by omega : Wmax ≤ maxStageDeg port [] * Wmax + Wmax + 1).trans
-              (Nat.le_mul_of_pos_right _ (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)))
-          omega
-        exact (hsum.trans h1).trans hbd
+        refine le_trans (b := (2 ^ port + 2 ^ port) * Wmax) ?_ (le_trans ?_ hbd)
+        · have hwidth (i) : levelRecWidth A v N'.width i ≤ Wmax :=
+            (widthNum_arcNumber N' _).symm.le.trans (hread i).2.2
+          simpa using Finset.sum_le_sum (s := Finset.univ) (fun i _ => hwidth i)
+        · refine Nat.mul_le_mul (Nat.le_add_right ..) (le_trans ?_ (Nat.le_add_right ..))
+          exact (Nat.le_add_left ..).trans ((Nat.le_succ _).trans
+            (Nat.le_mul_of_pos_right _ (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _))))
       exact compileIdentityLeaf_sound (compactCatalog T) A N' v (ord.count v) _ hpref
         (fun i => by
           have hk := readKey_of_prefix hq (hread i) (widthNum_arcNumber N' _)
@@ -928,19 +901,6 @@ theorem compileShrinksLeafAt_sound {K D : Type} [Field K] [ScalarIndex K] [Finty
     | cons k p' =>
       cases k with
       | zero =>
-        have hbd' : shrinksMaxValFactor port js *
-            ((maxStageDeg port js * Wmax + Wmax + 1) *
-              ((T.grid.resolution + 1) * (T.grid.power + 1)) + WordMax) ≤ bound := by
-          have hdeg : maxStageDeg port js * Wmax + Wmax + 1 ≤
-              maxStageDeg port (j :: js) * Wmax + Wmax + 1 := by
-            have := Nat.mul_le_mul_right Wmax (maxStageDeg_tail_le port j js)
-            omega
-          have hfac_r : shrinksMaxValFactor port js ≤ shrinksMaxValFactor port (j :: js) :=
-            Nat.le_max_right _ _
-          have h1 := Nat.mul_le_mul hfac_r
-            (Nat.add_le_add_right
-              (Nat.mul_le_mul_right ((T.grid.resolution + 1) * (T.grid.power + 1)) hdeg) WordMax)
-          exact h1.trans hbd
         have hleaf_u : (later'.bundle (laneOrders canonicalOrders) (step.terminalRecords old)
             earlier v (later'.indexBank _ v)).data.leafAt p' = some ℓ := by
           let bk0 : ((SelectedShrinks.cons term' order' layout' grid' stored' later').prepared
@@ -957,7 +917,12 @@ theorem compileShrinksLeafAt_sound {K D : Type} [Field K] [ScalarIndex K] [Finty
           hleaf_u hpref
           (fun s a ha => hw (s + 1) a (List.mem_map_of_mem ha))
           (fun row c hc => hr (Fin.natAdd _ row) c (List.mem_map_of_mem hc))
-          hbd'
+          (by
+            have hfac : shrinksMaxValFactor port js ≤ shrinksMaxValFactor port (j :: js) :=
+              le_max_right ..
+            have hdeg := maxStageDeg_tail_le port j js
+            refine le_trans ?_ hbd
+            gcongr)
       | succ i =>
         exact compileShrinksLeafAt_cons_succ_sound T later order' grid' stored' later'
           old ord v wMap rMap i p' hleaf hq hpref hw hr hbd

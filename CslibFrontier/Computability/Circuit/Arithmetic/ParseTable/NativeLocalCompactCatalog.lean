@@ -224,9 +224,7 @@ theorem emitBalancedOffset_val {bound : ℕ} {input : List Bool}
       Packing.offset (Fin.balancedBlockSize total parts) id ⟨idx, hidx⟩ := by
   let partRegs := (List.range idx).map fun k => CompactReg.balanced totalReg parts k
   let prog1 := prog ++ partRegs
-  have partition (i : Fin parts) :=
-    (Packing.offset_add_le_sum (Fin.balancedBlockSize total parts) id i).trans_eq
-      (Fin.sum_balancedBlockSize total (Nat.zero_lt_of_lt hidx))
+  have partition := BinaryLane.ShrinkVertexStep.pieceOffset_add_le total (pieces := parts)
   have hpart : ∀ k (hk : k < idx),
       (runCompactRegs bound input prog1).getD (prog.length + k) 0 =
         Fin.balancedBlockSize total parts ⟨k, hk.trans hidx⟩ := by

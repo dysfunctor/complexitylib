@@ -237,8 +237,8 @@ theorem emitMotifBatch_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.Netw
       (fun i rs hrs => by
         simp only [CompactReg.evalRaw, List.map_cons, List.map_nil]
         have hr2_lt : r2.1 i < r2.2.length := emitFinRegs_lt ..
-        rw [hrs _ hr2_lt, hr2_val i, hrs _ ((hinCd i).1.trans_le hp02.length_le),
-          getD_runCompactRegs_of_prefix hp02 (hinCd i).1, (hinCd i).2.1,
+        rw [hrs _ hr2_lt, hr2_val i,
+          getD_of_prefix_agreement hrs hp02 (hinCd i).1 (hinCd i).2.1,
           ← step.demandAt_cd_eq N (motif i), listMax_pair]
         rfl)
       (fun i => (hsize i).copies.trans hbd)
@@ -331,6 +331,19 @@ theorem emitShrinkFiberRegs_bounded (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitStr
   have hp0 : ∀ g ∈ r0.2, g.Bounded M L B_bits := emitReg_bounded hp3 (Nat.zero_le _)
   exact ⟨hp0, h2_le, h3_le, h0_le⟩
 
+-- Sum the two banks of half-wires first for one owner and then over the whole fiber.
+private theorem fiberWidth_bounds {K : Type} [Field K] (N : A.Network K)
+    (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
+    {oc W : ℕ} (owners : {u // step.place u = v} ≃ Fin oc)
+    (hw : ∀ o i, N.width (step.ownerHalfArc v owners o i) ≤ W) :
+    (∀ o, step.ownerWidth N v owners o ≤ (2 ^ j + 2 ^ j) * W) ∧
+    step.fiberWidth N v owners ≤ oc * ((2 ^ j + 2 ^ j) * W) := by
+  have owner (o) : step.ownerWidth N v owners o ≤ (2 ^ j + 2 ^ j) * W := by
+    simpa [ownerWidth, step.width_ownerHalfArc] using
+      Finset.sum_le_sum (s := Finset.univ) (fun i _ => hw o i)
+  exact ⟨owner, by simpa [fiberWidth] using
+    Finset.sum_le_sum (s := Finset.univ) (fun o _ => owner o)⟩
+
 theorem emitShrinkFiberRegs_sound {K : Type} [Field K] (N : A.Network K)
     (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
     {oc : ℕ} (owners : {u // step.place u = v} ≃ Fin oc)
@@ -352,16 +365,8 @@ theorem emitShrinkFiberRegs_sound {K : Type} [Field K] (N : A.Network K)
     (∀ o i, regVal bound regs' (fib.halfOff (finProdFinEquiv (o, i))) =
       step.halfOffset N v owners o i) := by
   let regs' := runCompactRegs bound halo prog'
-  have hownLe : ∀ o, step.ownerWidth N v owners o ≤ (2 ^ j + 2 ^ j) * Wmax := fun o => by
-    unfold ownerWidth
-    calc _ ≤ ∑ _ : Fin (2 ^ j + 2 ^ j), Wmax := Finset.sum_le_sum fun i _ => by
-          rw [← step.width_ownerHalfArc N v owners o i]; exact (hin o i).2.2
-      _ = (2 ^ j + 2 ^ j) * Wmax := by simp
-  have hfibLe : step.fiberWidth N v owners ≤ bound := by
-    refine le_trans ?_ hbd
-    unfold fiberWidth
-    calc _ ≤ ∑ _ : Fin oc, ((2 ^ j + 2 ^ j) * Wmax) := Finset.sum_le_sum fun o _ => hownLe o
-      _ = oc * ((2 ^ j + 2 ^ j) * Wmax) := by simp
+  obtain ⟨hownLe, hfib⟩ := step.fiberWidth_bounds N v owners (fun o i => (hin o i).2.2)
+  have hfibLe := hfib.trans hbd
   unfold emitShrinkFiberRegs at hpref ⊢
   extract_lets r1 r2 r3 r0 at hpref
   have hp01 : prog <+: r1.2 := emitFinRegs_prefix ..
@@ -391,12 +396,10 @@ theorem emitShrinkFiberRegs_sound {K : Type} [Field K] (N : A.Network K)
           (Finset.sum_congr rfl fun i' _ => ?_)
         · have hr1_lt : r1.1 (Fin.castLE (finProdFinEquiv.symm oi).1.isLt.le o') < r1.2.length :=
             emitFinRegs_lt ..
-          rw [hrs _ (hr1_lt.trans_le hp12.length_le),
-            getD_runCompactRegs_of_prefix hp12 hr1_lt, hr1_val]
+          exact getD_of_prefix_agreement hrs hp12 hr1_lt (hr1_val _)
         · have h := hin (finProdFinEquiv.symm oi).1
             (Fin.castLE (finProdFinEquiv.symm oi).2.isLt.le i')
-          rw [hrs _ (h.1.trans_le hp02.length_le),
-            getD_runCompactRegs_of_prefix hp02 h.1, h.2.1, step.width_ownerHalfArc])
+          rw [getD_of_prefix_agreement hrs hp02 h.1 h.2.1, step.width_ownerHalfArc])
       (fun oi => ((Nat.le_add_right _ _).trans (step.halfOffset_end N v owners _ _)).trans hfibLe)
   have hr0_val : (runCompactRegs bound halo r0.2).getD r0.1 0 = 0 :=
     getD_runCompactRegs_append_last rfl (Nat.zero_le _)
@@ -589,8 +592,7 @@ theorem emitShrinkPrivRegs_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.
       (fun i rs hrs => by
         simp only [CompactReg.evalRaw]
         rw [hrs _ (hbS.2.2 i).1, (hbS.2.2 i).2,
-          hrs _ ((hpay i).1.trans_le hpb.length_le),
-          getD_runCompactRegs_of_prefix hpb (hpay i).1, (hpay i).2.1]
+          getD_of_prefix_agreement hrs hpb (hpay i).1 (hpay i).2.1]
         unfold privWidth
         rw [step.term_width_eq_grid S N term horder grid])
       (fun i => (hprivLe i).trans (by
@@ -833,20 +835,19 @@ theorem emitShrinkOutRegs_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.N
         intro rs hrs
         rw [shrinkOutCopReg, hs]
         simp only [CompactReg.evalRaw, List.map_cons, List.map_nil, listMax_pair]
-        rw [hrs (r2.1 s) (emitFinRegs_lt ..), h2, hrs _ (hCd.1.trans_le hp02.length_le),
-          getD_runCompactRegs_of_prefix hp02 hCd.1, hCd.2.1]
+        rw [hrs (r2.1 s) (emitFinRegs_lt ..), h2,
+          getD_of_prefix_agreement hrs hp02 hCd.1 hCd.2.1]
         rfl
       have h4 : (runCompactRegs bound halo r4.2).getD (r4.1 s) 0 = term.width m e := by
         refine getD_runCompactRegs_emitFinRegs_at _ s ?_ (hsup.trans hU_le)
         intro rs hrs
         rw [shrinkOutSupReg, hs]
         simp only [CompactReg.evalRaw]
-        rw [hrs (r3.1 s) (emitFinRegs_lt ..), h3, hrs _ (hP.1.trans_le hp03.length_le),
-          getD_runCompactRegs_of_prefix hp03 hP.1, hP.2.1,
+        rw [hrs (r3.1 s) (emitFinRegs_lt ..), h3,
+          getD_of_prefix_agreement hrs hp03 hP.1 hP.2.1,
           step.term_width_eq_grid S N term horder grid]
       have hhalf : Fin.balancedBlockSize (term.width m e) _ idx ≤ U :=
-        (Nat.le_add_left ..).trans (((Packing.offset_add_le_sum _ id idx).trans_eq
-          (Fin.sum_balancedBlockSize _ idx.pos)).trans hsup)
+        (Nat.le_add_left ..).trans ((pieceOffset_add_le _ idx).trans hsup)
       refine ⟨getD_runCompactRegs_emitFinRegs_at _ s ?_ (hhalf.trans hU_le), hhalf⟩
       intro rs hrs
       rw [shrinkOutHalfReg, hs]
@@ -982,15 +983,9 @@ theorem emitShrinkAbOffRegs_sound {K : Type} [Field K] (N : A.Network K)
         unfold Fin.balancedBlockSize
         rfl)
       (fun kt => by
-        have hpos : 0 < 3 * quarter (2 ^ j) :=
-          Nat.zero_lt_of_lt (finProdFinEquiv.symm kt).2.isLt
-        have h1 := Finset.single_le_sum
-          (f := Fin.balancedBlockSize (∑ i : Fin (quarter (2 ^ j)),
-            N.width (step.motifAbArc (mapOrder.symm (finProdFinEquiv.symm kt).1).motif i))
-            (3 * quarter (2 ^ j)))
-          (fun _ _ => Nat.zero_le _) (Finset.mem_univ (finProdFinEquiv.symm kt).2)
-        rw [Fin.sum_balancedBlockSize _ hpos] at h1
-        exact (h1.trans (htot _).2.2).trans hbd)
+        let p := finProdFinEquiv.symm kt
+        exact (Nat.le_add_left ..).trans ((pieceOffset_add_le _ p.2).trans
+          ((htot p.1).2.2.trans hbd)))
   have hr4_val : ∀ k, (runCompactRegs bound halo r4.2).getD (r4.1 k) 0 =
       Packing.offset
         (fun i => Fin.balancedBlockSize
@@ -1006,15 +1001,8 @@ theorem emitShrinkAbOffRegs_sound {K : Type} [Field K] (N : A.Network K)
               (mapOrder.symm k).motif).2.isLt.le t))
             < r3.2.length := emitFinRegs_lt ..
         rw [hrs _ hr3_lt, hr3_val, Equiv.symm_apply_apply])
-      (fun k => by
-        have hpos : 0 < 3 * quarter (2 ^ j) := Nat.zero_lt_of_lt
-          ((relativeBundleOrder step.geometry).motifOrder.symm (mapOrder.symm k).motif).2.isLt
-        have h1 := (Nat.le_add_right _ _).trans (Packing.offset_add_le_sum
-          (Fin.balancedBlockSize (∑ u : Fin (quarter (2 ^ j)),
-            N.width (step.motifAbArc (mapOrder.symm k).motif u)) (3 * quarter (2 ^ j))) id
-          ((relativeBundleOrder step.geometry).motifOrder.symm (mapOrder.symm k).motif).2)
-        rw [Fin.sum_balancedBlockSize _ hpos] at h1
-        exact (h1.trans (htot k).2.2).trans hbd)
+      (fun k => (Nat.le_add_right ..).trans ((pieceOffset_add_le _ _).trans
+        ((htot k).2.2.trans hbd)))
   intro k
   have hval := regVal_runCompactRegs_of_prefix hpref (emitFinRegs_lt ..) (hr4_val k)
   exact hval.trans (by rw [hextent k, horder])
@@ -1161,11 +1149,9 @@ theorem emitShrinkMapDirRegs_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : 
     getD_runCompactRegs_emitFinRegs _ _
       (fun k rs hrs => by
         simp only [CompactReg.evalRaw]
-        rw [hrs _ ((hinCd k).1.trans_le hp01.length_le),
-          getD_runCompactRegs_of_prefix hp01 (hinCd k).1, (hinCd k).2.1,
+        rw [getD_of_prefix_agreement hrs hp01 (hinCd k).1 (hinCd k).2.1,
           ← step.demandAt_cd_eq N _,
-          hrs _ ((hbS.2.2 k).1.trans_le hp1.length_le),
-          getD_runCompactRegs_of_prefix hp1 (hbS.2.2 k).1, (hbS.2.2 k).2,
+          getD_of_prefix_agreement hrs hp1 (hbS.2.2 k).1 (hbS.2.2 k).2,
           grid.direction_eq, horder]
         unfold gridDirection
         rfl)
@@ -1317,29 +1303,20 @@ theorem emitShrinkMapPadRegs_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : 
     (∀ k e, regVal bound regs' (padR.supW (finProdFinEquiv (k, supplyFin e))) =
       term.width (mapOrder.symm k).motif e) := by
   let regs' := runCompactRegs bound halo prog'
-  have hchunkLe : ∀ k,
-      targetWidth (fun e => S.power * (grid.direction (mapOrder.symm k).motif e).val)
-        (mapOrder.symm k).party ≤ S.resolution * S.power := fun k => by
-    cases (mapOrder.symm k).party
-    · exact (Nat.mul_le_mul_left S.power
-        (Nat.le_of_lt_succ (grid.direction _ .ab).isLt)).trans_eq (Nat.mul_comm _ _)
-    · exact (Nat.mul_le_mul_left S.power
-        (Nat.le_of_lt_succ (grid.direction _ .ab).isLt)).trans_eq (Nat.mul_comm _ _)
-    · exact (Nat.mul_le_mul_left S.power
-        (Nat.le_of_lt_succ (grid.direction _ .cd).isLt)).trans_eq (Nat.mul_comm _ _)
-    · exact (Nat.mul_le_mul_left S.power
-        (Nat.le_of_lt_succ (grid.direction _ .cd).isLt)).trans_eq (Nat.mul_comm _ _)
-    · exact Nat.zero_le _
-    · exact Nat.zero_le _
+  have hchunkLe (k) : targetWidth (fun e =>
+      S.power * (grid.direction (mapOrder.symm k).motif e).val) (mapOrder.symm k).party ≤
+      (S.resolution + 1) * (S.power + 1) := by
+    have width (e) := Nat.mul_le_mul (grid.direction (mapOrder.symm k).motif e).isLt.le
+      (Nat.le_succ S.power)
+    cases (mapOrder.symm k).party <;> simp only [targetWidth, Nat.zero_le, Nat.mul_comm S.power,
+      width]
+  have hprod := Nat.le_of_add_right_le hbd
   have hpadProdLe : ∀ k,
       gridCopies (term.order.demandAt (step.inputNetwork N).width (mapOrder.symm k).motif)
           S.resolution S.power *
         targetWidth (fun e => S.power * (grid.direction (mapOrder.symm k).motif e).val)
-          (mapOrder.symm k).party ≤ bound := fun k => by
-    have h1 : S.resolution * S.power ≤ (S.resolution + 1) * (S.power + 1) :=
-      Nat.mul_le_mul (Nat.le_succ _) (Nat.le_succ _)
-    exact ((Nat.mul_le_mul (hcop k).2.2 ((hchunkLe k).trans h1)).trans (Nat.le_add_right _ _)).trans
-      hbd
+          (mapOrder.symm k).party ≤ bound := fun k =>
+    (Nat.mul_le_mul (hcop k).2.2 (hchunkLe k)).trans hprod
   have hsupLe : ∀ k e, term.width (mapOrder.symm k).motif e ≤ bound := fun k e => by
     rw [grid.width_eq, AdmittedPayload.width]
     have h1 : S.power ≤ (S.resolution + 1) * (S.power + 1) :=
@@ -1357,24 +1334,12 @@ theorem emitShrinkMapPadRegs_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : 
         (mapOrder.symm k).party :=
     getD_runCompactRegs_emitFinRegs _ _
       (fun k rs hrs => by
-        cases (mapOrder.symm k).party
-        · simp only [shrinkChunkReg, CompactReg.evalRaw, targetWidth]
-          rw [hrs _ (hdirAb k).1, (hdirAb k).2, hrs _ hzero.1, hzero.2, Nat.add_zero, Nat.mul_comm]
-        · simp only [shrinkChunkReg, CompactReg.evalRaw, targetWidth]
-          rw [hrs _ (hdirAb k).1, (hdirAb k).2, hrs _ hzero.1, hzero.2, Nat.add_zero, Nat.mul_comm]
-        · simp only [shrinkChunkReg, CompactReg.evalRaw, targetWidth]
-          rw [hrs _ (hdirCd k).1, (hdirCd k).2, hrs _ hzero.1, hzero.2, Nat.add_zero, Nat.mul_comm]
-        · simp only [shrinkChunkReg, CompactReg.evalRaw, targetWidth]
-          rw [hrs _ (hdirCd k).1, (hdirCd k).2, hrs _ hzero.1, hzero.2, Nat.add_zero, Nat.mul_comm]
-        · rfl
-        · rfl)
-      (fun k => by
-        have h1 : S.resolution * S.power ≤ (S.resolution + 1) * (S.power + 1) :=
-          Nat.mul_le_mul (Nat.le_succ _) (Nat.le_succ _)
-        have h2 : (S.resolution + 1) * (S.power + 1) ≤
-            (quarter (2 ^ j) * Wmax + Wmax + 1) * ((S.resolution + 1) * (S.power + 1)) :=
-          Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
-        exact (((hchunkLe k).trans h1).trans (h2.trans (Nat.le_add_right _ _))).trans hbd)
+        have ab := (hrs _ (hdirAb k).1).trans (hdirAb k).2
+        have cd := (hrs _ (hdirCd k).1).trans (hdirCd k).2
+        have zero := (hrs _ hzero.1).trans hzero.2
+        cases (mapOrder.symm k).party <;> simp only [shrinkChunkReg, CompactReg.evalRaw,
+          targetWidth, ab, cd, zero, Nat.add_zero, Nat.mul_comm])
+      (fun k => (hchunkLe k).trans ((Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans hprod))
   have hr2_val : ∀ k, (runCompactRegs bound halo r2.2).getD (r2.1 k) 0 =
       gridCopies (term.order.demandAt (step.inputNetwork N).width (mapOrder.symm k).motif)
           S.resolution S.power *
@@ -1384,8 +1349,7 @@ theorem emitShrinkMapPadRegs_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : 
       (fun k rs hrs => by
         simp only [CompactReg.evalRaw]
         have hr1_lt : r1.1 k < r1.2.length := emitFinRegs_lt ..
-        rw [hrs _ ((hcop k).1.trans_le hp01.length_le),
-          getD_runCompactRegs_of_prefix hp01 (hcop k).1, (hcop k).2.1,
+        rw [getD_of_prefix_agreement hrs hp01 (hcop k).1 (hcop k).2.1,
           hrs _ hr1_lt, hr1_val k])
       hpadProdLe
   have hp02 : prog <+: r2.2 := hp01.trans hp12
@@ -1399,27 +1363,11 @@ theorem emitShrinkMapPadRegs_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : 
         unfold demandPad
         rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
         congr 1
-        cases (mapOrder.symm k).party
-        · dsimp only [shrinkDemandWReg, targetWidth]
-          rw [hrs _ ((hdemAb k).1.trans_le hp02.length_le),
-            getD_runCompactRegs_of_prefix hp02 (hdemAb k).1, (hdemAb k).2]
-        · dsimp only [shrinkDemandWReg, targetWidth]
-          rw [hrs _ ((hdemAb k).1.trans_le hp02.length_le),
-            getD_runCompactRegs_of_prefix hp02 (hdemAb k).1, (hdemAb k).2]
-        · dsimp only [shrinkDemandWReg, targetWidth]
-          rw [hrs _ ((hinCd k).1.trans_le hp02.length_le),
-            getD_runCompactRegs_of_prefix hp02 (hinCd k).1, (hinCd k).2,
-            horder, step.demandAt_cd_eq N _]
-        · dsimp only [shrinkDemandWReg, targetWidth]
-          rw [hrs _ ((hinCd k).1.trans_le hp02.length_le),
-            getD_runCompactRegs_of_prefix hp02 (hinCd k).1, (hinCd k).2,
-            horder, step.demandAt_cd_eq N _]
-        · dsimp only [shrinkDemandWReg, targetWidth]
-          rw [hrs _ (hzero.1.trans_le hp02.length_le),
-            getD_runCompactRegs_of_prefix hp02 hzero.1, hzero.2]
-        · dsimp only [shrinkDemandWReg, targetWidth]
-          rw [hrs _ (hzero.1.trans_le hp02.length_le),
-            getD_runCompactRegs_of_prefix hp02 hzero.1, hzero.2])
+        have ab := getD_of_prefix_agreement hrs hp02 (hdemAb k).1 (hdemAb k).2
+        have cd := getD_of_prefix_agreement hrs hp02 (hinCd k).1 (hinCd k).2
+        have zero := getD_of_prefix_agreement hrs hp02 hzero.1 hzero.2
+        rw [← step.demandAt_cd_eq N _, ← horder] at cd
+        cases (mapOrder.symm k).party <;> simp only [shrinkDemandWReg, targetWidth, ab, cd, zero])
       (fun k => by
         unfold demandPad
         rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
@@ -1432,11 +1380,9 @@ theorem emitShrinkMapPadRegs_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : 
       (fun ks rs hrs => by
         simp only [CompactReg.evalRaw]
         let p := finProdFinEquiv.symm ks
-        rw [hrs _ ((hcop p.1).1.trans_le hp03.length_le),
-          getD_runCompactRegs_of_prefix hp03 (hcop p.1).1, (hcop p.1).2.1,
-          hrs _ ((hpay p.1 (finSupply p.2)).1.trans_le hp03.length_le),
-          getD_runCompactRegs_of_prefix hp03 (hpay p.1 (finSupply p.2)).1,
-          (hpay p.1 (finSupply p.2)).2.1, grid.width_eq, AdmittedPayload.width])
+        have pay := hpay p.1 (finSupply p.2)
+        rw [getD_of_prefix_agreement hrs hp03 (hcop p.1).1 (hcop p.1).2.1,
+          getD_of_prefix_agreement hrs hp03 pay.1 pay.2.1, grid.width_eq, AdmittedPayload.width])
       (fun ks => hsupLe _ _)
   change (∀ k, regVal bound regs' (r3.1 k) = _) ∧
     (∀ k e, regVal bound regs' (r4.1 (finProdFinEquiv (k, supplyFin e))) = _)
@@ -1767,19 +1713,13 @@ theorem compileShrinkLeaf_sound {K D : Type} [Field K] [Fintype D]
   have hlift_in := fun {q} (hq : prog <+: q) a ha => bounded_register_of_prefix hq (hin a ha)
   have hlift_pay := fun {q} (hq : prog <+: q) m s hs e =>
     bounded_register_of_prefix hq (hpay m s hs e)
+  have half (o i) := hin _ (step.haloDart_ownerHalfArc v O.owners o i)
   have fiber := fun {q} (hq : fib.prog <+: q) =>
-    step.emitShrinkFiberRegs_sound N v O.owners inReg hq
-      (fun o i => hin _ (step.haloDart_ownerHalfArc v O.owners o i)) hfib_bd
+    step.emitShrinkFiberRegs_sound N v O.owners inReg hq half hfib_bd
   obtain ⟨hfibIdx, hfibVal, hzeroIdx, hzeroVal, _⟩ := fiber (List.prefix_refl fib.prog)
   obtain ⟨_, _, _, _, hzero, hhalfOff⟩ := fiber hfib'
   change regVal bound regs' fib.zeroR = 0 at hzero
-  have hfibW_le : step.fiberWidth N v O.owners ≤ O.ownerCount * ((2 ^ j + 2 ^ j) * Wmax) := by
-    unfold fiberWidth ownerWidth
-    calc _ ≤ ∑ _ : Fin O.ownerCount, ∑ _ : Fin (2 ^ j + 2 ^ j), Wmax :=
-          Finset.sum_le_sum fun o _ => Finset.sum_le_sum fun i _ => by
-            rw [← step.width_ownerHalfArc N v O.owners o i]
-            exact (hin _ (step.haloDart_ownerHalfArc v O.owners o i)).2.2
-      _ = O.ownerCount * ((2 ^ j + 2 ^ j) * Wmax) := by simp
+  have hfibW_le := (step.fiberWidth_bounds N v O.owners (fun o i => (half o i).2.2)).2
   obtain ⟨hprivW, hprivOff, hhidden⟩ :=
     step.emitShrinkPrivRegs_sound T.grid N term horder grid v O.owners O.privOrder
       inReg payReg fib.fiberW hpriv'
@@ -1824,11 +1764,14 @@ theorem compileShrinkLeaf_sound {K D : Type} [Field K] [Fintype D]
       (fun k => let h := bounded_register_of_prefix hp_0d (mapCd k); ⟨h.1, h.2.1⟩)
       (fun k e => hlift_pay hp_0d _ _ (O.mapOrder.symm k).roleSite_eq e)
       hU_bd
-  have hin_val : ∀ a, step.HaloDart (relativeBundleOrder step.geometry) v
-      (step.inputNumbering.edges a) →
-      regVal bound regs' (inReg a) = N.width a := fun a ha => by
-    have h := hin a ha
-    exact regVal_runCompactRegs_of_prefix h0' h.1 h.2.1
+  -- A half-wire occurs both as a field reference and in the old output of its owner.
+  have hhalf (o i) :
+      (CompactPiece.hid (fib.halfOff (finProdFinEquiv (o, i)))
+        (inReg (step.ownerHalfArc v O.owners o i))).materialize bound regs' =
+      Piece.hid (step.halfOffset N v O.owners o i) (step.halfWidth N v O.owners o i) :=
+    congrArg₂ Piece.hid (hhalfOff o i)
+      ((regVal_runCompactRegs_of_prefix h0' (half o i).1 (half o i).2.1).trans
+        (step.width_ownerHalfArc N v O.owners o i))
   have hdemAb_val : ∀ k, regVal bound regs' (dirR.demAb k) =
       term.order.demandAt (step.inputNetwork N).width (O.mapOrder.symm k).motif .ab := fun k => by
     exact (regVal_runCompactRegs ..).trans (hdem k).2
@@ -1862,41 +1805,22 @@ theorem compileShrinkLeaf_sound {K D : Type} [Field K] [Fintype D]
     · simp only [shrinkRecPieces, recordPieces, recvPiece, List.map_cons, List.map_nil,
         CompactPiece.materialize]
       exact congrArg (fun x => [x]) (congrArg₂ Piece.recv (hrecv _) (houtHalf _))
-    · simp only [shrinkRecPieces, recordPieces, halfPiece, List.map_cons, List.map_nil,
-        CompactPiece.materialize]
-      exact congrArg (fun x => [x]) (congrArg₂ Piece.hid (hhalfOff _ _)
-        ((hin_val _ (step.haloDart_ownerHalfArc v O.owners _ _)).trans
-          (step.width_ownerHalfArc N v O.owners _ _)))
+    · simp only [shrinkRecPieces, recordPieces, halfPiece, List.map_cons, List.map_nil, hhalf]
     · rcases tag with ⟨⟩ | ⟨⟩ | e | e
       · rfl
       · let lm : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v) :=
           ⟨⟨(m, SixPartyLayout.site step.layout p), owner⟩, ⟨p, rfl⟩⟩
-        have hlm_eq : O.mapOrder.symm (O.mapOrder lm) = lm := O.mapOrder.symm_apply_apply lm
-        have hoff : regVal bound regs' (dirR.abOff (O.mapOrder lm)) =
-            Packing.offset (fun u => Fin.balancedBlockSize
-              (step.abTape v N term lm).extent (3 * quarter (2 ^ j)) u) id
-              (term.order.motifOrder.symm lm.motif).2 := by
-          simpa only [hlm_eq] using habOff (O.mapOrder lm)
-        have hdemAb : regVal bound regs' (dirR.demAb (O.mapOrder lm)) =
-            term.order.demandAt (step.inputNetwork N).width lm.motif .ab := by
-          simpa only [hlm_eq] using hdemAb_val (O.mapOrder lm)
-        have hdemCd : regVal bound regs' (inReg (step.motifCdArc lm.motif)) =
-            term.order.demandAt (step.inputNetwork N).width lm.motif .cd := by
-          simpa only [hlm_eq] using hcd_val (O.mapOrder lm)
-        have hpad_lm : regVal bound regs' (padR.pad (O.mapOrder lm)) =
-            step.demandPad N term T.grid grid v lm := by
-          simpa only [hlm_eq] using hpad (O.mapOrder lm)
-        have hsl : ∀ (outg : Bool) (hp : lm.party = abParty outg),
-            List.ofFn (fun u : Fin (quarter (2 ^ j)) =>
-              (O.order (step.canonicalAbHalfKey v lm outg hp u)).val) =
-            List.ofFn (fun u : Fin (quarter (2 ^ j)) =>
-              (O.order (step.abHalfKey v N term lm outg hp u)).val) := fun outg hp =>
-          congrArg List.ofFn (funext fun u => by rw [step.canonicalAbHalfKey_eq N term horder])
-        dsimp only [lm] at hoff hdemAb hdemCd hpad_lm hsl
+        have hoff : regVal bound regs' (dirR.abOff (O.mapOrder lm)) = _ := habOff (O.mapOrder lm)
+        have hdemAb := hdemAb_val (O.mapOrder lm)
+        have hdemCd := hcd_val (O.mapOrder lm)
+        have hpad_lm : regVal bound regs' (padR.pad (O.mapOrder lm)) = _ := hpad (O.mapOrder lm)
+        rw [Equiv.symm_apply_apply] at hoff hdemAb hdemCd hpad_lm
+        dsimp only [lm] at hoff hdemAb hdemCd hpad_lm
         dsimp only [shrinkRecPieces, recordPieces, demandPieces, LocalMap.party]
         cases p <;>
           simp only [abPieces, cdPieces, List.map_cons, List.map_nil, CompactPiece.materialize,
-            targetWidth, LocalMap.party, hsl, hoff, hdemAb, hzero, hdemCd, hpad_lm]
+            targetWidth, LocalMap.party, step.canonicalAbHalfKey_eq N term horder,
+            hoff, hdemAb, hzero, hdemCd, hpad_lm]
       · set lm : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v) :=
           ⟨⟨(m, SixPartyLayout.site step.layout p), owner⟩, ⟨p, rfl⟩⟩
         dsimp only [shrinkRecPieces, recordPieces, supplyPieces]
@@ -1905,11 +1829,8 @@ theorem compileShrinkLeaf_sound {K D : Type} [Field K] [Fintype D]
             privPiece]
           exact congrArg (fun x => [x]) (congrArg₂ Piece.hid (hprivOff _) (hprivW _))
         · simp only [habs, ↓reduceDIte, List.map_cons, List.map_nil, CompactPiece.materialize]
-          have hlm_eq : O.mapOrder.symm (O.mapOrder lm) = lm := O.mapOrder.symm_apply_apply lm
-          have hsw : regVal bound regs'
-              (padR.supW (finProdFinEquiv (O.mapOrder lm, supplyFin e.val))) =
-              term.width lm.motif e.val := by
-            simpa only [hlm_eq] using hsupW (O.mapOrder lm) e.val
+          have hsw := hsupW (O.mapOrder lm) e.val
+          rw [Equiv.symm_apply_apply] at hsw
           rw [hzero, hsw]
       · simp only [shrinkRecPieces, recordPieces, privPiece, List.map_cons, List.map_nil,
           CompactPiece.materialize]
@@ -1929,16 +1850,7 @@ theorem compileShrinkLeaf_sound {K D : Type} [Field K] [Fintype D]
         List.getElem_map]
       have hp := hpay (O.mapOrder.symm k).motif _ (O.mapOrder.symm k).roleSite_eq allSupplies[i]
       exact regVal_runCompactRegs_of_prefix h0' hp.1 hp.2.1
-  · rw [List.map_ofFn]
-    refine congrArg List.ofFn (funext fun o => ?_)
-    dsimp only [Function.comp_apply]
-    rw [List.map_ofFn]
-    refine congrArg List.ofFn (funext fun i => ?_)
-    dsimp only [Function.comp_apply, CompactPiece.materialize, halfPiece]
-    have ho : O.owners (O.owners.symm o) = o := O.owners.apply_symm_apply o
-    have hi : finSumFinEquiv (finSumFinEquiv.symm i) = i := finSumFinEquiv.apply_symm_apply i
-    rw [ho, hi, hhalfOff o i,
-      hin_val _ (step.haloDart_ownerHalfArc v O.owners o i),
-      step.width_ownerHalfArc N v O.owners o i]
+  · simp only [List.map_ofFn, Function.comp_def, halfPiece, Equiv.apply_symm_apply]
+    exact congrArg List.ofFn (funext fun o => congrArg List.ofFn (funext (hhalf o)))
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
