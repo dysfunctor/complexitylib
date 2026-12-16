@@ -49,11 +49,10 @@ theorem read_stored (r shapes depth n : ℕ) (c : Cursor) (raw : ℕ) (mem : ℕ
     let suffix := T.inputLanes r k
     let f : FrameLayout := ⟨n, suffix, c, raw, shapes⟩
     let count := congrArg (fun ds => guessRows T.port suffix ds n) (degrees_cons v)
-    let headG := matrixWords (finCongr count) (Equiv.refl (Fin 8)) candidate.1.1
-    let headR := rawIndexWords e (beforeRefresh T.degrees n) suffix T.port candidate.1.2
+    let head := blockTapeEquiv T v e suffix n candidate.1
     let tail := selectionTapeEquiv T v e r k (T.nextBases n) candidate.2
-    change ((InputWords.mk _ headG).append ⟨_, tail.1⟩).At c.guesses mem at gs
-    change ((InputWords.mk _ headR).append ⟨_, tail.2⟩).At raw mem at rs
+    change ((InputWords.mk _ head.1).append ⟨_, tail.1⟩).At c.guesses mem at gs
+    change ((InputWords.mk _ head.2).append ⟨_, tail.2⟩).At raw mem at rs
     obtain ⟨gHead, gTail⟩ := InputWords.append_at gs
     obtain ⟨rHead, rTail⟩ := InputWords.append_at rs
     have middle : f.nodes T = beforeRefresh T.degrees n := by
@@ -63,12 +62,12 @@ theorem read_stored (r shapes depth n : ℕ) (c : Cursor) (raw : ℕ) (mem : ℕ
       (raw + f.indexWords T) candidate.2 gTail ?_)
     · funext row col
       let atCell := finProdFinEquiv (finCongr count row, col)
-      have val : headG atCell = candidate.1.1 row col := by
-        simp [headG, atCell, matrixWords]
+      have val := (gHead atCell).trans
+        (matrixWords_read (finCongr count) (Equiv.refl _) candidate.1.1 row col)
       change mem (c.guesses + row.val * 8 + col.val) = _
       exact (show c.guesses + atCell.val = c.guesses + row.val * 8 + col.val by
         simp only [atCell, finProdFinEquiv_apply_val, finCongr_apply, Fin.val_cast]
-        omega) ▸ (gHead atCell).trans val
+        omega) ▸ val
     · funext x edge
       obtain ⟨b, g⟩ := x
       obtain ⟨a, d⟩ := edge

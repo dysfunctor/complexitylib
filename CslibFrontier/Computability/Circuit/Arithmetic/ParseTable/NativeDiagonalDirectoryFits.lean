@@ -51,7 +51,7 @@ private theorem word_stride_le {T : BlockTables K D} (v : T.Valid) (r rB n : ℕ
   have hc : headWords T rB n = guessRows T.port rB T.degrees n * 8 +
       beforeRefresh T.degrees n * 2 ^ rB * (2 ^ T.port * Fintype.card D) := by
     have eq := congrArg (fun js => guessRows T.port rB js n) (degrees_cons v)
-    unfold headWords
+    unfold headWords BitInput.gCount BitInput.iCount
     rw [← eq]
   dsimp only [wordShiftAffine]
   split

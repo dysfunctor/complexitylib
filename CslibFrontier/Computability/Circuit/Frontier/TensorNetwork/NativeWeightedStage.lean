@@ -64,23 +64,16 @@ of its exact old network into the physically realized stage. -/
 theorem exists_stage_with_grid (chosen : T.BlockSelection v h N M) (c : Cursor) (raw shapes : ℕ) :
     ∃ s : Stage T v, s.cursor = c ∧ s.raw = raw ∧ s.shapes = shapes ∧ Represents chosen s ∧
       (chosen.FollowsFixedGrid T → s.FollowsFixedGrid) := by
-  cases T with
-  | mk degrees port graph slot₀ slots grid resolution power table rate charge portRate portCharge =>
-    cases degrees with
-    | nil =>
-      have bad := v.positions
-      change 2 < 1 at bad
-      omega
-    | cons j js =>
-      cases h with
-      | mk middle shrinking restored =>
-        cases shrinking with
-        | cons step after =>
-          let s : Stage _ v := ⟨n, r, c, raw, shapes, L, _, middle, step, after, N,
-            chosen.middle, chosen.tape, chosen.matched, chosen.term, chosen.indexed⟩
-          refine ⟨s, rfl, rfl, rfl, ⟨rfl, rfl, HEq.rfl, HEq.rfl, heq_of_eq restored,
-            chosen.output.symm, HEq.rfl, HEq.rfl, HEq.rfl, HEq.rfl, HEq.rfl, HEq.rfl⟩, ?_⟩
-          exact fun grid => grid
+  rcases T with ⟨_ | ⟨_, _⟩, _⟩
+  · exact (v.degrees_ne_nil rfl).elim
+  obtain ⟨middle, shrinking, restored⟩ := h
+  cases shrinking with
+  | cons step after =>
+    let s : Stage _ v := ⟨n, r, c, raw, shapes, L, _, middle, step, after, N,
+      chosen.middle, chosen.tape, chosen.matched, chosen.term, chosen.indexed⟩
+    refine ⟨s, rfl, rfl, rfl, ⟨rfl, rfl, HEq.rfl, HEq.rfl, heq_of_eq restored,
+      chosen.output.symm, HEq.rfl, HEq.rfl, HEq.rfl, HEq.rfl, HEq.rfl, HEq.rfl⟩, ?_⟩
+    exact fun grid => grid
 
 /-- Install an actual summand at the public addresses of the native program. -/
 theorem exists_stage (chosen : T.BlockSelection v h N M) (c : Cursor) (raw shapes : ℕ) :

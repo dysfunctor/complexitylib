@@ -43,28 +43,20 @@ theorem PackedInputs.regions (xs : List (Stage T v)) (e : D ≃ Fin (Fintype.car
   induction xs generalizing g raw with
   | nil => simp
   | cons s ss ih =>
-    obtain ⟨sg, sr, sh, sb⟩ := head s ss rfl
-    change g + (s.guessWords + (stageWords Stage.guesses ss).size) ≤ low at guesses
-    change raw + (s.indexWords + (stageWords (fun u => u.indices e) ss).size) ≤ low at indices
+    obtain ⟨rfl, rfl, sh, sb⟩ := head s ss rfl
+    change s.cursor.guesses + (s.guessWords + (stageWords Stage.guesses ss).size) ≤ low at guesses
+    change s.raw + (s.indexWords + (stageWords (fun u => u.indices e) ss).size) ≤ low at indices
+    rw [← Nat.add_assoc] at guesses indices
     intro a ha
     rcases List.mem_cons.mp ha with eq | tail
     · subst a
-      refine ⟨sb, ?_, sh ▸ grid, ?_⟩
-      · change s.cursor.guesses + s.guessWords ≤ low
-        omega
-      · change s.raw + s.indexWords ≤ low
-        omega
-    · cases ss with
-      | nil => simp at tail
-      | cons u us =>
-        obtain ⟨uc, ur, ush, more⟩ := packed
-        apply ih (g + s.guessWords) (raw + s.indexWords) more _ (by omega) (by omega) a tail
-        intro b bs eq
-        cases eq
-        rw [uc]
-        refine ⟨?_, by omega, ush.trans sh, ?_⟩
-        · change s.cursor.guesses + s.guessWords = g + s.guessWords
-          rw [sg]
-        · exact (sb.trans s.base_le_frontier).trans (base_le_entry ..)
+      exact ⟨sb, (Nat.le_add_right ..).trans guesses, sh ▸ grid,
+        (Nat.le_add_right ..).trans indices⟩
+    · obtain ⟨next, more⟩ := PackedInputs.cons_iff.mp packed
+      apply ih _ _ more _ guesses indices a tail
+      intro b bs eq
+      obtain ⟨uc, ur, ush⟩ := next b bs eq
+      rw [uc]
+      exact ⟨rfl, ur, ush.trans sh, (sb.trans s.base_le_frontier).trans (base_le_entry ..)⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock

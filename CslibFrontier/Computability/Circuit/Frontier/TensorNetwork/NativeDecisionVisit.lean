@@ -115,7 +115,7 @@ theorem linked_run (v : T.Valid) {i t : Params}
   cases T with
   | mk ds port graph slot₀ slots grid resolution power table rate charge portRate portCharge =>
     cases ds with
-    | nil => have bad := v.positions; change 2 < 1 at bad; omega
+    | nil => exact (v.degrees_ne_nil rfl).elim
     | cons j js =>
       let T : BlockTables K D := ⟨j :: js, port, graph, slot₀, slots, grid, resolution, power,
         table, rate, charge, portRate, portCharge⟩
@@ -123,7 +123,6 @@ theorem linked_run (v : T.Valid) {i t : Params}
       obtain ⟨y, run, bit, frame, image⟩ := run_decision T v e machine f w N decision mem entry
       choose next possible using fun k => source_exists (out := 2 ^ js.headD port) (F k)
       let src := fun k => (possible k).some
-      let a := f.arena T
       have prior : c.base ≤ f.frontier T := f.base_le_frontier T
       obtain ⟨_, _, input⟩ := entry.root
       have count : arcCount g.n j (laneBits port suffix js) =

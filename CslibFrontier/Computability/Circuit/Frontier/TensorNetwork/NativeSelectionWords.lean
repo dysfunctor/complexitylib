@@ -80,6 +80,12 @@ variable {D : Type} [Fintype D]
   (Equiv.curry X Y ℕ).symm.trans
     (Equiv.arrowCongr ((rows.prodCongr cols).trans finProdFinEquiv) (Equiv.refl ℕ))
 
+/-- Reading at the numbered row and column recovers the original entry. -/
+theorem matrixWords_read {X Y : Type} {n m : ℕ} (rows : X ≃ Fin n) (cols : Y ≃ Fin m)
+    (w : X → Y → ℕ) (x : X) (y : Y) :
+    matrixWords rows cols w (finProdFinEquiv (rows x, cols y)) = w x y := by
+  simp [matrixWords]
+
 /-- Bijection in the same region, lane, port and edge order used by the physical refresh. -/
 def rawIndexWords (e : D ≃ Fin (Fintype.card D)) (n r p : ℕ) :
     ((Fin n × BitString r) → (Fin (2 ^ p) × D) → ℕ) ≃
@@ -92,7 +98,7 @@ theorem rawIndexWords_read (e : D ≃ Fin (Fintype.card D)) (n r p : ℕ) (w)
     rawIndexWords e n r p w (finProdFinEquiv
       (finProdFinEquiv (v, BitString.equivFin r g), finProdFinEquiv (a, e d))) =
         w (v, g) (a, d) := by
-  simp [rawIndexWords, regionIndex, matrixWords]
+  exact matrixWords_read _ _ w (v, g) (a, d)
 
 end
 
@@ -108,12 +114,17 @@ def guesses (s : Stage T v) : InputWords :=
 def indices (s : Stage T v) (e : D ≃ Fin (Fintype.card D)) : InputWords :=
   ⟨s.indexWords, rawIndexWords e s.nodes s.suffix T.port s.rawWords⟩
 
+private theorem flat_val {n m : ℕ} (x : Fin n) (y : Fin m) :
+    (finProdFinEquiv (x, y)).val = x.val * m + y.val := by
+  rw [finProdFinEquiv_apply_val]
+  ac_rfl
+
 theorem guessImage_of_at (s : Stage T v) (mem : ℕ → ℕ)
     (h : s.guesses.At s.cursor.guesses mem) : s.GuessImage mem := by
   intro i col
-  have got := h (finProdFinEquiv (i, col))
-  simpa [guesses, guessWords, matrixWords, finProdFinEquiv_apply_val,
-      Nat.add_comm col.val, Nat.mul_comm 8, Nat.add_assoc] using got
+  have got := (h (finProdFinEquiv (i, col))).trans
+    (matrixWords_read (Equiv.refl _) (Equiv.refl _) s.tape i col)
+  simpa only [flat_val, Nat.add_assoc] using got
 
 theorem reads_guesses (s : Stage T v) (mem : ℕ → ℕ)
     (h : s.guesses.At s.cursor.guesses mem) : MatchesGuessTape T.grid (.cons s.step s.after) s.N s.M
@@ -121,11 +132,6 @@ theorem reads_guesses (s : Stage T v) (mem : ℕ → ℕ)
   have eq : (fun i col => mem (s.cursor.guesses + i.val * 8 + col.val)) = s.tape :=
     funext fun i => funext ((s.guessImage_of_at mem h) i)
   exact eq.symm ▸ s.matched
-
-private theorem flat_val {n m : ℕ} (x : Fin n) (y : Fin m) :
-    (finProdFinEquiv (x, y)).val = x.val * m + y.val := by
-  rw [finProdFinEquiv_apply_val]
-  ac_rfl
 
 theorem reads_indices (s : Stage T v) (e : D ≃ Fin (Fintype.card D)) (mem : ℕ → ℕ)
     (h : (s.indices e).At s.raw mem) (v : Fin s.nodes) (g : BitString s.suffix)
@@ -195,22 +201,17 @@ private theorem reads_regions (e : D ≃ Fin (Fintype.card D)) (xs : List (Stage
   | cons s ss ih =>
     obtain ⟨gs, gp⟩ := InputWords.append_at hg
     obtain ⟨rs, rp⟩ := InputWords.append_at hr
-    obtain ⟨sg, sr⟩ := start s ss rfl
+    obtain ⟨rfl, rfl⟩ := start s ss rfl
     intro u hu
     rcases List.mem_cons.mp hu with eq | tail
     · subst u
-      exact ⟨sg ▸ gs, sr ▸ rs⟩
-    · cases ss with
-      | nil => simp at tail
-      | cons b bs =>
-        obtain ⟨bc, br, _, rest⟩ := packed
-        apply ih _ _ rest _ gp rp u tail
-        intro a as eq
-        cases eq
-        refine ⟨?_, sr ▸ br⟩
-        change b.cursor.guesses = g + s.guessWords
-        rw [bc]
-        exact congrArg (· + s.guessWords) sg
+      exact ⟨gs, rs⟩
+    · obtain ⟨next, more⟩ := PackedInputs.cons_iff.mp packed
+      apply ih _ _ more _ gp rp u tail
+      intro a as eq
+      obtain ⟨cursor, raw, _⟩ := next a as eq
+      rw [cursor]
+      exact ⟨rfl, raw⟩
 
 /-- Install the initial image and recover every concrete machine input at its physical address. -/
 theorem selectionWords_inputs (i t : Params) (e : D ≃ Fin (Fintype.card D)) (xs : List (Stage T v))

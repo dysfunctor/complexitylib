@@ -578,7 +578,7 @@ private theorem wordShift_val_eq {K D : Type} [Field K] [Fintype D] [DecidableEq
     have hiEq : i = Fin.castAdd _ iL := Fin.ext rfl
     conv_lhs => rw [hiEq]
     change (sumPerm _ _ (Fin.castAdd _ iL)).val = _
-    rw [sumPerm_castAdd, Fin.val_castAdd]
+    erw [sumPerm_castAdd, Fin.val_castAdd]
     simp only [matrixPerm, Equiv.trans_apply, Equiv.symm_trans_apply, Equiv.prodCongr_apply,
       Equiv.prodCongr_symm, Equiv.refl_apply, Equiv.refl_symm, Prod.map_fst, Prod.map_snd,
       finProdFinEquiv_apply_val, finProdFinEquiv_symm_apply, finCongr_apply, finCongr_symm,
@@ -595,26 +595,29 @@ private theorem wordShift_val_eq {K D : Type} [Field K] [Fintype D] [DecidableEq
     set rel := i.val - lenL
     set iR : Fin ((beforeRefresh T.degrees n * 2 ^ rB) * cols) :=
       ⟨rel, by
-        have hi : i.val < headWords T rB n := i.isLt
-        dsimp only [headWords, rel, lenL, cols] at hi ⊢
+        have hi := i.isLt
+        dsimp only [headWords, BitInput.gCount, BitInput.iCount, rel, lenL, cols] at hi ⊢
         omega⟩
-    have hiEq : i = Fin.natAdd _ iR := Fin.ext (by dsimp [iR, rel, lenL]; rw [← hCounted]; omega)
+    have hiEq : i = Fin.natAdd _ iR := Fin.ext (by
+      dsimp only [iR, rel, lenL, BitInput.gCount, Fin.val_natAdd]
+      rw [← hCounted]
+      omega)
     conv_lhs => rw [hiEq]
     change (sumPerm _ _ (Fin.natAdd _ iR)).val = _
-    rw [sumPerm_natAdd, Fin.val_natAdd]
+    erw [sumPerm_natAdd, Fin.val_natAdd]
     dsimp only [addAffine, scaleAffine]
-    rw [← hCounted]
+    rw [BitInput.gCount, ← hCounted]
     have hMat :
         (matrixPerm
-          (((Equiv.refl (Fin (beforeRefresh T.degrees n))).prodCongr
-            (BitString.equivFin rB)).trans finProdFinEquiv)
+          (regionIndex (beforeRefresh T.degrees n) rB)
           (((Equiv.refl (Fin (2 ^ T.port))).prodCongr e).trans finProdFinEquiv)
           (lanePerm _ (f s)) (Equiv.refl _) iR).val =
         ((rel / cols) / 2 ^ rB * 2 ^ rB +
           ((rel / cols) % 2 ^ rB) % 2 ^ (rB - r) +
           (((rel / cols) % 2 ^ rB) / 2 ^ (rB - r) ^^^ (BitString.equivFin r s).val) *
             2 ^ (rB - r)) * cols + rel % cols := by
-      simp only [matrixPerm, Equiv.trans_apply, Equiv.symm_trans_apply, Equiv.prodCongr_apply,
+      simp only [matrixPerm, regionIndex, Equiv.trans_apply, Equiv.symm_trans_apply,
+        Equiv.prodCongr_apply,
         Equiv.prodCongr_symm, Equiv.refl_apply, Equiv.refl_symm, Prod.map_fst, Prod.map_snd,
         lanePerm, Equiv.coe_fn_mk, shiftNum, finProdFinEquiv_apply_val, finProdFinEquiv_symm_apply,
         Equiv.apply_symm_apply, Fin.divNat, Fin.modNat, iR]

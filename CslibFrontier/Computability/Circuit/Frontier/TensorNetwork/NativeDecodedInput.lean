@@ -34,7 +34,7 @@ variable {K D : Type} [Field K] [Fintype D] [DecidableEq D] {T : BlockTables K D
 
 private theorem guessImage {a b c : ℕ} (ab : a = b) (bc : b = c)
     {f : PayloadTape a} {g : PayloadTape c} (eq : HEq f g) :
-    (⟨a * 8, fun k => f (finProdFinEquiv.symm k).1 (finProdFinEquiv.symm k).2⟩ : InputWords) =
+    (⟨a * 8, matrixWords (Equiv.refl _) (Equiv.refl _) f⟩ : InputWords) =
       ⟨b * 8, matrixWords (finCongr bc.symm) (Equiv.refl (Fin 8)) g⟩ := by
   subst b c
   cases eq_of_heq eq
@@ -48,6 +48,23 @@ private theorem rawImage (e : D ≃ Fin (Fintype.card D)) {a b r t p : ℕ}
   subst b t
   cases eq_of_heq eq
   rfl
+
+/-- The first encoded stage has the two physical input images of the head block. -/
+theorem WordTrace.head (e : D ≃ Fin (Fintype.card D)) {r k n : ℕ}
+    {tape : T.IterationTape r (k + 1) n} {s : Stage T v} {xs : List (Stage T v)}
+    (h : WordTrace v r (k + 1) n tape (s :: xs)) :
+    let head := blockTapeEquiv T v e (T.inputLanes r k) n tape.1
+    s.guesses = ⟨_, head.1⟩ ∧ s.indices e = ⟨_, head.2⟩ ∧
+      WordTrace v r k (T.nextBases n) tape.2 xs := by
+  obtain ⟨hn, hr, hg, hw, rest⟩ := h
+  have ns : s.nodes = beforeRefresh T.degrees n := by
+    rw [← hn, degrees_cons v]
+    rfl
+  let suffix := T.inputLanes r k
+  have count := congrArg (fun js => guessRows T.port suffix js n) (degrees_cons v)
+  have eqCount : guessRows T.port s.suffix (T.degrees.headD T.port :: T.degrees.tail) s.n =
+      guessRows T.port suffix (T.degrees.headD T.port :: T.degrees.tail) n := by rw [hr, hn]
+  exact ⟨guessImage eqCount count.symm hg, rawImage e ns hr hw, rest⟩
 
 /-- Concatenating the inputs of the encoded stages recovers exactly the specified flat tapes. -/
 theorem WordTrace.flat (e : D ≃ Fin (Fintype.card D)) {r depth n : ℕ}
@@ -64,21 +81,8 @@ theorem WordTrace.flat (e : D ≃ Fin (Fintype.card D)) {r depth n : ℕ}
     cases xs with
     | nil => exact False.elim h
     | cons s xs =>
-      obtain ⟨hn, hr, hg, hw, rest⟩ := h
+      obtain ⟨head₁, head₂, rest⟩ := h.head e
       obtain ⟨tail₁, tail₂⟩ := ih rest
-      let suffix := T.inputLanes r k
-      have ns : s.nodes = beforeRefresh T.degrees n := by
-        rw [degrees_cons v]
-        change beforeRefresh T.degrees.tail (s.n * 2 ^ tagBits T.degree) = _
-        rw [hn]
-        rfl
-      have count := congrArg (fun js => guessRows T.port suffix js n) (degrees_cons v)
-      have eqCount : guessRows T.port s.suffix ((T.degrees.headD T.port) :: T.degrees.tail) s.n =
-          guessRows T.port suffix ((T.degrees.headD T.port) :: T.degrees.tail) n := by rw [hr, hn]
-      have head₁ := guessImage eqCount count.symm hg
-      have head₂ := rawImage e ns hr hw
-      change s.guesses = _ at head₁
-      change s.indices e = _ at head₂
       exact ⟨congrArg₂ InputWords.append head₁ tail₁, congrArg₂ InputWords.append head₂ tail₂⟩
 
 /-- The two slices of the caller's memory in the flat decoder's physical order. -/

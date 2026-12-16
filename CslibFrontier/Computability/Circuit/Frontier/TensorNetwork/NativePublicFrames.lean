@@ -114,21 +114,14 @@ theorem Encodes.layouts_eq {n depth r : ℕ} {L : Level n T.degree (T.inputLanes
       simp only [Stage.layoutArgs, x, first.nodes, first.suffix, sc, sr, sh]
     change s.layoutArgs :: ss.map Stage.layoutArgs = x :: _
     refine congrArg₂ List.cons current ?_
-    cases ss with
-    | nil =>
-      have zero : k = 0 := later.length.symm
-      subst k
-      rfl
-    | cons u us =>
-      obtain ⟨uc, uu, ush, more⟩ := packed
-      apply ih _ _ more
-      intro b bs eq
-      cases eq
-      have un := later.first.1
-      change u.cursor = x.nextCursor T (T.nextBases n) ∧
-        u.raw = raw + x.indexWords T ∧ u.shapes = shapes
-      rw [← current, ← un, ← sr, ← sh]
-      exact ⟨uc, uu, ush⟩
+    obtain ⟨next, more⟩ := PackedInputs.cons_iff.mp packed
+    apply ih _ _ more
+    intro b bs eq
+    subst ss
+    change b.cursor = x.nextCursor T (T.nextBases n) ∧
+      b.raw = raw + x.indexWords T ∧ b.shapes = shapes
+    rw [← current, ← later.first.1, ← sr, ← sh]
+    exact next b bs rfl
 
 /-- The actual register rows are the serialization of this public sequence. -/
 theorem frameWords_layouts (i t : Params) (xs : List (Stage T v)) :

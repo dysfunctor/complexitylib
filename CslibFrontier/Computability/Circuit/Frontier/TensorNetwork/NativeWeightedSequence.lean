@@ -58,14 +58,6 @@ def indexWords (s : Stage T v) := s.nodes * 2 ^ s.suffix * (2 ^ T.port * Fintype
 
 def nextCursor (s : Stage T v) := s.layoutArgs.nextCursor T
 
-theorem nextBases (s : Stage T v) : T.nextBases s.n = s.nodes * 2 ^ T.port :=
-  congrArg (fun ds => beforeRefresh ds s.n * 2 ^ T.port) (degrees_cons v)
-
-private theorem inputBits (r : ℕ) (v : T.Valid) :
-    shrinkBits (T.degrees.headD T.port) (laneBits T.port r T.degrees.tail) =
-      laneBits T.port r T.degrees :=
-  congrArg (laneBits T.port r) (degrees_cons v).symm
-
 end Stage
 
 /-- Follow a specific weighted summand through precisely the stage list supplied to the program. -/
@@ -88,6 +80,14 @@ def PackedInputs : List (Stage T v) → Prop
   | s :: u :: ss =>
     u.cursor = s.nextCursor u.n ∧ u.raw = s.raw + s.indexWords ∧ u.shapes = s.shapes ∧
       PackedInputs (u :: ss)
+
+/-- After the first stage, the next cursor, raw address and shapes are prescribed,
+and the remaining stages are packed in the same way. -/
+theorem PackedInputs.cons_iff {s : Stage T v} {ss : List (Stage T v)} :
+    PackedInputs (s :: ss) ↔
+      (∀ u us, ss = u :: us → u.cursor = s.nextCursor u.n ∧
+        u.raw = s.raw + s.indexWords ∧ u.shapes = s.shapes) ∧ PackedInputs ss := by
+  cases ss <;> simp [PackedInputs, and_imp, and_assoc]
 
 theorem Encodes.length {t n r : ℕ} {L : Level n T.degree (T.inputLanes r t)}
     {F : Level (T.outputBases t n) T.degree r} {h : VertexIteration T r t L F}
@@ -141,31 +141,21 @@ theorem encode_iteration_annotated_words {requireGrid : Prop} {t n r : ℕ}
     obtain ⟨s, sc, sr, sh, first, retainsGrid⟩ := exists_stage_with_grid choice cursor raw shapes
     obtain ⟨xs, enc, adjacent, packed, trace, fixed, origin⟩ :=
       ih M P later (s.nextCursor (T.nextBases n)) (raw + s.indexWords)
-    refine ⟨s :: xs, .cons choice first enc, ?_, ?_, ?_, ?_, ?_⟩
-    · cases xs with
-      | nil => trivial
-      | cons u us =>
-        obtain ⟨uc, _, _⟩ := origin u us rfl
-        cases enc with
-        | cons ch second tail =>
-          have nodes : u.n = s.nodes * 2 ^ T.port := by
-            rw [← s.nextBases, first.nodes, second.nodes]
-          have lanes : shrinkBits (T.degrees.headD T.port)
-              (laneBits T.port u.suffix T.degrees.tail) = s.suffix := by
-            rw [Stage.inputBits _ v, first.suffix, second.suffix]
-            rfl
-          refine ⟨⟨nodes, lanes, second.inputGraph.trans first.outputGraph.symm,
-            second.inputNetwork.trans first.outputNetwork.symm, ?_⟩, adjacent⟩
-          conv_lhs => rw [uc]
-          rw [uc, second.nodes]
-          rfl
-    · cases xs with
-      | nil => trivial
+    have linked : Adjacent (s :: xs) ∧ PackedInputs (s :: xs) := by
+      cases xs with
+      | nil => exact ⟨trivial, trivial⟩
       | cons u us =>
         obtain ⟨uc, ur, ush⟩ := origin u us rfl
-        cases enc with
-        | cons _ second _ =>
-          exact ⟨second.nodes.symm ▸ uc, sr ▸ ur, ush.trans sh.symm, packed⟩
+        obtain ⟨nodes, _, lanes, graph, network⟩ := enc.first
+        have next : u.cursor = s.nextCursor u.n := nodes.symm ▸ uc
+        have follows : s.Follows u := by
+          refine ⟨?_, lanes.trans first.suffix.symm, graph.trans first.outputGraph.symm,
+            network.trans first.outputNetwork.symm, ?_⟩
+          · rw [← s.nextBases, first.nodes, nodes]
+          · rw [next]
+            rfl
+        exact ⟨⟨follows, adjacent⟩, ⟨next, sr ▸ ur, ush.trans sh.symm, packed⟩⟩
+    refine ⟨s :: xs, .cons choice first enc, linked.1, linked.2, ?_, ?_, ?_⟩
     · exact ⟨first.nodes, first.suffix,
         first.guesses.trans (heq_of_eq (congrArg Prod.fst exactWords)),
         first.rawWords.trans (heq_of_eq (congrArg Prod.snd exactWords)), trace⟩
@@ -247,14 +237,10 @@ theorem Encodes.widths {t n r : ℕ} {L : Level n T.degree (T.inputLanes r t)}
       · rw [Stage.inputBits _ v, first.suffix]
         rfl
       · exact s.nextBases.symm.trans (congrArg T.nextBases first.nodes)
-    · cases ss with
-      | nil => simp at inTail
-      | cons b bs =>
-        obtain ⟨bc, _, _, tail⟩ := packed
-        apply ih next bound tail _ u inTail
-        intro a as eq
-        cases eq
-        rw [bc]
-        exact congrArg (fun W => T.fieldGrowth * (W + 1)) current
+    · obtain ⟨step, more⟩ := PackedInputs.cons_iff.mp packed
+      apply ih next bound more _ u inTail
+      intro a as eq
+      rw [(step a as eq).1]
+      exact congrArg (fun W => T.fieldGrowth * (W + 1)) current
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock

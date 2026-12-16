@@ -28,12 +28,17 @@ variable {K D : Type} [Field K] [Fintype D] [DecidableEq D] {T : BlockTables K D
 /-- Valid block tables contain a first shrinking degree. -/
 theorem degrees_cons (v : T.Valid) :
     T.degrees = T.degrees.headD T.port :: T.degrees.tail := by
-  cases h : T.degrees with
-  | nil =>
-    have bad := v.positions
-    rw [h] at bad
-    contradiction
-  | cons => rfl
+  simp [List.head?_eq_some_head v.degrees_ne_nil]
+
+/-- A stage has exactly the public number of bases after the refresh. -/
+theorem Stage.nextBases (s : Stage T v) : T.nextBases s.n = s.nodes * 2 ^ T.port :=
+  congrArg (fun ds => beforeRefresh ds s.n * 2 ^ T.port) (degrees_cons v)
+
+/-- The first shrinking degree and the remaining schedule account for all input lanes. -/
+theorem Stage.inputBits (r : ℕ) (v : T.Valid) :
+    shrinkBits (T.degrees.headD T.port) (laneBits T.port r T.degrees.tail) =
+      laneBits T.port r T.degrees :=
+  congrArg (laneBits T.port r) (degrees_cons v).symm
 
 /-- Free lane bits needed by the last selected refresh. -/
 def finalSuffix (s : Stage T v) : List (Stage T v) → ℕ
@@ -51,14 +56,8 @@ theorem stageTime_eq (i t : Params) (s : Stage T v) (ss : List (Stage T v))
   | cons u us ih =>
     obtain ⟨link, next⟩ := links
     obtain ⟨suffix, time⟩ := ih u next
-    have eq : s.suffix = laneBits T.port u.suffix T.degrees := calc
-      _ = _ := link.lanes.symm
-      _ = laneBits T.port u.suffix ((T.degrees.headD T.port) :: T.degrees.tail) := rfl
-      _ = _ := congrArg (laneBits T.port u.suffix) (degrees_cons v).symm
-    have bases : T.nextBases s.n = u.n := by
-      rw [link.nodes]
-      change beforeRefresh T.degrees s.n * 2 ^ T.port = _
-      exact congrArg (fun ds => beforeRefresh ds s.n * 2 ^ T.port) (degrees_cons v)
+    have eq := link.lanes.symm.trans (Stage.inputBits u.suffix v)
+    have bases := s.nextBases.trans link.nodes.symm
     have tail : s.suffix = T.inputLanes (finalSuffix s (u :: us)) (u :: us).length := by
       rw [eq, suffix]
       rfl

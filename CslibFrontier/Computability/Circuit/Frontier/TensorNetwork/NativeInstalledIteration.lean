@@ -37,22 +37,16 @@ theorem prepared_image {T : BlockTables K D} {v : T.Valid} (i t : Params)
     (shape : NativeGridAdmission.Holds T.grid.resolution (fun z => (T.grid.shape z).bound)
       shapes mem) : ∀ s ∈ xs, s.Prepared i t e w low mem := by
   have allShapes : ∀ s ∈ xs, s.shapes = shapes := by
+    clear reads caps limits growth
     induction xs with
     | nil => simp
     | cons x ys ih =>
       have head := start x ys rfl
-      intro b hb
-      rcases List.mem_cons.mp hb with eq | rest
-      · exact eq ▸ head
-      · cases ys with
-        | nil => simp at rest
-        | cons y ys =>
-          obtain ⟨_, _, next, tail⟩ := packed
-          apply ih tail _ (fun s hs => reads s (.tail _ hs)) (fun s hs => caps s (.tail _ hs))
-            (fun s hs => limits s (.tail _ hs)) (fun s hs => growth s (.tail _ hs)) b rest
-          intro u us same
-          cases same
-          exact next.trans head
+      obtain ⟨next, more⟩ := PackedInputs.cons_iff.mp packed
+      refine List.forall_mem_cons.mpr ⟨head, ih more ?_⟩
+      intro u us eq
+      obtain ⟨_, _, same⟩ := next u us eq
+      exact same.trans head
   intro s hs
   obtain ⟨g, raw⟩ := reads s hs
   obtain ⟨ws, bound⟩ := caps s hs

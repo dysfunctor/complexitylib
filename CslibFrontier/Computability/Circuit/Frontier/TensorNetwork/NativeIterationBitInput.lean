@@ -132,11 +132,9 @@ private theorem chain {r k n W src g dest cfg w : ℕ}
         16 * ((m + guessSize T r k n') + (z + indexSize T r k n')) + 4 * (k + 1)
       unfold cost
       ring
-    let countEq := congrArg (fun js => guessRows T.port suffix js n) (degrees_cons v)
-    let hG : InputWords := ⟨m, matrixWords (finCongr countEq) (Equiv.refl (Fin 8))
-      candidate.val.1.1⟩
-    let hR : InputWords := ⟨z, rawIndexWords e (beforeRefresh T.degrees n) suffix T.port
-      candidate.val.1.2⟩
+    let fields := blockTapeEquiv T v e suffix n candidate.val.1
+    let hG : InputWords := ⟨m, fields.1⟩
+    let hR : InputWords := ⟨z, fields.2⟩
     let next := selectionTapeEquiv T v e r k n' candidate.val.2
     let tG : InputWords := ⟨_, next.1⟩
     let tR : InputWords := ⟨_, next.2⟩

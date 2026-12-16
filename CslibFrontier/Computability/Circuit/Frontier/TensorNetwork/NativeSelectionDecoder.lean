@@ -35,16 +35,21 @@ private def emptyTapes : Unit ≃ ((Fin 0 → ℕ) × (Fin 0 → ℕ)) where
   left_inv _ := rfl
   right_inv _ := Prod.ext (funext fun x => x.elim0) (funext fun x => x.elim0)
 
+/-- Number the two parts of one block in the physical order used by both decoders. -/
+@[expose] def blockTapeEquiv [Field K] [DecidableEq D] (v : T.Valid)
+    (e : D ≃ Fin (Fintype.card D)) (r n : ℕ) :
+    T.SelectionTape n r ≃
+      (Fin (BitInput.gCount T r n) → ℕ) × (Fin (BitInput.iCount T r n) → ℕ) :=
+  let counted := congrArg (fun js => guessRows T.port r js n) (degrees_cons v)
+  let shrink := matrixWords (finCongr counted) (Equiv.refl (Fin 8))
+  shrink.prodCongr (rawIndexWords e (beforeRefresh T.degrees n) r T.port)
+
 /-- Every pair of flat input tapes, including a malformed pair, has exactly one structured form. -/
 def selectionTapeEquiv [Field K] [DecidableEq D] (v : T.Valid) (e : D ≃ Fin (Fintype.card D))
     (r : ℕ) : (depth n : ℕ) → T.IterationTape r depth n ≃ PrivateTapes T r depth n
   | 0, _ => emptyTapes
   | k + 1, n =>
-    let suffix := T.inputLanes r k
-    let counted := congrArg (fun js => guessRows T.port suffix js n) (degrees_cons v)
-    let shrink := matrixWords (finCongr counted) (Equiv.refl (Fin 8))
-    let refresh := rawIndexWords e (beforeRefresh T.degrees n) suffix T.port
-    let head := shrink.prodCongr refresh
+    let head := blockTapeEquiv T v e (T.inputLanes r k) n
     let tail := selectionTapeEquiv v e r k (T.nextBases n)
     (head.prodCongr tail).trans ((Equiv.prodProdProdComm ..).trans
       ((Fin.appendEquiv ..).prodCongr (Fin.appendEquiv ..)))

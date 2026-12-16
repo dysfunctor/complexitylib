@@ -45,7 +45,7 @@ theorem run_decision {K D : Type} [Field K] [Fintype D] [DecidableEq D] (T : Blo
   cases T with
   | mk ds port graph slot₀ slots grid resolution power table rate charge portRate portCharge =>
     cases ds with
-    | nil => have bad := v.positions; change 2 < 1 at bad; omega
+    | nil => exact (v.degrees_ne_nil rfl).elim
     | cons j js =>
       let T : BlockTables K D := ⟨j :: js, port, graph, slot₀, slots, grid, resolution, power,
         table, rate, charge, portRate, portCharge⟩
@@ -53,12 +53,8 @@ theorem run_decision {K D : Type} [Field K] [Fintype D] [DecidableEq D] (T : Blo
       | @pair I J F M paths codec tree matched widths raw out term agrees indexed rows growth =>
         intro choice
         obtain ⟨_, source, input⟩ := entry.root
-        let tape := NativeCheckedTape.words (guessRows port f.suffix (j :: js) f.n)
-          f.cursor.guesses mem
         let W := middleBound T f
         let ecount := Fintype.card D
-        let words := RefreshNumbering.NativeGraphAdmission.rawWords (f.nodes T) port f.suffix
-          e f.raw mem
         let decode := (SelectionDecoder.shrinking codec).pair fun k =>
           SelectionDecoder.refresh (raw k)
         have mid (k b) : (M k).width b ≤ W :=
