@@ -94,6 +94,18 @@ theorem Bundle.leafAt_append_succ_of_ge
     (Bundle.append bank ub lb).data.leafAt ((i + 1) :: p) = none :=
   (Bundle.leafAt_append_succ bank ub lb i p).trans (dite_eq_right hi)
 
+-- A successful lookup in the lower list determines an actual owner. Work with that
+-- owner from here on so that matching bundles can compare ordinals directly.
+private theorem Bundle.owner_of_leafAt_append {i : ℕ} {p : List ℕ} {ℓ : LocalData}
+    (h : (Bundle.append bank ub lb).data.leafAt ((i + 1) :: p) = some ℓ) :
+    ∃ mid, i = (ub.owners mid).val ∧ (lb mid).data.leafAt p = some ℓ := by
+  by_cases hi : i < ub.data.recipe.oldOut.length
+  · refine ⟨ub.owners.symm ⟨i, hi⟩, ?_,
+      (Bundle.leafAt_append_succ_of_lt bank ub lb hi p).symm.trans h⟩
+    rw [Equiv.apply_symm_apply]
+  · rw [Bundle.leafAt_append_succ_of_ge bank ub lb hi p] at h
+    contradiction
+
 end Append
 
 section Rekey
@@ -120,6 +132,21 @@ theorem Bundle.leafAt_rekey_nil :
 theorem Bundle.leafAt_rekey_succ (i : ℕ) (p : List ℕ) :
     (Bundle.rekey key decode order' inner).data.leafAt ((i + 1) :: p) = none :=
   rfl
+
+-- Looking up a rekeyed single leaf can return only the original leaf.
+private theorem Bundle.leafAt_rekey_leaf {p : List ℕ} {ℓ : LocalData}
+    (h : (Bundle.rekey key decode order' inner).data.leafAt p = some ℓ)
+    (hd : inner.data.IsLeaf) : ℓ = inner.data := by
+  rcases p with _ | ⟨_ | i, q⟩
+  · rw [Bundle.leafAt_rekey_nil] at h
+    contradiction
+  · rw [Bundle.leafAt_rekey_zero] at h
+    generalize inner.data = d at hd h ⊢
+    cases d <;> simp only [LocalData.IsLeaf] at hd
+    all_goals cases q <;> simp only [LocalData.leafAt, Option.some.injEq, reduceCtorEq] at h
+    all_goals exact h.symm
+  · rw [Bundle.leafAt_rekey_succ] at h
+    contradiction
 
 end Rekey
 
@@ -549,32 +576,6 @@ theorem compileShrinksLeafAt_bounded {K D : Type} [Field K] [ScalarIndex K] [Fin
             ((by decide : 6 ≤ 8).trans eightSize)
         · exact ⟨hp, Nat.zero_le _, Nat.zero_le _⟩
 
-private theorem leafAt_shrink_leafBundle_nil {K : Type} [Field K] [ScalarIndex K]
-    {n j out r : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
-    {B : Level (n * 2 ^ tagBits (2 ^ j)) out r}
-    (step : ShrinkVertexStep A B) (N : A.Network K)
-    {term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
-    (S : ShrinkGrid K) (grid : S.SelectedGridTerm (step.inputNetwork N) term)
-    (u : NumberedPosition (n * 2 ^ tagBits (2 ^ j)) r) (O : step.ShrinkOrders u)
-    (bank : (step.preparedTerm N term S grid).ScalarBank u (ScalarIndex.scalar (K := K))) :
-    (step.leafBundle N term S grid u O bank).data.leafAt [] =
-      some (LocalData.shrink (step.shrinkData N term S grid u O bank)) :=
-  rfl
-
-private theorem leafAt_shrink_leafBundle_cons {K : Type} [Field K] [ScalarIndex K]
-    {n j out r : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
-    {B : Level (n * 2 ^ tagBits (2 ^ j)) out r}
-    (step : ShrinkVertexStep A B) (N : A.Network K)
-    {term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
-    (S : ShrinkGrid K) (grid : S.SelectedGridTerm (step.inputNetwork N) term)
-    (u : NumberedPosition (n * 2 ^ tagBits (2 ^ j)) r) (O : step.ShrinkOrders u)
-    (bank : (step.preparedTerm N term S grid).ScalarBank u (ScalarIndex.scalar (K := K)))
-    (k : ℕ) (q : List ℕ) :
-    (step.leafBundle N term S grid u O bank).data.leafAt (k :: q) = none :=
-  rfl
-
 /-- Extend the register program while identifying the stored value with its decoded quantity. -/
 private theorem readKey_of_prefix {p q : List CompactReg} {bound k v x W : ℕ}
     {halo : List Bool} (hq : p <+: q)
@@ -733,98 +734,31 @@ private theorem compileShrinksLeafAt_cons_succ_sound {K D : Type} [Field K] [Sca
         (later'.indexBank _ v)) :=
     (SelectedShrinks.bundle_pair (laneOrders canonicalOrders) later' later'
       (step.terminalRecords old) earlier v bk'.upper (later'.indexBank _ v)).1
-  have hlen : ub.data.recipe.oldOut.length = ub'.data.recipe.oldOut.length :=
-    Bundle.Match.oldOut_length (b := ub) ub'
-  have hlen_f : ub'.data.recipe.oldOut.length =
-      (later'.bundle (laneOrders canonicalOrders) (step.terminalRecords old) earlier v
-        (later'.indexBank _ v)).data.recipe.oldOut.length :=
-    Bundle.Match.oldOut_length (b := ub') _
-  let lb' := fun mid : {u // rest.place u = v} =>
-    Recipe.Bundle.rekey _ _ (earlier.order mid.val)
-      (step.leafBundle N' term' T.grid grid' mid.val
-        ((laneOrders canonicalOrders).shrink step mid.val)
-        (bk'.lower mid).unrekey)
-  by_cases hi' : i < ub'.data.recipe.oldOut.length
-  · have hi : i < ub.data.recipe.oldOut.length := hi'.trans_eq hlen.symm
-    have hi_f : i < (later'.bundle (laneOrders canonicalOrders) (step.terminalRecords old)
-        earlier v (later'.indexBank _ v)).data.recipe.oldOut.length :=
-      hi'.trans_eq hlen_f
-    have hleaf' : (lb' (ub'.owners.symm ⟨i, hi'⟩)).data.leafAt p' = some ℓ :=
-      (Recipe.Bundle.leafAt_append_succ_of_lt bk' ub' lb' hi' p').symm.trans hleaf
-    have hmid_eq : ∀ (mid : {u // rest.place u = v}),
-        mid = ub'.owners.symm ⟨i, hi'⟩ → (lb' mid).data.leafAt p' = some ℓ →
-        ((compileShrinksLeafAt T (SelectedShrinks.cons term order layout grid stored later)
-          old ord v wMap rMap ((i + 1) :: p') q).1.materialize
-          (compactCatalog T) bound (runCompactRegs bound halo prog')).Yields
-        (runCompactRegs bound halo prog') ℓ.recipe := fun mid hmid hleaf_m => by
-      revert hpref hw hr
-      cases p' with
-      | nil =>
-        intro _ _ _
-        have hnone : none = some ℓ :=
-          (Recipe.Bundle.leafAt_rekey_nil _ _ (earlier.order mid.val) _).symm.trans hleaf_m
-        cases hnone
-      | cons k q' =>
-        cases k with
-        | succ m =>
-          intro _ _ _
-          have hnone : none = some ℓ :=
-            (Recipe.Bundle.leafAt_rekey_succ _ _ (earlier.order mid.val) _ m q').symm.trans hleaf_m
-          cases hnone
-        | zero =>
-          have h1 : (step.leafBundle N' term' T.grid grid' mid.val
-              ((laneOrders canonicalOrders).shrink step mid.val)
-              (bk'.lower mid).unrekey).data.leafAt q' = some ℓ :=
-            (Recipe.Bundle.leafAt_rekey_zero _ _ (earlier.order mid.val) _ q').symm.trans hleaf_m
-          cases q' with
-          | cons m q'' =>
-            intro _ _ _
-            have hnone : none = some ℓ :=
-              (leafAt_shrink_leafBundle_cons step N' T.grid grid' mid.val _ _ m q'').symm.trans h1
-            cases hnone
-          | nil =>
-            intro hpref hw hr
-            have h2 := (leafAt_shrink_leafBundle_nil step N' T.grid grid' mid.val _ _).symm.trans h1
-            have hℓ : ℓ = LocalData.shrink (step.shrinkData N' term' T.grid grid' mid.val
-                ((laneOrders canonicalOrders).shrink step mid.val) (bk'.lower mid).unrekey) :=
-              (Option.some.inj h2).symm
-            have hown_eq : (ub.owners.symm ⟨i, hi⟩).val = mid.val := by
-              rw [hmid]
-              exact congrArg Subtype.val (hmatch.owners_symm i hi hi')
-            have hown_f : mid.val =
-                ((later'.bundle (laneOrders canonicalOrders) (step.terminalRecords old)
-                  earlier v (later'.indexBank _ v)).owners.symm ⟨i, hi_f⟩).val := by
-              rw [hmid]
-              exact congrArg Subtype.val (hmatch_f.owners_symm i hi' hi_f)
-            have hcomp_eq :=
-              compileShrinksLeafAt_cons_succ_of_lt T (term := term) (order := order)
-                (layout := layout) (grid := grid) (stored := stored) later
-                old ord v wMap rMap hi hown_eq [0] q
-            have hpref_u :=
-              (congrArg (fun x : CompactOp × List CompactReg => x.2 <+: prog') hcomp_eq).mp hpref
-            refine (congrArg (fun op => TOp.Yields (runCompactRegs bound halo prog')
-              (op.materialize (compactCatalog T) bound (runCompactRegs bound halo prog'))
-              ℓ.recipe) (congrArg Prod.fst hcomp_eq)).mpr ?_
-            have keys (qty) (hqty : qty ∈ ShrinkVertexHistory.stepKeys step mid.val) :
-                qty ∈ (SelectedShrinks.cons term' order' layout' grid' stored' later').keysAt
-                  (laneOrders canonicalOrders) old ord v ((i + 1) :: 0 :: []) := by
-              rwa [SelectedShrinks.keysAt_cons_succ, dite_eq_left hi_f, ← hown_f]
-            classical
-            simp only [ShrinkVertexHistory.stepKeys] at keys
-            obtain ⟨widths, rows⟩ := ShrinkVertexHistory.forall_stepInputs.mp keys
-            refine compileShrinkLowerLeaf_sound T step N' order' grid' stored' mid.val
-              (bk'.lower mid).unrekey wMap rMap hℓ hq hpref_u ?_ ?_ hbd
-            · intro a ha
-              obtain ⟨before, read, small⟩ := hw 0 _ (widths a ha)
-              have val := widthNum_arcNumber N' a
-              exact ⟨before, read.trans val, val.ge.trans small⟩
-            · intro mo s hs sup
-              exact hr _ _ (rows (step.motifAt.symm mo) ⟨s, by rwa [Equiv.apply_symm_apply]⟩
-                (NativeAdmission.supplyOrder.symm sup))
-    exact hmid_eq _ rfl hleaf'
-  · have hnone : none = some ℓ :=
-      (Recipe.Bundle.leafAt_append_succ_of_ge bk' ub' lb' hi' p').symm.trans hleaf
-    cases hnone
+  erw [SelectedShrinks.bundle] at hleaf
+  obtain ⟨mid, hi, hleaf'⟩ := Recipe.Bundle.owner_of_leafAt_append _ _ _ hleaf
+  have hℓ := Recipe.Bundle.leafAt_rekey_leaf _ _ _ _ hleaf' trivial
+  have compile := compileShrinksLeafAt_cons_succ_of_lt T (term := term) (order := order)
+    (layout := layout) (grid := grid) (stored := stored) later old ord v wMap rMap
+    (ub.owners mid).isLt (congrArg Subtype.val (ub.owners.symm_apply_apply mid)) p' q
+  erw [hi, ← hmatch.owners mid, compile] at hpref ⊢
+  have keys (qty) (hqty : qty ∈ ShrinkVertexHistory.stepKeys step mid.val) :
+      qty ∈ (SelectedShrinks.cons term' order' layout' grid' stored' later').keysAt
+        (laneOrders canonicalOrders) old ord v ((i + 1) :: p') := by
+    erw [hi]
+    exact (congrArg (qty ∈ ·) (SelectedShrinks.keysAt_cons_owner (laneOrders canonicalOrders)
+      old ord v hmatch_f mid p')).mpr hqty
+  classical
+  simp only [ShrinkVertexHistory.stepKeys] at keys
+  obtain ⟨widths, rows⟩ := ShrinkVertexHistory.forall_stepInputs.mp keys
+  refine compileShrinkLowerLeaf_sound T step N' order' grid' stored' mid.val
+    (bk'.lower mid).unrekey wMap rMap hℓ hq hpref ?_ ?_ hbd
+  · intro a ha
+    obtain ⟨before, read, small⟩ := hw 0 _ (widths a ha)
+    have val := widthNum_arcNumber N' a
+    exact ⟨before, read.trans val, val.ge.trans small⟩
+  · intro mo s hs sup
+    exact hr _ _ (rows (step.motifAt.symm mo) ⟨s, by rwa [Equiv.apply_symm_apply]⟩
+      (NativeAdmission.supplyOrder.symm sup))
 
 /-- **Exact soundness of `compileShrinksLeafAt`** across any two selections `sel` and `sel'` of
 the same `ShrinkVertexHistory`: compiling leaves using `sel` yields the exact leaf recipe of
@@ -901,20 +835,9 @@ theorem compileShrinksLeafAt_sound {K D : Type} [Field K] [ScalarIndex K] [Finty
     | cons k p' =>
       cases k with
       | zero =>
-        have hleaf_u : (later'.bundle (laneOrders canonicalOrders) (step.terminalRecords old)
-            earlier v (later'.indexBank _ v)).data.leafAt p' = some ℓ := by
-          let bk0 : ((SelectedShrinks.cons term' order' layout' grid' stored' later').prepared
-              old).ScalarBank v (ScalarIndex.scalar (K := K)) :=
-            (SelectedShrinks.cons term' order' layout' grid' stored' later').indexBank old v
-          have hleaf0 : (later'.bundle (laneOrders canonicalOrders) (step.terminalRecords old)
-              earlier v bk0.upper).data.leafAt p' = some ℓ :=
-            (Recipe.Bundle.leafAt_append_zero bk0
-              (later'.bundle (laneOrders canonicalOrders) (step.terminalRecords old)
-                earlier v bk0.upper) _ p').symm.trans hleaf
-          exact hleaf0
         exact ih later' (step.terminalRecords old) earlier v
           (fun s a => wMap (s + 1) a) (fun row c => rMap (Fin.natAdd _ row) c) p'
-          hleaf_u hpref
+          hleaf hpref
           (fun s a ha => hw (s + 1) a (List.mem_map_of_mem ha))
           (fun row c hc => hr (Fin.natAdd _ row) c (List.mem_map_of_mem hc))
           (by
@@ -1536,67 +1459,47 @@ private theorem compileBlockLowerLeaf_sound {K D : Type} [Field K] [ScalarIndex 
   | cons k1 pq' =>
     cases k1 with
     | zero =>
-      cases pq' with
-      | nil => cases hleaf
-      | cons k2 pq'' =>
-        cases k2 with
-        | succ _ => cases hleaf
-        | zero =>
-          cases pq'' with
-          | cons _ _ => cases hleaf
-          | nil =>
-            injection hleaf with hℓ
-            subst hℓ
-            obtain ⟨dir, hdir, fg⟩ := BlockSelection.FollowsFixedGrid.exists_dir_div fc'
-            have hread (qty) (hmem : qty ∈ refreshKeys v e ⟨middle, shrink, rfl⟩ u) :=
-              hkey qty hmem
-            obtain ⟨widths, words⟩ := (forall_refreshKeys v e).mp hread
-            exact RefreshNumbering.compileRefreshLeafAt_sound (fun k => (ScalarIndex.number k).val)
-              ScalarIndex.label_scalar T v middle choice'.middle
-              choice'.term choice'.indexed hdir fg u bk.upper.unrekey _ _ hpref
-              (fun a ha => readKey_of_prefix hq (widths a ha)
-                ((SelectedBlocks.value_mid_width e _).trans (widthNum_arcNumber choice'.middle a)))
-              (fun p d => readKey_of_prefix hq (words p d)
-                (SelectedBlocks.value_refreshWord e _ _ _))
-              hbd_ref
+      obtain rfl := Recipe.Bundle.leafAt_rekey_leaf _ _ _ _ (p := pq') hleaf trivial
+      obtain ⟨dir, hdir, fg⟩ := BlockSelection.FollowsFixedGrid.exists_dir_div fc'
+      have hread (qty) (hmem : qty ∈ refreshKeys v e ⟨middle, shrink, rfl⟩ u) :=
+        hkey qty hmem
+      obtain ⟨widths, words⟩ := (forall_refreshKeys v e).mp hread
+      exact RefreshNumbering.compileRefreshLeafAt_sound (fun k => (ScalarIndex.number k).val)
+        ScalarIndex.label_scalar T v middle choice'.middle
+        choice'.term choice'.indexed hdir fg u bk.upper.unrekey _ _ hpref
+        (fun a ha => readKey_of_prefix hq (widths a ha)
+          ((SelectedBlocks.value_mid_width e _).trans (widthNum_arcNumber choice'.middle a)))
+        (fun p d => readKey_of_prefix hq (words p d)
+          (SelectedBlocks.value_refreshWord e _ _ _))
+        hbd_ref
     | succ i1 =>
-      dsimp only [Recipe.Bundle.append, Recipe.Bundle.lowers, LocalData.leafAt] at hleaf
-      rw [LocalData.leafAtList_ofFn] at hleaf
-      split_ifs at hleaf with hi1
-      · set ub_r := Recipe.Bundle.rekey _ _
-          ((BlockVertexHistory.addrOrder (laneOrders canonicalOrders) ⟨middle, shrink, rfl⟩
-            ord).order u)
-          (RefreshNumbering.leafBundle middle choice'.middle T.graph v.portOrder v.loopless T.slots
-            u choice'.term
-            ((laneOrders canonicalOrders).refresh T.graph (T.degree - (1 + Fintype.card D)) u)
-            bk.upper.unrekey)
-        set mid_pt := ub_r.owners.symm ⟨i1, hi1⟩
-        have hmid_val : mid_pt.val = (RefreshNumbering.vertices middle T.graph v.portOrder
-            v.loopless T.slots).symm u :=
-          (Equiv.eq_symm_apply _).mpr mid_pt.property
-        set y := (RefreshNumbering.vertices middle T.graph v.portOrder v.loopless T.slots).symm u
-        have hleaf_sh : (shrinking'.bundle (laneOrders canonicalOrders) old ord y
-            (shrinking'.indexBank _ y)).data.leafAt pq' = some ℓ := by
-          have hmid : (shrinking'.bundle (laneOrders canonicalOrders) old ord mid_pt.val
-              (shrinking'.indexBank old mid_pt.val)).data.leafAt pq' = some ℓ := by
-            rw [ScalarIndex.bank_unique (shrinking'.indexBank old mid_pt.val) (bk.lower mid_pt)]
-            exact hleaf
-          exact hmid_val ▸ hmid
-        exact compileShrinksLeafAt_sound T shrinking shrinking' old ord y
-          (fun s a => qMap (shrinkQuantity v (.inl (s, a))))
-          (fun row c => qMap (shrinkQuantity v (.inr (row, c))))
-          pq' hleaf_sh hq hpref
-          (fun s a ha => by
-            have hk := hkey (shrinkQuantity v (.inl (s, a))) (List.mem_map_of_mem ha)
-            rw [SelectedBlocks.value_shrinkQuantity e choice' hwords' shrinking' later'
-              (.inl (s, a))] at hk
-            exact hk)
-          (fun row c hc => by
-            have hk := hkey (shrinkQuantity v (.inr (row, c))) (List.mem_map_of_mem hc)
-            rw [SelectedBlocks.value_shrinkQuantity e choice' hwords' shrinking' later'
-              (.inr (row, c))] at hk
-            exact hk)
-          hbd_sh
+      obtain ⟨mid_pt, -, hleaf⟩ := Recipe.Bundle.owner_of_leafAt_append _ _ _ hleaf
+      have hmid_val : mid_pt.val = (RefreshNumbering.vertices middle T.graph v.portOrder
+          v.loopless T.slots).symm u :=
+        (Equiv.eq_symm_apply _).mpr mid_pt.property
+      set y := (RefreshNumbering.vertices middle T.graph v.portOrder v.loopless T.slots).symm u
+      have hleaf_sh : (shrinking'.bundle (laneOrders canonicalOrders) old ord y
+          (shrinking'.indexBank _ y)).data.leafAt pq' = some ℓ := by
+        have hmid : (shrinking'.bundle (laneOrders canonicalOrders) old ord mid_pt.val
+            (shrinking'.indexBank old mid_pt.val)).data.leafAt pq' = some ℓ := by
+          rw [ScalarIndex.bank_unique (shrinking'.indexBank old mid_pt.val) (bk.lower mid_pt)]
+          exact hleaf
+        exact hmid_val ▸ hmid
+      exact compileShrinksLeafAt_sound T shrinking shrinking' old ord y
+        (fun s a => qMap (shrinkQuantity v (.inl (s, a))))
+        (fun row c => qMap (shrinkQuantity v (.inr (row, c))))
+        pq' hleaf_sh hq hpref
+        (fun s a ha => by
+          have hk := hkey (shrinkQuantity v (.inl (s, a))) (List.mem_map_of_mem ha)
+          rw [SelectedBlocks.value_shrinkQuantity e choice' hwords' shrinking' later'
+            (.inl (s, a))] at hk
+          exact hk)
+        (fun row c hc => by
+          have hk := hkey (shrinkQuantity v (.inr (row, c))) (List.mem_map_of_mem hc)
+          rw [SelectedBlocks.value_shrinkQuantity e choice' hwords' shrinking' later'
+            (.inr (row, c))] at hk
+          exact hk)
+        hbd_sh
 
 /-- **Exact soundness of `compileBlocksLeafAt`** across any two fixed-grid selections `sel` and
 `sel'` of the same `VertexIteration`: compiling leaves using `sel` yields the exact leaf recipe of
@@ -1740,12 +1643,9 @@ theorem compileBlocksLeafAt_sound {K D : Type} [Field K] [ScalarIndex K] [Fintyp
               hsum_bd
         | succ k' =>
           rw [compileBlocksLeafAt_cons_zero_succ] at hpref ⊢
-          have hleaf_u : (later'.bundle (laneOrders canonicalOrders) (block.terminalRecords old)
-              (block.addrOrder (laneOrders canonicalOrders) ord) x
-              (later'.indexBank _ hg'.2 x)).data.leafAt pq = some ℓ := hleaf
           exact ih later' hg.2 hg'.2
             (block.terminalRecords old) (block.addrOrder (laneOrders canonicalOrders) ord) x
-            (fun q' => qMap q'.lift) pq hleaf_u hpref
+            (fun q' => qMap q'.lift) pq hleaf hpref
             (fun h0 => absurd h0 (Nat.succ_ne_zero k'))
             (fun b s a => hW_sel (b + 1) s a)
             (fun qty hqty hq_mem => by
@@ -1756,9 +1656,7 @@ theorem compileBlocksLeafAt_sound {K D : Type} [Field K] [ScalarIndex K] [Fintyp
                 SelectedBlocks.lift_mem_quantities e hq_mem
               have hk := hkey qty.lift hmem hq_mem'
               rw [SelectedBlocks.value_lift e choice' words' shrinking' later' qty] at hk
-              cases qty with
-              | word _ => exact hk
-              | width _ _ _ => exact hk)
+              cases qty <;> exact hk)
       | succ i =>
         set bk' := (SelectedBlocks.cons (tape := tape') choice' words' shrinking' later').indexBank
           old hg' x
@@ -1770,54 +1668,29 @@ theorem compileBlocksLeafAt_sound {K D : Type} [Field K] [ScalarIndex K] [Fintyp
           (SelectedBlocks.bundle_pair e (laneOrders canonicalOrders) later later' hg.2 hg'.2
             (block.terminalRecords old) (block.addrOrder (laneOrders canonicalOrders) ord) x
             (later.indexBank _ hg.2 x) bk'.upper).1
-        have hlen : ub.data.recipe.oldOut.length = ub'.data.recipe.oldOut.length :=
-          Bundle.Match.oldOut_length (b := ub) ub'
-        have hleaf' : (if h : i < ub'.data.recipe.oldOut.length then
-            (choice'.bundle (laneOrders canonicalOrders) shrinking' old ord
-              (ub'.owners.symm ⟨i, h⟩).val (bk'.lower (ub'.owners.symm ⟨i, h⟩))).data.leafAt pq
-            else none) = some ℓ :=
-          (LocalData.leafAtList_ofFn (fun idx : Fin ub'.data.recipe.oldOut.length =>
-            (choice'.bundle (laneOrders canonicalOrders) shrinking' old ord
-              (ub'.owners.symm idx).val (bk'.lower (ub'.owners.symm idx))).data) i pq).symm.trans
-            hleaf
-        by_cases hi' : i < ub'.data.recipe.oldOut.length
-        · have hi : i < ub.data.recipe.oldOut.length := hi'.trans_eq hlen.symm
-          rw [dite_eq_left hi'] at hleaf'
-          have hown_eq : (ub.owners.symm ⟨i, hi⟩).val = (ub'.owners.symm ⟨i, hi'⟩).val :=
-            congrArg Subtype.val (hmatch.owners_symm i hi hi')
-          set u' := (ub'.owners.symm ⟨i, hi'⟩).val
-          have hu'_mem : u' ∈ ({y | rest.place y ∈ ({x} : Set _)} : Set _) :=
-            (ub'.owners.symm ⟨i, hi'⟩).property
-          rw [compileBlocksLeafAt_cons_succ, ScalarIndex.withBank_eq
-            (later.indexBank (block.terminalRecords old) hg.2 x)] at hpref ⊢
-          dsimp only at hpref ⊢
-          rw [dite_eq_left hi] at hpref ⊢
-          rw [hown_eq] at hpref ⊢
-          exact compileBlockLowerLeaf_sound T v e (tape' := tape') choice choice' words' hg'.1
-            shrinking shrinking' later' old ord u' qMap pq
-            (bk'.lower (ub'.owners.symm ⟨i, hi'⟩)) hleaf' hq hpref
-            (fun qty hqty => by
-              have hmem : qty ∈ (SelectedBlocks.cons (tape := tape') choice' words' shrinking'
-                  later').keysAt e (laneOrders canonicalOrders) old ord x ((i + 1) :: pq) :=
-                (congrArg (qty ∈ ·) (SelectedBlocks.keysAt_cons_succ e (laneOrders canonicalOrders)
-                  (choice := choice') (words := words') (shrinking := shrinking') (later := later')
-                  old ord x i pq)).mpr (by
-                  unfold SelectedBlocks.lowerKeys
-                  erw [ScalarIndex.withBank_eq bk'.upper]
-                  dsimp only
-                  rw [dite_eq_left hi']
-                  exact hqty)
-              have hq_mem : qty ∈ (VertexIteration.cons block rest).quantities v e ∅ {x} :=
-                SelectedBlocks.blockListed_mem_quantities e
-                  (blockKeys_blockListed (laneOrders canonicalOrders) shrinking' old ord hu'_mem
-                    pq hqty)
-              have hk := hkey qty hmem hq_mem
-              cases qty with
-              | word _ => exact hk
-              | width _ _ _ => exact hk)
-            hbd_ref hbd_sh
-        · rw [dite_eq_right hi'] at hleaf'
-          cases hleaf'
+        obtain ⟨mid, rfl, hleaf'⟩ := Recipe.Bundle.owner_of_leafAt_append bk' ub'
+          (fun mid => choice'.bundle (laneOrders canonicalOrders) shrinking' old ord
+            mid.val (bk'.lower mid)) hleaf
+        rw [compileBlocksLeafAt_cons_succ, ScalarIndex.withBank_eq
+          (later.indexBank (block.terminalRecords old) hg.2 x)] at hpref ⊢
+        dsimp only at hpref ⊢
+        erw [← hmatch.owners mid, dite_eq_left (ub.owners mid).isLt,
+          Equiv.symm_apply_apply] at hpref ⊢
+        refine compileBlockLowerLeaf_sound T v e (tape' := tape') choice choice' words' hg'.1
+          shrinking shrinking' later' old ord mid.val qMap pq (bk'.lower mid) hleaf' hq hpref
+          (fun qty hqty => ?_) hbd_ref hbd_sh
+        have hmem : qty ∈ (SelectedBlocks.cons (tape := tape') choice' words' shrinking'
+            later').keysAt e (laneOrders canonicalOrders) old ord x
+              (((ub'.owners mid).val + 1) :: pq) :=
+          (congrArg (qty ∈ ·) ((SelectedBlocks.keysAt_cons_succ e (laneOrders canonicalOrders)
+            old ord x _ pq).trans (SelectedBlocks.lowerKeys_owner e (laneOrders canonicalOrders)
+              old ord x bk'.upper mid pq))).mpr hqty
+        have hq_mem : qty ∈ (VertexIteration.cons block rest).quantities v e ∅ {x} :=
+          SelectedBlocks.blockListed_mem_quantities e
+            (blockKeys_blockListed (laneOrders canonicalOrders) shrinking' old ord
+              (show mid.val ∈ {y | rest.place y ∈ ({x} : Set _)} from mid.property) pq hqty)
+        have hk := hkey qty hmem hq_mem
+        cases qty <;> exact hk
 
 /-! ### Part 5: `orbitCompactHead`, soundness, departure widths, and `W`-free size bound -/
 
