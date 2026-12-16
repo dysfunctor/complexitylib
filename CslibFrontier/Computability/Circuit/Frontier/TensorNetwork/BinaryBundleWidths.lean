@@ -46,18 +46,6 @@ private theorem ordinal_right (e : step.geometry.Motif) :
   obtain ⟨⟨a, coords⟩, h⟩ := e
   rfl
 
-private theorem ordered_left (b : Bundles) (i : Fin Q) :
-    (step.orderedBundle b (finSumFinEquiv (.inl i))).val =
-      step.splitClass (.inl (((relativeBundleOrder step.geometry).heavy b i).val)) := by
-  rw [orderedBundle, Equiv.trans_apply, Equiv.symm_apply_apply]
-  rfl
-
-private theorem ordered_right (b : Bundles) (i : Fin (3 * Q)) :
-    (step.orderedBundle b (finSumFinEquiv (.inr i))).val =
-      step.splitClass (.inr (((relativeBundleOrder step.geometry).motif b i).val)) := by
-  rw [orderedBundle, Equiv.trans_apply, Equiv.symm_apply_apply]
-  rfl
-
 private theorem ordinal_width (N : A.Network K) (e) :
     N.width ((arcNumber n _ _).symm (dartOrdinal e)) = (step.inputNetwork N).width e := by
   unfold dartOrdinal
@@ -98,11 +86,11 @@ theorem widthAt_spec (N : A.Network K) (b : Bundles) (mem : ℕ → ℕ) (table 
   constructor
   · intro i
     change widthAt mem widths start (finSumFinEquiv (.inl (β := Fin (3 * Q)) i)).val = _
-    rw [read, step.ordered_left, step.ordinal_left, step.ordinal_width]
+    rw [read, step.orderedBundle_val, Sum.map_inl, step.ordinal_left, step.ordinal_width]
     rfl
   · intro i
     change widthAt mem widths start (finSumFinEquiv (.inr (α := Fin Q) i)).val = _
-    rw [read, step.ordered_right, step.ordinal_right, step.ordinal_width]
+    rw [read, step.orderedBundle_val, Sum.map_inr, step.ordinal_right, step.ordinal_width]
     rfl
 
 /-- Total heavy width as read from the physical list. -/
@@ -125,6 +113,12 @@ theorem pieceStart_eq_offset (total pieces : ℕ) (i : Fin pieces) :
     pieceStart total pieces i.val = Packing.offset (Fin.balancedBlockSize total pieces) id i := by
   rw [pieceStart_eq_sum, Packing.offset_id_eq_sum]
   rfl
+
+/-- The end of a balanced piece fits in the original bundle. -/
+theorem pieceOffset_add_le (total : ℕ) {pieces : ℕ} (i : Fin pieces) :
+    Packing.offset (Fin.balancedBlockSize total pieces) id i +
+      Fin.balancedBlockSize total pieces i ≤ total :=
+  (Packing.offset_add_le_sum _ id i).trans_eq (Fin.sum_balancedBlockSize total i.pos)
 
 /-- Number the bits in all balanced pieces by their original position. -/
 def pieceBitEquiv (total : ℕ) {pieces : ℕ} (hp : 0 < pieces) :

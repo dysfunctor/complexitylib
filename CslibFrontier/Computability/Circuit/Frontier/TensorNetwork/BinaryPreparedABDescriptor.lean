@@ -100,9 +100,7 @@ theorem RawABOffsets.bound {wcap desc : ℕ} {mem : ℕ → ℕ}
     calc
       _ ≤ ∑ _ : Fin Q, wcap := Finset.sum_le_sum (fun k _ => widthBound k)
       _ = _ := by simp
-  have positive : 0 < P := Nat.zero_lt_of_lt cut.isLt
-  have stop := (Packing.offset_add_le_sum (Fin.balancedBlockSize (∑ k, widths k) P) id
-    cut).trans_eq (Fin.sum_balancedBlockSize _ positive)
+  have stop := pieceOffset_add_le (∑ k, widths k) cut
   have read := image m
   simp only [m, Equiv.symm_apply_apply] at read
   rw [read]

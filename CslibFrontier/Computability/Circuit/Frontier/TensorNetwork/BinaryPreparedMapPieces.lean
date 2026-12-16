@@ -101,13 +101,11 @@ theorem preparedMapSupply_pieceBit (b : Fin (widths i)) :
     let a := step.preparedMapSupply N term v h bits m e
     let offset := Packing.offset widths id i
     a ⟨offset + b.val, (Nat.add_lt_add_left b.isLt offset).trans_le
-      ((Packing.offset_add_le_sum widths id i).trans_eq (Fin.sum_balancedBlockSize _
-        (term.kept_pos ⟨e.val, retained i⟩)))⟩ = step.packedArguments term v bits piece b := by
+      (pieceOffset_add_le _ i)⟩ = step.packedArguments term v bits piece b := by
   intro a offset
-  let pos := term.kept_pos ⟨e.val, retained i⟩
   have cut := step.geometry.localMapInput_mapPiece next site m e i term.width term.kept_pos
     (step.packedArguments term v bits) h.2
-  change sliceAtWidth widths (Fin.sum_balancedBlockSize _ pos) a i =
+  change sliceAtWidth widths (Fin.sum_balancedBlockSize _ i.pos) a i =
     step.packedArguments term v bits piece at cut
   have numer := congrFun cut b
   rw [sliceAtWidth_apply] at numer

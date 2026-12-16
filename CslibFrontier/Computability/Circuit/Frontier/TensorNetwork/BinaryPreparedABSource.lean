@@ -182,20 +182,15 @@ omit [Field K] in
 theorem abDemand_bit (partyEq : m.party = abParty outgoing) (b : Fin (targetWidth old m.party)) :
     let offset := Packing.offset (chunks) id piece
     let idx : Fin (tape).extent := ⟨offset + b.val, by
-      have hp : 0 < 3 * wires := Nat.zero_lt_of_lt (Fin.isLt piece)
-      have stop := (Packing.offset_add_le_sum (chunks) id piece).trans_eq
-        (Fin.sum_balancedBlockSize (tape).extent hp)
       have hb := Nat.lt_of_lt_of_eq b.isLt (step.abDemand_width v N term m outgoing partyEq)
-      exact (Nat.add_lt_add_left hb offset).trans_le stop⟩
+      exact (Nat.add_lt_add_left hb offset).trans_le (pieceOffset_add_le _ piece)⟩
     step.demandWord v N term (ContractionReads.actual _ _) h.1 m b =
       (tape).pack (oldWords) idx := by
   intro offset idx
-  let Q := 3 * wires
-  let hs : 0 < Q := Nat.zero_lt_of_lt (Fin.isLt piece)
   let arg := step.demandWord v N term (ContractionReads.actual _ _) h.1 m
   have fields :
       (⟨targetWidth old m.party, arg⟩ : PreparedWord) =
-      ⟨(chunks) piece, sliceAtWidth (chunks) (Fin.sum_balancedBlockSize (tape).extent hs)
+      ⟨(chunks) piece, sliceAtWidth (chunks) (Fin.sum_balancedBlockSize (tape).extent (piece).pos)
         ((tape).pack (oldWords)) piece⟩ := by
     change (⟨targetWidth old m.party,
       term.order.fieldsAt wide (srcField (extendArgs h.1))
@@ -210,7 +205,7 @@ theorem abDemand_bit (partyEq : m.party = abParty outgoing) (b : Fin (targetWidt
   let k : Fin ((chunks) piece) :=
     ⟨b.val, Nat.lt_of_lt_of_eq b.isLt (step.abDemand_width v N term m outgoing partyEq)⟩
   exact (transfer _ _ fields b k rfl).trans
-    (sliceAtWidth_apply (chunks) (Fin.sum_balancedBlockSize (tape).extent hs)
+    (sliceAtWidth_apply (chunks) (Fin.sum_balancedBlockSize (tape).extent (piece).pos)
       ((tape).pack (oldWords)) piece k)
 
 omit [Field K] in
@@ -223,10 +218,8 @@ theorem abDemand_read {w scratch : ℕ} (partyEq : m.party = abParty outgoing) (
       mem (pos + j.val) =
         (step.demandWord v N term (ContractionReads.actual _ _) h.1 m j).toNat := by
   constructor
-  · have hs : 0 < 3 * wires := Nat.zero_lt_of_lt (Fin.isLt piece)
-    rw [step.abDemand_width v N term m outgoing partyEq, Nat.add_assoc]
-    exact fit.of_le (Nat.add_le_add_left ((Packing.offset_add_le_sum (chunks) id piece).trans_eq
-      (Fin.sum_balancedBlockSize (tape).extent hs)) scratch)
+  · rw [step.abDemand_width v N term m outgoing partyEq, Nat.add_assoc]
+    exact fit.of_le (Nat.add_le_add_left (pieceOffset_add_le _ piece) scratch)
   · intro j
     rw [Nat.add_assoc]
     exact (packed _).trans (congrArg Bool.toNat

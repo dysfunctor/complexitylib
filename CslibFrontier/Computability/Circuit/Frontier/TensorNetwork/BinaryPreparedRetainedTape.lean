@@ -93,10 +93,8 @@ theorem retainedPiece_end (m : step.geometry.Motif) (e : Supply)
     (s : Fin (keptCount (2 ^ j) out step.layout e)) :
     pieceStart (term.width m e) (keptCount (2 ^ j) out step.layout e) s.val +
       cutWidth(m,e) s ≤ term.width m e := by
-  let p := term.kept_pos ⟨e, retained s⟩
   rw [pieceStart_eq_offset]
-  exact (Packing.offset_add_le_sum (cutWidth(m,e)) id s).trans_eq
-    (Fin.sum_balancedBlockSize _ p)
+  exact pieceOffset_add_le _ s
 
 omit [Field K] in
 /-- Two literal bits at the same canonical address are in the same original supply field. -/

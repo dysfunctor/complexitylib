@@ -39,6 +39,15 @@ def orderedBundle (b : Bundles) :
   finSumFinEquiv.symm.trans (((O.heavy b).sumCongr (O.motif b)).trans
     (Equiv.subtypeSum.symm.trans fiber.symm))
 
+/-- Both parts of the numbered bundle use the same physical dart enumeration. -/
+theorem orderedBundle_val (b : Bundles) (x : Fin Q ⊕ Fin (3 * Q)) :
+    (step.orderedBundle b (finSumFinEquiv x)).val =
+      step.splitClass (x.map (fun i => ((relativeBundleOrder step.geometry).heavy b i).val)
+        (fun i => ((relativeBundleOrder step.geometry).motif b i).val)) := by
+  rw [orderedBundle, Equiv.trans_apply, Equiv.symm_apply_apply]
+  generalize relativeBundleOrder step.geometry = order
+  cases x <;> rfl
+
 /-- First key range for heavy wires and second key range for CD occurrences. -/
 def comparisonWord (arcs : ℕ) (heavy : Bool) (relative : ℕ) :=
   if heavy then relative else arcs + relative
@@ -81,16 +90,16 @@ private theorem comparison_left (b : Bundles) (i : Fin Q) :
     step.recordComparison (bundleNumber n j r b)
       ((step.orderedBundle b (finSumFinEquiv (.inl i))).val) =
       (heavyKey step.geometry b ((relativeBundleOrder step.geometry).heavy b i)).val := by
-  rw [orderedBundle, Equiv.trans_apply, Equiv.symm_apply_apply]
-  exact step.comparison_heavy b _
+  rw [step.orderedBundle_val, Sum.map_inl, step.comparison_heavy]
+  rfl
 
 private theorem comparison_right (b : Bundles) (i : Fin (3 * Q)) :
     step.recordComparison (bundleNumber n j r b)
       ((step.orderedBundle b (finSumFinEquiv (.inr i))).val) =
       arcCount n j r +
         (motifKey step.geometry b ((relativeBundleOrder step.geometry).motif b i)).val := by
-  rw [orderedBundle, Equiv.trans_apply, Equiv.symm_apply_apply]
-  exact step.comparison_motif b _
+  rw [step.orderedBundle_val, Sum.map_inr, step.comparison_motif]
+  rfl
 
 /-- The selected weighted order is strictly increasing in the keys computed from the tables. -/
 theorem orderedBundle_strict (b : Bundles) :
