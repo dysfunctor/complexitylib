@@ -85,10 +85,9 @@ def outputNumbering :
       (cyclicTag (tagNumbers (tagBits (2 ^ j)))) step.layout true)
       (step.geometry.paddedEnd (cyclicTag (tagNumbers (tagBits (2 ^ j)))) step.layout false)
       site (site ∘ B.route) := by
-  let k := tagBits (2 ^ j)
   letI := step.geometry.compactIdentifierOrder supplyNumbers step.layout out (Nat.two_pow_pos j)
   refine GeometryNumbering.outputNumbering step.geometry step.commute step.layout
-    (cyclicTag (tagNumbers k)) (packedNumbers n k) B ?_
+    (cyclicTag (tagNumbers (tagBits (2 ^ j)))) (packedNumbers n (tagBits (2 ^ j))) B ?_
   unfold GeometryNumbering.darts
   with_reducible exact step.outputRoute
 
