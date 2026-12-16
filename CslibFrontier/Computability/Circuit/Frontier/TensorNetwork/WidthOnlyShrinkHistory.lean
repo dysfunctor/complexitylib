@@ -38,6 +38,15 @@ open Geometry SixPartyLayout RotationMap PortRefresh Finset Compressor
     (∀ e, 0 < slotCount (2 ^ (2 * d + 1) * d) d (2 ^ next) e) ∧
       BundleOrder.PhysicalBound S.rate S.allowance ρ C d next ∧ AdmissibleDegrees S ρ C port js
 
+/-- Successive bounds on widths plus one compose by multiplying their growth factors. -/
+theorem fieldGrowth_comp {E : Type} {w : E → ℕ} {x W f g : ℕ}
+    (hf : 0 < f) (first : ∀ e, w e + 1 ≤ f * (W + 1))
+    (later : ∀ R, (∀ e, w e ≤ R) → x + 1 ≤ g * (R + 1)) :
+    x + 1 ≤ g * f * (W + 1) := by
+  obtain ⟨R, h⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.mul_pos hf (Nat.succ_pos W)).ne'
+  rw [Nat.mul_assoc, h]
+  exact later R fun e => Nat.le_of_succ_le_succ ((first e).trans_eq h)
+
 private theorem energy_cons_of_le {ρ C P Q E mid final : ℝ} {s : ℕ} (hr : 0 ≤ ρ) (hr' : ρ ≤ 1)
     (hc : 0 ≤ C) (hq : 0 ≤ Q) (hpq : Q ≤ P) (one : mid ≤ ρ * E + C * P ^ 2)
     (later : final ≤ ρ ^ s * mid + s * C * Q ^ 2) :
@@ -166,21 +175,13 @@ theorem weighted_history_widthOnly (S : ShrinkGrid K) (expands : S.ExpandsAll) {
         ⟨beforeWidths.append afterWidths.down firstKernel lastKernel.growth_pos
           transfer.embedAt transfer.recover⟩⟩
     · rintro ⟨i, t⟩
-      have hcount := shrink_positions n j (laneBits port suffix js)
-      have hpos : 0 < 2 ^ (2 * 2 ^ j + 1) * 2 ^ j := by positivity
-      have hpq : n' * 2 ^ laneBits port suffix js ≤ n * 2 ^ laneBits port suffix (j :: js) :=
-        hcount ▸ Nat.le_mul_of_pos_right _ hpos
+      have hpq := shrink_positions_le n j (laneBits port suffix js)
       exact energy_cons_of_le hr hr' hc (Nat.cast_nonneg _) (by exact_mod_cast hpq)
         (costs i) (energy i t)
     · intro W hw v e
-      let a := (W + 1) * S.fieldFactor
-      have h := width v.1 a (widths W hw v.1) v.2 e
-      have hplus : a + 1 ≤ (S.fieldFactor + 1) * (W + 1) := by
-        calc
-          a + 1 ≤ a + (W + 1) := by omega
-          _ = _ := by dsimp only [a]; ring
-      exact h.trans (by
-        rw [List.length_cons, pow_succ, Nat.mul_assoc]
-        exact Nat.mul_le_mul_left _ hplus)
+      rw [List.length_cons, pow_succ]
+      exact fieldGrowth_comp (Nat.succ_pos _)
+        (fun a => fieldWidth_succ_le (widths W hw v.1 a))
+        (fun R hr => width v.1 R hr v.2 e)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane

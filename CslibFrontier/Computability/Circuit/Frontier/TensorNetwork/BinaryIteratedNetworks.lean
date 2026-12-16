@@ -420,18 +420,13 @@ theorem exists_widthIteration_selects (v : B.Valid) (r t : ℕ) {n : ℕ} (hn : 
       apply EnergyPath.cons (Nat.cast_nonneg _) _ _ (energy j) (paths j k)
       · unfold WidthNetwork.energy
         positivity
-      · have hd := v.positions
-        have hpos : (0 : ℝ) < divisor B.degrees := by
-          exact_mod_cast (by omega : 0 < divisor B.degrees)
-        apply (le_div_iff₀ hpos).2
+      · have hd := Nat.zero_lt_two.trans v.positions
+        apply (le_div_iff₀ (by exact_mod_cast hd : (0 : ℝ) < divisor B.degrees)).2
         exact_mod_cast (B.positions_eq n (B.inputLanes r t)).symm.le
     · intro W hw k e
-      let a := B.fieldGrowth * (W + 1)
-      have ha : 0 < a := by dsimp [a, fieldGrowth]; positivity
-      have hw' (e) : (H k.1).width e ≤ a - 1 := by have := widths W hw k.1 e; omega
-      have h := ws k.1 (a - 1) hw' k.2 e
-      rw [Nat.sub_add_cancel ha] at h
-      simpa only [a, pow_succ, Nat.mul_assoc] using h
+      rw [pow_succ]
+      exact fieldGrowth_comp (by unfold fieldGrowth; positivity) (widths W hw k.1)
+        (fun R hr => ws k.1 R hr k.2 e)
 
 /-- The same selected weighted summands carry the fixed-grid descriptor of every refresh
 along their chronological private words. -/

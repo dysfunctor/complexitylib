@@ -207,15 +207,9 @@ theorem weighted_block_widthOnly (v : B.Valid) {n r : ℕ} (hn : 0 < n)
   choose selected agrees grid indexed readback using fun i k => terms i k
   have growth (W : ℕ) (hw : ∀ e, N.width e ≤ W) (k : (i : I) × Fin (m i)) (e) :
       (out k.1 k.2).width e + 1 ≤ B.fieldGrowth * (W + 1) := by
-    let a := (B.grid.fieldFactor + 1) ^ B.degrees.length * (W + 1)
-    have ha : 0 < a := by dsimp [a]; positivity
-    have hw' (e) : (M k.1).width e ≤ a - 1 := by have := widths W hw k.1 e; omega
-    have h := width k.1 (a - 1) hw' k.2 e
-    rw [Nat.sub_add_cancel ha] at h
-    calc
-      _ ≤ a * B.portFieldFactor + 1 := Nat.add_le_add_right h 1
-      _ ≤ a * B.portFieldFactor + a := Nat.add_le_add_left ha _
-      _ = _ := by dsimp only [a, fieldGrowth]; ring
+    unfold fieldGrowth
+    exact fieldGrowth_comp (by positivity) (widths W hw k.1)
+      (fun R hr => fieldWidth_succ_le (width k.1 R hr k.2 e))
   have block : B.BlockDecision v N ((i : I) × Fin (m i)) (fun k => next k.1)
       (fun k => out k.1 k.2) (fun k => history k.1) decoder := by
     change B.BlockDecision v N _ _ _ _ ((SelectionDecoder.shrinking codec).pair dec)
@@ -240,11 +234,6 @@ theorem weighted_block_widthOnly (v : B.Valid) {n r : ℕ} (hn : 0 < n)
     obtain ⟨before, preparedBefore, ports, beforeWidths⟩ := evaluations i old
     obtain ⟨beforeKernel⟩ := fields i
     obtain ⟨afterKernel⟩ := kernels i t
-    have hDegrees : B.degrees ≠ [] := by
-      intro empty
-      have h := v.positions
-      rw [empty, divisor] at h
-      omega
     let term := selected i t
     have same : out i t = _ := agrees i t
     let after := RefreshNumbering.addressedTerm (hn := v.portOrder) (nl := v.loopless)
@@ -269,16 +258,14 @@ theorem weighted_block_widthOnly (v : B.Valid) {n r : ℕ} (hn : 0 < n)
         B.slots term afterKernel
     exact ⟨eval, before.append after transfer.embedAt (fun _ => Sum.inl),
       covered.reindex (fun _ => Function.Embedding.inl),
-      (ports hDegrees).append preparedAfter transfer,
+      (ports v.degrees_ne_nil).append preparedAfter transfer,
       ⟨beforeWidths.down.append afterWidths beforeKernel afterKernel.growth_pos
         transfer.embedAt transfer.recover⟩⟩
   · rintro ⟨i, t⟩
-    have hp := B.positions_eq n r
-    have hpos : 0 < divisor B.degrees := lt_trans (by decide) v.positions
     have hq : beforeRefresh B.degrees n * 2 ^ (B.port + r) ≤
         n * 2 ^ laneBits B.port r B.degrees := by
-      rw [hp, ← refresh_positions]
-      exact Nat.le_mul_of_pos_right _ hpos
+      rw [B.positions_eq, ← refresh_positions]
+      exact Nat.le_mul_of_pos_right _ (Nat.zero_lt_two.trans v.positions)
     apply B.block_energy v _ (by positivity) _ (energy i) (en i t)
     · unfold WidthNetwork.energy
       positivity

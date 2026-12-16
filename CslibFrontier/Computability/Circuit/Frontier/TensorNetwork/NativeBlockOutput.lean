@@ -61,9 +61,7 @@ private theorem tape_bounds (hist : ShrinkVertexHistory port suffix js A Z)
   | @cons n j js _ _ _ step after ih =>
     obtain ⟨term, _, _, grid, head, tail⟩ := matched
     let W := (R + 1) * S.fieldFactor
-    have grow : W + 1 ≤ (S.fieldFactor + 1) * (R + 1) := by
-      rw [Nat.mul_comm (S.fieldFactor + 1), Nat.mul_add, Nat.mul_one]
-      exact Nat.add_le_add_left (Nat.succ_pos R) W
+    have grow : W + 1 ≤ (S.fieldFactor + 1) * (R + 1) := fieldWidth_succ_le le_rfl
     obtain ⟨surviving, guesses⟩ := ih _ M _ tail W
       (NativeGraphAdmission.selected_output_le step N term grid bounded)
     have later := Nat.mul_le_mul_left ((S.fieldFactor + 1) ^ js.length) grow

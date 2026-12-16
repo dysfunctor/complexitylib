@@ -90,6 +90,12 @@ structure Valid : Prop where
   refresh : BundlePlan.RefreshExpands B.graph B.slot₀ (2 ^ B.degrees.headD B.port)
     B.resolution B.power B.table B.portRate B.portCharge
 
+/-- A valid block shrinks at least once before it refreshes. -/
+theorem Valid.degrees_ne_nil {B : BlockTables K D} (v : B.Valid) : B.degrees ≠ [] := by
+  intro empty
+  have h := v.positions
+  simp [empty, divisor] at h
+
 /-- Positive divisors and selector capacities of the chosen physical tables. -/
 structure Encoding : Prop where
   gridResolution : 0 < B.grid.resolution

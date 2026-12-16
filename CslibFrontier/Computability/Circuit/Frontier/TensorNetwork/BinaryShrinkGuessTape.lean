@@ -69,6 +69,12 @@ theorem guessRows_le (port suffix n D : ℕ) (js : List ℕ) (degree : ∀ j ∈
     rw [show 2 * D * P = D * P + D * P by ring]
     exact Nat.add_le_add head (tail.trans small)
 
+/-- Convert a bound for one field to a growth factor for widths plus one. -/
+theorem fieldWidth_succ_le {w W f : ℕ} (h : w ≤ (W + 1) * f) :
+    w + 1 ≤ (f + 1) * (W + 1) := by
+  rw [Nat.mul_comm, Nat.mul_succ]
+  exact Nat.add_le_add h (Nat.succ_pos W)
+
 /-- At each level the supplied physical prefix gives the payload of the actual selected
 term and hence the numbered network at which the suffix must be read. -/
 def MatchesGuessTape {K : Type} [Field K] (S : ShrinkGrid K) {port suffix : ℕ} :
