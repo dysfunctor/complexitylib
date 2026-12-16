@@ -36,10 +36,13 @@ variable {K Y : Type} [Field K] [Infinite K] [PseudoMetricSpace Y] [DecidableEq 
   (S : SpectralSpace K Y) {k : ℕ}
 local notation "E" => EuclideanSpace ℝ (Fin k)
 
-omit [PseudoMetricSpace Y] in
-private theorem image_univ_vertex (V : Finset E) (z : E → Y) :
-    univ.image (fun v : V => z v) = V.image z := by
-  ext w
+omit [Infinite K] in
+private theorem price_radial (V : Finset E) [Nonempty V] (e : E → Y) (t : ℝ) :
+    S.toPricedSpace.price (fun v : V => e (t • (v : E))) (unit K V 2) =
+      S.delta (V.image (fun v => e (t • v))) * Real.log 2 := by
+  rw [S.price_unit_two]
+  congr 2
+  ext
   simp
 
 omit [Infinite K] in
@@ -56,8 +59,8 @@ theorem continuousOn_delta_radial {C : Set E} (e : E → Y)
   let z (t : ℝ) (v : V) := e (t • (v : E))
   have ht := S.toPricedSpace.transport (z a) (z b) (unit K V 2)
     (y := fun _ => (0 : Fin 2)) (by simp [unit_entry])
-  rw [S.price_unit_two, S.price_unit_two, ← sub_mul, abs_mul, abs_of_pos (Real.log_pos one_lt_two)]
-    at ht
+  rw [S.price_radial V e a, S.price_radial V e b, ← sub_mul, abs_mul,
+    abs_of_pos (Real.log_pos one_lt_two)] at ht
   have hd (v : V) : dist (z a v) (z b v) = |a - b| * ‖(v : E)‖ := by
     change dist (e (a • (v : E))) (e (b • (v : E))) = _
     rw [he _ (hC a ha _ v.property) _ (hC b hb _ v.property), dist_eq_norm,
@@ -65,8 +68,6 @@ theorem continuousOn_delta_radial {C : Set E} (e : E → Y)
   change _ ≤ ∑ p : V, dist (z a p) (z b p) * Real.log (Fintype.card (Fin 2)) at ht
   simp only [hd, Fintype.card_fin, Nat.cast_ofNat, ← sum_mul, ← mul_sum] at ht
   have hh := (mul_le_mul_iff_left₀ (Real.log_pos one_lt_two)).mp ht
-  rw [show univ.image (z a) = _ from image_univ_vertex V (fun v => e (a • v)),
-    show univ.image (z b) = _ from image_univ_vertex V (fun v => e (b • v))] at hh
   simpa [Real.dist_eq, L, mul_comm] using hh
 
 omit [Infinite K] in
@@ -81,16 +82,13 @@ theorem convexOn_delta_radial_of_geo (C : SubspaceExpr.SiteCone Y) (hc : S.HasCo
   refine ⟨convex_Icc .., ?_⟩
   intro a ha b hb x y hx hy hxy
   let z (t : ℝ) (v : V) := e (t • (v : E))
-  have h := hc (z a) (z b) (unit K V 2) (fun _ => (0 : Fin 2)) (by simp [unit_entry])
-    y hy (by linarith)
+  have hy1 : y ≤ 1 := (le_add_of_nonneg_left hx).trans_eq hxy
+  have hxy' : 1 - y = x := sub_eq_iff_eq_add.mpr hxy.symm
+  have h := hc (z a) (z b) (unit K V 2) (fun _ => (0 : Fin 2)) (by simp [unit_entry]) y hy hy1
   have hh : (fun i : V => C.geo (z a i) (z b i) y) = z (x * a + y * b) := by
     funext i
-    simpa only [z, show 1 - y = x by linarith] using
-      hgeo a ha b hb i i.property y ⟨hy, by linarith⟩
-  have hprice (t : ℝ) : S.toPricedSpace.price (z t) (unit K V 2) =
-      S.delta (V.image (fun v => e (t • v))) * Real.log 2 := by
-    rw [S.price_unit_two, show univ.image (z t) = _ from image_univ_vertex V (fun v => e (t • v))]
-  rw [hh, hprice, hprice, hprice, show 1 - y = x by linarith,
+    simpa only [z, hxy'] using hgeo a ha b hb i i.property y ⟨hy, hy1⟩
+  rw [hh, S.price_radial V e _, S.price_radial V e a, S.price_radial V e b, hxy',
     ← mul_assoc, ← mul_assoc, ← add_mul] at h
   exact (mul_le_mul_iff_left₀ (Real.log_pos one_lt_two)).mp h
 
@@ -112,8 +110,7 @@ theorem delta_eq_meanWidth_of_patch_tangents {C : Set E} (hC : Convex ℝ C) (e 
   have hmem (t : ℝ) (ht : t ∈ Set.Icc 0 1) (v) (hv : v ∈ V) : t • v ∈ C := by
     simpa using hC (hVC h0) (hVC hv) (sub_nonneg.mpr ht.2) ht.1 (sub_add_cancel 1 t)
   have hF0 : F 0 = 0 := by
-    simp only [F, zero_smul, image_const hV]
-    rw [← insert_eq_of_mem (mem_singleton_self (e 0)), S.delta_pair, dist_self]
+    simp only [F, zero_smul, image_const hV, S.delta_singleton]
   have hlim₀ : Tendsto (fun h => F h / h) (𝓝[>] 0) (𝓝 (meanWidth V)) := by
     simpa [F] using htan 0 ⟨le_rfl, zero_lt_one⟩ 0 h0 V hV Submodule.subset_span
   have hEq : Set.EqOn F (fun t => meanWidth V * t) (Set.Ioo 0 1) := by
@@ -141,16 +138,15 @@ theorem delta_eq_meanWidth_of_patch_tangents {C : Set E} (hC : Convex ℝ C) (e 
         rw [coe_insert]
         exact Set.insert_subset (Submodule.subset_span hv) (hspan v hv)
       apply ge_of_tendsto (tendsto_finsetSum V hls)
+      have small : ∀ᶠ h : ℝ in 𝓝 0, h * n ≤ t :=
+        (tendsto_id.mul_const (n : ℝ)).eventually_le_const (by simpa using ht.1)
       filter_upwards [Ioo_mem_nhdsGT (sub_pos.mpr ht.2),
-        Ioo_mem_nhdsGT (div_pos ht.1 (show 0 < (n : ℝ) + 1 by positivity))] with h hh hn
-      have hsmall : h * n ≤ t := by
-        have := (lt_div_iff₀ (show 0 < (n : ℝ) + 1 by positivity)).mp hn.2
-        nlinarith [hh.1]
+        small.filter_mono nhdsWithin_le_nhds] with h hh hsmall
       have hinc := S.delta_radial_sub_le_sum hC e he hV ht.1 hh.1.le (Nat.cast_nonneg n) hsmall
         (hmem t ⟨ht.1.le, ht.2.le⟩)
       have hsl := hc.slope_mono_adjacent (by simp : (0 : ℝ) ∈ Set.Icc 0 1)
-        (show t + h ∈ Set.Icc 0 1 from ⟨by linarith [ht.1, hh.1], by linarith [hh.2]⟩) ht.1
-        (lt_add_of_pos_right _ hh.1)
+        (show t + h ∈ Set.Icc 0 1 from ⟨(add_pos ht.1 hh.1).le, (lt_sub_iff_add_lt'.mp hh.2).le⟩)
+        ht.1 (lt_add_of_pos_right _ hh.1)
       change (F t - F 0) / _ ≤ (F (t + h) - F t) / _ at hsl
       rw [hF0, sub_zero, sub_zero, add_sub_cancel_left] at hsl
       rw [← sum_div]
