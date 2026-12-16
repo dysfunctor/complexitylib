@@ -548,21 +548,15 @@ theorem emitRefreshHidRegs_sound {K D : Type} [Field K] [Fintype D]
   have h0' : r0.2 <+: prog' := hp04'.trans h4'
   have h3' : r3.2 <+: prog' := hp30.trans h0'
   have hr1_val : (runCompactRegs bound halo r1.2).getD r1.1 0 =
-      ∑ k, outHalfWidth L_lvl N ports hn nl slots v k := by
-    have hraw : (CompactReg.sum (List.ofFn outHalfW)).evalRaw halo
-        (runCompactRegs bound halo prog) = ∑ k, outHalfWidth L_lvl N ports hn nl slots v k := by
-      simp only [CompactReg.evalRaw, List.map_ofFn, List.sum_ofFn, Function.comp_apply]
-      refine Finset.sum_congr rfl fun k _ => (hmid_out k here.2).2.1
-    exact getD_runCompactRegs_append_last hraw (houtSum_le.trans (by omega))
+      ∑ k, outHalfWidth L_lvl N ports hn nl slots v k :=
+    getD_runCompactRegs_append_last (CompactReg.evalRaw_sum_ofFn fun k => (hmid_out k here.2).2.1)
+      ((Nat.le_add_right ..).trans hhid_le)
   have hr2_val : (runCompactRegs bound halo r2.2).getD r2.1 0 =
       ∑ k, inHalfWidth L_lvl N ports hn nl slots v k := by
-    have hraw : (CompactReg.sum (List.ofFn inHalfW)).evalRaw halo
-        (runCompactRegs bound halo r1.2) = ∑ k, inHalfWidth L_lvl N ports hn nl slots v k := by
-      simp only [CompactReg.evalRaw, List.map_ofFn, List.sum_ofFn, Function.comp_apply]
-      refine Finset.sum_congr rfl fun k _ => ?_
-      have h := hmid_in k ((arrival L_lvl ((base L_lvl).symm (here.1, k))).symm here.2)
-      rw [getD_runCompactRegs_of_prefix hp01 h.1, h.2.1]; rfl
-    exact getD_runCompactRegs_append_last hraw (hinSum_le.trans (by omega))
+    refine getD_runCompactRegs_append_last (CompactReg.evalRaw_sum_ofFn fun k => ?_)
+      ((Nat.le_add_left ..).trans hhid_le)
+    have h := hmid_in k ((arrival L_lvl ((base L_lvl).symm (here.1, k))).symm here.2)
+    exact (getD_runCompactRegs_of_prefix hp01 h.1).trans h.2.1
   have hr3_val : (runCompactRegs bound halo r3.2).getD r3.1 0 =
       hiddenWidth L_lvl N ports hn nl slots v := by
     have hraw : (CompactReg.sum [r1.1, r2.1]).evalRaw halo (runCompactRegs bound halo r2.2) =
@@ -582,30 +576,12 @@ theorem emitRefreshHidRegs_sound {K D : Type} [Field K] [Fintype D]
       exact ⟨h.1.trans_le hp00.length_le, (getD_runCompactRegs_of_prefix hp00 h.1).trans h.2.1⟩)
     (houtSum_le.trans (by omega : 2 ^ p * Wmax ≤ bound))
   have hp04 : prog <+: r4.2 := hp00.trans hp04'
-  have hr5_val : ∀ k : Fin (2 ^ p), (runCompactRegs bound halo r5.2).getD (r5.1 k) 0 =
-      (∑ k', outHalfWidth L_lvl N ports hn nl slots v k') +
-        Packing.offset (inHalfWidth L_lvl N ports hn nl slots v) id k :=
-    getD_runCompactRegs_emitFinRegs _ _
-      (fun k rs hrs => by
-        simp only [CompactReg.evalRaw, List.map_cons, List.sum_cons, List.map_ofFn, List.sum_ofFn,
-          Function.comp_apply]
-        have hp14 : r1.2 <+: r4.2 := ((hp12.trans hp23).trans hp30).trans hp04'
-        rw [hrs _ ((emitReg_lt ..).trans_le hp14.length_le),
-          getD_runCompactRegs_of_prefix hp14 (emitReg_lt ..), hr1_val]
-        congr 1
-        rw [Packing.offset_id_eq_sum]
-        refine Finset.sum_congr rfl fun k' _ => ?_
-        have h := hmid_in (Fin.castLE k.isLt.le k')
-          ((arrival L_lvl ((base L_lvl).symm (here.1, Fin.castLE k.isLt.le k'))).symm here.2)
-        rw [hrs _ (h.1.trans_le hp04.length_le), getD_runCompactRegs_of_prefix hp04 h.1, h.2.1]
-        rfl)
-      (fun k => by
-        have hle := (Nat.le_add_right _ _).trans (Packing.offset_add_le_sum
-          (inHalfWidth L_lvl N ports hn nl slots v) id k)
-        have : (∑ k', outHalfWidth L_lvl N ports hn nl slots v k') +
-            Packing.offset (inHalfWidth L_lvl N ports hn nl slots v) id k ≤
-            hiddenWidth L_lvl N ports hn nl slots v := by unfold hiddenWidth; omega
-        exact this.trans hhid_le)
+  have hp14 : r1.2 <+: r4.2 := ((hp12.trans hp23).trans hp30).trans hp04'
+  have hr5_val := getD_runCompactRegs_offsetsFrom r1.1 inHalfW
+    (inHalfWidth L_lvl N ports hn nl slots v) id hp14 hp04 (emitReg_lt ..) hr1_val
+    (fun k => by
+      have h := hmid_in k ((arrival L_lvl ((base L_lvl).symm (here.1, k))).symm here.2)
+      exact ⟨h.1, h.2.1⟩) hhid_le
   change regVal bound regs' r3.1 = _ ∧ regVal bound regs' r0.1 = _ ∧
     (∀ k, regVal bound regs' (r4.1 k) = _) ∧ (∀ k, regVal bound regs' (r5.1 k) = _)
   exact ⟨regVal_runCompactRegs_of_prefix h3' (emitReg_lt ..) hr3_val,
@@ -753,10 +729,7 @@ theorem emitRefreshRecvRegs_sound {K D : Type} [Field K] [Fintype D] [DecidableE
       rw [ha] at hinc
       rcases sl with ⟨⟩ | dir' | pad'
       · refine ⟨hbundleSum vp hinc, fun rs hrs => ?_⟩
-        simp only [CompactReg.evalRaw, List.map_ofFn, List.sum_ofFn, Function.comp_apply]
-        change ∑ k : Fin (2 ^ T.port), rs.getD (midReg ((input L_lvl).edges.symm (vp, k))) 0 =
-          ∑ k : Fin (2 ^ T.port), (plan L_lvl N).width vp k
-        refine Finset.sum_congr rfl fun k _ => ?_
+        refine CompactReg.evalRaw_sum_ofFn fun k => ?_
         have h := hbundle vp hinc k
         rw [hrs _ (h.1.trans_le hp07.length_le), getD_runCompactRegs_of_prefix hp07 h.1]
         exact h.2.1
@@ -786,15 +759,12 @@ theorem emitRefreshRecvRegs_sound {K D : Type} [Field K] [Fintype D] [DecidableE
       _ = _ := by simp
   have hrecvSum_bd : ∑ s, widths s ≤ bound :=
     hrecvSum_le.trans ((Nat.mul_le_mul_right U (by omega)).trans hbd)
-  have htie_le (side : Fin T.degree ⊕ Fin T.degree) (row : Fin (2 ^ T.port) → ℕ)
-      (hrow : ∑ k, row k ≤ U) (j : Fin (2 ^ T.port)) :
-      Packing.offset widths id (finSumFinEquiv side) + Packing.offset row id j ≤ bound := by
-    calc
-      _ ≤ (T.degree + T.degree) * U + U := Nat.add_le_add
-        (((Nat.le_add_right ..).trans (Packing.offset_add_le_sum _ id _)).trans hrecvSum_le)
-        (((Nat.le_add_right ..).trans (Packing.offset_add_le_sum _ id _)).trans hrow)
-      _ = (T.degree + T.degree + 1) * U := (Nat.succ_mul ..).symm
-      _ ≤ _ := (Nat.mul_le_mul_right U (by omega)).trans hbd
+  have htie_le (side : Fin T.degree ⊕ Fin T.degree) :
+      Packing.offset widths id (finSumFinEquiv side) + U ≤ bound := by
+    refine (Nat.add_le_add_right (((Nat.le_add_right ..).trans
+      (Packing.offset_add_le_sum _ id _)).trans hrecvSum_le) _).trans ?_
+    rw [← Nat.succ_mul]
+    exact (Nat.mul_le_mul_right U (by omega)).trans hbd
   have hr9_val : ∀ s, (runCompactRegs bound halo r9.2).getD (r9.1 s) 0 =
       Packing.offset widths id s :=
     getD_runCompactRegs_offsets r8.1 widths (fun s => ⟨emitFinRegs_lt .., hr8_val s⟩) hrecvSum_bd
@@ -802,28 +772,12 @@ theorem emitRefreshRecvRegs_sound {K D : Type} [Field K] [Fintype D] [DecidableE
   -- Incoming and outgoing ties differ only in the side, the bundle, and its port ordering.
   have hties {q : List CompactReg} (hq : r9.2 <+: q) (side : Fin T.degree ⊕ Fin T.degree)
       (vp : (Fin n × BitString r) × Fin (2 ^ T.port)) (hv : vp = here ∨ base L_lvl vp = here)
-      (order : Fin (2 ^ T.port) → Fin (2 ^ T.port)) :
-      let result := emitFinRegs (fun j =>
-        CompactReg.sum (r9.1 (finSumFinEquiv side) ::
-          List.ofFn fun k : Fin (order j).val =>
-            midReg ((input L_lvl).edges.symm (vp, Fin.castLE (order j).isLt.le k)))) q
-      ∀ j, (runCompactRegs bound halo result.2).getD (result.1 j) 0 =
-        Packing.offset widths id (finSumFinEquiv side) +
-          Packing.offset ((plan L_lvl N).width vp) id (order j) := by
-    refine getD_runCompactRegs_emitFinRegs _ _ ?_
-      (fun j => htie_le side _ (hbundleSum vp hv) (order j))
-    intro j rs hrs
-    simp only [CompactReg.evalRaw, List.map_cons, List.sum_cons, List.map_ofFn, List.sum_ofFn,
-      Function.comp_apply]
-    have h9 : r9.1 (finSumFinEquiv side) < r9.2.length := emitFinRegs_lt ..
-    rw [hrs _ (h9.trans_le hq.length_le), getD_runCompactRegs_of_prefix hq h9, hr9_val]
-    refine congrArg₂ (· + ·) rfl ?_
-    rw [Packing.offset_id_eq_sum]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    have h := hbundle vp hv (Fin.castLE (order j).isLt.le k)
-    have hp := hp09.trans hq
-    rw [hrs _ (h.1.trans_le hp.length_le), getD_runCompactRegs_of_prefix hp h.1]
-    exact h.2.1
+      (order : Fin (2 ^ T.port) → Fin (2 ^ T.port)) :=
+    getD_runCompactRegs_offsetsFrom (r9.1 (finSumFinEquiv side))
+      (fun k => midReg ((input L_lvl).edges.symm (vp, k))) ((plan L_lvl N).width vp) order
+      hq (hp09.trans hq) (emitFinRegs_lt ..) (hr9_val _)
+      (fun k => ⟨(hbundle vp hv k).1, (hbundle vp hv k).2.1⟩)
+      ((Nat.add_le_add_left (hbundleSum vp hv) _).trans (htie_le side))
   have hr10_val := hties (List.prefix_refl r9.2)
     (outSide L_lvl T.graph v_valid.portOrder v_valid.loopless T.slots v) here (.inl rfl) id
   have hr11_val := hties hp910

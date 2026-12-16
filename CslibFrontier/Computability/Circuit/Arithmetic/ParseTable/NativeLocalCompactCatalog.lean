@@ -81,6 +81,13 @@ theorem listMax_map_eq_sup {α : Type*} [Fintype α] {l : List α} (hl : ∀ a :
   · refine Finset.sup_le fun a _ => ?_
     exact le_listMax_of_mem (List.mem_map_of_mem (hl a))
 
+/-- A sum instruction over a finite vector of registers adds their represented values. -/
+theorem CompactReg.evalRaw_sum_ofFn {n : ℕ} {input : List Bool} {rs : List ℕ}
+    {reg val : Fin n → ℕ} (h : ∀ i, rs.getD (reg i) 0 = val i) :
+    (CompactReg.sum (List.ofFn reg)).evalRaw input rs = ∑ i, val i := by
+  simp only [CompactReg.evalRaw, List.map_ofFn, List.sum_ofFn, Function.comp_apply]
+  exact Finset.sum_congr rfl fun i _ => h i
+
 /-- If `prog` is a prefix of `progFull`, every earlier register `k < prog.length` keeps its
 value. -/
 theorem getD_runCompactRegs_of_prefix {bound : ℕ} {input : List Bool}
@@ -231,25 +238,16 @@ theorem emitBalancedOffset_val {bound : ℕ} {input : List Bool}
     simp only [partRegs, List.getElem_map, List.getElem_range, CompactReg.evalRaw]
     rw [agree _ htot, htval]
     rfl
-  have hsumEq :
-      (((List.range idx).map (prog.length + ·)).map
-        ((runCompactRegs bound input prog1).getD · 0)).sum =
-      Packing.offset (Fin.balancedBlockSize total parts) id ⟨idx, hidx⟩ := by
-    rw [List.map_map]
-    simp only [Function.comp_def]
-    have hcongr : (List.range idx).map (fun k =>
-          (runCompactRegs bound input prog1).getD (prog.length + k) 0) =
-        List.ofFn (fun k : Fin idx =>
-          Fin.balancedBlockSize total parts (Fin.castLE hidx.le k)) := by
-      refine List.ext_getElem (by simp) fun i hi _ => ?_
-      simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn]
-      exact hpart i (by simpa using hi)
-    rw [hcongr, List.sum_ofFn, Packing.offset_id_eq_sum]
+  have indices : (List.range idx).map (prog.length + ·) =
+      List.ofFn (fun k : Fin idx => prog.length + k.val) := by
+    refine List.ext_getElem (by simp) fun _ _ _ => ?_
+    simp
   have hsumLe : Packing.offset (Fin.balancedBlockSize total parts) id ⟨idx, hidx⟩ ≤ total :=
     (Nat.le_add_right ..).trans (partition ⟨idx, hidx⟩)
   unfold emitBalancedOffset
-  exact getD_runCompactRegs_append_last
-    (by simpa [CompactReg.evalRaw, partRegs, prog1] using hsumEq) (hsumLe.trans hbd)
+  refine getD_runCompactRegs_append_last ?_ (hsumLe.trans hbd)
+  rw [indices, Packing.offset_id_eq_sum]
+  exact CompactReg.evalRaw_sum_ofFn fun k => hpart k.val k.isLt
 
 /-! ### Compact postfix flattening of `LocalData` -/
 

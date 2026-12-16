@@ -217,10 +217,8 @@ theorem emitMotifBatch_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.Netw
   have hr1_val : ∀ i, (runCompactRegs bound halo r1.2).getD (r1.1 i) 0 =
       ∑ k : Fin (quarter (2 ^ j)), N.width (step.motifAbArc (motif i) k) :=
     getD_runCompactRegs_emitFinRegs _ _
-      (fun i rs hrs => by
-        simp only [CompactReg.evalRaw, List.map_ofFn, List.sum_ofFn, Function.comp_apply]
-        refine Finset.sum_congr rfl fun k _ => ?_
-        rw [hrs _ (hinAb i k).1, (hinAb i k).2.1])
+      (fun i rs hrs => CompactReg.evalRaw_sum_ofFn fun k =>
+        (hrs _ (hinAb i k).1).trans (hinAb i k).2.1)
       (fun i => (hsize i).total.trans htotal)
   have hr2_val : ∀ i, (runCompactRegs bound halo r2.2).getD (r2.1 i) 0 =
       (relativeBundleOrder step.geometry).demandAt (step.inputNetwork N).width (motif i) .ab :=
@@ -375,19 +373,11 @@ theorem emitShrinkFiberRegs_sound {K : Type} [Field K] (N : A.Network K)
   have hr1_val : ∀ o, (runCompactRegs bound halo r1.2).getD (r1.1 o) 0 =
       step.ownerWidth N v owners o :=
     getD_runCompactRegs_emitFinRegs _ _
-      (fun o rs hrs => by
-        simp only [CompactReg.evalRaw, List.map_ofFn, List.sum_ofFn, Function.comp_apply]
-        unfold ownerWidth
-        refine Finset.sum_congr rfl fun i _ => ?_
-        rw [hrs _ (hin o i).1, (hin o i).2.1, step.width_ownerHalfArc])
+      (fun o rs hrs => CompactReg.evalRaw_sum_ofFn fun i =>
+        (hrs _ (hin o i).1).trans ((hin o i).2.1.trans (step.width_ownerHalfArc ..)))
       (fun o => (hownLe o).trans ((Nat.le_mul_of_pos_left _ (Nat.zero_lt_of_lt o.isLt)).trans hbd))
-  have hr2_val : (runCompactRegs bound halo r2.2).getD r2.1 0 = step.fiberWidth N v owners := by
-    have hraw : (CompactReg.sum (List.ofFn r1.1)).evalRaw halo (runCompactRegs bound halo r1.2) =
-        step.fiberWidth N v owners := by
-      simp only [CompactReg.evalRaw, List.map_ofFn, List.sum_ofFn, Function.comp_apply]
-      unfold fiberWidth
-      exact Finset.sum_congr rfl fun o _ => hr1_val o
-    exact getD_runCompactRegs_append_last hraw hfibLe
+  have hr2_val : (runCompactRegs bound halo r2.2).getD r2.1 0 = step.fiberWidth N v owners :=
+    getD_runCompactRegs_append_last (CompactReg.evalRaw_sum_ofFn hr1_val) hfibLe
   have hp02 : prog <+: r2.2 := hp01.trans hp12
   have hr3_val : ∀ oi, (runCompactRegs bound halo r3.2).getD (r3.1 oi) 0 =
       step.halfOffset N v owners (finProdFinEquiv.symm oi).1 (finProdFinEquiv.symm oi).2 :=
@@ -607,33 +597,13 @@ theorem emitShrinkPrivRegs_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.
         have h1 : U ≤ (pc + 1) * U := Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
         omega))
   have hr2_val : (runCompactRegs bound halo r2.2).getD r2.1 0 =
-      step.privateWidth N term v privOrder := by
-    have hraw : (CompactReg.sum (List.ofFn r1.1)).evalRaw halo (runCompactRegs bound halo r1.2) =
-        step.privateWidth N term v privOrder := by
-      simp only [CompactReg.evalRaw, List.map_ofFn, List.sum_ofFn, Function.comp_apply]
-      unfold privateWidth
-      exact Finset.sum_congr rfl fun i _ => hr1_val i
-    exact getD_runCompactRegs_append_last hraw (hprivSumLe.trans (by
-      have h1 : pc * U ≤ (pc + 1) * U := Nat.mul_le_mul_right U (Nat.le_succ _)
-      omega))
+      step.privateWidth N term v privOrder :=
+    getD_runCompactRegs_append_last (CompactReg.evalRaw_sum_ofFn hr1_val)
+      ((Nat.le_add_left ..).trans hhidLe)
   have hp02 : prog <+: r2.2 := (hpb.trans hp1).trans hp2
-  have hr3_val : ∀ i, (runCompactRegs bound halo r3.2).getD (r3.1 i) 0 =
-      step.privOffset N term v owners privOrder i :=
-    getD_runCompactRegs_emitFinRegs _ _
-      (fun i rs hrs => by
-        simp only [CompactReg.evalRaw, List.map_cons, List.sum_cons, List.map_ofFn, List.sum_ofFn,
-          Function.comp_apply]
-        rw [hrs _ (hfib.1.trans_le hp02.length_le),
-          getD_runCompactRegs_of_prefix hp02 hfib.1, hfib.2.1]
-        unfold privOffset
-        rw [Packing.offset_id_eq_sum]
-        congr 1
-        refine Finset.sum_congr rfl fun i' _ => ?_
-        have hr1_lt : r1.1 (Fin.castLE i.isLt.le i') < r1.2.length := emitFinRegs_lt ..
-        rw [hrs _ (hr1_lt.trans_le hp2.length_le),
-          getD_runCompactRegs_of_prefix hp2 hr1_lt, hr1_val])
-      (fun i => ((Nat.le_add_right _ _).trans
-          (step.privOffset_end N term v owners privOrder i)).trans hhidLe)
+  have hr3_val := getD_runCompactRegs_offsetsFrom fiberWReg r1.1
+    (step.privWidth N term v privOrder) id hp02 hp2 hfib.1 hfib.2.1
+    (fun i => ⟨emitFinRegs_lt .., hr1_val i⟩) hhidLe
   have hp03 : prog <+: r3.2 := hp02.trans hp3
   have hr4_val : (runCompactRegs bound halo r4.2).getD r4.1 0 =
       step.fiberWidth N v owners + step.privateWidth N term v privOrder := by
@@ -848,8 +818,7 @@ theorem emitShrinkOutRegs_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.N
         refine getD_runCompactRegs_emitFinRegs_at _ s ?_ (hsize.total.trans htotal)
         intro rs hrs
         rw [shrinkOutAbTotReg, hs]
-        simp only [CompactReg.evalRaw, List.map_ofFn, List.sum_ofFn, Function.comp_apply]
-        exact Finset.sum_congr rfl fun k _ => (hrs _ (hAb k).1).trans (hAb k).2.1
+        exact CompactReg.evalRaw_sum_ofFn fun k => (hrs _ (hAb k).1).trans (hAb k).2.1
       let demand := (relativeBundleOrder step.geometry).demandAt (step.inputNetwork N).width m
       have h2 : (runCompactRegs bound halo r2.2).getD (r2.1 s) 0 = demand .ab := by
         refine getD_runCompactRegs_emitFinRegs_at _ s ?_ (hsize.ab.trans htotal)
@@ -1030,9 +999,8 @@ theorem emitShrinkAbOffRegs_sound {K : Type} [Field K] (N : A.Network K)
         ((relativeBundleOrder step.geometry).motifOrder.symm (mapOrder.symm k).motif).2 :=
     getD_runCompactRegs_emitFinRegs _ _
       (fun k rs hrs => by
-        simp only [CompactReg.evalRaw, List.map_ofFn, List.sum_ofFn, Function.comp_apply]
         rw [Packing.offset_id_eq_sum]
-        refine Finset.sum_congr rfl fun t _ => ?_
+        refine CompactReg.evalRaw_sum_ofFn fun t => ?_
         have hr3_lt : r3.1 (finProdFinEquiv (k, Fin.castLE
             ((relativeBundleOrder step.geometry).motifOrder.symm
               (mapOrder.symm k).motif).2.isLt.le t))

@@ -383,15 +383,12 @@ theorem emitMotifDemand_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.Net
   set p1 := prog ++ [.sum abRegs]
   set p2 := p1 ++ [.balanced prog.length (3 * quarter (2 ^ j)) bi.2.val]
   set p3 := p2 ++ [.gridCopies [p1.length, inReg (step.motifCdArc m)] (S.power * S.resolution)]
-  have htotVal : (CompactReg.sum abRegs).evalRaw input (runCompactRegs bound input prog) =
-      ∑ i : Fin (quarter (2 ^ j)), N.width (step.motifAbArc m i) := by
-    simp only [CompactReg.evalRaw, abRegs, List.map_ofFn, List.sum_ofFn, Function.comp_def]
-    exact Finset.sum_congr rfl fun i _ => (hinAb i).2.1
   have hsize := step.motifBounds S N m (fun i => (hinAb i).2.2) hinCd.2.2
   have htotal : quarter (2 ^ j) * Wmax ≤ bound := by omega
   have hp1_tot : (runCompactRegs bound input p1).getD prog.length 0 =
       ∑ i : Fin (quarter (2 ^ j)), N.width (step.motifAbArc m i) :=
-    getD_runCompactRegs_append_last htotVal (hsize.total.trans htotal)
+    getD_runCompactRegs_append_last (CompactReg.evalRaw_sum_ofFn fun i => (hinAb i).2.1)
+      (hsize.total.trans htotal)
   have habVal : (CompactReg.balanced prog.length (3 * quarter (2 ^ j)) bi.2.val).evalRaw input
       (runCompactRegs bound input p1) =
       (relativeBundleOrder step.geometry).demandAt (step.inputNetwork N).width m .ab := by
@@ -728,11 +725,9 @@ theorem emitRestoredArcWidth_sound {K D : Type} [Field K] [Fintype D]
           midReg ((input L).edges.symm ((y, portIdx), k)))).evalRaw inp
           (runCompactRegs bound inp prog) =
           (termNetwork L N hn nl slots term).width arc := by
-        simp only [CompactReg.evalRaw, List.map_ofFn, List.sum_ofFn, Function.comp_def]
-        change (∑ k : Fin (2 ^ p), _) =
-          (plan L N).slotWidth term.width ((output L ports hn nl slots).edges.symm arc)
+        change _ = (plan L N).slotWidth term.width ((output L ports hn nl slots).edges.symm arc)
         rw [hedge]
-        exact Finset.sum_congr rfl fun k _ => (hport k).2.1
+        exact CompactReg.evalRaw_sum_ofFn fun k => (hport k).2.1
       have hle : (termNetwork L N hn nl slots term).width arc ≤ 2 ^ p * Wmax := by
         change (plan L N).slotWidth term.width ((output L ports hn nl slots).edges.symm arc) ≤ _
         rw [hedge]

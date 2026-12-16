@@ -292,96 +292,45 @@ theorem computableInPolyTime_compactReg_evalRaw :
       (fun p : (List Bool × List ℕ) × CompactReg => p.2.evalRaw p.1.1 p.1.2)
       (encProd (encProd encBits (encList encNat)) eCompactReg) encNat := by
   let encP := encProd encBits (encList encNat)
-  have hread {γ : Type} {encIn : γ ↪ List Bool}
-      {regs : γ → List ℕ} {idx : γ → ℕ}
-      (hregs : ComputableInPolyTime regs encIn (encList encNat))
-      (hidx : ComputableInPolyTime idx encIn encUnary) :
-      ComputableInPolyTime (fun x => (regs x).getD (idx x) 0) encIn encNat :=
-    listGetDWithInput hregs hidx 0
-  have hmapRegs {γ : Type} {encIn : γ ↪ List Bool}
-      {regs : γ → List ℕ} {rs : γ → List ℕ}
-      (hregs : ComputableInPolyTime regs encIn (encList encNat))
-      (hrs : ComputableInPolyTime rs encIn (encList encUnary)) :
-      ComputableInPolyTime (fun x => (rs x).map ((regs x).getD · 0)) encIn (encList encNat) :=
-    mapWithInput hrs (hread (hregs.comp (fst encIn encUnary)) (snd encIn encUnary))
-  have g0 : ComputableInPolyTime
-      (fun q : (List Bool × List ℕ) × List ℕ =>
-        BitString.lsbValue (q.2.map (q.1.1.getD · false)))
-      (encProd encP (encList encUnary)) encNat := by
-    refine lsbValue_polyTime ((bits_encList_polyTime encBool).2.comp ?_)
-    exact mapWithInput (snd encP (encList encUnary)) (by fun_prop)
-  have g1 : ComputableInPolyTime (fun q : (List Bool × List ℕ) × ℕ => q.2)
-      (encProd encP encNat) encNat := snd encP encNat
-  have g2 : ComputableInPolyTime
-      (fun q : (List Bool × List ℕ) × List ℕ => (q.2.map (q.1.2.getD · 0)).sum)
-      (encProd encP (encList encUnary)) encNat :=
-    binary_sum.comp (hmapRegs (fst encP _).snd' (snd encP _))
-  have g3 : ComputableInPolyTime
-      (fun q : (List Bool × List ℕ) × (ℕ × ℕ × ℕ) =>
-        let v := q.1.2.getD q.2.1 0
-        v / q.2.2.1 + if q.2.2.2 < v % q.2.2.1 then 1 else 0)
-      (encProd encP (encProd encUnary (encProd encUnary encUnary))) encNat := by
-    let encA := encProd encUnary (encProd encUnary encUnary)
-    have hv := hread (fst encP encA).snd' (snd encP encA).fst'
-    have hparts := unary_to_binary.comp (snd encP encA).snd'.fst'
-    have hidx := unary_to_binary.comp (snd encP encA).snd'.snd'
-    have hq := binary_div' hv hparts
-    have hr := binary_mod' hv hparts
-    have hcond := binary_lt' hidx hr
-    convert binary_add' hq (hcond.ite (const 1) (const 0)) using 1
-    funext q
-    simp
-  have g4 : ComputableInPolyTime
-      (fun q : (List Bool × List ℕ) × (List ℕ × ℕ) =>
-        listMax (q.2.1.map (q.1.2.getD · 0)) / q.2.2 + 1)
-      (encProd encP (encProd (encList encUnary) encUnary)) encNat := by
-    let encA := encProd (encList encUnary) encUnary
-    have hmax := computableInPolyTime_listMax.comp
-      (hmapRegs (fst encP encA).snd' (snd encP encA).fst')
-    have hden := unary_to_binary.comp (snd encP encA).snd'
-    exact binary_add' (binary_div' hmax hden) (const 1)
-  have g5 : ComputableInPolyTime
-      (fun q : (List Bool × List ℕ) × (ℕ × ℕ × ℕ) =>
-        q.1.2.getD q.2.1 0 / (q.1.2.getD q.2.2.1 0 * q.2.2.2) + 1)
-      (encProd encP (encProd encUnary (encProd encUnary encUnary))) encNat := by
-    let encA := encProd encUnary (encProd encUnary encUnary)
-    have hval := hread (fst encP encA).snd' (snd encP encA).fst'
-    have hcop := hread (fst encP encA).snd' (snd encP encA).snd'.fst'
-    have hpow := unary_to_binary.comp (snd encP encA).snd'.snd'
-    exact binary_add' (binary_div' hval (binary_mul' hcop hpow)) (const 1)
-  have g6 : ComputableInPolyTime
-      (fun q : (List Bool × List ℕ) × (ℕ × ℕ × ℕ) =>
-        q.1.2.getD q.2.1 0 * q.2.2.1 + q.1.2.getD q.2.2.2 0)
-      (encProd encP (encProd encUnary (encProd encUnary encUnary))) encNat := by
-    let encA := encProd encUnary (encProd encUnary encUnary)
-    have hm := hread (fst encP encA).snd' (snd encP encA).fst'
-    have hc := unary_to_binary.comp (snd encP encA).snd'.fst'
-    have ha := hread (fst encP encA).snd' (snd encP encA).snd'.snd'
-    exact binary_add' (binary_mul' hm hc) ha
-  have g7 : ComputableInPolyTime
-      (fun q : (List Bool × List ℕ) × (ℕ × ℕ) => q.1.2.getD q.2.1 0 * q.1.2.getD q.2.2 0)
-      (encProd encP (encProd encUnary encUnary)) encNat := by
-    let encA := encProd encUnary encUnary
-    exact binary_mul' (hread (fst encP encA).snd' (snd encP encA).fst')
-      (hread (fst encP encA).snd' (snd encP encA).snd')
-  have g8 : ComputableInPolyTime
-      (fun q : (List Bool × List ℕ) × (ℕ × ℕ) => q.1.2.getD q.2.1 0 - q.1.2.getD q.2.2 0)
-      (encProd encP (encProd encUnary encUnary)) encNat := by
-    let encA := encProd encUnary encUnary
-    exact binary_sub' (hread (fst encP encA).snd' (snd encP encA).fst')
-      (hread (fst encP encA).snd' (snd encP encA).snd')
+  let indices := encList encUnary
+  have env := fst encP indices
+  have ids := snd encP indices
+  obtain ⟨toList, toBits⟩ := bits_encList_polyTime encBool
+  have bits := mapWith (listGetD (encA := encBool) false) (toList.comp env.fst') ids
+  have word := lsbValue_polyTime (toBits.comp bits)
+  have values := mapWith (listGetD (encA := encNat) 0) env.snd' ids
+  -- Balanced blocks, grid directions and linear forms share a first register operand.
+  let pair := encProd encUnary encUnary
+  let triple := encProd encUnary pair
+  have bank := (fst encP triple).snd'
+  have args := snd encP triple
+  have value := listGetDWithInput bank args.fst' 0
+  have second := unary_to_binary.comp args.snd'.fst'
+  have third := unary_to_binary.comp args.snd'.snd'
+  have extra := ite_decide (binary_lt' third (binary_mod' value second))
+    (const (encOut := encNat) 1) (const 0)
+  have balanced := binary_add' (binary_div' value second) extra
+  have copies := listGetDWithInput bank args.snd'.fst' 0
+  have direction := binary_add' (binary_div' value (binary_mul' copies third)) (const 1)
+  have linear := binary_add' (binary_mul' value second) (listGetDWithInput bank args.snd'.snd' 0)
+  let grid := encProd indices encUnary
+  have widths := mapWith (listGetD (encA := encNat) 0)
+    (fst encP grid).snd' (snd encP grid).fst'
+  have denom := unary_to_binary.comp (snd encP grid).snd'
+  have gridCopies := binary_add' (binary_div' (computableInPolyTime_listMax.comp widths) denom)
+    (const 1)
+  have left := listGetDWithInput (fst encP pair).snd' (snd encP pair).fst' 0
+  have right := listGetDWithInput (fst encP pair).snd' (snd encP pair).snd' 0
   have h := eCompactReg_elim_polyTime (encP := encP) (encE := encNat)
-    g0 g1 g2 g3 g4 g5 g6 g7 g8
-  convert h using 1
-  funext ⟨⟨inp, regs⟩, g⟩
-  cases g <;> rfl
+    word (snd encP encNat) (binary_sum.comp values) balanced gridCopies direction linear
+    (binary_mul' left right) (binary_sub' left right)
+  exact h.of_enc_eq fun ⟨_, g⟩ => by cases g <;> rfl
 
 /-- Running a compact register program with unary cap `bound` is polynomial-time. -/
 theorem computableInPolyTime_runCompactRegs :
     ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List CompactReg => runCompactRegs p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encBits) (encList eCompactReg)) (encList encNat) := by
-  let encIn := encProd (encProd encUnary encBits) (encList eCompactReg)
   let encPar := encProd encUnary encBits
   let encStep := encProd (encProd encPar (encList encNat)) eCompactReg
   have hstep : ComputableInPolyTime
@@ -695,39 +644,23 @@ theorem computableInPolyTime_compactPiece_materialize :
       (fun p : (ℕ × List ℕ) × CompactPiece => p.2.materialize p.1.1 p.1.2)
       (encProd (encProd encUnary (encList encNat)) eCompactPiece) ePiece := by
   let encP := encProd encUnary (encList encNat)
-  have g0 : ComputableInPolyTime
-      (fun q : (ℕ × List ℕ) × (ℕ × ℕ) =>
-        Piece.hid (regVal q.1.1 q.1.2 q.2.1) (regVal q.1.1 q.1.2 q.2.2))
-      (encProd encP (encProd encUnary encUnary)) ePiece := by
-    let encA := encProd encUnary encUnary
-    exact ePiece_hid_polyTime
-      (regVal_polyTime (fst encP encA).fst' (fst encP encA).snd' (snd encP encA).fst')
-      (regVal_polyTime (fst encP encA).fst' (fst encP encA).snd' (snd encP encA).snd')
-  have g1 : ComputableInPolyTime
-      (fun q : (ℕ × List ℕ) × (ℕ × ℕ) =>
-        Piece.recv (regVal q.1.1 q.1.2 q.2.1) (regVal q.1.1 q.1.2 q.2.2))
-      (encProd encP (encProd encUnary encUnary)) ePiece := by
-    let encA := encProd encUnary encUnary
-    exact ePiece_recv_polyTime
-      (regVal_polyTime (fst encP encA).fst' (fst encP encA).snd' (snd encP encA).fst')
-      (regVal_polyTime (fst encP encA).fst' (fst encP encA).snd' (snd encP encA).snd')
-  have g2 : ComputableInPolyTime
-      (fun q : (ℕ × List ℕ) × ℕ => Piece.zero (regVal q.1.1 q.1.2 q.2))
-      (encProd encP encUnary) ePiece :=
-    ePiece_zero_polyTime
-      (regVal_polyTime (fst encP encUnary).fst' (fst encP encUnary).snd' (snd encP encUnary))
-  have g3 : ComputableInPolyTime
-      (fun q : (ℕ × List ℕ) × (List ℕ × ℕ × ℕ) =>
-        Piece.slice q.2.1 (regVal q.1.1 q.1.2 q.2.2.1) (regVal q.1.1 q.1.2 q.2.2.2))
-      (encProd encP (encProd (encList encUnary) (encProd encUnary encUnary))) ePiece := by
-    let encA := encProd (encList encUnary) (encProd encUnary encUnary)
-    exact ePiece_slice_polyTime (snd encP encA).fst'
-      (regVal_polyTime (fst encP encA).fst' (fst encP encA).snd' (snd encP encA).snd'.fst')
-      (regVal_polyTime (fst encP encA).fst' (fst encP encA).snd' (snd encP encA).snd'.snd')
-  have h := eCompactPiece_elim_polyTime (encP := encP) (encE := ePiece) g0 g1 g2 g3
-  convert h using 1
-  funext ⟨⟨b, rs⟩, pc⟩
-  cases pc <;> rfl
+  let pair := encProd encUnary encUnary
+  have regs := fst encP pair
+  have fields := snd encP pair
+  have first := regVal_polyTime regs.fst' regs.snd' fields.fst'
+  have second := regVal_polyTime regs.fst' regs.snd' fields.snd'
+  have zero := regVal_polyTime (fst encP encUnary).fst' (fst encP encUnary).snd'
+    (snd encP encUnary)
+  let slice := encProd (encList encUnary) pair
+  have source := fst encP slice
+  have parts := snd encP slice
+  have hs := ePiece_slice_polyTime parts.fst'
+    (regVal_polyTime source.fst' source.snd' parts.snd'.fst')
+    (regVal_polyTime source.fst' source.snd' parts.snd'.snd')
+  have h := eCompactPiece_elim_polyTime (encP := encP) (encE := ePiece)
+    (ePiece_hid_polyTime first second) (ePiece_recv_polyTime first second)
+    (ePiece_zero_polyTime zero) hs
+  exact h.of_enc_eq fun ⟨_, pc⟩ => by cases pc <;> rfl
 
 private theorem materializePieces_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {bound : γ → ℕ} {regs : γ → List ℕ} {ps : γ → List (List CompactPiece)}
@@ -737,13 +670,10 @@ private theorem materializePieces_polyTime {γ : Type} {encIn : γ ↪ List Bool
     ComputableInPolyTime
       (fun x => (ps x).map (List.map (CompactPiece.materialize (bound x) (regs x))))
       encIn eFieldPieces := by
-  let enc1 := encProd encIn (encList eCompactPiece)
-  refine mapWithInput hps ?_
-  refine mapWithInput (snd encIn (encList eCompactPiece)) ?_
-  have hb' := hb.comp ((fst encIn (encList eCompactPiece)).comp (fst enc1 eCompactPiece))
-  have hr' := hregs.comp ((fst encIn (encList eCompactPiece)).comp (fst enc1 eCompactPiece))
-  exact computableInPolyTime_compactPiece_materialize.comp
-    ((hb'.prod hr').prod (snd enc1 eCompactPiece))
+  let encP := encProd encUnary (encList encNat)
+  have row := mapWith computableInPolyTime_compactPiece_materialize
+    (fst encP (encList eCompactPiece)) (snd encP (encList eCompactPiece))
+  exact mapWith row (hb.prod hregs) hps
 
 private theorem catalogLookup_polyTime {γ α : Type} {encIn : γ ↪ List Bool}
     (encEntry : α ↪ List Bool) (table : List (List ℕ × α)) (blank : α)
@@ -753,10 +683,7 @@ private theorem catalogLookup_polyTime {γ α : Type} {encIn : γ ↪ List Bool}
     (hdirs : ComputableInPolyTime dirs encIn (encList encUnary)) :
     ComputableInPolyTime (fun x =>
       (table.lookup (idx x :: (dirs x).map ((regs x).getD · 0))).getD blank) encIn encEntry := by
-  have values : ComputableInPolyTime (fun x => (dirs x).map ((regs x).getD · 0))
-      encIn (encList encNat) :=
-    mapWithInput hdirs
-      (listGetDWithInput (hregs.comp (fst encIn encUnary)) (snd encIn encUnary) 0)
+  have values := mapWith (listGetD (encA := encNat) 0) hregs hdirs
   have key := (cons encNat).comp ((unary_to_binary.comp hidx).prod values)
   exact optionGetDWithInput
     ((listLookup (encList encNat) encEntry).comp (key.prod (const table))) (const blank)
@@ -806,22 +733,16 @@ theorem computableInPolyTime_compactStageSpec_materialize (cat : CompactCatalog)
       (fun p : (ℕ × List ℕ) × CompactStageSpec => p.2.materialize cat p.1.1 p.1.2)
       (encProd (encProd encUnary (encList encNat)) eCompactStageSpec) eStageData := by
   let encP := encProd encUnary (encList encNat)
-  let enc := encProd encP eCompactStageSpec
-  have hb := (fst encP eCompactStageSpec).fst'
-  have hregs := (fst encP eCompactStageSpec).snd'
+  have ctx := fst encP eCompactStageSpec
   have hs := snd encP eCompactStageSpec
-  have hhid := regVal_polyTime hb hregs (eCompactStageSpec_hiddenReg_polyTime hs)
-  have hfields := materializePieces_polyTime hb hregs (eCompactStageSpec_fieldSpecs_polyTime hs)
-  have hmaps : ComputableInPolyTime
-      (fun p : (ℕ × List ℕ) × CompactStageSpec =>
-        p.2.maps.map (CompactMapSpec.materialize cat p.1.1 p.1.2))
-      enc (encList eMapSpec) :=
-    mapWithInput (eCompactStageSpec_maps_polyTime hs)
-      ((computableInPolyTime_compactMapSpec_materialize cat).comp
-        (((hb.comp (fst enc eCompactMapSpec)).prod (hregs.comp (fst enc eCompactMapSpec))).prod
-          (snd enc eCompactMapSpec)))
-  have hold := materializePieces_polyTime hb hregs (eCompactStageSpec_oldOut_polyTime hs)
-  exact (hhid.prod (hfields.prod (hmaps.prod hold))).of_enc_eq fun _ => rfl
+  have hidden := regVal_polyTime ctx.fst' ctx.snd' (eCompactStageSpec_hiddenReg_polyTime hs)
+  have fields := materializePieces_polyTime ctx.fst' ctx.snd'
+    (eCompactStageSpec_fieldSpecs_polyTime hs)
+  have maps := mapWith (computableInPolyTime_compactMapSpec_materialize cat) ctx
+    (eCompactStageSpec_maps_polyTime hs)
+  have old := materializePieces_polyTime ctx.fst' ctx.snd'
+    (eCompactStageSpec_oldOut_polyTime hs)
+  exact (hidden.prod (fields.prod (maps.prod old))).of_enc_eq fun _ => rfl
 
 theorem computableInPolyTime_compactCopyMapSpec_materialize (cat : CompactCatalog) :
     ComputableInPolyTime
@@ -879,66 +800,41 @@ theorem computableInPolyTime_compactCopyStageSpec_materialize (cat : CompactCata
       (fun p : (ℕ × List ℕ) × CompactCopyStageSpec => p.2.materialize cat p.1.1 p.1.2)
       (encProd (encProd encUnary (encList encNat)) eCompactCopyStageSpec) eCopyStageData := by
   let encP := encProd encUnary (encList encNat)
-  let enc := encProd encP eCompactCopyStageSpec
-  have hb := (fst encP eCompactCopyStageSpec).fst'
-  have hregs := (fst encP eCompactCopyStageSpec).snd'
+  have ctx := fst encP eCompactCopyStageSpec
   have hs := snd encP eCompactCopyStageSpec
-  have hhid := regVal_polyTime hb hregs (eCompactCopyStageSpec_hiddenReg_polyTime hs)
-  have hfields := materializePieces_polyTime hb hregs (eCompactCopyStageSpec_fieldSpecs_polyTime hs)
-  have hmaps : ComputableInPolyTime
-      (fun p : (ℕ × List ℕ) × CompactCopyStageSpec =>
-        p.2.maps.map (CompactCopyMapSpec.materialize cat p.1.1 p.1.2))
-      enc (encList eCopyMapSpec) :=
-    mapWithInput (eCompactCopyStageSpec_maps_polyTime hs)
-      ((computableInPolyTime_compactCopyMapSpec_materialize cat).comp
-        (((hb.comp (fst enc eCompactCopyMapSpec)).prod
-          (hregs.comp (fst enc eCompactCopyMapSpec))).prod (snd enc eCompactCopyMapSpec)))
-  have hold := materializePieces_polyTime hb hregs (eCompactCopyStageSpec_oldOut_polyTime hs)
-  exact (hhid.prod (hfields.prod (hmaps.prod hold))).of_enc_eq fun _ => rfl
+  have hidden := regVal_polyTime ctx.fst' ctx.snd' (eCompactCopyStageSpec_hiddenReg_polyTime hs)
+  have fields := materializePieces_polyTime ctx.fst' ctx.snd'
+    (eCompactCopyStageSpec_fieldSpecs_polyTime hs)
+  have maps := mapWith (computableInPolyTime_compactCopyMapSpec_materialize cat) ctx
+    (eCompactCopyStageSpec_maps_polyTime hs)
+  have old := materializePieces_polyTime ctx.fst' ctx.snd'
+    (eCompactCopyStageSpec_oldOut_polyTime hs)
+  exact (hidden.prod (fields.prod (maps.prod old))).of_enc_eq fun _ => rfl
 
 theorem computableInPolyTime_compactOp_materialize (cat : CompactCatalog) :
     ComputableInPolyTime
       (fun p : (ℕ × List ℕ) × CompactOp => p.2.materialize cat p.1.1 p.1.2)
       (encProd (encProd encUnary (encList encNat)) eCompactOp) eTOp := by
   let encP := encProd encUnary (encList encNat)
-  have g0 : ComputableInPolyTime
-      (fun q : (ℕ × List ℕ) × CompactStageSpec =>
-        TOp.shrink [] [([], q.2.materialize cat q.1.1 q.1.2)])
-      (encProd encP eCompactStageSpec) eTOp :=
-    eTOp_shrink_polyTime (const [])
-      ((cons (encProd (encList encNat) eStageData)).comp
-        (((const []).prod (computableInPolyTime_compactStageSpec_materialize cat)).prod (const [])))
-  have g1 : ComputableInPolyTime
-      (fun q : (ℕ × List ℕ) × CompactCopyStageSpec =>
-        TOp.refresh [] [([], q.2.materialize cat q.1.1 q.1.2)])
-      (encProd encP eCompactCopyStageSpec) eTOp :=
-    eTOp_refresh_polyTime (const [])
-      ((cons (encProd (encList encNat) eCopyStageData)).comp
-        (((const []).prod (computableInPolyTime_compactCopyStageSpec_materialize cat)).prod
-          (const [])))
-  have g2 : ComputableInPolyTime
-      (fun q : (ℕ × List ℕ) × (ℕ × ℕ) =>
-        TOp.identity q.2.1 [] [([], regVal q.1.1 q.1.2 q.2.2)])
-      (encProd encP (encProd encUnary encUnary)) eTOp := by
-    let encA := encProd encUnary encUnary
-    exact eTOp_identity_polyTime (snd encP encA).fst' (const [])
-      ((cons (encProd (encList encNat) encUnary)).comp
-        (((const []).prod
-          (regVal_polyTime (fst encP encA).fst' (fst encP encA).snd' (snd encP encA).snd')).prod
-          (const [])))
-  have g3 : ComputableInPolyTime
-      (fun q : (ℕ × List ℕ) × List (Option ℕ) => TOp.rekey q.2)
-      (encProd encP (encList (encOption encUnary))) eTOp :=
-    eTOp_rekey_polyTime (snd encP (encList (encOption encUnary)))
-  have g4 : ComputableInPolyTime
-      (fun q : (ℕ × List ℕ) × (ℕ × LocalRecipe.Route) => TOp.append q.2.1 q.2.2)
-      (encProd encP (encProd encUnary eRoute)) eTOp :=
-    eTOp_append_polyTime (snd encP (encProd encUnary eRoute)).fst'
-      (snd encP (encProd encUnary eRoute)).snd'
-  have h := eCompactOp_elim_polyTime (encP := encP) (encE := eTOp) g0 g1 g2 g3 g4
-  convert h using 1
-  funext ⟨⟨b, rs⟩, op⟩
-  cases op <;> rfl
+  have entry {γ α : Type} {src : γ ↪ List Bool} {enc : α ↪ List Bool} {f : γ → α}
+      (hf : ComputableInPolyTime f src enc) :
+      ComputableInPolyTime (fun q => [([], f q)]) src (encList (encProd (encList encNat) enc)) :=
+    (cons (encProd (encList encNat) enc)).comp (((const []).prod hf).prod (const []))
+  have shrink := eTOp_shrink_polyTime (const [])
+    (entry (computableInPolyTime_compactStageSpec_materialize cat))
+  have refresh := eTOp_refresh_polyTime (const [])
+    (entry (computableInPolyTime_compactCopyStageSpec_materialize cat))
+  let pair := encProd encUnary encUnary
+  have context := fst encP pair
+  have fields := snd encP pair
+  have identity := eTOp_identity_polyTime fields.fst' (const [])
+    (entry (regVal_polyTime context.fst' context.snd' fields.snd'))
+  have rekey := eTOp_rekey_polyTime (snd encP (encList (encOption encUnary)))
+  have route := snd encP (encProd encUnary eRoute)
+  have append := eTOp_append_polyTime route.fst' route.snd'
+  have h := eCompactOp_elim_polyTime (encP := encP) (encE := eTOp)
+    shrink refresh identity rekey append
+  exact h.of_enc_eq fun ⟨_, op⟩ => by cases op <;> rfl
 
 /-- **Compact local decoding is polynomial-time** in the unary fuel `root`, the encoded compact
 head, and the halo bits. -/
@@ -946,26 +842,14 @@ theorem computableInPolyTime_decodeCompactRecipe (cat : CompactCatalog) :
     ComputableInPolyTime
       (fun p : ℕ × CompactHead × List Bool => decodeCompactRecipe cat p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd eCompactHead encBits)) eLocalRecipe := by
-  let enc := encProd encUnary (encProd eCompactHead encBits)
-  have hroot := fst encUnary (encProd eCompactHead encBits)
-  have hbound : ComputableInPolyTime (fun p : ℕ × CompactHead × List Bool => p.1 ^ 10)
-      enc encUnary := (unary_pow 10).comp hroot
-  have hhead := (snd encUnary (encProd eCompactHead encBits)).fst'
-  have hhalo := (snd encUnary (encProd eCompactHead encBits)).snd'
-  have hregs : ComputableInPolyTime
-      (fun p : ℕ × CompactHead × List Bool => runCompactRegs (p.1 ^ 10) p.2.2 p.2.1.1)
-      enc (encList encNat) :=
-    computableInPolyTime_runCompactRegs.comp ((hbound.prod hhalo).prod hhead.fst')
-  have hops : ComputableInPolyTime
-      (fun p : ℕ × CompactHead × List Bool =>
-        p.2.1.2.map (CompactOp.materialize cat (p.1 ^ 10)
-          (runCompactRegs (p.1 ^ 10) p.2.2 p.2.1.1)))
-      enc (encList eTOp) :=
-    mapWithInput hhead.snd'
-      ((computableInPolyTime_compactOp_materialize cat).comp
-        (((hbound.comp (fst enc eCompactOp)).prod (hregs.comp (fst enc eCompactOp))).prod
-          (snd enc eCompactOp)))
-  exact computableInPolyTime_evalOps.comp ((const []).prod hops)
+  have root := fst encUnary (encProd eCompactHead encBits)
+  have data := snd encUnary (encProd eCompactHead encBits)
+  have bound := (unary_pow 10).comp root
+  have regs := computableInPolyTime_runCompactRegs.comp
+    ((bound.prod data.snd').prod data.fst'.fst')
+  have ops := mapWith (computableInPolyTime_compactOp_materialize cat)
+    (bound.prod regs) data.fst'.snd'
+  exact computableInPolyTime_evalOps.comp ((const []).prod ops)
 
 /-- **Full compact local verdict is polynomial-time**: decodes `CompactHead` with unary fuel
 `root`, builds the owner plan from `OwnerConsts`, seeds, shift, and literal windows, checks

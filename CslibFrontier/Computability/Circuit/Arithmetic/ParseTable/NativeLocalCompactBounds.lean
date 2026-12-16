@@ -106,11 +106,36 @@ theorem getD_runCompactRegs_offsets {n bound : ℕ} {input : List Bool} {prog : 
   refine getD_runCompactRegs_emitFinRegs _ _ ?_ fun i =>
     ((Nat.le_add_right ..).trans (Packing.offset_add_le_sum _ id i)).trans hsum
   intro i rs hrs
-  simp only [CompactReg.evalRaw, List.map_ofFn, List.sum_ofFn, Function.comp_apply]
   rw [Packing.offset_id_eq_sum]
-  refine Finset.sum_congr rfl fun j _ => ?_
+  refine CompactReg.evalRaw_sum_ofFn fun j => ?_
   have h := hw (Fin.castLE i.isLt.le j)
   exact (hrs _ h.1).trans h.2
+
+/-- Offsets relative to an earlier base register, requested in an arbitrary point order.
+The stored base and the individual widths may come from different program prefixes. -/
+theorem getD_runCompactRegs_offsetsFrom {n bound base : ℕ} {input : List Bool}
+    {prog pBase pWidth : List CompactReg} (start : ℕ) (reg width : Fin n → ℕ)
+    (order : Fin n → Fin n) (hb : pBase <+: prog) (hp : pWidth <+: prog)
+    (hlt : start < pBase.length) (hbase : (runCompactRegs bound input pBase).getD start 0 = base)
+    (hw : ∀ i, reg i < pWidth.length ∧
+      (runCompactRegs bound input pWidth).getD (reg i) 0 = width i)
+    (hsum : base + ∑ i, width i ≤ bound) :
+    let result := emitFinRegs (fun i : Fin n =>
+      .sum (start :: List.ofFn fun j : Fin (order i).val =>
+        reg (Fin.castLE (order i).isLt.le j))) prog
+    ∀ i, (runCompactRegs bound input result.2).getD (result.1 i) 0 =
+      base + Packing.offset width id (order i) := by
+  refine getD_runCompactRegs_emitFinRegs _ _ ?_ fun i =>
+    (Nat.add_le_add_left ((Nat.le_add_right ..).trans
+      (Packing.offset_add_le_sum _ id (order i))) base).trans hsum
+  intro i rs hrs
+  have read (j) := (hrs _ ((hw j).1.trans_le hp.length_le)).trans
+    ((getD_runCompactRegs_of_prefix hp (hw j).1).trans (hw j).2)
+  rw [Packing.offset_id_eq_sum]
+  simp only [CompactReg.evalRaw, List.map_cons, List.sum_cons]
+  rw [hrs _ (hlt.trans_le hb.length_le), getD_runCompactRegs_of_prefix hb hlt, hbase]
+  exact congrArg (base + ·) (CompactReg.evalRaw_sum_ofFn (input := input)
+    (fun j : Fin (order i).val => read (Fin.castLE (order i).isLt.le j)))
 
 /-- `emitReg` preserves `CompactReg.Bounded`. -/
 theorem emitReg_bounded {M L B : ℕ} {prog : List CompactReg} {g : CompactReg}
@@ -839,13 +864,9 @@ theorem compileIdentityLeaf_sound {K : Type} [Field K] {n d r : ℕ}
     ((compileIdentityLeaf fields wReg prog).1.materialize cat bound
         (runCompactRegs bound input prog')).Yields (runCompactRegs bound input prog')
       (LocalRecipe.identity fields (∑ i, levelRecWidth A v N.width i)) := by
-  have heval : (CompactReg.sum (List.ofFn wReg)).evalRaw input
-      (runCompactRegs bound input prog) = ∑ i, levelRecWidth A v N.width i := by
-    simp only [CompactReg.evalRaw, List.map_ofFn, List.sum_ofFn, Function.comp_apply]
-    exact Finset.sum_congr rfl fun i _ => (hw i).2
   have hr : (runCompactRegs bound input (compileIdentityLeaf fields wReg prog).2).getD
       prog.length 0 = ∑ i, levelRecWidth A v N.width i :=
-    getD_runCompactRegs_append_last heval hbd
+    getD_runCompactRegs_append_last (CompactReg.evalRaw_sum_ofFn fun i => (hw i).2) hbd
   have hlt : prog.length < (compileIdentityLeaf fields wReg prog).2.length := emitReg_lt ..
   have hval := regVal_runCompactRegs_of_prefix hpref hlt hr
   intro stack
