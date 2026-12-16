@@ -105,7 +105,8 @@ point, using the original parse-table parameter index for every equation. -/
     let D := weightedCut (graphPointForms k m s n j P) cutExponent ∘ a
     let g (i : Param m s n) := Polynomial.C (D i) + Polynomial.X *
       Polynomial.C (graphChartCoord k m s n j i - algebraMap k R (v i))
-    Module.Finite k (R ⧸ span (Set.range D)) ∧ HasDominantCurve k R _ g (RingHom.ker P.toRingHom)
+    Module.Finite k (R ⧸ span (Set.range D)) ∧
+      Polynomial.HasDominantCurve k g (RingHom.ker P.toRingHom)
 
 /-- A rational point on any standard graph chart lies on a dominant curve from exactly the
 encoded weighted cuts when the coefficient field covers all component exclusions. -/
@@ -125,8 +126,9 @@ theorem hasCompressedGraphCurve_of_card [Fintype (DegreeIndex m n)]
   have hgen : Algebra.adjoin k (Set.range (Sum.elim y z)) = ⊤ := by
     simpa only [Set.Sum.elim_range, z, EquivLike.range_comp, y] using
       adjoin_graphChart_coordinates k m s n j
-  obtain ⟨a, ha, p, hp, hpm, htr, hdim⟩ := exists_compressed_cut_curve_at_point P y z hz
-    (trdeg_graphChart_le k m s n j) hgen (v ∘ E.symm) hcard
+  obtain ⟨a, ha, p, hp, hpm, htr, hdim⟩ := exists_compressed_cut_curve_at_point P y z
+    (le_antisymm (trdeg_graphChart_le k m s n j) (by simpa using hz.lift_cardinalMk_le_trdeg))
+    hgen (v ∘ E.symm) hcard
   refine ⟨a ∘ E, ?_⟩
   let D := weightedCut (graphPointForms k m s n j P) cutExponent ∘ a
   let g (i) := Polynomial.C (D i) + Polynomial.X *

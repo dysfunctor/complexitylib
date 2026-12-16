@@ -232,7 +232,7 @@ private theorem exists_binary_column_of_dominant_graph_displacement
     (G : Param (n * 2) s n → MvPolynomial (Option (Param (n * 2) s n)) L)
     (hg : ∀ i, map ιF (g i) = G i) (hdeg : ∀ i, (g i).totalDegree ≤ 2 * n)
     (hv : HasNonsingularGraphDisplacement.{0, 0} j D G (ιF ∘ v))
-    (hcurve : HasDominantCurve L (graphChartEval L (n * 2) s n j).range _
+    (hcurve : Polynomial.HasDominantCurve L
       (fun i => Polynomial.C (D i) + Polynomial.X *
         Polynomial.C (graphChartCoord L (n * 2) s n j i - algebraMap L _ (ιF (v i))))
       (RingHom.ker P.toRingHom)) :

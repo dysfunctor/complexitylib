@@ -18,6 +18,18 @@ checked upper bound one. Interpreting the native oracle program in the list mona
 retains both bit occurrences. The public trace reserves a choice bit and a claimed
 load word at every tick, forcing unused fields and the entire halted suffix to zero.
 
+## Main definitions
+
+* `paths`: the native clocked binary paths, listed with multiplicity.
+* `select`, `localTick`: one native tick, resp. one register tick, for a given choice bit.
+* `checkSlot`, `replay`: check one trace slot, resp. a fixed-length trace, against memory.
+
+## Main results
+
+* `select_outcomes`: the two choice bits enumerate the binary outcomes of `stepRand`.
+* `checkSlot_eq`: a slot is accepted precisely with the forced load word.
+* `sum_slots`, `sum_replay`: weighted sums over slots equal weighted sums over native paths.
+
 ## References
 
 * [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 14,
@@ -77,6 +89,28 @@ private theorem sample_outcomes {α : Type} (w k : ℕ) (next : ℕ → α) (fau
       | zero => simp [sample, hf, answers]
       | succ k => cases k <;> simp_all [sample, answers]
   · simp [sample, hf, single_outcomes]
+
+/-- On a running configuration, a binary request keeps both bits, while every other
+instruction admits only the zero bit, taking the ordinary native step. -/
+theorem select_running (w : ℕ) (p : Program B r) (s : State r) (b : Bool) :
+    select w p (.running s) b =
+      match p[s.pc]? with
+      | some (.rand dst src) =>
+        if Fits w (s.data.regs src) then
+          if s.data.regs src = 1 then some (.running ⟨s.pc + 1, s.data.set dst b.toNat⟩)
+          else none
+        else if b then none else some .faulted
+      | _ => if b then none else some (.ofOutcome s.data (step w p s)) := by
+  cases h : p[s.pc]? with
+  | none => simp [select, request, h, single]
+  | some ins => cases ins <;> simp [select, request, h, single, sample]
+
+/-- An absorbing configuration admits only the zero bit and stays put. -/
+theorem select_terminal (w : ℕ) (p : Program B r) (c : RandCfg r) (h : ∀ s, c ≠ .running s)
+    (b : Bool) : select w p c b = if b then none else some c := by
+  cases c with
+  | running s => exact (h s rfl).elim
+  | halted | faulted => rfl
 
 /-- The two slots enumerate the actual native single-instruction paths, with the same
 multiplicity as interpreting `stepRand` on binary requests. -/
@@ -173,20 +207,36 @@ private theorem restore_local (w : ℕ) (p : Program B r) (s : Registers r) (m :
     simp only [localTick, select, hpc, hr, hreg, sample, hmem]
     split_ifs <;> cases b <;> rfl
 
+/-- A fixed trace slot consists of a nondeterministic bit and a word-sized read claim. -/
+abbrev Slot (w : ℕ) := Bool × Fin (2 ^ w)
+
 /-- A successful local tick with a word-sized claim preserves register bounds.
 Loads may use any in-range claim at this stage. -/
-theorem localTick_bounded (w : ℕ) (p : Program B r) (s : Registers r) (x : Bool × Fin (2 ^ w))
-    (hs : ∀ i, Fits w (s.regs i)) (hg : (loadAddress p s).isSome ∨ x.2.val = 0)
-    (t : Registers r) (ht : localTick w p s x.2.val x.1 = some (.next t)) :
-    ∀ i, Fits w (t.regs i) := by
-  let m : ℕ → ℕ := fun _ => x.2.val
-  have h := (restore_local w p s m x.1).symm
-  rw [show readWord p s m = x.2.val from readWord_const p s _ hg, ht, Option.map_some] at h
-  exact (select_bounded w p (.running (s.attach m)) x.1 ⟨hs, fun _ => x.2.isLt⟩ _ h).1
+theorem localTick_bounded (w : ℕ) (p : Program B r) (s : Registers r) (x : Slot w)
+    (hs : ∀ i, Fits w (s.regs i)) (t : Registers r)
+    (ht : localTick w p s x.2.val x.1 = some (.next t)) : ∀ i, Fits w (t.regs i) := by
+  cases hr : request p s.pc with
+  | some pair =>
+    obtain ⟨dst, src⟩ := pair
+    simp only [localTick, hr, sample, single] at ht
+    split_ifs at ht with hf hk <;> cases ht
+    intro i
+    by_cases hi : i = dst
+    · subst i
+      have hb : x.1.toNat ≤ s.regs src := hk ▸ Bool.toNat_le x.1
+      simpa using (show Fits w x.1.toNat from lt_of_le_of_lt hb hf)
+    · simpa [Function.update_of_ne hi] using hs i
+  | none =>
+    cases hb : x.1 <;> simp only [localTick, hr, single, hb, Bool.false_eq_true, ↓reduceIte,
+      reduceCtorEq, Option.some.injEq] at ht
+    cases hn : step w p (s.attach fun _ => x.2.val) <;> simp only [tick, hn, forget,
+      reduceCtorEq, Result.next.injEq] at ht
+    subst t
+    exact (Next.bounded hn ⟨hs, fun _ => x.2.isLt⟩).1
 
 /-- The unique load claim needed by the current native configuration, zero in an
 absorbing configuration or at a non-load. -/
-def expected (p : Program B r) : RandCfg r → ℕ
+@[expose] def expected (p : Program B r) : RandCfg r → ℕ
   | .running s => readWord p ⟨s.pc, s.data.regs⟩ s.data.mem
   | _ => 0
 
@@ -196,9 +246,6 @@ private theorem expected_fits (w : ℕ) (p : Program B r) (c : RandCfg r) (hc : 
   | running s =>
     exact readWord_fits w p _ _ hc.2
   | halted | faulted => exact Nat.two_pow_pos w
-
-/-- A fixed trace slot consists of a nondeterministic bit and a word-sized read claim. -/
-abbrev Slot (w : ℕ) := Bool × Fin (2 ^ w)
 
 /-- Verify both fields in a slot using the local register transition and replay of its
 chronological probes. Ordinary accesses update the native memory for the next slot. -/
@@ -247,7 +294,7 @@ theorem checkSlot_eq (w : ℕ) (p : Program B r) (c : RandCfg r) (x : Slot w) :
 
 /-- Replay a fixed-length public trace. Active timeouts remain active, so the caller
 can give them weight zero when counting accepting halts. -/
-def replay (w : ℕ) (p : Program B r) :
+@[expose] def replay (w : ℕ) (p : Program B r) :
     (t : ℕ) → (Fin t → Slot w) → RandCfg r → Option (RandCfg r)
   | 0, _, c => some c
   | n + 1, xs, c => (checkSlot w p c (xs 0)).bind (fun d => replay w p n (Fin.tail xs) d)

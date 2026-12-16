@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.InsertionCount
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.InsertionCount
+public import CslibFrontier.Probability.FlagInsertion
 
 /-!
 # Insertion along the Vandermonde curve

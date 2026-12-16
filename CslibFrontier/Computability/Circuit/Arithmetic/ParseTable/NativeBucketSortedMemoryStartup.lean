@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeBucketTerminalStartup
 public import CslibFrontier.Computability.WordRAM.RegisterRow
+public import CslibFrontier.Computability.WordRAM.RegisterBanks
 import all CslibFrontier.Computability.WordRAM.Trace.ButterflyNeighbors
 import all CslibFrontier.Computability.WordRAM.Trace.ButterflySortedMemoryBucket
 import all CslibFrontier.Computability.WordRAM.Trace.ButterflySortedMemoryLocate
@@ -547,8 +548,8 @@ def code : Code .exact 33 :=
 /-- Seed the carry scan with the original ordinal and keep the row's carry cell
 empty until the native transfer. The remaining scalar fields are public. -/
 def initial (h low k w ordinal head : ℕ) (mem : ℕ → ℕ) : Data 33 :=
-  SixPartyLayout.NativeOccurrenceReplay.Frames.start (Carry.initial ordinal mem)
-    (Bank.initial h low k w ordinal 0 (head + 1735) mem)
+  Data.banks (Carry.initial ordinal mem)
+    (Bank.initial h low k w ordinal 0 (head + 1735) mem).regs
 
 private theorem bankInitial_same (h low k w lane c target : ℕ) (mem : ℕ → ℕ)
     (i : Fin 26) (away : i ≠ Bank.carry) :

@@ -38,13 +38,13 @@ variable {V E W F K : Type} [Finite V] [CommSemiring K]
 
 /-- The checked replay starts immediately after the writes of the fixed producer. -/
 def tapeReplayCode (actor : Actor r) : Code .exact (32 + Checked.registers r) :=
-  Frames.append tapeCode (Checked.code actor)
+  Code.followedBy tapeCode (Checked.code actor)
 
 /-- The claim and the actual occurrence frame destination initialize the replay bank. -/
 def tapeReplayInitial (L : NativeOccurrenceReplay.Layout) (claim : ℕ) (source : ℕ → ℕ) :
     Data (32 + Checked.registers r) :=
-  Frames.start (eval.tapeInitial v h bits order bank replay demands sources L.frames source)
-    (Checked.initial L claim replay.rows.length k source)
+  Data.banks (eval.tapeInitial v h bits order bank replay demands sources L.frames source)
+    (Checked.initial L claim replay.rows.length k source).regs
 
 /-- The producer's exact field readback and all immutable words available to a replay actor. -/
 structure TapeActorInputs (L : NativeOccurrenceReplay.Layout) (source memory : ℕ → ℕ) : Prop where
@@ -62,7 +62,7 @@ structure TapeActorInputs (L : NativeOccurrenceReplay.Layout) (source memory : �
     (a < L.frames ∨ L.frames + r * replay.rows.length ≤ a) → memory a = source a
 
 /-- One native run produces and consumes the addressed tape of the selected history. -/
-theorem tapeReplay_exec {w : ℕ} (hr : 0 < r) (actor : Actor r)
+theorem tapeReplay_exec {w : ℕ} (actor : Actor r)
     (L : NativeOccurrenceReplay.Layout)
     (claim : ℕ) (mem : ℕ → ℕ)
     (hGather : eval.gatherEnd v h bits order ≤ sources.paddingFrames)
@@ -76,11 +76,11 @@ theorem tapeReplay_exec {w : ℕ} (hr : 0 < r) (actor : Actor r)
     (hEnd : Fits w (L.counters + k)) (hOne : Fits w 1)
     (hActors : ∀ row ∈ replay.rows, ∀ memory,
       eval.TapeActorInputs v h bits order bank replay demands L
-        (eval.tapeSource v h bits order bank replay demands sources hr mem) memory →
+        (eval.tapeSource v h bits order bank replay demands sources mem) memory →
       (∀ j : Fin k, Fits w (memory (L.counters + j.val) + row.copies)) →
       Runs actor L w row memory)
     (hCap : Fits w (replay.rows.map Row.copies).sum) :
-    let source := eval.tapeSource v h bits order bank replay demands sources hr mem
+    let source := eval.tapeSource v h bits order bank replay demands sources mem
     let verdict := Fin.natAdd 32 (Checked.verdict (r := r))
     ∃ y, ExecWithin w (tapeReplayCode actor)
         (eval.tapeReplayInitial v h bits order bank replay demands sources L claim source) y
@@ -90,10 +90,10 @@ theorem tapeReplay_exec {w : ℕ} (hr : 0 < r) (actor : Actor r)
         ∀ j : Fin k, source (claim + j.val) = eval.claim v bank h bits j) ∧
       (∀ j : Fin k, y.mem (L.counters + j.val) = eval.claim v bank h bits j) ∧
       eval.TapeActorInputs v h bits order bank replay demands L source y.mem := by
-  let source := eval.tapeSource v h bits order bank replay demands sources hr mem
+  let source := eval.tapeSource v h bits order bank replay demands sources mem
   have hFit : Fits w (L.frames + r * replay.rows.length) := hEnd.of_le (by omega)
   obtain ⟨prepared, prepareRun, gathered, padded, frames, preserved⟩ :=
-    eval.tape_exec v h bits order bank replay demands sources hr L.frames mem hGather
+    eval.tape_exec v h bits order bank replay demands sources L.frames mem hGather
       hDescriptors hLower hUpper hSeparate hFrames hFit hOne
   have sourceBefore : eval.gatherEnd v h bits order ≤ sources.replaySource :=
     hGather.trans ((Nat.le_add_right ..).trans hDescriptors)
@@ -118,13 +118,13 @@ theorem tapeReplay_exec {w : ℕ} (hr : 0 < r) (actor : Actor r)
       hEnd hOne
       (hClaim.trans (by omega)) (fun row inRows m agree => hActors row inRows m (inputs m agree))
       frames hCap
-  obtain ⟨y, run, view⟩ := Frames.append_exec prepareRun checkRun
+  obtain ⟨y, run, view⟩ := ExecWithin.followedBy prepareRun checkRun
     (Checked.initial_mem L claim replay.rows.length k prepared.mem)
   have sameMemory : y.mem = checked.mem := congrArg Data.mem view
   have sameVerdict : y.regs (Fin.natAdd 32 (Checked.verdict (r := r))) =
       checked.regs Checked.verdict := congrArg (fun x => x.regs Checked.verdict) view
   refine ⟨y, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [Frames.start_congr _ (Checked.initial_regs L claim replay.rows.length k _ source)] at run
+  · rw [Checked.initial_regs L claim replay.rows.length k _ source] at run
     exact run
   · exact sameVerdict.trans_le bit
   · have claimAgrees (j : Fin k) : prepared.mem (claim + j.val) = source (claim + j.val) := by

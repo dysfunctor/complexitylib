@@ -29,6 +29,11 @@ and `r < ht m`. The finite fiber makes `m` maximal. Krull's height theorem gives
 transcendental on `V(p)`, and Krull's principal ideal theorem on `V(p)` at `m` shows that `V(p)`
 is a curve.
 
+## Main definitions
+
+* `Polynomial.HasDominantCurve`: some component of `V(f) ⊆ Spec R[X]` through the point `(m, 0)`
+  is a curve on which `X` is transcendental.
+
 ## Main results
 
 * `Ideal.exists_dominant_component`: some component of `V(f)` through `m` is a curve on which `t`
@@ -114,7 +119,17 @@ namespace Polynomial
 
 open Ideal
 
-variable {k R ι : Type*} [Field k] [CommRing R] [Algebra k R] [Algebra.FiniteType k R]
+variable {k R ι : Type*} [Field k] [CommRing R] [Algebra k R]
+
+variable (k) in
+/-- Some minimal prime `p` of `(f)` lies strictly below the point `(m, X = 0)`, `X` is
+transcendental modulo `p`, and `R[X] ⧸ p` has transcendence degree one over `k`: a component of
+`V(f)` through that point is a curve dominating the `X`-line. -/
+@[expose] def HasDominantCurve (f : ι → R[X]) (m : Ideal R) : Prop :=
+  ∃ p ∈ (span (Set.range f)).minimalPrimes, p < m.comap constantCoeff ∧
+    Transcendental k (Ideal.Quotient.mk p X) ∧ Algebra.trdeg k (R[X] ⧸ p) = 1
+
+variable [Algebra.FiniteType k R]
 
 variable (k) in
 /-- Let `f i` be polynomials over a finitely generated `k`-algebra `R` in the parameter `t = X`,
@@ -125,8 +140,7 @@ transcendence degree one. -/
 theorem exists_dominant_component_of_finite_fiber (f : ι → R[X]) (m : Ideal R) [m.IsPrime]
     (hm : ∀ i, constantCoeff (f i) ∈ m) (hdim : ENat.card ι ≤ m.height)
     [Module.Finite k (R ⧸ span (Set.range fun i => constantCoeff (f i)))] :
-    ∃ p ∈ (span (Set.range f)).minimalPrimes, p < m.comap constantCoeff ∧
-      Transcendental k (Ideal.Quotient.mk p X) ∧ Algebra.trdeg k (R[X] ⧸ p) = 1 := by
+    HasDominantCurve k f m := by
   let ev : R[X] →+* R := constantCoeff
   have hev : Function.Surjective ev := fun r => ⟨C r, by simp [ev]⟩
   let J := span (Set.range fun i => constantCoeff (f i))

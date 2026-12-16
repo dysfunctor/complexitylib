@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CurveCuts
 public import CslibFrontier.Foundations.RingTheory.CutIntersection
-public import CslibFrontier.Foundations.RingTheory.DominantComponent
+public import Mathlib.RingTheory.AlgebraicIndependent.Basic
 import CslibFrontier.Foundations.RingTheory.AffinePointHeight
+import CslibFrontier.Foundations.RingTheory.DominantComponent
 import CslibFrontier.Foundations.RingTheory.FiniteGeometricPoints
 import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 
@@ -20,6 +21,22 @@ import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 The encoded one-parameter combinations cut the graph to a finite intersection of
 exactly as many equations as parameters. Every chosen point of the original fiber
 lies on a dominant component after the linear-in-time deformation.
+
+## Main definitions
+
+* `chartPointForms`: the output and parameter coordinates minus their values at a rational
+  point.
+
+## Main results
+
+* `exists_compressed_cut_curve_at_point`: at a rational point of a generated chart, the
+  compressed coordinate cuts and their linear deformation give a dominant curve through the
+  point.
+
+## References
+
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*,
+  Section 17][OpenAI2026HamiltonianPermanent]
 -/
 
 public section
@@ -29,14 +46,14 @@ namespace Cslib.Circuits.Arithmetic.ParseTable
 open Ideal Polynomial
 
 variable {k K R : Type*} [Field k] [Field K] [Algebra k K] [IsAlgClosed K]
-  [CommRing R] [IsDomain R] [Algebra k R] [Algebra.FiniteType k R] {m n b h : ℕ}
+  [CommRing R] [IsDomain R] [Algebra k R] {m n b h : ℕ}
   [Fintype (DegreeIndex m n)]
 
 /-- In a field larger than the cumulative root exclusions at each step, the compressed
 chart cuts yield a dominant curve through a chosen point of the original finite fiber. -/
-theorem exists_compressed_cut_curve (z : Fin h → R) (hz : AlgebraicIndependent k z)
-    (hdim : Algebra.trdeg k R ≤ h) (f : DegreeIndex m n ⊕ Fin b → R)
-    (hfin : {x : R →ₐ[k] K | ∀ i, x (f i) = 0}.Finite) (M : Ideal R) [M.IsMaximal]
+private theorem exists_compressed_cut_curve [Algebra.FiniteType k R] (z : Fin h → R)
+    (hdim : Algebra.trdeg k R = h) (f : DegreeIndex m n ⊕ Fin b → R)
+    (hfin : {x : R →ₐ[k] K | ∀ i, x (f i) = 0}.Finite) (M : Ideal R) [M.IsPrime]
     (hM : ∀ i, f i ∈ M) (v : Fin h → k)
     (hcard : ∀ j < h, ∀ a : Fin j → k,
       (((span (Set.range (weightedCut f cutExponent ∘ a))).minimalPrimes.ncard *
@@ -51,7 +68,10 @@ theorem exists_compressed_cut_curve (z : Fin h → R) (hz : AlgebraicIndependent
   have := Algebra.FiniteType.isNoetherianRing k R
   have := (Module.finite_iff_krullDimLE_zero k _).mp
     (Ideal.finite_quotient_of_finite_geometric_fiber f hfin)
-  have := Algebra.krullDimLE_of_trdeg_le hdim
+  have := Algebra.krullDimLE_of_trdeg_le hdim.le
+  have := isMaximal_of_le_of_krullDimLE_zero (span_le.mpr (Set.range_subset_iff.mpr hM))
+  obtain ⟨s, hs, -, hMs⟩ := M.exists_trdeg_eq_height k
+  obtain rfl : h = s := by exact_mod_cast hdim.symm.trans hs
   obtain ⟨a, ha⟩ := exists_zero_dimensional_weightedCuts f cutExponent_injective
     cutExponent_le hcard
   have hD := (Module.finite_iff_krullDimLE_zero k _).mpr ha
@@ -66,16 +86,15 @@ theorem exists_compressed_cut_curve (z : Fin h → R) (hz : AlgebraicIndependent
   · intro i
     rw [he]
     exact (span_le.mpr (Set.range_subset_iff.mpr hM)) (weightedCut_mem_span f cutExponent (a i))
-  simpa only [ENat.card_eq_coe_fintype_card] using
-    Ideal.card_le_height_of_algebraicIndependent hz M
+  simp [hMs]
 
 /-- Fixing the output and parameter coordinates to their values at a rational point. -/
-@[expose] noncomputable def chartPointForms (P : R →ₐ[k] k) (y : DegreeIndex m n → R)
+@[expose] def chartPointForms (P : R →ₐ[k] k) (y : DegreeIndex m n → R)
     (z : Fin h → R) (i : DegreeIndex m n ⊕ Fin h) : R :=
   let w := Sum.elim y z i
   w - algebraMap k R (P w)
 
-omit [IsDomain R] [Algebra.FiniteType k R] [Fintype (DegreeIndex m n)] in
+omit [IsDomain R] [Fintype (DegreeIndex m n)] in
 /-- If the outputs and chart coordinates generate the coordinate ring, fixing their values
 at one point isolates it after every field extension. -/
 theorem chartPointForms_fiber_subsingleton (P : R →ₐ[k] k) (y : DegreeIndex m n → R) (z : Fin h → R)
@@ -92,7 +111,7 @@ theorem chartPointForms_fiber_subsingleton (P : R →ₐ[k] k) (y : DegreeIndex 
 /-- At a rational point of the generated chart, take its coordinate hyperplanes for the
 auxiliary cuts. Compression and deformation then produce a curve through the point. -/
 theorem exists_compressed_cut_curve_at_point (P : R →ₐ[k] k) (y : DegreeIndex m n → R)
-    (z : Fin h → R) (hz : AlgebraicIndependent k z) (hdim : Algebra.trdeg k R ≤ h)
+    (z : Fin h → R) (hdim : Algebra.trdeg k R = h)
     (hgen : Algebra.adjoin k (Set.range (Sum.elim y z)) = ⊤) (v : Fin h → k)
     (hcard : ∀ j < h, ∀ a : Fin j → k,
       let I := span (Set.range (weightedCut (chartPointForms P y z) cutExponent ∘ a))
@@ -103,9 +122,9 @@ theorem exists_compressed_cut_curve_at_point (P : R →ₐ[k] k) (y : DegreeInde
       Module.Finite k (R ⧸ span (Set.range D)) ∧ ∃ p ∈ (span (Set.range g)).minimalPrimes,
         p < (RingHom.ker P.toRingHom).comap constantCoeff ∧
           Transcendental k (Ideal.Quotient.mk p X) ∧ Algebra.trdeg k (Polynomial R ⧸ p) = 1 := by
-  have := RingHom.ker_isMaximal_of_surjective P.toRingHom
-    (fun a => ⟨algebraMap k R a, P.commutes _⟩)
-  apply exists_compressed_cut_curve (K := AlgebraicClosure k) z hz hdim _
+  have : Algebra.FiniteType k R := ⟨Subalgebra.fg_def.mpr ⟨_, Set.finite_range _, hgen⟩⟩
+  have := RingHom.ker_isPrime P.toRingHom
+  apply exists_compressed_cut_curve (K := AlgebraicClosure k) z hdim _
     (chartPointForms_fiber_subsingleton P y z hgen _).finite _ _ v hcard
   intro i
   change P (chartPointForms P y z i) = 0

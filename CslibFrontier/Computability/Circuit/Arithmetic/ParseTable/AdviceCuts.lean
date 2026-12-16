@@ -64,7 +64,7 @@ theorem exists_advice_cut_curve_of_fiber_ideal [IsDomain R] [Algebra.FiniteType 
       Module.Finite k (R ⧸ span (Set.range D)) ∧ ∀ v : Fin h → E,
         let g (i : Fin h) := Polynomial.C (D i) + Polynomial.X *
           Polynomial.C (z i - algebraMap k R (φ (v i)))
-        HasDominantCurve k R _ g (RingHom.ker ξ.toRingHom) := by
+        Polynomial.HasDominantCurve k g (RingHom.ker ξ.toRingHom) := by
   let := φ.toAlgebra
   let := ((algebraMap k R).comp φ).toAlgebra
   have : IsScalarTower E k R := IsScalarTower.of_algebraMap_eq' rfl
@@ -138,7 +138,7 @@ theorem exists_advice_cut_curve [IsDomain R] [Algebra.FiniteType k R] [IsAlgClos
       Module.Finite k (R ⧸ span (Set.range D)) ∧ ∀ v : Fin h → E,
         let g (i : Fin h) := Polynomial.C (D i) + Polynomial.X *
           Polynomial.C (z i - algebraMap k R (φ (v i)))
-        HasDominantCurve k R _ g (RingHom.ker ξ.toRingHom) := by
+        Polynomial.HasDominantCurve k g (RingHom.ker ξ.toRingHom) := by
   exact exists_advice_cut_curve_of_fiber_ideal φ z hz hdim o c hgen _ le_rfl
     Ideal.le_radical hp hrel hsize
 

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.JobIssuance
 public import CslibFrontier.Algorithms.Lean.Huffman.Kraft
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PrivateBatch
 
 /-!
 # Fixed-size bit chunks for private jobs

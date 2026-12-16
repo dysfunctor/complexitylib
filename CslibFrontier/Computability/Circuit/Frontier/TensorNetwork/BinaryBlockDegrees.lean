@@ -119,10 +119,9 @@ theorem exists_binary_block_degrees {𝕜 : Type} [Field 𝕜] (𝒯 : TableFiel
         (∀ j i, G.neighbor j i ≠ j) ∧ HasJointSteps 𝒯 S G i₀ γ H (2 ^ degree 0) ∧
         BinaryLane.RoutesDegrees G (2 ^ degree 0) ((List.range s).map degree) := by
   classical
-  obtain ⟨S, hB, hp, hlo, hhi, hsize, D, _, _, i₀, t, k, γ, H,
+  obtain ⟨S, hB, hp, _, hhi, hsize, D, _, _, i₀, t, k, γ, H,
     hcard, hk, hfit, hγ, hH, ports⟩ := exists_binary_joint_family 𝒯 h
-  have hpos : 0 < S.rate := by exact_mod_cast (lt_trans (by norm_num : (0 : ℝ) < 31 / 16) hlo)
-  obtain ⟨ρ, hρ, hr, threshold⟩ := exists_physical_rate S.rate hpos hhi S.allowance
+  obtain ⟨ρ, hρ, hr, threshold⟩ := exists_physical_rate S.rate hhi S.allowance
   have hHpos : 0 < H := by rw [hH]; positivity
   obtain ⟨s, hs, hblock⟩ := Compressor.exists_quarter_block hρ.le hr
     (show 0 < ((2 ^ k : ℕ) : ℝ) + 2 * H by positivity)

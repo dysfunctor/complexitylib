@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.GraphAvoidance
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.ChartEquation
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.BoundedRationalRelations
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.ProjectiveChartBasis
 import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import Mathlib.RingTheory.Localization.Algebra
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
@@ -1122,7 +1123,7 @@ theorem exists_dominant_graph_advice_curve_nonsingular_of_card
     let D := fun i => ((r i).map φ).graphCut j
     ∃ v : Param m s n → E, HasNonsingularGraphDisplacement.{u, v} j D
       (fun i => ((r i).map φ).equation j i (φ (v i))) (φ ∘ v) ∧
-      HasDominantCurve k R _ (fun i => Polynomial.C (D i) + Polynomial.X *
+      Polynomial.HasDominantCurve k (fun i => Polynomial.C (D i) + Polynomial.X *
         Polynomial.C (graphChartCoord k m s n j i - algebraMap k R (φ (v i))))
         (RingHom.ker P.toRingHom) := by
   obtain ⟨v, hv⟩ := exists_graph_advice_displacement_nonsingular_of_card φ hn j r hcard
@@ -1140,7 +1141,7 @@ theorem exists_dominant_graph_curve_nonsingular_of_card
     let R := ↥(graphChartEval k m s n j).range
     let D := weightedCut (graphPointForms k m s n j P) cutExponent ∘ a
     ∃ v : Param m s n → E, NonsingularGraphDisplacement.{u, v} j P a (φ ∘ v) ∧
-      HasDominantCurve k R _ (fun i => Polynomial.C (D i) + Polynomial.X *
+      Polynomial.HasDominantCurve k (fun i => Polynomial.C (D i) + Polynomial.X *
         Polynomial.C (graphChartCoord k m s n j i - algebraMap k R (φ (v i))))
         (RingHom.ker P.toRingHom) := by
   obtain ⟨v, hv⟩ := exists_graph_displacement_nonsingular_of_card φ hn j P a hcard

@@ -23,6 +23,17 @@ Hardwiring a list of advice writes in front of the live trace realizes finite in
 memory internally. Repeated addresses use the last write. Harmless blank reads before
 initialization pad the trace to the least power of two accommodating it.
 
+## Main definitions
+
+* `probeBits` encodes a tagged probe as a raw row; `readProbe_probeBits` decodes it.
+* `adviceMemory` is the memory after the advice writes; `adviceTraceCheck` is the checker with
+  the advice rows hardwired.
+
+## Main results
+
+* `eval_adviceTraceCheck` and `size_adviceTraceCheck` give semantics and gate count.
+* `adviceTraceCheck_uniform` generates the circuit code in polynomial time.
+
 ## References
 
 * [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*,
@@ -34,14 +45,6 @@ public section
 namespace Cslib.WordRAM.Probe
 
 open Circuits Circuits.Boolean BitonicSort BitString
-
-/-- Decoding the fixed binary digits of an address or word recovers its value. -/
-theorem readHigh_highBits {w : ℕ} (v : Fin (2 ^ w)) : readHigh (highBits w v) = v := by
-  have he : highBits w v ∘ Fin.rev = (BitString.equivFin w).symm v := by
-    funext j
-    simp only [Function.comp_apply, highBits_apply_testBit v.isLt, Fin.rev_rev,
-      BitString.equivFin_symm_apply]
-  exact (congrArg (BitString.equivFin w) he).trans ((BitString.equivFin w).apply_symm_apply v)
 
 /-- Encode a probe from its write tag and bounded address and value. -/
 @[expose] def probeBits {a w : ℕ} (tag : Bool) (addr : Fin (2 ^ a)) (v : Fin (2 ^ w)) :
@@ -224,13 +227,12 @@ private theorem prefixBits_uniform {α : Type} {enc : α ↪ List Bool} {a w n :
     {advice : (x : α) → List (Fin (2 ^ a x) × Fin (2 ^ w x))}
     (ha : ComputableInPolyTime a enc encUnary) (hw : ComputableInPolyTime w enc encUnary)
     (hn : ComputableInPolyTime n enc encUnary)
+    (hs : ComputableInPolyTime (fun x => (advice x).length) enc encUnary)
     (ht : ComputableInPolyTime (fun x => (advice x).map fun p => (p.1.val, p.2.val))
       enc (encList encCell))
     (hpow : ComputableInPolyTime (fun x => 2 ^ depth (advice x).length (n x)) enc encUnary) :
     ComputableInPolyTime (fun x => prefixBits (adviceRows (advice x) (n x))) enc
       (encList encBool) := by
-  have hs : ComputableInPolyTime (fun x => (advice x).length) enc encUnary := by
-    simpa only [Function.comp_def, List.length_map] using (length_list encCell).comp ht
   have hpad := unary_sub' hpow (unary_add' hs hn)
   have hblank := replicate (unary_mul' hpad (unary_add' (unary_add' ha hw) (const 1)))
     (const (encOut := encBool) false)
@@ -285,34 +287,12 @@ theorem adviceTraceCheck_uniform {α : Type} {enc : α ↪ List Bool} {a w n : �
         ((substituteCircuit (ρ q.1)).outputs q.2).toNat) ei encNat := by
     simp only [ρ, prefixWire_eq]
     let hp := hpre.comp hx
-    let hb := listGetDWithInput ((prefixBits_uniform ha hw hn ht hpow).comp hx) hi false
+    let hb := listGetDWithInput ((prefixBits_uniform ha hw hn hs ht hpow).comp hx) hi false
     exact unary_to_binary.comp (ite_decide (unary_lt' hi hp)
       (unary_add' (hin.comp hx) (hb.ite' (const 1) (const 0))) (unary_sub' hi hp))
   unfold adviceTraceCheck
   exact Circuit.computableInPolyTime_code_comp (unary_to_binary.comp hin)
     (traceCheck_uniform hrows ha hw)
     (recordSubstitution_uniform (ρ := ρ) ha hw (unary_to_binary.comp hin) hrows hρ)
-
-open Circuits.Frontier
-
-/-- The fixed-advice trivalent network has the replay indicator as its contraction on *all*
-raw inputs, using only the live row pins on its boundary. -/
-theorem exists_trivalent_advice_trace_check (R : Type*) [CommSemiring R] (a w n : ℕ)
-    (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) :
-    let d := Nat.clog 2 (advice.length + n)
-    let t := n * ((a + w) + 1)
-    ∃ (V E : Type) (_ : Fintype V) (_ : Fintype E) (_ : DecidableEq E)
-      (N : OpenBitNetwork R (Fin t) V E), N.Trivalent ∧
-      N.volume ≤ 2 * t + 8 * (traceCheck d a w).size + 21 ∧
-      ∀ x, N.contraction x = if (replayMemory (List.ofFn (readProbe a w ∘ BitString.block x))
-        (adviceMemory advice)).isSome then 1 else 0 := by
-  obtain ⟨V, E, _, _, _, N, ht, hvol, he⟩ :=
-    Compiler.exists_trivalent_openBitNetwork (adviceTraceCheck a w n advice) interpretation R
-      (adviceTraceCheck a w n advice).fanInAtMost_two
-  refine ⟨V, E, inferInstance, inferInstance, inferInstance, N, ht, ?_, fun x => ?_⟩
-  · rw [size_adviceTraceCheck] at hvol
-    omega
-  · rw [he]
-    exact if_congr (eval_adviceTraceCheck a w n advice x) rfl rfl
 
 end Cslib.WordRAM.Probe

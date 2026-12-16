@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.JobIssuance
 public import CslibFrontier.Computability.Circuit.Boolean.BatchLookup
 public import CslibFrontier.Computability.Circuit.Boolean.Minterms
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PrivateBatch
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.Log

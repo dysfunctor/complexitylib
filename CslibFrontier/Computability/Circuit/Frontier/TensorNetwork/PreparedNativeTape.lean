@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeOc
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRefreshPaddingTape
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedNativeReplay
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedSourceImage
+public import CslibFrontier.Computability.WordRAM.RegisterBanks
 
 /-!
 # A native tape producer for one prepared contraction history
@@ -100,23 +101,23 @@ variable {k r : ℕ} {scalar : Fin k → K} (bank : eval.ScalarBank v scalar)
 def TapeSources.paddingEnd (count : ℕ) : ℕ := sources.paddingFrames + 11 * count
 
 /-- Source memory for exactly these typed demands and occurrence frames. -/
-def tapeSource (hr : 0 < r) (mem : ℕ → ℕ) : ℕ → ℕ :=
+def tapeSource (mem : ℕ → ℕ) : ℕ → ℕ :=
   let fields := fun a => if a < eval.outputBase v h bits order then
     eval.sourceMemory v h bits order a else mem a
   let pads := demands.map (eval.paddingRequest v h bits order)
-  let metadata := Frames.sourceImage (by decide) Tape.Request.words pads sources.paddingFrames
+  let metadata := Frames.sourceImage Tape.Request.words pads sources.paddingFrames
     fields
-  Frames.sourceImage hr Row.words replay.rows sources.replaySource metadata
+  Frames.sourceImage Row.words replay.rows sources.replaySource metadata
 
 /-- The fixed producer uses disjoint register banks for the three native stages. -/
 def tapeCode : Code .exact 32 :=
-  Frames.append (Frames.append TerminalRecordGather.code Tape.code) Frames.code
+  Code.followedBy (Code.followedBy TerminalRecordGather.code Tape.code) ArrayCopy.exactProgram
 
 /-- Install the initial registers for the gather, padding and frame-copy stages. -/
 def tapeInitial (destination : ℕ) (mem : ℕ → ℕ) : Data 32 :=
-  Frames.start (Frames.start (TerminalRecordGather.initial 0 n mem)
-    (Tape.initial sources.paddingFrames demands.length mem))
-    (Frames.initial r replay.rows.length sources.replaySource destination mem)
+  Data.banks (Data.banks (TerminalRecordGather.initial 0 n mem)
+    (Tape.initial sources.paddingFrames demands.length mem).regs)
+    (Frames.initial r replay.rows.length sources.replaySource destination mem).regs
 
 /-- Charge each native gather, pad, and register write on the chosen replay. -/
 def tapeTicks : ℕ :=
@@ -142,7 +143,7 @@ theorem tapeTicks_le (fieldWidth paddedWidth : ℕ)
 
 open TerminalRecordGather in
 /-- The native run produces the gathered fields, padded demands, and register rows on one tape. -/
-theorem tape_exec {w : ℕ} (hr : 0 < r) (destination : ℕ) (mem : ℕ → ℕ)
+theorem tape_exec {w : ℕ} (destination : ℕ) (mem : ℕ → ℕ)
     (hGather : eval.gatherEnd v h bits order ≤ sources.paddingFrames)
     (hDescriptors : sources.paddingEnd demands.length ≤ sources.replaySource)
     (hLower : ∀ d ∈ demands, sources.paddingEnd demands.length ≤ d.destination)
@@ -151,7 +152,7 @@ theorem tape_exec {w : ℕ} (hr : 0 < r) (destination : ℕ) (mem : ℕ → ℕ)
     (hFrames : sources.replaySource + r * replay.rows.length ≤ destination)
     (hEnd : Fits w (destination + r * replay.rows.length)) (hOne : Fits w 1) :
     let fields := eval.sourceLayout v h bits order
-    let source := eval.tapeSource v h bits order bank replay demands sources hr mem
+    let source := eval.tapeSource v h bits order bank replay demands sources mem
     ∃ y, ExecWithin w tapeCode
         (eval.tapeInitial v h bits order bank replay demands sources destination source) y
         (eval.tapeTicks v h bits order bank replay demands) ∧
@@ -170,9 +171,9 @@ theorem tape_exec {w : ℕ} (hr : 0 < r) (destination : ℕ) (mem : ℕ → ℕ)
   let fieldMemory := fun a => if a < base then eval.sourceMemory v h bits order a else mem a
   let pads := demands.map (eval.paddingRequest v h bits order)
   let cutoff := sources.paddingEnd demands.length
-  let metadata := Frames.sourceImage (by decide) Tape.Request.words pads sources.paddingFrames
+  let metadata := Frames.sourceImage Tape.Request.words pads sources.paddingFrames
     fieldMemory
-  let source := Frames.sourceImage hr Row.words replay.rows sources.replaySource metadata
+  let source := Frames.sourceImage Row.words replay.rows sources.replaySource metadata
   have framesEnd : sources.paddingFrames + 11 * pads.length = cutoff := by
     simp only [pads, cutoff, TapeSources.paddingEnd, List.length_map]
   have hBase : base ≤ ending := Nat.le_add_right ..
@@ -182,8 +183,8 @@ theorem tape_exec {w : ℕ} (hr : 0 < r) (destination : ℕ) (mem : ℕ → ℕ)
   have sourceAfter (a : ℕ) (before : a < base) :
       source a = eval.sourceMemory v h bits order a := by
     dsimp only [source, metadata]
-    rw [Frames.sourceImage_outside _ _ _ _ _ (Or.inl (before.trans_le
-      (hBase.trans sourceBefore))), Frames.sourceImage_outside _ _ _ _ _
+    rw [Frames.sourceImage_outside _ _ _ _ (Or.inl (before.trans_le
+      (hBase.trans sourceBefore))), Frames.sourceImage_outside _ _ _ _
       (Or.inl (before.trans_le (hBase.trans hGather)))]
     exact ite_eq_left before
   obtain ⟨gathered, gatherRun, gatheredRead, gatherFrame⟩ :=
@@ -206,8 +207,8 @@ theorem tape_exec {w : ℕ} (hr : 0 < r) (destination : ℕ) (mem : ℕ → ℕ)
     have hj := j.isLt
     have before : sources.paddingFrames + 11 * i.val + j.val < sources.replaySource := by omega
     rw [gatherFrame _ (Or.inr (by change ending ≤ _; omega))]
-    exact (Frames.sourceImage_outside hr Row.words replay.rows sources.replaySource metadata
-      (Or.inl before)).trans (Frames.sourceImage_read _ _ _ _ _ i j)
+    exact (Frames.sourceImage_outside Row.words replay.rows sources.replaySource metadata
+      (Or.inl before)).trans (Frames.sourceImage_read _ _ _ _ i j)
   have padRead (q : Tape.Request) (hq : q ∈ pads) (j : Fin q.old) :
       gathered.mem (q.src + j.val) = (q.bits j).toNat := by
     obtain ⟨d, _, rfl⟩ := List.mem_map.mp hq
@@ -219,20 +220,21 @@ theorem tape_exec {w : ℕ} (hr : 0 < r) (destination : ℕ) (mem : ℕ → ℕ)
       padded.mem (sources.replaySource + r * i.val + j.val) = replay.rows[i.val].words j := by
     rw [padFrame _ (fun q hq => Or.inr ((padHigh q hq).trans (by omega))),
       gatherFrame _ (Or.inr (sourceBefore.trans (by omega)))]
-    exact Frames.sourceImage_read hr Row.words replay.rows sources.replaySource metadata i j
+    exact Frames.sourceImage_read Row.words replay.rows sources.replaySource metadata i j
   obtain ⟨framed, frameRun, framedRead, finalFrame⟩ :=
     Frames.exec replay.rows sources.replaySource destination padded.mem hFrames hEnd hOne
       replayWords
-  obtain ⟨prepared, prepareRun, padView⟩ := Frames.append_exec gatherRun padRun rfl
-  obtain ⟨y, run, view⟩ := Frames.append_exec prepareRun frameRun (congrArg Data.mem padView).symm
+  obtain ⟨prepared, prepareRun, padView⟩ := ExecWithin.followedBy gatherRun padRun rfl
+  obtain ⟨y, run, view⟩ :=
+    ExecWithin.followedBy prepareRun frameRun (congrArg Data.mem padView).symm
   have memory : y.mem = framed.mem := congrArg Data.mem view
   refine ⟨y, ?_, ?_, ?_, fun i j => (congrFun memory _).trans (framedRead i j), ?_⟩
   · have startSame :
-        Frames.start (Frames.start (TerminalRecordGather.initial 0 n source)
-          (Tape.initial sources.paddingFrames pads.length gathered.mem))
-          (Frames.initial r replay.rows.length sources.replaySource destination padded.mem) =
+        Data.banks (Data.banks (TerminalRecordGather.initial 0 n source)
+          (Tape.initial sources.paddingFrames pads.length gathered.mem).regs)
+          (Frames.initial r replay.rows.length sources.replaySource destination padded.mem).regs =
         eval.tapeInitial v h bits order bank replay demands sources destination source := by
-      simp only [tapeInitial, Frames.start, Tape.initial, Frames.initial, pads, List.length_map]
+      simp only [tapeInitial, Data.banks, Tape.initial, Frames.initial, pads, List.length_map]
     rw [startSame] at run
     exact run
   · intro key i

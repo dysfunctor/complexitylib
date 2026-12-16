@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.GraphPoint
 public import CslibFrontier.Foundations.RingTheory.DominantComponent
-public import CslibFrontier.Foundations.RingTheory.MvPolynomial.ProjectiveChartBasis
 import CslibFrontier.Foundations.RingTheory.AffinePointHeight
 import CslibFrontier.Foundations.RingTheory.FiniteGeometricPoints
+import CslibFrontier.Foundations.RingTheory.MvPolynomial.ProjectiveChartBasis
 import Mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis
 
 /-!
@@ -30,12 +30,12 @@ open MvPolynomial
 
 variable (k : Type*) [Field k] (m s n : ℕ)
 
+open Classical in
 /-- The affine chart coordinates, omitting the pivot whose ratio is identically one. -/
 @[expose] noncomputable def graphChartCoord (j : Option (Param m s n)) (i : Param m s n) :
-    (graphChartEval k m s n j).range := by
-  classical
+    (graphChartEval k m s n j).range :=
   let l := j.elim (some i) (fun a => if i = a then none else some i)
-  exact (graphChartEval k m s n j).rangeRestrict (X (.inl l))
+  (graphChartEval k m s n j).rangeRestrict (X (.inl l))
 
 /-- Every standard projective graph chart contains as many independent coordinates as
 there are table parameters. This includes charts centered at parameter infinity. -/
@@ -62,12 +62,6 @@ theorem algebraicIndependent_graphChartCoord (j : Option (Param m s n)) :
     change graphChartEval k m s n (some a) (X (.inl (if i = a then none else some i))) = _
     by_cases hi : i = a <;> simp [graphChartEval, chartCoordinates_apply, x, φ, K, hi]
 
-/-- A curve component through the specified point at time zero with transcendental time. -/
-@[expose] def HasDominantCurve (k R I : Type*) [Field k] [CommRing R] [Algebra k R]
-    (f : I → Polynomial R) (m : Ideal R) : Prop :=
-  ∃ p ∈ (Ideal.span (Set.range f)).minimalPrimes, p < m.comap Polynomial.constantCoeff ∧
-    Transcendental k (Ideal.Quotient.mk p Polynomial.X) ∧ Algebra.trdeg k (Polynomial R ⧸ p) = 1
-
 open Ideal Polynomial in
 variable {k m s n} in
 /-- A finite intersection of a square system of chart cuts gives a time-dominant
@@ -81,7 +75,7 @@ theorem hasDominantCurve_of_finite_graph_cuts
     let R := ↥(graphChartEval k m s n j).range
     let g (i : Param m s n) := Polynomial.C (D i) + Polynomial.X *
       Polynomial.C (graphChartCoord k m s n j i - algebraMap k R (v i))
-    HasDominantCurve k R _ g (RingHom.ker P.toRingHom) := by
+    HasDominantCurve k g (RingHom.ker P.toRingHom) := by
   intro R g
   have : (RingHom.ker P.toRingHom).IsMaximal := RingHom.ker_isMaximal_of_surjective _
     (fun a => ⟨algebraMap k R a, P.commutes a⟩)
@@ -107,7 +101,7 @@ theorem exists_curve_of_graph_cuts {K : Type*} [Field K] [Algebra k K] [IsAlgClo
     let R := ↥(graphChartEval k m s n j).range
     let f (i : Param m s n) : Polynomial R := Polynomial.C (D i) +
       Polynomial.X * Polynomial.C (graphChartCoord k m s n j i - algebraMap k R (v i))
-    HasDominantCurve k R _ f (RingHom.ker ξ.toRingHom) := by
+    Polynomial.HasDominantCurve k f (RingHom.ker ξ.toRingHom) := by
   exact hasDominantCurve_of_finite_graph_cuts j ξ D v hD
     (Ideal.finite_quotient_of_finite_geometric_fiber D hfin)
 

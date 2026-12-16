@@ -83,7 +83,7 @@ theorem hasDominantCurve_of_finite_graph_weightedCuts [Fintype (DegreeIndex m n)
     let D := weightedCut (graphPointForms k m s n j P) cutExponent ∘ a
     let g (i : Param m s n) := Polynomial.C (D i) + Polynomial.X *
       Polynomial.C (graphChartCoord k m s n j i - algebraMap k R (v i))
-    HasDominantCurve k R _ g (RingHom.ker P.toRingHom) :=
+    Polynomial.HasDominantCurve k g (RingHom.ker P.toRingHom) :=
   hasDominantCurve_of_finite_graph_cuts j P
     (weightedCut (graphPointForms k m s n j P) cutExponent ∘ a) v
     (by simp [weightedCut, graphPointForms, chartPointForms]) hfin

@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeOccurrenceReplay
 public import CslibFrontier.Computability.WordRAM.ArrayCompare
-public import CslibFrontier.Computability.WordRAM.ClearExact
+import CslibFrontier.Computability.WordRAM.ClearExact
 import CslibFrontier.Computability.WordRAM.RegisterFrame
+import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Verify the dense exponent claim of a mixed occurrence tape
@@ -64,26 +66,6 @@ theorem initial_regs (L : Layout) (claim count k : ℕ) (mem mem' : ℕ → ℕ)
     (initial (r := r) L claim count k mem).regs = (initial (r := r) L claim count k mem').regs := by
   rfl
 
-private theorem clear_disjoint (i : Fin 4) (j : Fin (registers r)) (h : 4 ≤ j.val) :
-    clearBank i ≠ j := by
-  intro he
-  have hv : i.val = j.val := congrArg Fin.val he
-  have := i.isLt
-  omega
-
-private theorem scan_disjoint (i : Fin (r + 5)) (j : Fin (registers r))
-    (h : 4 + (r + 5) ≤ j.val) : scanBank i ≠ j := by
-  intro he
-  have hv : 4 + i.val = j.val := congrArg Fin.val he
-  have := i.isLt
-  omega
-
-private theorem compare_disjoint (i : Fin 8) (j : Fin (registers r))
-    (h : j.val < 4 + (r + 5)) : compareBank i ≠ j := by
-  intro he
-  have hv : 4 + ((r + 5) + i.val) = j.val := congrArg Fin.val he
-  omega
-
 private theorem scan_inj : (scanBank (r := r)).Injective :=
   (Fin.natAdd_injective _ _).comp (Fin.castAdd_injective _ _)
 
@@ -113,76 +95,57 @@ theorem exec {w k : ℕ} (A : Actor r) (L : Layout) (claim : ℕ) (xs : List (Ro
       ∀ a, a < L.inputsEnd ∨ L.counters + k ≤ a → y.mem a = mem a := by
   let x : Data (registers r) := initial L claim xs.length k mem
   have hClearView : x.comap clearBank = ClearExact.input L.counters k mem := by
-    apply Data.ext
-    · funext i
-      simp only [x, initial, Data.comap_regs, Fin.addCases_left]
-    · rfl
+    refine Data.ext (funext fun i => ?_) rfl
+    simp only [x, initial, Data.comap_regs, Fin.addCases_left]
   obtain ⟨a, ha, haMem⟩ := ClearExact.exec L.counters k mem hEnd
   let z := a.extend clearBank x
   have clearRun : ExecWithin w (ClearExact.code.rename clearBank) x z (4 * k + 2) :=
     ExecWithin.rename (Fin.castAdd_injective 4 ((r + 5) + 8)) (hClearView.symm ▸ ha.within)
-  have hFrameClear (p : ℕ) (hp : p < L.inputsEnd ∨ L.counters + k ≤ p) : z.mem p = mem p := by
-    change a.mem p = mem p
+  have hFrameClear (p : ℕ) (hp : p < L.inputsEnd ∨ L.counters + k ≤ p) : a.mem p = mem p := by
     rw [haMem]
-    apply clear_of_not_owns
-    change ¬ (L.counters ≤ p ∧ p < L.counters + k)
-    omega
-  have hZero (e : Fin k) : z.mem (L.counters + e.val) = 0 := by
-    change a.mem (L.counters + e.val) = 0
+    exact clear_of_not_owns (show ¬(L.counters ≤ p ∧ p < L.counters + k) by omega)
+  have hZero (e : Fin k) : a.mem (L.counters + e.val) = 0 := by
     rw [haMem]
-    apply clear_of_owns
-    have hi := e.isLt
-    change L.counters ≤ L.counters + e.val ∧
-      L.counters + e.val < L.counters + k
-    omega
+    exact clear_of_owns ⟨Nat.le_add_right _ _, Nat.add_lt_add_left e.isLt _⟩
   have hFrameWords (i : Fin xs.length) (j : Fin r) :
-      z.mem (L.frames + r * i.val + j.val) = xs[i.val].words j := by
-    have hj := j.isLt
+      a.mem (L.frames + r * i.val + j.val) = xs[i.val].words j := by
     have width := Nat.mul_le_mul_left r (Nat.succ_le_of_lt i.isLt)
     rw [Nat.mul_succ] at width
     rw [hFrameClear _ (Or.inl (by omega)), hWords i j]
   obtain ⟨b, hb, hbBit, hbVerdict, hbCounts, hbFrame⟩ :=
-    NativeOccurrenceReplay.exec A L xs z.mem
-      (hEnd.of_le (hFrames.trans (hOrder.trans (Nat.le_add_right ..)))) hFrames
-      (fun o ho m hm cap => hReady o ho m
-        (fun p hp => (hm p hp).trans (hFrameClear p (Or.inl hp))) cap)
+    NativeOccurrenceReplay.exec A L xs a.mem (by fits) hFrames
+      (fun o ho m hm => hReady o ho m fun p hp => (hm p hp).trans (hFrameClear p (Or.inl hp)))
       hFrameWords (fun e => by rw [hZero, Nat.zero_add]; exact hCap)
-  have hScanView : z.comap scanBank = NativeOccurrenceReplay.initial L.frames xs.length z.mem := by
-    apply Data.ext
-    · funext i
-      rw [Data.comap_regs, Data.extend_regs_of_forall_ne a x _
-        (fun j => clear_disjoint j _ (by change 4 ≤ 4 + i.val; omega))]
-      simp only [x, initial, scanBank, Fin.addCases_right, Fin.addCases_left]
-      rfl
-    · rfl
+  have hScanView : z.comap scanBank = NativeOccurrenceReplay.initial L.frames xs.length a.mem := by
+    refine Data.ext (funext fun i => ?_) rfl
+    rw [Data.comap_regs,
+      Data.extend_regs_of_forall_ne a x _ (fun j => by fin_index [clearBank, scanBank])]
+    simp only [x, initial, scanBank, Fin.addCases_right, Fin.addCases_left]
+    rfl
   let t := b.extend scanBank z
   have scanRun : ExecWithin w ((NativeOccurrenceReplay.code A).rename scanBank) z t
       (NativeOccurrenceReplay.ticks xs) :=
     ExecWithin.rename scan_inj (hScanView.symm ▸ hb)
-  have hClaimsFit : Fits w (claim + k) :=
-    hEnd.of_le (hClaim.trans (hOrder.trans (Nat.le_add_right ..)))
+  have tCounts (e : Fin k) : t.mem (L.counters + e.val) = count xs e := by
+    rw [Data.extend_mem, hbCounts, hZero, Nat.zero_add]
+  have tFrame (p : ℕ) (hp : p < L.inputsEnd ∨ L.counters + k ≤ p) : t.mem p = mem p :=
+    (hbFrame p hp).trans (hFrameClear p hp)
   obtain ⟨c, hc, hcMem, hcBit, hcVerdict⟩ :=
-    ArrayCompare.exec L.counters claim k t.mem hEnd hClaimsFit
+    ArrayCompare.exec L.counters claim k t.mem hEnd (by fits)
   have hCompareView : t.comap compareBank = ArrayCompare.initial L.counters claim k t.mem := by
-    apply Data.ext
-    · funext i
-      have hi : 4 + (r + 5) ≤ (compareBank (r := r) i).val := by
-        change 4 + (r + 5) ≤ 4 + ((r + 5) + i.val)
-        omega
-      rw [Data.comap_regs, Data.extend_regs_of_forall_ne b z _ (fun j => scan_disjoint j _ hi),
-        Data.extend_regs_of_forall_ne a x _ (fun j => clear_disjoint j _ (by omega))]
-      simp only [x, initial, compareBank, Fin.addCases_right]
-      rfl
-    · rfl
+    refine Data.ext (funext fun i => ?_) rfl
+    rw [Data.comap_regs,
+      Data.extend_regs_of_forall_ne b z _ (fun j => by fin_index [scanBank, compareBank]),
+      Data.extend_regs_of_forall_ne a x _ (fun j => by fin_index [clearBank, compareBank])]
+    simp only [x, initial, compareBank, Fin.addCases_right]
+    rfl
   let v := c.extend compareBank t
   have compareRun : ExecWithin w (ArrayCompare.code.rename compareBank) t v (10 * k + 2) :=
     ExecWithin.rename compare_inj (hCompareView.symm ▸ hc)
   have hLocalBit : v.regs (scanBank NativeOccurrenceReplay.verdict) =
       b.regs NativeOccurrenceReplay.verdict := by
     rw [Data.extend_regs_of_forall_ne c t _
-      (fun i => compare_disjoint i _ (by
-        change 4 + (r + 2) < 4 + (r + 5)
-        omega))]
+      (fun i => by fin_index [compareBank, scanBank, NativeOccurrenceReplay.verdict])]
     exact Data.extend_regs_of_eq scan_inj b z _ _ rfl
   have hClaimBit : v.regs verdict = c.regs ArrayCompare.verdict :=
     Data.extend_regs_of_eq compare_inj c t _ _ rfl
@@ -195,28 +158,15 @@ theorem exec {w k : ℕ} (A : Actor r) (L : Layout) (claim : ℕ) (xs : List (Ro
     exact Data.put_of_fits (hOne.of_le hBound)
   have hVerdict : y.regs verdict = result := by
     simp only [y, Data.set_regs, Function.update_self]
-  have yCounts (e : Fin k) :
-      y.mem (L.counters + e.val) = count xs e := by
-    change c.mem (L.counters + e.val) = _
-    rw [hcMem]
-    change b.mem (L.counters + e.val) = _
-    rw [hbCounts, hZero, Nat.zero_add]
-  have yFrame (p : ℕ) (hp : p < L.inputsEnd ∨ L.counters + k ≤ p) : y.mem p = mem p := by
-    change c.mem p = mem p
-    rw [hcMem]
-    exact (hbFrame p hp).trans (hFrameClear p hp)
+  have yt : y.mem = t.mem := hcMem
   have hCompare : c.regs ArrayCompare.verdict = 1 ↔
       ∀ e : Fin k, mem (claim + e.val) = count xs e := by
     let P (i : Fin k) := t.mem (L.counters + i.val) = t.mem (claim + i.val)
     rw [hcVerdict, ← Fin.forall_iff (p := P)]
-    have same : y.mem = t.mem := hcMem
-    refine forall_congr' fun e => ?_
-    dsimp only [P]
-    rw [← same, yCounts e, yFrame _ (Or.inl (by omega)), eq_comm]
-  refine ⟨y, (clearRun.seq (scanRun.seq (compareRun.seq hJoint))).mono ?_,
-    hVerdict.symm ▸ hBound, ?_, yCounts, yFrame⟩
-  · unfold ticks
-    omega
+    exact forall_congr' fun e => by
+      dsimp only [P]; rw [tCounts, tFrame _ (Or.inl (by omega)), eq_comm]
+  refine ⟨y, (clearRun.seq (scanRun.seq (compareRun.seq hJoint))).mono (by unfold ticks; omega),
+    hVerdict.symm ▸ hBound, ?_, by simpa only [yt] using tCounts, by simpa only [yt] using tFrame⟩
   rw [hVerdict, ← hbVerdict, ← hCompare]
   exact ⟨fun h => ⟨Nat.eq_one_of_mul_eq_one_right h, Nat.eq_one_of_mul_eq_one_left h⟩,
     fun ⟨ha, hc⟩ => by simp [result, ha, hc]⟩

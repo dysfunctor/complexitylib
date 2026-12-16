@@ -193,6 +193,14 @@ private theorem highBits_readHigh {w : ℕ} (x : BitString w) : highBits w (read
   funext i
   simp
 
+/-- Decoding the fixed binary digits of an address or word recovers its value. -/
+theorem readHigh_highBits {w : ℕ} (v : Fin (2 ^ w)) : readHigh (highBits w v) = v := by
+  have he : highBits w v ∘ Fin.rev = (BitString.equivFin w).symm v := by
+    funext j
+    simp only [Function.comp_apply, highBits_apply_testBit v.isLt, Fin.rev_rev,
+      BitString.equivFin_symm_apply]
+  exact (congrArg (BitString.equivFin w) he).trans ((BitString.equivFin w).apply_symm_apply v)
+
 /-- Interpret exactly one tag, one address and one observed word in a raw memory record. -/
 @[expose] def readProbe (a w : ℕ) (x : BitString ((a + w) + 1)) : Probe :=
   let addr := readHigh (fun i => x (Fin.succ (Fin.castAdd w i)))

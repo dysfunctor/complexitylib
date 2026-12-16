@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.RegisterTransitions
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PrivateBatch
 
 /-!
 # Private jobs issued by public RAM instructions
@@ -16,6 +15,13 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Pr
 Begin, append and end advance the public program counter without accessing RAM. The job
 stream is an output of the public computation. Only the append instruction can copy a
 register bit into the current private job. Malformed command streams are rejected.
+
+## Main results
+
+* `decode_iff`: the parser accepts exactly the encodings of job lists within the per-job cap.
+* `issued_iff_unique_verify`: an accepting native run and its jobs are recovered by exactly one
+  padded load transcript.
+* `verify_cost_ticks`: the public issuing cost of the verified jobs fits the native duration.
 
 ## References
 
@@ -47,7 +53,7 @@ inductive Instruction (B : Basis) (r : ℕ) where
 
 /-- An ordinary public instruction executes unchanged in the erased program. -/
 @[simp] theorem Instruction.erase_native (pc : ℕ) (i : Instr B r) :
-    Instruction.erase pc (.native i) = i := by simp [Instruction.erase]
+    Instruction.erase pc (.native i) = i := rfl
 
 /-- Erase the output actions while keeping every program-counter slot. -/
 def erase (p : List (Instruction B r)) : Program B r :=
@@ -90,7 +96,8 @@ inductive Command where
 
 /-- Collect the job commands from the same register transitions and load slots seen by
 the public checker. Halting stops the output stream. -/
-def commands (w : ℕ) (p : List (Instruction B r)) : List ℕ → Registers r → Option (List Command)
+@[expose] def commands (w : ℕ) (p : List (Instruction B r)) :
+    List ℕ → Registers r → Option (List Command)
   | [], _ => none
   | q :: qs, s => do
     let head ← emit p s
@@ -141,8 +148,8 @@ private theorem commands_bounds (w : ℕ) (p : List (Instruction B r)) (qs : Lis
 
 /-- The number of commands issued on a public execution fits its original clock. -/
 theorem commands_length (w : ℕ) (p : List (Instruction B r)) (qs : List ℕ) (s : Registers r)
-    (cs : List Command) (h : commands w p qs s = some cs) : cs.length ≤ qs.length := by
-  exact (commands_bounds w p qs s cs h).1
+    (cs : List Command) (h : commands w p qs s = some cs) : cs.length ≤ qs.length :=
+  (commands_bounds w p qs s cs h).1
 
 private theorem commands_length_ticks (w : ℕ) (p : List (Instruction B r)) (qs : List ℕ)
     (s : Registers r) (cs : List Command) (z : Report) (hc : commands w p qs s = some cs)
@@ -150,12 +157,12 @@ private theorem commands_length_ticks (w : ℕ) (p : List (Instruction B r)) (qs
   exact (commands_bounds w p qs s cs hc).2 z hz
 
 /-- The commands specifying whole jobs in their public order. -/
-def encode : List (List Bool) → List Command
+@[expose] def encode : List (List Bool) → List Command
   | [] => []
   | j :: js => .beginJob :: j.map .bit ++ .endJob :: encode js
 
 /-- An unfinished parser state. Both buffers are stored in reverse order. -/
-structure Parser where
+private structure Parser where
   /-- Jobs closed so far, newest first. -/
   doneRev : List (List Bool)
   /-- Data of an open job, most recent bit first. -/
@@ -163,7 +170,7 @@ structure Parser where
   deriving DecidableEq
 
 /-- Apply a job command, rejecting an invalid delimiter or an overlong job. -/
-def accept (cap : ℕ) (s : Parser) : Command → Option Parser
+private def accept (cap : ℕ) (s : Parser) : Command → Option Parser
   | .beginJob => if s.current.isNone then some ⟨s.doneRev, some []⟩ else none
   | .bit b => do
     let bits ← s.current
@@ -204,7 +211,6 @@ private theorem accept_spec (cap : ℕ) (s : Parser) (c : Command) (t : Parser)
     simpa [written, Bounded, List.reverse_cons, hlen] using hs.1
   · subst t
     simpa [written, Bounded, List.reverse_cons, encode_append, encode, and_comm] using hs
-
 
 private theorem scan_spec (cap : ℕ) (s : Parser) (cs : List Command) (t : Parser)
     (ht : scan cap s cs = some t) (hs : Bounded cap s) :
@@ -284,22 +290,19 @@ theorem length_encode (js : List (List Bool)) :
       List.map_cons, List.sum_cons]
     omega
 
-private def collect (w cap : ℕ) (p : List (Instruction B r)) (qs : List ℕ) (s : Registers r)
-    (o : Option Report) : Option (Report × List (List Bool)) := do
-  let z ← o
-  let cs ← commands w p qs s
-  let js ← decode cap cs
+/-- The native run and the jobs actually issued along its program-counter path. -/
+@[expose] def issued (w cap n : ℕ) (p : List (Instruction B r)) (s : Registers r) (m : ℕ → ℕ) :
+    Option (Report × List (List Bool)) := do
+  let z ← record w (erase p) n s m
+  let js ← (commands w p (claims w (erase p) n s m) s).bind (decode cap)
   return (z, js)
 
-/-- The native run and the jobs actually issued along its program-counter path. -/
-def issued (w cap n : ℕ) (p : List (Instruction B r)) (s : Registers r) (m : ℕ → ℕ) :
-    Option (Report × List (List Bool)) :=
-  collect w cap p (claims w (erase p) n s m) s (record w (erase p) n s m)
-
 /-- Check a candidate register trace and collect exactly its private jobs. -/
-def verify (w cap : ℕ) (p : List (Instruction B r)) (qs : List ℕ) (s : Registers r)
-    (m : ℕ → ℕ) : Option (Report × List (List Bool)) :=
-  collect w cap p qs s (circuitChecked w m (localRun w (erase p) qs s))
+@[expose] def verify (w cap : ℕ) (p : List (Instruction B r)) (qs : List ℕ) (s : Registers r)
+    (m : ℕ → ℕ) : Option (Report × List (List Bool)) := do
+  let z ← circuitChecked w m (localRun w (erase p) qs s)
+  let js ← (commands w p qs s).bind (decode cap)
+  return (z, js)
 
 /-- Every successful certificate issues exactly the native jobs, and every incorrect
 load transcript rejects before it can alter the private processor inputs. -/
@@ -309,7 +312,7 @@ theorem verify_eq_issued (w cap : ℕ) (p : List (Instruction B r)) (qs : List �
       if qs = claims w (erase p) qs.length s m then issued w cap qs.length p s m else none := by
   rw [verify, circuitChecked_localRun _ _ _ _ _ hs, checked_localRun]
   split
-  · rename_i h; simp only [issued]; congr 1
+  · rename_i h; rw [issued, ← h]
   · rfl
 
 /-- An accepting native run and its private inputs are recovered by exactly one padded
@@ -335,9 +338,9 @@ private theorem verify_spec {w cap : ℕ} {p : List (Instruction B r)} {qs : Lis
     (h : verify w cap p qs s m = some (z, js)) :
     localRun w (erase p) qs s = some z ∧ commands w p qs s = some (encode js) ∧
       ∀ j ∈ js, j.length ≤ cap := by
-  simp only [verify, collect, Option.bind_eq_bind, Option.bind_eq_some_iff, pure,
+  simp only [verify, Option.bind_eq_bind, Option.bind_eq_some_iff, pure,
     Option.some.injEq, Prod.mk.injEq] at h
-  obtain ⟨_, hr, cs, hc, _, hd, rfl, rfl⟩ := h
+  obtain ⟨_, hr, _, ⟨cs, hc, hd⟩, rfl, rfl⟩ := h
   obtain ⟨henc, hj⟩ := decode_spec _ _ _ hd
   exact ⟨eq_some_of_circuitChecked _ _ _ _ hr, by rwa [henc], hj⟩
 
@@ -364,22 +367,5 @@ theorem verify_cost_ticks (w cap : ℕ) (p : List (Instruction B r)) (qs : List 
   obtain ⟨hr, hc, -⟩ := verify_spec h
   rw [← length_encode]
   exact commands_length_ticks _ _ _ _ _ _ hc hr
-
-open Turing Turing.SignedReplay Turing.SignedReplay.PrivateBatch
-
-/-- Feeding the verified public output to the fixed private machine counts the product
-of the per-job acceptance counts, with independent private choices at repeated jobs.
-The total simulated-step budget uses the actual public duration. -/
-theorem count_verified_jobs (w n : ℕ) (p : List (Instruction B r)) (qs : List ℕ) (s : Registers r)
-    (m : ℕ → ℕ) (z : Report) (js : List (List Bool))
-    (h : verify w n.sqrt p qs s m = some (z, js)) (d : MultiTapeTM.Universal.Desc) :
-    let move := fun j : List Bool => MultiTapeTM.Universal.Signed.move d
-      (j.map MultiTapeTM.Universal.eBit)
-    let init := fun _ : List Bool => MultiTapeTM.Universal.Signed.initial d
-    count (next move init (n ^ 20)) (z.ticks * (n ^ 20 + 1)) (start init (n ^ 20) js) =
-      (js.map fun j => count (accepting (move j)) (n ^ 20) (init j)).prod := by
-  apply count_start
-  have hcost := verify_cost_ticks _ _ _ _ _ _ _ _ h
-  exact Nat.mul_le_mul_right _ (by omega)
 
 end Cslib.WordRAM.RegisterTrace.Jobs

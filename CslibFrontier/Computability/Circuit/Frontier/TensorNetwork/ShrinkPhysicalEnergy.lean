@@ -123,11 +123,11 @@ open scoped Classical in
 /-- Every admitted list of widths on actual motifs contracts the squared-width energy
 of the padded graph. The factor is uniform in both degrees, and the additive constant
 is independent of geometry, position count, layout and widths. -/
-theorem exists_physical_rate (rate : ℚ) (hr : 0 < rate) (hr' : rate < 2) (A : ℕ) :
+theorem exists_physical_rate (rate : ℚ) (hr' : rate < 2) (A : ℕ) :
     ∃ ρ : ℝ, 0 < ρ ∧ ρ < 1 ∧ ∀ d : ℕ, 0 < d → ∃ k : ℕ, ∀ j ≥ k, ∃ C : ℝ, 0 ≤ C ∧
       PhysicalBound rate A ρ C d j := by
   classical
-  obtain ⟨ρ, hρ, hρ', threshold⟩ := exists_strict_shrinking_rate rate hr hr' A
+  obtain ⟨ρ, hρ, hρ', threshold⟩ := exists_strict_shrinking_rate rate hr'
   refine ⟨ρ, hρ, hρ', fun d hd => ?_⟩
   let K := 2 ^ (2 * d + 1) * d
   have hK : 0 < K := by dsimp [K]; positivity
@@ -136,7 +136,7 @@ theorem exists_physical_rate (rate : ℚ) (hr : 0 < rate) (hr' : rate < 2) (A : 
     have hm := Nat.le_mul_of_pos_right (2 ^ (2 * d + 1)) hd
     unfold quarter
     omega
-  obtain ⟨k, hk⟩ := threshold K d (quarter d) _ hK hd hq rfl
+  obtain ⟨k, hk⟩ := threshold A K d (quarter d) _ hK hd hq rfl
   refine ⟨k, fun j hj => ?_⟩
   obtain ⟨C, hC, bound⟩ := hk j hj
   refine ⟨C, hC, ?_⟩

@@ -43,12 +43,7 @@ private theorem chain_of_parameter_zero
       δ (ev (X i)) = ∑ j, ev (pderiv (some j) (X i)) * δ (e.coordinates j) := by
     cases i with
     | none => simp [ev, values, ht, pderiv_X]
-    | some i =>
-      rw [sum_eq_single i]
-      · simp [ev, values, pderiv_X]
-      · intro j _ hji
-        simp [pderiv_X, hji]
-      · simp
+    | some i => simp [ev, values, pderiv_X, Pi.single_apply]
   induction P using MvPolynomial.induction_on with
   | C a => simp [hc]
   | add P Q hP hQ => simp only [map_add, add_mul, sum_add_distrib, hP, hQ]
@@ -62,8 +57,8 @@ private theorem chain_of_parameter_zero
 
 /-- The distinguished parameter has nonzero derivative if the coordinate field contains
 a uniformizer and the ordinary coordinate Jacobian is nonsingular at a common zero. -/
-theorem derivative_parameter_ne_zero [DecidableEq ι] {p : ℕ} [Fact p.Prime]
-    [CharP k p] [PerfectRing k p] (g : ι → MvPolynomial (Option ι) k)
+theorem derivative_parameter_ne_zero [DecidableEq ι] {p : ℕ} [CharP k p] [PerfectRing k p]
+    (g : ι → MvPolynomial (Option ι) k)
     (hz : ∀ i, eval₂Hom e.constants e.values (g i) = 0)
     (hJ : eval₂Hom e.constants e.values (Matrix.of (fun i j => pderiv (some j) (g i))).det ≠ 0)
     (hs : ∃ s ∈ e.functionField, s.order = 1) :
@@ -71,11 +66,14 @@ theorem derivative_parameter_ne_zero [DecidableEq ι] {p : ℕ} [Fact p.Prime]
   classical
   let ev := eval₂Hom e.constants e.values
   intro ht
+  have hp0 : p ≠ 0 := by
+    rintro rfl
+    exact zero_ne_one ((PerfectRing.bijective_frobenius (R := k) (p := 0)).1 (by simp))
   have hc (a : k) : δ (e.constants a) = 0 := by
-    obtain ⟨b, rfl⟩ := surjective_frobenius k p a
-    rw [frobenius_def, map_pow]
+    obtain ⟨b, rfl⟩ := (PerfectRing.bijective_frobenius (R := k) (p := p)).2 a
+    rw [map_pow]
     by_cases hb : e.constants b = 0
-    · simp [hb, (Fact.out : p.Prime).ne_zero]
+    · simp [hb, hp0]
     have h := LaurentSeries.derivative_zpow (e.constants b) hb (p : ℤ)
     rw [zpow_natCast, Int.cast_natCast] at h
     rw [h]

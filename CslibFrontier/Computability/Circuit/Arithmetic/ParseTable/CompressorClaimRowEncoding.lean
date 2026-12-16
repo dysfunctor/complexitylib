@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorClaimRow
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketBodyWrite
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeOccurrenceFrames
+public import CslibFrontier.Computability.WordRAM.RegisterBanks
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketBodyWrite
 import all CslibFrontier.Computability.WordRAM.Trace.NativeRequestHeaderFields
 
@@ -41,11 +42,11 @@ noncomputable def field {k bits : ℕ} (c : Claim k bits) : List Bool :=
 
 /-- The gather precedes the same delimited word writer used by physical history fields. -/
 noncomputable def encodeCode : Code .exact 25 :=
-  Frames.append code (wrappedWordListCode items wrap)
+  Code.followedBy code (wrappedWordListCode items wrap)
 
 /-- The native word destination is the input of the binary serializer in the next bank. -/
 def encodeInitial (raw dense tmp out k jobs j : ℕ) (mem : ℕ → ℕ) : Data 25 :=
-  Frames.start (initial raw dense k jobs j mem) (historyWordListInput mem dense k tmp out)
+  Data.banks (initial raw dense k jobs j mem) (historyWordListInput mem dense k tmp out).regs
 
 /-- Endpoint of the exact delimited exponent field. -/
 abbrev encodeEnd : Fin 25 := Fin.natAdd 9 (8 : Fin 16)
@@ -84,7 +85,7 @@ theorem encode_drawn {w k jobs bits : ℕ} (raw dense tmp out : ℕ)
   obtain ⟨z, hz, hMemZ, hEnd⟩ :=
     wordField_exec v.mem dense tmp out (words c) hWords hFits hTmp hSep hOut
   have hBank : (historyWordListInput v.mem dense (words c).length tmp out).mem = v.mem := rfl
-  obtain ⟨y, hy, hView⟩ := Frames.append_exec hv hz hBank
+  obtain ⟨y, hy, hView⟩ := ExecWithin.followedBy hv hz hBank
   have hyMem : y.mem = z.mem := congrArg (fun st : Data 16 => st.mem) hView
   have hyEnd : y.regs encodeEnd = z.regs 8 :=
     congrArg (fun st : Data 16 => st.regs 8) hView
@@ -94,11 +95,11 @@ theorem encode_drawn {w k jobs bits : ℕ} (raw dense tmp out : ℕ)
         (26 * w + 27) * k + 11 := by
       rw [words_length, Nat.add_mul, Nat.add_mul]
       omega
-    have hInput : Frames.start (initial raw dense k jobs j.val mem)
-        (historyWordListInput v.mem dense (words c).length tmp out) =
+    have hInput : Data.banks (initial raw dense k jobs j.val mem)
+        (historyWordListInput v.mem dense (words c).length tmp out).regs =
         encodeInitial raw dense tmp out k jobs j.val mem := by
       rw [words_length]
-      unfold encodeInitial Frames.start historyWordListInput wordListInput
+      unfold encodeInitial Data.banks historyWordListInput wordListInput
         WordRAM.RegisterTrace.Jobs.RequestHeaderTape.initial
       rfl
     exact hInput ▸ hy.mono hCost

@@ -274,7 +274,7 @@ theorem generateWith_eq (w : ℕ) (p : List (Instruction B r))
           | some u =>
             have hbu : Bounded w u := by
               cases u with
-              | next s' => exact localTick_bounded _ _ _ _ hb hg _ hu
+              | next s' => exact localTick_bounded _ _ _ _ hb _ hu
               | halt | fault => trivial
             simp [ih _ u hbu]
         · rfl
@@ -307,7 +307,7 @@ private theorem generate_bounds (w : ℕ) (p : List (Instruction B r)) (t : ℕ)
           | some u =>
             have hb : Bounded w u := by
               cases u with
-              | next d => exact localTick_bounded _ _ _ _ hs hg _ hu
+              | next d => exact localTick_bounded _ _ _ _ hs _ hu
               | halt | fault => trivial
             cases ht : generate w p t (Fin.tail xs) u with
             | none => simp only [hu, ht, Option.bind_some, Option.map_none, reduceCtorEq] at hz
