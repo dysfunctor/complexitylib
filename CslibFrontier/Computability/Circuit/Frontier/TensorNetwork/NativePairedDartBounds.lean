@@ -131,20 +131,15 @@ private theorem dart_bounded {w n j r out positions arcs slotBase descBase base 
   let dart := dartBase base positions arcs
   let startup := NativeEndpointRows.publicInitial T j r flag arcs slotBase descBase base mem
   change Fits w (dart + arcs) at arena
-  have cap (a : ℕ) (h : a ≤ dart + arcs) : Fits w a := arena.of_le h
-  have cap_le : base + 2 * arcs + positions + 2 * arcs ≤ dart + arcs := by
-    simp only [dart, dartBase, NativeChildRankProducer.rankBase]
-    omega
-  have baseFit := cap base (by omega)
+  have dartFit := arena.of_le (Nat.le_add_right dart arcs)
+  have rankFit := dartFit.of_le (Nat.le_add_right rank arcs)
+  have keysFit := rankFit.of_le (Nat.le_add_right keys (2 * arcs))
+  have tableFit := keysFit.of_le (Nat.le_add_right _ 1)
+  have ordFit : Fits w ord := keysFit.of_le (Nat.add_le_add_right (Nat.le_add_right ..) _)
+  have baseFit := arena.of_le (base_le_dart_end base positions arcs)
   have slotFit := baseFit.of_le slotEnd
   have descFit := baseFit.of_le descEnd
-  have arcFit := cap arcs (Nat.le_add_left ..)
-  have ordFit := cap ord (by dsimp [ord, dart, dartBase, NativeChildRankProducer.rankBase]; omega)
-  have keysFit := cap keys (by
-    dsimp [keys, dart, dartBase, NativeChildRankProducer.rankBase]
-    omega)
-  have rankFit := cap rank (by dsimp [dart, dartBase]; omega)
-  have dartFit := cap dart (Nat.le_add_right ..)
+  have arcFit := arena.of_le (Nat.le_add_left ..)
   have one : Fits w 1 := six.of_le (by decide)
   have two : Fits w 2 := six.of_le (by decide)
   have three : Fits w 3 := six.of_le (by decide)
@@ -157,7 +152,7 @@ private theorem dart_bounded {w n j r out positions arcs slotBase descBase base 
   have hstart : startup.Bounded w :=
     endpoint_bounded T flag mem hm alloc baseFit slotFit descFit arcFit span six
   have grouped := NativeKeySort.initial_bounded (k := k) (src := arcs) (dst := positions)
-    (base := base) startup hstart two (cap _ cap_le)
+    (base := base) startup hstart two tableFit
   have comp : ∀ i, Fits w
       ((NativeChildSlotComparison.initial n j r out 0 0 0 0 0 mem).regs i) := by
     intro i
@@ -201,14 +196,8 @@ theorem publicInitial_bounded {w n j r out base slotBase descBase : ℕ} (k₁ k
     (NativeOrdered.banks x₁ x₂.regs).Bounded w := by
   intro v s next x₁ x₂
   have b := wordBounds fit
-  have grow : base ≤ next := by
-    change base ≤ dartBase base v s + s
-    simp only [dartBase, NativeChildRankProducer.rankBase]
-    omega
-  have finish : next ≤ endAddress n j r out base := by
-    change next ≤ dartBase next v s + s
-    simp only [dartBase, NativeChildRankProducer.rankBase]
-    omega
+  have grow : base ≤ next := base_le_dart_end base v s
+  have finish : next ≤ endAddress n j r out base := base_le_dart_end next v s
   have alloc' := alloc.mono grow
   have left : x₁.Bounded w := dart_bounded k₁ T flag mem hm alloc slotEnd descEnd
     (b.arena.of_le finish) b.six b.degree b.oldArcs b.span b.lanes b.key

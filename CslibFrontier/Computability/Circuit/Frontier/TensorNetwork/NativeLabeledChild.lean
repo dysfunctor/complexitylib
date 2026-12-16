@@ -116,24 +116,18 @@ theorem exists_labeled_builder : ∃ (k₁ k₂ C : ℕ) (program : ℕ → Code
   obtain ⟨y, run, yz⟩ :=
     NativeOrdered.followedBy_exec (regs := labelStart.regs) graphRun labelRun
   have limit : rb + arcs ≤ labels := by change rb + arcs ≤ (rb + arcs + bd + bd) + bd; omega
-  have first : base ≤ wb := by
-    change base ≤ dartBase second v arcs + arcs
-    dsimp [dartBase, NativeChildRankProducer.rankBase, second, src]
-    omega
-  have endWidth : wb + arcs = rb := rfl
-  have departureEnd : src + arcs ≤ rb + arcs := by
-    change second ≤ dartBase second v arcs + arcs + arcs + arcs
-    dsimp [dartBase, NativeChildRankProducer.rankBase]
-    omega
-  exact ⟨y, run, ready, yz.symm ▸ owned, yz.symm ▸ routed,
-    fun e => (congrFun yz _).trans ((keep _ (by
-      have h : (arcNumber _ _ _ e).val < arcs := (arcNumber _ _ _ e).isLt
-      omega)).trans (widths e)),
-    fun e => (congrFun yz _).trans ((keep _ (by
-      have h : (arcNumber _ _ _ e).val < arcs := (arcNumber _ _ _ e).isLt
-      omega)).trans (routes e)),
-    departure.of_prefix (fun k h =>
-      (congrFun yz k).trans (keep k ((h.trans_le departureEnd).trans_le limit))),
-    fun i h => (congrFun yz i).trans ((keep i (by omega)).trans (earlier i h))⟩
+  have first : base ≤ second := base_le_dart_end base v arcs
+  have widthEnd : wb + arcs ≤ labels := (Nat.le_add_right rb arcs).trans limit
+  have tapeEnd : src + arcs ≤ labels := (base_le_dart_end second v arcs).trans
+    ((Nat.le_add_right wb arcs).trans widthEnd)
+  refine ⟨y, run, ready, ?_⟩
+  rw [yz]
+  refine ⟨owned, routed, fun e => ?_, fun e => ?_,
+    departure.of_prefix (fun k h => keep k (h.trans_le tapeEnd)),
+    fun i h => (keep i (h.trans_le (first.trans tapeEnd))).trans (earlier i h)⟩
+  · exact (keep _ ((Nat.add_lt_add_left (arcNumber _ _ _ e).isLt wb).trans_le widthEnd)).trans
+      (widths e)
+  · exact (keep _ ((Nat.add_lt_add_left (arcNumber _ _ _ e).isLt rb).trans_le limit)).trans
+      (routes e)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeChildGraph

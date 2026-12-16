@@ -223,11 +223,6 @@ theorem exists_interior : ∃ (p : Params) (program : ℕ → ℕ → Code .exac
     omega
   · exact ⟨addr, routes⟩
 
-/-- A bounded banked input supplies a bounded state to its first program. -/
-theorem bounded_left {r s w : ℕ} {x : Data r} {values : Fin s → ℕ}
-    (fit : (NativeOrdered.banks x values).Bounded w) : x.Bounded w :=
-  ⟨fun i => (Fin.append_left x.regs values i) ▸ fit.1 (Fin.castAdd s i), fit.2⟩
-
 /-- The last level before refresh supplies the terminal network named by the history. -/
 def TerminalPass (p : Params) (program : ℕ → ℕ → Code .exact (Terminal p)) : Prop :=
   ∀ {K : Type} [Field K] (S : ShrinkGrid K) (c : Cursor) {n j port suffix w shapes : ℕ}

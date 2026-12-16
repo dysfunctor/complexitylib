@@ -23,11 +23,6 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.Native
 
 open WordRAM Geometry SixPartyLayout ShrinkVertexStep NativeBlock
 
-private theorem bounded_right {l r w : ℕ} {head : Data l} {rest : Fin r → ℕ}
-    (h : (NativeOrdered.banks head rest).Bounded w) (v : Fin r) : Fits w (rest v) := by
-  rw [← Fin.append_right head.regs rest v]
-  exact h.1 (Fin.natAdd l v)
-
 /-- Physical verdict, terminal graph, and all retained cuts for a weighted decision tree. -/
 def Decides (i t : Params) (program : (port j : ℕ) → (js : List ℕ) → Code .exact (size i t js))
     (js : List ℕ) : Prop :=
@@ -122,10 +117,8 @@ private theorem execute {i t : Params} {inside : ℕ → ℕ → Code .exact (in
         (Nat.le_add_right ..) tapeEnd (by
           intro k m graph bounded
           have childInput : Inputs S d (chosen k) (net k) shapes m := (same k).symm ▸ graph
-          have regFit : (⟨rest, m⟩ : Data (size i t js)).Bounded w := by
-            exact ⟨bounded_right allFit, bounded⟩
           exact ih S w port suffix shapes d (chosen k) (net k) (br k) m childInput grid room'
-            tailEnd regFit)
+            tailEnd (bounded_right allFit bounded))
       refine ⟨z, ?_, bit, frame, ?_⟩
       · rw [init]
         apply run.mono

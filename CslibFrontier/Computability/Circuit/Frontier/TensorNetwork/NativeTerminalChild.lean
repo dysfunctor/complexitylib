@@ -81,12 +81,7 @@ theorem exists_builder : ∃ (k₁ k₂ C : ℕ) (program : Code .exact (Registe
     simpa only [NativePairedDarts.childPositions, step.slotRow_count] using h
   have size := step.slotRow_count
   change _ = arcs at size
-  have baseLe : base ≤ src := by
-    change base ≤ base + 2 * arcs + v + 2 * arcs + 1 + 2 * arcs + arcs
-    omega
-  have srcEnd : src + arcs ≤ dst := by
-    change second ≤ second + 2 * arcs + v + 2 * arcs + 1 + 2 * arcs + arcs
-    omega
+  have srcEnd : src + arcs ≤ wb := base_le_dart_end second v arcs
   have pairRoom : Fits w (dst + arcs) := room.of_le (by change wb ≤ wb + arcs + arcs; omega)
   obtain ⟨a, pair, frame, sources, targets⟩ := both (w := w) (slotBase := slotBase)
     (descBase := descBase) (base := base) step T term.width mem (by rw [size]; exact bounded)
@@ -94,18 +89,14 @@ theorem exists_builder : ∃ (k₁ k₂ C : ℕ) (program : Code .exact (Registe
     (by rw [size]; exact pairRoom) (words.six.of_le (by decide : 2 ≤ 6))
     words.oldArcs words.oldNodes
     words.positions words.span words.lanes words.key
-  rw [size] at pair
-  have srcEq := congrArg (dartBase base v) size
-  have dstEq := congrArg (fun a => dartBase (dartBase base v a + a) v a) size
-  rw [srcEq] at sources
-  rw [dstEq] at targets
+  simp only [size] at pair sources targets
   have widths (i) : a.mem (slotBase + i.val * 6 + 5) =
       NativeSlotRecord.fields step term.width (step.slotRow i) 5 := by
     have lt := i.isLt.trans_le size.le
     exact (frame _ (by omega)).trans (rows i 5)
-  have before : base ≤ wb := by change base ≤ dst + arcs; omega
+  have before := (base_le_dart_end base v arcs).trans srcEnd
   obtain ⟨z, numbered, widthAt, routeAt, keep⟩ := NativeNumberedChild.scatter_exec step N term
-    a.mem sources targets widths (srcEnd.trans (Nat.le_add_right ..)) (le_refl wb)
+    a.mem sources targets widths srcEnd (le_refl wb)
     (slotsEnd.trans before) (le_refl rb) room
   obtain ⟨y, run, yz⟩ :=
     NativeOrdered.followedBy_exec (regs := finish.regs) pair numbered
@@ -113,9 +104,9 @@ theorem exists_builder : ∃ (k₁ k₂ C : ℕ) (program : Code .exact (Registe
       (20 * arcs + 4) ≤
       C * (arcs + v + 1) + 2 * ((7 * out + 78) * arcs) + 20 * arcs + 16 := by omega
   have departure : NativePairedDarts.DepartureImage step src a.mem := sources
-  exact ⟨y, run.mono clock, fun e => (congrFun yz _).trans (widthAt e),
-    fun e => (congrFun yz _).trans (routeAt e), departure.of_prefix (fun addr h =>
-      (congrFun yz _).trans (keep _ (h.trans_le (srcEnd.trans (Nat.le_add_right ..))))),
-    fun addr h => (congrFun yz addr).trans ((keep _ (h.trans_le before)).trans (frame addr h))⟩
+  refine ⟨y, run.mono clock, ?_⟩
+  rw [yz]
+  exact ⟨widthAt, routeAt, departure.of_prefix (fun a h => keep a (h.trans_le srcEnd)),
+    fun addr h => (keep _ (h.trans_le before)).trans (frame addr h)⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeTerminalChild

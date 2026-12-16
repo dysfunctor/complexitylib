@@ -136,10 +136,7 @@ theorem exists_history_step : ∃ (k k₁ k₂ C H : ℕ)
     span room envelope tagFit budget prep args start branch initialState inputFit
   obtain ⟨term, order, selected, grid, words, nextTape⟩ :=
     MatchesGuessTape.read_cons S step (.cons nextStep later) N M historyTape mem matched stored
-  have startFit : start.Bounded w := by
-    refine ⟨fun i => ?_, inputFit.2⟩
-    exact (Fin.append_left start.regs (Fin.append (branch false) (branch true)) i) ▸
-      (inputFit.1 (Fin.castAdd _ i))
+  have startFit : start.Bounded w := NativeBlock.bounded_left inputFit
   have guessCap : guesses + m * 8 + rest * 8 ≤ base := by
     simpa only [Nat.add_mul, Nat.add_assoc] using guessEnd
   obtain ⟨z, run, owned, ready, routed, ws, rs, departures, rows, ids, supplies, demandImage,

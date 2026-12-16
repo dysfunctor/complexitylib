@@ -28,6 +28,12 @@ open WordRAM ShrinkVertexStep Geometry SixPartyLayout
 @[expose] def dartBase (base positions arcs : ℕ) :=
   NativeChildRankProducer.rankBase base positions arcs + arcs
 
+/-- The end of one dart pass is a valid starting address for the next pass. -/
+theorem base_le_dart_end (base positions arcs : ℕ) :
+    base ≤ dartBase base positions arcs + arcs := by
+  simp only [dartBase, NativeChildRankProducer.rankBase]
+  omega
+
 /-- The producer's physical starting state is determined by public dimensions and the layout bit. -/
 @[expose] def initial (k n j r out positions arcs slotBase descBase base : ℕ) (T : Tables)
     (flag : Bool) (mem : ℕ → ℕ) : Data (NativeChildRankProducer.Registers k + 14) :=
@@ -42,11 +48,8 @@ open WordRAM ShrinkVertexStep Geometry SixPartyLayout
 theorem endpoint_bounded {k n j r out positions arcs slotBase descBase base w : ℕ} {T : Tables}
     {flag : Bool} {mem : ℕ → ℕ}
     (ok : (initial k n j r out positions arcs slotBase descBase base T flag mem).Bounded w) :
-    (NativeEndpointRows.publicInitial T j r flag arcs slotBase descBase base mem).Bounded w := by
-  refine ⟨fun i => ?_, ok.2⟩
-  have fit := ok.1 (Fin.castAdd 14 (Fin.castAdd 45 (Fin.castAdd (6 + (2 + k + 1)) i)))
-  simpa only [initial, NativeOrdered.banks, NativeChildRankProducer.initial, NativeKeySort.initial,
-    Fin.append_left] using fit
+    (NativeEndpointRows.publicInitial T j r flag arcs slotBase descBase base mem).Bounded w :=
+  NativeBlock.bounded_left (NativeBlock.bounded_left (NativeBlock.bounded_left ok))
 
 /-- Emit one actual numbered endpoint per scratch arc with an explicit degree-dependent clock. -/
 theorem exists_builder (outgoing : Bool) :
@@ -96,10 +99,11 @@ theorem exists_builder (outgoing : Bool) :
     (show base + 2 * s ≤ addr by omega) rankEnd.le room
   let nums := NativeRankedAddresses.initial s base rankStart (2 ^ r) out addr mem
   obtain ⟨y, both, yz⟩ := NativeOrdered.followedBy_exec (regs := nums.regs) run number
-  refine ⟨y, both.mono ?_, fun a ha => (congrFun yz a).trans
-    ((frame _ (.inl (by omega))).trans (old a ha)), fun i => (congrFun yz _).trans (data i)⟩
-  change C * (s + v + 1) + (7 * out + 62) * s + 4 + (16 * s + 2) ≤
-    C * (s + v + 1) + (7 * out + 78) * s + 6
-  exact le_of_eq (by ring)
+  refine ⟨y, both.mono ?_, ?_⟩
+  · change C * (s + v + 1) + (7 * out + 62) * s + 4 + (16 * s + 2) ≤
+      C * (s + v + 1) + (7 * out + 78) * s + 6
+    exact le_of_eq (by ring)
+  · rw [yz]
+    exact ⟨fun a ha => (frame _ (.inl (by omega))).trans (old a ha), data⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeChildDartTable

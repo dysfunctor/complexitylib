@@ -192,3 +192,21 @@ theorem exists_builder : ∃ (k C : ℕ) (program : Code .exact (Registers k)),
     ((frameB k (.inl oldCache)).trans (frameA k hk))))
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeOrdered
+
+namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock
+
+open WordRAM
+
+/-- A bounded banked input supplies a bounded state to its first program. -/
+theorem bounded_left {r s w : ℕ} {x : Data r} {values : Fin s → ℕ}
+    (fit : (NativeOrdered.banks x values).Bounded w) : x.Bounded w :=
+  ⟨fun i => (Fin.append_left x.regs values i) ▸ fit.1 (Fin.castAdd s i), fit.2⟩
+
+/-- The remaining registers stay bounded when the first program returns bounded memory. -/
+theorem bounded_right {r s w : ℕ} {x : Data r} {values : Fin s → ℕ} {mem : ℕ → ℕ}
+    (fit : (NativeOrdered.banks x values).Bounded w) (memory : ∀ a, Fits w (mem a)) :
+    (⟨values, mem⟩ : Data s).Bounded w :=
+  ⟨fun i => show Fits w (values i) from
+    (Fin.append_right x.regs values i) ▸ fit.1 (Fin.natAdd r i), memory⟩
+
+end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock

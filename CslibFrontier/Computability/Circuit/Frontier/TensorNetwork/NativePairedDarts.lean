@@ -76,27 +76,13 @@ theorem exists_builder : ∃ (k₁ k₂ C : ℕ) (program : Code .exact
   intro n j r out w slotBase descBase base A B step T width mem m v s src next dst
     x₁ x₂ start bounded rows ids alloc graph slotsEnd idsEnd hOut room two oldArcs oldNodes
     vertices full lanes keyFit
-  have beforeSrc : base ≤ src := by
-    change base ≤ base + 2 * s + v + 2 * s + 1 + 2 * s + s
-    omega
-  have beforeDst : next ≤ dst := by
-    change next ≤ next + 2 * s + v + 2 * s + 1 + 2 * s + s
-    omega
-  have before : base ≤ next := beforeSrc.trans (Nat.le_add_right ..)
-  have firstBound : x₁.Bounded w := by
-    refine ⟨fun i => ?_, bounded.2⟩
-    exact (Fin.append_left x₁.regs x₂.regs i) ▸
-      bounded.1 (Fin.castAdd (NativeChildRankProducer.Registers k₂ + 14) i)
-  have enough := room.of_le (show src + s ≤ dst + s by change next ≤ dst + s; omega)
+  have before : base ≤ next := base_le_dart_end base v s
+  have firstBound : x₁.Bounded w := NativeBlock.bounded_left bounded
+  have enough := room.of_le (base_le_dart_end next v s)
   obtain ⟨a, run₁, prev, srcAt⟩ := send step T width mem (endpoint_bounded firstBound) rows ids
     alloc graph slotsEnd idsEnd hOut enough two oldArcs oldNodes vertices full lanes keyFit
   let args₂ := initial k₂ n j r out v s slotBase descBase next T step.layout a.mem
-  have regs₂ : args₂.regs = x₂.regs := rfl
-  have nextBound : args₂.Bounded w := by
-    refine ⟨fun i => ?_, (run₁.bounded firstBound).2⟩
-    rw [regs₂]
-    simpa only [start, NativeOrdered.banks, Fin.append_right] using
-      bounded.1 (Fin.natAdd (NativeChildRankProducer.Registers k₁ + 14) i)
+  have nextBound : args₂.Bounded w := NativeBlock.bounded_right bounded (run₁.bounded firstBound).2
   have rows' (i : Fin s) (c : Fin 6) := (prev (slotBase + i.val * 6 + c.val)
     (by have := i.isLt; have := c.isLt; omega)).trans (rows i c)
   have ids' (i : Fin m) := (prev (descBase + i.val * 4 + 2)
@@ -107,13 +93,12 @@ theorem exists_builder : ∃ (k₁ k₂ C : ℕ) (program : Code .exact
     rows' ids' alloc' graph' (slotsEnd.trans before) (idsEnd.trans before) hOut room two
     oldArcs oldNodes vertices full lanes keyFit
   obtain ⟨y, both, endMem⟩ := NativeOrdered.followedBy_exec (regs := x₂.regs) run₁ run₂
-  refine ⟨y, both.mono ?_, fun k hk => (congrFun endMem _).trans
-    ((keep _ (hk.trans_le before)).trans (prev _ hk)), fun i => ?_,
-    fun i => (congrFun endMem _).trans (dstAt i)⟩
+  refine ⟨y, both.mono ?_, ?_⟩
   · change c₁ * (s + v + 1) + (7 * out + 78) * s + 6 +
       (c₂ * (s + v + 1) + (7 * out + 78) * s + 6) ≤ _
     exact le_of_eq (by ring)
-  · have allocated : src + i.val < next := Nat.add_lt_add_left i.isLt src
-    exact (congrFun endMem _).trans ((keep _ allocated).trans (srcAt i))
+  · rw [endMem]
+    exact ⟨fun k hk => (keep _ (hk.trans_le before)).trans (prev _ hk),
+      fun i => (keep _ (Nat.add_lt_add_left i.isLt src)).trans (srcAt i), dstAt⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativePairedDarts

@@ -155,11 +155,7 @@ private theorem execute {i t : Params} {inside : ℕ → ℕ → Code .exact (In
       obtain ⟨arith, space, tags, room'⟩ := room
       obtain ⟨y, run, old, term, order, layout, selected, widths, rows, departures, child⟩ :=
         interior S c step nextStep later N M mem ready grid arith space tags headFit
-      have nextFit : (⟨rest, y.mem⟩ : Data (registers i t js)).Bounded w := by
-        refine ⟨fun k => ?_, (run.bounded headFit).2⟩
-        change Fits w (rest k)
-        rw [← Fin.append_right head.regs rest k]
-        exact allFit.1 (Fin.natAdd (Interior i) k)
+      have nextFit := bounded_right allFit (run.bounded headFit).2
       obtain ⟨z, tailRun, ws, rs, kept, history, routes⟩ := ih d nextStep later
         (step.outputNumbering.network term.network) M y.mem child room' nextFit
       obtain ⟨last, combined, data⟩ := NativeOrdered.followedBy_exec
