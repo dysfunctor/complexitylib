@@ -118,33 +118,19 @@ theorem word_congr {α : Type} {W : α → ℕ} (f : (a : α) → BitString (W a
 theorem readAll_recv_window (env : Env) {o W : ℕ} {x : List Bool}
     (hx : (env.2.drop o).take W = x) {a b : ℕ} (hab : a + b ≤ x.length) :
     Src.readAll env (Piece.recv (o + a) b).direct = (x.drop a).take b := by
-  have hlen : x.length = min W (env.2.length - o) := by
-    rw [← hx, List.length_take, List.length_drop]
-  have h₁ : a + b ≤ W := hab.trans (hlen ▸ min_le_left _ _)
-  have h₂ : a + b ≤ env.2.length - o := hab.trans (hlen ▸ min_le_right _ _)
+  subst x
+  rw [List.length_take, List.length_drop, le_min_iff] at hab
   by_cases hb : b = 0
-  · subst hb
-    simp [Piece.direct, Src.readAll]
-  rw [Piece.readAll_recv _ (by omega), ← hx, List.drop_take, List.take_take, List.drop_drop]
-  congr 1
-  omega
+  · simp [hb, Piece.direct, Src.readAll]
+  rw [Piece.readAll_recv _ (by omega), List.drop_take, List.take_take, List.drop_drop,
+    min_eq_left (by omega)]
 
 /-- A block of a padded list. -/
 theorem drop_take_append_replicate (x : List Bool) (m o b : ℕ) (h : o + b ≤ x.length + m) :
     ((x ++ List.replicate m false).drop o).take b =
       (x.drop o).take b ++ List.replicate (b - (x.length - o)) false := by
-  apply List.ext_getElem
-  · simp only [List.length_take, List.length_drop, List.length_append, List.length_replicate]
-    omega
-  · intro t h₁ h₂
-    simp only [List.length_take, List.length_drop, List.length_append,
-      List.length_replicate] at h₁ h₂
-    simp only [List.getElem_take, List.getElem_drop]
-    by_cases ht : o + t < x.length
-    · rw [List.getElem_append_left ht, List.getElem_append_left (by simp; omega)]
-      simp
-    · rw [List.getElem_append_right (by omega), List.getElem_append_right (by simp; omega)]
-      simp
+  rw [List.drop_append, List.drop_replicate, List.take_append, List.take_replicate,
+    List.length_drop, min_eq_left (by omega)]
 
 /-- Copy `i` of a padded field: its block of the field, then zero bits. -/
 theorem ofFn_sliceFields_zeroExtend {u b a : ℕ} (fits : a ≤ ∑ _ : Fin u, b) (x : BitString a)
@@ -153,12 +139,9 @@ theorem ofFn_sliceFields_zeroExtend {u b a : ℕ} (fits : a ≤ ∑ _ : Fin u, b
       ((List.ofFn x).drop (i * b)).take b ++ List.replicate (b - (a - i * b)) false := by
   rw [← BinaryLane.ShrinkVertexStep.drop_take_ofFn_const, ofFn_zeroExtend fits,
     drop_take_append_replicate _ _ _ _ (by
-      have hi : i.val * b + b ≤ u * b := by
-        have := Nat.mul_le_mul_right b (Nat.succ_le_of_lt i.isLt)
-        simpa [Nat.succ_mul] using this
-      simp only [List.length_ofFn, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-        smul_eq_mul] at fits ⊢
-      omega), List.length_ofFn]
+      rw [List.length_ofFn, Nat.add_sub_of_le fits, Finset.sum_const, Finset.card_univ,
+        Fintype.card_fin, smul_eq_mul, ← Nat.succ_mul]
+      exact Nat.mul_le_mul_right b i.isLt), List.length_ofFn]
 
 end Recipe
 

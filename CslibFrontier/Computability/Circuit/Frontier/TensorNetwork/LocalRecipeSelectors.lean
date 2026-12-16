@@ -49,7 +49,8 @@ open Cslib Circuits.Frontier.SixPartyLayout
 
 section Lists
 
-private theorem ofFn_drop_take {α : Type} {n : ℕ} (x : Fin n → α) (o w : ℕ) (h : o + w ≤ n) :
+/-- A bounded interval of a finite function's list reads at the translated indices. -/
+theorem ofFn_drop_take {α : Type} {n : ℕ} (x : Fin n → α) (o w : ℕ) (h : o + w ≤ n) :
     ((List.ofFn x).drop o).take w =
       List.ofFn fun j : Fin w => x ⟨o + j, (Nat.add_lt_add_left j.isLt o).trans_le h⟩ := by
   apply List.ext_getElem

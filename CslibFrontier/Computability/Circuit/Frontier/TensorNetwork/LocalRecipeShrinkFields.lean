@@ -231,21 +231,12 @@ theorem read_abPieces (outgoing : Bool) (partyEq : m.party = abParty outgoing) :
       List.ofFn ((step.abTape v N term m).pack oldWords) := by
     exact (ofFn_sliceFields_symm (step.abTape v N term m).lengths fun i => oldWords i).symm
   rw [words, packed]
-  have hp : 0 < 3 * quarter (2 ^ j) :=
-    Nat.zero_lt_of_lt (term.order.motifOrder.symm m.motif).2.isLt
-  have stop := (Packing.offset_add_le_sum
-    (fun i => Fin.balancedBlockSize (step.abTape v N term m).extent (3 * quarter (2 ^ j)) i) id
-    (term.order.motifOrder.symm m.motif).2).trans_eq
-      (Fin.sum_balancedBlockSize (step.abTape v N term m).extent hp)
+  have stop := pieceOffset_add_le (step.abTape v N term m).extent
+    (term.order.motifOrder.symm m.motif).2
   have width := step.abDemand_width v N term m outgoing partyEq
-  simp only at width
-  apply List.ext_getElem
-  · simp only [List.length_take, List.length_drop, List.length_ofFn]
-    omega
-  · intro b h₁ h₂
-    simp only [List.getElem_take, List.getElem_drop, List.getElem_ofFn]
-    have bit := step.abDemand_bit v N term m outgoing z partyEq ⟨b, by simpa using h₂⟩
-    exact bit.symm
+  refine (ofFn_drop_take _ _ _ ((Nat.add_le_add_left width.le _).trans stop)).trans ?_
+  exact congrArg List.ofFn (funext fun b =>
+    (step.abDemand_bit v N term m outgoing z partyEq b).symm)
 
 /-- The padded demand of a C or D map. -/
 theorem read_cdPieces (atC : Bool) (partyEq : m.party = cdParty atC) :

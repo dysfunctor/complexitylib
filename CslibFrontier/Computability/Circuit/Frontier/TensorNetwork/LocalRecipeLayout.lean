@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipeSelectors
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartySelectors
 import CslibFrontier.Foundations.Data.List.Flatten
+import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
 # Stage data: local recipes from field pieces
@@ -165,29 +166,24 @@ section Reads
 
 variable (env : Env) (fields : List (List Piece))
 
+private theorem read_interval (xs : List Bool) {off w : ℕ} (h : off + w ≤ xs.length) :
+    (List.range w).map (fun i => xs.getD (off + i) false) = (xs.drop off).take w := by
+  rw [List.map_range_eq_ofFn]
+  have cut := ofFn_drop_take xs.get off w h
+  rw [List.ofFn_get] at cut
+  refine (congrArg List.ofFn ?_).trans cut.symm
+  funext i
+  simp [List.getElem?_eq_getElem ((Nat.add_lt_add_left i.isLt off).trans_le h)]
+
 theorem Piece.readAll_hid {off w : ℕ} (h : off + w ≤ env.1.length) :
     Src.readAll env (Piece.hid off w).direct = (env.1.drop off).take w := by
-  apply List.ext_getElem
-  · simp only [Src.length_readAll, direct, List.length_map, List.length_range, List.length_take,
-      List.length_drop]
-    omega
-  · intro i h₁ h₂
-    simp only [Src.readAll, direct, List.map_map, List.getElem_map, List.getElem_range,
-      Function.comp_apply, Src.read, List.getElem_take, List.getElem_drop]
-    simp only [Src.length_readAll, direct, List.length_map, List.length_range] at h₁
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
+  rw [Src.readAll, direct, List.map_map]
+  exact read_interval env.1 h
 
 theorem Piece.readAll_recv {off w : ℕ} (h : off + w ≤ env.2.length) :
     Src.readAll env (Piece.recv off w).direct = (env.2.drop off).take w := by
-  apply List.ext_getElem
-  · simp only [Src.length_readAll, direct, List.length_map, List.length_range, List.length_take,
-      List.length_drop]
-    omega
-  · intro i h₁ h₂
-    simp only [Src.readAll, direct, List.map_map, List.getElem_map, List.getElem_range,
-      Function.comp_apply, Src.read, List.getElem_take, List.getElem_drop]
-    simp only [Src.length_readAll, direct, List.length_map, List.length_range] at h₁
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
+  rw [Src.readAll, direct, List.map_map]
+  exact read_interval env.2 h
 
 theorem Piece.readAll_zero (w : ℕ) :
     Src.readAll env (Piece.zero w).direct = List.replicate w false := by
@@ -311,16 +307,8 @@ theorem ofFn_congr_dep {α : Type} {W : α → ℕ} (f : (a : α) → BitString 
 /-- Zero padding appends zero bits. -/
 theorem ofFn_zeroExtend {a b : ℕ} (h : a ≤ b) (x : BitString a) :
     List.ofFn (BitString.zeroExtend (d' := b) x) = List.ofFn x ++ List.replicate (b - a) false := by
-  apply List.ext_getElem
-  · simp
-    omega
-  · intro i h₁ h₂
-    simp only [List.getElem_ofFn, BitString.zeroExtend]
-    by_cases hi : i < a
-    · rw [dite_eq_left_of_eq_true (eq_true hi), List.getElem_append_left (by simpa using hi)]
-      simp
-    · rw [dite_eq_right_of_eq_false (eq_false hi), List.getElem_append_right (by simp; omega)]
-      simp
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le h
+  simp [List.ofFn_add, BitString.zeroExtend]
 
 end Lists
 
