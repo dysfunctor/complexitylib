@@ -129,7 +129,7 @@ theorem visitOrder_shrinkWord {r n : ℕ} (w : T.SelectionTape n r)
   change Fin.append (matrixWords _ (Equiv.refl (Fin 8)) w.1)
     (rawIndexWords e (beforeRefresh T.degrees n) r T.port w.2) (Fin.castAdd _ _) = _
   rw [Fin.append_left]
-  simp [matrixWords]
+  exact matrixWords_read _ (Equiv.refl (Fin 8)) _ i c
 
 theorem visitOrder_refreshWord {r n : ℕ} (w : T.SelectionTape n r)
     (y : Fin (beforeRefresh T.degrees n) × BitString r) (a : Fin (2 ^ T.port)) (d : D) :

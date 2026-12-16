@@ -18,10 +18,10 @@ import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPrep
 
 The relative bundle order sorts the thick wires and the motifs of each bundle by their arc
 numbers relative to the source lane of the bundle. Translating a bundle and its wires by the same
-remaining lane preserves these numbers, and an increasing enumeration of a finite set of numbers
-is unique. So the relative bundle order lists the translated wires of a translated bundle in the
-same positions, and every quantity of a motif read through the order (its bundle position, its
-thick wires, its demand darts, its demand and its thick AB widths) translates with the motif.
+remaining lane preserves these numbers. The induced map on positions in the sorted order is
+strictly increasing, so it fixes every position in the finite list. Thus every quantity of a
+motif read through the order (its bundle position, its thick wires, its demand darts, its demand
+and its thick AB widths) translates with the motif.
 
 ## Main results
 
@@ -55,20 +55,28 @@ theorem relativeArcNumber_neg (lane : BitString r)
   have := relativeArcNumber_shift (lane + t) (-t) e
   rwa [add_neg_cancel_right] at this
 
-/-- Two increasing enumerations of finite sets of keys related by key-preserving maps in both
-directions are related by the forward map. -/
-private theorem enum_eq_of_strictMono {α β γ : Type} [LinearOrder γ] {s : ℕ} (e₁ : Fin s ≃ α)
-    (e₂ : Fin s ≃ β) (k₁ : α → γ) (k₂ : β → γ) (hk₂ : Function.Injective k₂)
-    (h₁ : StrictMono (k₁ ∘ e₁)) (h₂ : StrictMono (k₂ ∘ e₂)) (φ : α → β) (ψ : β → α)
-    (hφ : ∀ a, k₂ (φ a) = k₁ a) (hψ : ∀ b, k₁ (ψ b) = k₂ b) (i : Fin s) :
-    e₂ i = φ (e₁ i) := by
-  have key : k₂ ∘ e₂ = k₁ ∘ e₁ := by
-    refine (h₂.range_inj_of_wellFoundedLT h₁).mp (Set.ext fun x => ⟨?_, ?_⟩)
-    · rintro ⟨i, rfl⟩
-      exact ⟨e₁.symm (ψ (e₂ i)), by simp [hψ]⟩
-    · rintro ⟨i, rfl⟩
-      exact ⟨e₂.symm (φ (e₁ i)), by simp [hφ]⟩
-  exact hk₂ ((congrFun key i).trans (hφ (e₁ i)).symm)
+/-- Translating one class of wires preserves the sorted positions. The induced map
+of finite indices is strictly increasing, so it fixes every index. -/
+private theorem relativeOrder_laneShift {α : Type}
+    (assign : α → Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j))
+    (arc : α → Dart (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j))
+    {s : ℕ} (order : ∀ b, Fin s ≃ {a // assign a = b})
+    (sorted : ∀ b, StrictMono fun i =>
+      relativeArcNumber n j r (bundleLane b) (arc (order b i).val))
+    (shift : α → α) (dart : ∀ a, arc (shift a) = shiftDart t (arc a))
+    (bundle : ∀ a, assign (shift a) = shiftBundle t (assign a))
+    (b) (i : Fin s) : (order (shiftBundle t b) i).val = shift (order b i).val := by
+  let translated (k : Fin s) : {a // assign a = shiftBundle t b} :=
+    ⟨shift (order b k).val, by rw [bundle, (order b k).property]⟩
+  have strict : StrictMono ((order (shiftBundle t b)).symm ∘ translated) := by
+    intro k l h
+    apply (sorted (shiftBundle t b)).lt_iff_lt.mp
+    simp only [Function.comp_apply, Equiv.apply_symm_apply, translated, bundleLane_laneShift,
+      dart, relativeArcNumber_shift]
+    exact sorted b h
+  have same : order (shiftBundle t b) i = translated i :=
+    (order _).eq_symm_apply.mp strict.apply_eq.symm
+  exact congrArg Subtype.val same
 
 private theorem motifOrder_mk (O : G.BundleOrder)
     (b : Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j))
@@ -82,48 +90,20 @@ theorem relativeHeavy_laneShift
     (b : Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j))
     (i : Fin (quarter (2 ^ j))) :
     ((relativeBundleOrder G).heavy (shiftBundle t b) i).val =
-      G.shiftHeavy commutes t ((relativeBundleOrder G).heavy b i).val := by
-  let R := relativeBundleOrder G
-  have h := enum_eq_of_strictMono (R.heavy b) (R.heavy (shiftBundle t b))
-    (fun a => relativeArcNumber n j r (bundleLane b) a.val.val)
-    (fun a => relativeArcNumber n j r (bundleLane (shiftBundle t b)) a.val.val)
-    (fun _ _ h => Subtype.ext (Subtype.ext ((relativeArcNumber ..).injective h)))
-    (relativeHeavy_strict G b) (relativeHeavy_strict G (shiftBundle t b))
-    (fun a => ⟨G.shiftHeavy commutes t a.val, by
-      rw [G.heavyBundle_laneShift commutes, a.property]⟩)
-    (fun a => ⟨G.shiftHeavy commutes (-t) a.val, by
-      rw [G.heavyBundle_laneShift commutes, a.property, shiftBundle_neg]⟩)
-    (fun a => by
-      simp only [bundleLane_laneShift]
-      exact relativeArcNumber_shift _ _ _)
-    (fun a => by
-      simp only [bundleLane_laneShift]
-      exact relativeArcNumber_neg t _ _) i
-  exact congrArg Subtype.val h
+      G.shiftHeavy commutes t ((relativeBundleOrder G).heavy b i).val :=
+  relativeOrder_laneShift t G.heavyBundle Subtype.val (relativeBundleOrder G).heavy
+    (relativeHeavy_strict G) (G.shiftHeavy commutes t) (fun _ => rfl)
+    (G.heavyBundle_laneShift commutes t) b i
 
 /-- **The relative order of the motifs commutes with translation.** -/
 theorem relativeMotif_laneShift
     (b : Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j))
     (i : Fin (3 * quarter (2 ^ j))) :
     ((relativeBundleOrder G).motif (shiftBundle t b) i).val =
-      G.shiftMotif t ((relativeBundleOrder G).motif b i).val := by
-  let R := relativeBundleOrder G
-  have h := enum_eq_of_strictMono (R.motif b) (R.motif (shiftBundle t b))
-    (fun a => relativeArcNumber n j r (bundleLane b) a.val.val)
-    (fun a => relativeArcNumber n j r (bundleLane (shiftBundle t b)) a.val.val)
-    (fun _ _ h => Subtype.ext (Subtype.ext ((relativeArcNumber ..).injective h)))
-    (relativeMotif_strict G b) (relativeMotif_strict G (shiftBundle t b))
-    (fun a => ⟨G.shiftMotif t a.val, by
-      rw [G.assignedBundle_laneShift commutes, a.property]⟩)
-    (fun a => ⟨G.shiftMotif (-t) a.val, by
-      rw [G.assignedBundle_laneShift commutes, a.property, shiftBundle_neg]⟩)
-    (fun a => by
-      simp only [bundleLane_laneShift]
-      exact relativeArcNumber_shift _ _ _)
-    (fun a => by
-      simp only [bundleLane_laneShift]
-      exact relativeArcNumber_neg t _ _) i
-  exact congrArg Subtype.val h
+      G.shiftMotif t ((relativeBundleOrder G).motif b i).val :=
+  relativeOrder_laneShift t G.assignedBundle Subtype.val (relativeBundleOrder G).motif
+    (relativeMotif_strict G) (G.shiftMotif t) (fun _ => rfl)
+    (G.assignedBundle_laneShift commutes t) b i
 
 theorem abArc_laneShift
     (b : Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j))
@@ -144,7 +124,6 @@ theorem motifOrder_laneShift (m : G.Motif) :
     (relativeBundleOrder G).motifOrder.symm (G.shiftMotif t m) =
       (shiftBundle t ((relativeBundleOrder G).motifOrder.symm m).1,
         ((relativeBundleOrder G).motifOrder.symm m).2) := by
-  let R := relativeBundleOrder G
   rw [Equiv.symm_apply_eq, motifOrder_mk, relativeMotif_laneShift G commutes, ← motifOrder_mk,
     Prod.mk.eta, Equiv.apply_symm_apply]
 

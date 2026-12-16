@@ -84,6 +84,22 @@ variable {k n Wd : ℕ} {L : Level n T.degree (T.inputLanes r k)} {N : L.Network
   (fixed : ∀ i, (paths i).MatchesGridWords T v N (M i) (dec.write i))
   (bound : ∀ i, TapeFits v e r k n Wd (dec.write i))
 
+omit [IndexedTables T] [ScalarIndex K] in
+/-- Reading a translated bit string preserves the layouts and translates the selected
+structured tape back to the original one. -/
+theorem IterationDecision.read_bitShift (s : BitString r)
+    (hd : T.IterationDecision v r k L N I F M paths dec)
+    (hN : ∀ a, N.width (shiftNum (T.iterationLaneEmbed r k s) a) = N.width a)
+    {c : BitString (guessBitCharge T r k n Wd)} {j : I}
+    (hj : (chargedDecoder v e dec bound).read c = some j) :
+    ∃ j₀, (chargedDecoder v e dec bound).read (c ∘ bitShift v e s k n Wd) = some j₀ ∧
+      (paths j₀).layouts = (paths j).layouts ∧ dec.write j = T.tapeShift s k n (dec.write j₀) := by
+  obtain ⟨j₀, read, same, _⟩ := IterationDecision.read_tapeShift s hd rfl hd hN hj
+  refine ⟨j₀, ?_, same, ?_⟩
+  · simpa only [chargedDecoder, iterationBits_symm_bitShift] using read
+  · rw [dec.write_read _ _ read, tapeShift_involutive]
+    exact dec.write_read _ _ hj
+
 omit [IndexedTables T] in
 /-- **The translated guess tape decodes to a summand with the same layout bits**, whose recipes
 at every position are those of the original summand at the translated position, when the input
@@ -102,20 +118,11 @@ theorem exists_shift_summand (s : BitString r)
           (shiftNum s x) (ScalarIndex.scalar (K := K))),
         ((decodedSelection v fixed j).extract (laneOrders base) (shiftNum s x) bank').recipe =
           ((decodedSelection v fixed j₀).extract (laneOrders base) x bank).recipe := by
-  obtain ⟨j₀, hj₀, hlay, -⟩ := IterationDecision.read_tapeShift s hd rfl hd hN hj
-  have hτ : dec.write j = ((iterationBits v e r k n Wd).symm c).val := dec.write_read _ _ hj
-  have hτ₀ : dec.write j₀ = T.tapeShift s k n ((iterationBits v e r k n Wd).symm c).val :=
-    dec.write_read _ _ hj₀
-  have htape : dec.write j = T.tapeShift s k n (dec.write j₀) := by
-    rw [hτ₀, tapeShift_involutive]
-    exact hτ
-  refine ⟨j₀, ?_, hlay, fun x bank bank' => extract_shift_of_layouts base v s hlay
+  obtain ⟨j₀, hj₀, hlay, htape⟩ := IterationDecision.read_bitShift v e bound s hd hN hj
+  exact ⟨j₀, hj₀, hlay, fun x bank bank' => extract_shift_of_layouts base v s hlay
     (decodedSelection v fixed j₀) (decodedSelection v fixed j) htape
     (decodedSelection_allFollowGrid v fixed j₀) (decodedSelection_allFollowGrid v fixed j) hN x
     bank bank'⟩
-  change dec.read ((iterationBits v e r k n Wd).symm (c ∘ bitShift v e s k n Wd)).val = some j₀
-  rw [iterationBits_symm_bitShift]
-  exact hj₀
 
 /-- **The head of the orbit of a terminal position**: the head at the position of its base with
 the zero lane. -/

@@ -105,16 +105,10 @@ theorem mem_ownerList (sel : SelectedBlocks valid r history input output tape)
     (hg : sel.AllFollowGrid)
     (x : NumberedPosition (B.outputBases t n) r) (u : NumberedPosition n (B.inputLanes r t)) :
     u ∈ sel.ownerList orders hg x ↔ history.place u = x := by
-  unfold ownerList
-  rw [List.mem_ofFn]
-  constructor
-  · rintro ⟨i, rfl⟩
-    exact ((sel.bundle orders _ (AddrOrder.original _) x
-      (sel.indexBank _ hg x)).owners.symm i).property
-  · intro h
-    refine ⟨(sel.bundle orders _ (AddrOrder.original _) x
-      (sel.indexBank _ hg x)).owners ⟨u, h⟩, ?_⟩
-    simp only [Equiv.symm_apply_apply]
+  rw [ownerList, List.mem_ofFn]
+  let owners := (sel.bundle orders _ (AddrOrder.original _) x (sel.indexBank _ hg x)).owners
+  refine (owners.symm.exists_congr_right (q := fun a => a.val = u)).trans ?_
+  simp only [Subtype.exists, exists_prop, exists_eq_right]
 
 /-- Every input position is listed at most once. -/
 theorem nodup_ownerList (sel : SelectedBlocks valid r history input output tape)
@@ -191,11 +185,11 @@ theorem ownerList_tapeShift (hinv : orders.LaneInvariant) (s : BitString r)
       (sel.ownerList orders hg x).map (shiftNum (B.iterationLaneEmbed r t s)) := by
   have h := bundle_shiftMatch_of_tapeShift orders hinv s sel sel' htape hg hg' hw x
     (sel.indexBank _ hg x) (sel'.indexBank _ hg' (shiftNum s x))
-  have hlen := h.oldOut_length
-  refine List.ext_getElem (by simp only [ownerList, List.length_ofFn, List.length_map, hlen])
-    fun i hi hi' => ?_
-  rw [List.getElem_map, getElem_ownerList, getElem_ownerList, ← iterationFiberShift_val s x]
-  · exact congrArg Subtype.val (h.owners_symm i _ _)
+  apply List.ext_getElem
+  · rw [List.length_map, length_ownerList_eq_divisor, length_ownerList_eq_divisor]
+  · intro i hi hi'
+    rw [List.getElem_map, getElem_ownerList, getElem_ownerList, ← iterationFiberShift_val s x]
+    exact congrArg Subtype.val (h.owners_symm i _ _)
 
 /-- **Two selections of one iteration list the same owners** at every terminal position, when
 both follow the fixed grid. -/
@@ -205,12 +199,11 @@ theorem ownerList_pair (sel : SelectedBlocks valid r history input output tape)
     sel.ownerList orders hg x = sel'.ownerList orders hg' x := by
   have h := (bundle_pair (Fintype.equivFin D) orders sel sel' hg hg' _ (AddrOrder.original _) x
     (sel.indexBank _ hg x) (sel'.indexBank _ hg' x)).1
-  have hlen := Bundle.Match.oldOut_length (b := sel.bundle orders _ (AddrOrder.original _) x
-    (sel.indexBank _ hg x)) (sel'.bundle orders _ (AddrOrder.original _) x
-    (sel'.indexBank _ hg' x))
-  refine List.ext_getElem (by simp only [ownerList, List.length_ofFn, hlen]) fun i hi hi' => ?_
-  rw [getElem_ownerList, getElem_ownerList]
-  exact congrArg Subtype.val (h.owners_symm i _ _)
+  apply List.ext_getElem
+  · rw [length_ownerList_eq_card, length_ownerList_eq_card]
+  · intro i hi hi'
+    rw [getElem_ownerList, getElem_ownerList]
+    exact congrArg Subtype.val (h.owners_symm i _ _)
 
 end OwnerList
 
@@ -321,20 +314,11 @@ theorem exists_shift_bundle (s : BitString r)
       ∀ x : NumberedPosition (T.outputBases k n) r,
         summandOwners base v fixed j (shiftNum s x) =
           (summandOwners base v fixed j₀ x).map (shiftNum (T.iterationLaneEmbed r k s)) := by
-  obtain ⟨j₀, hj₀, hlay, -⟩ := IterationDecision.read_tapeShift s hd rfl hd hN hj
-  have hτ : dec.write j = ((iterationBits v e r k n Wd).symm c).val := dec.write_read _ _ hj
-  have hτ₀ : dec.write j₀ = T.tapeShift s k n ((iterationBits v e r k n Wd).symm c).val :=
-    dec.write_read _ _ hj₀
-  have htape : dec.write j = T.tapeShift s k n (dec.write j₀) := by
-    rw [hτ₀, tapeShift_involutive]
-    exact hτ
+  obtain ⟨j₀, hj₀, hlay, htape⟩ := IterationDecision.read_bitShift v e bound s hd hN hj
   have key := fun x => shift_of_layouts v (laneOrders base) (laneOrders_laneInvariant base) s
     hlay (decodedSelection v fixed j₀) (decodedSelection v fixed j) htape
     (decodedSelection_allFollowGrid v fixed j₀) (decodedSelection_allFollowGrid v fixed j) hN x
-  refine ⟨j₀, ?_, hlay, fun x => (key x).1, fun x => (key x).2⟩
-  change dec.read ((iterationBits v e r k n Wd).symm (c ∘ bitShift v e s k n Wd)).val = some j₀
-  rw [iterationBits_symm_bitShift]
-  exact hj₀
+  exact ⟨j₀, hj₀, hlay, fun x => (key x).1, fun x => (key x).2⟩
 
 /-- **Every summand has a translate**: a summand with the same layout bits whose owners at every
 position, with the lanes translated by the input lane of `s`, are the owners of the given summand
@@ -503,39 +487,22 @@ entries. -/
 theorem length_le_divisor_of_mem_orbitOwnerTable {b : Fin (T.outputBases k n)}
     {row : List (ℕ × BitString (T.inputLanes r k))} (h : row ∈ orbitOwnerTable base v fixed b) :
     row.length ≤ divisor T.degrees ^ k := by
-  classical
-  obtain ⟨i, rfl⟩ := List.mem_ofFn.mp h
-  split_ifs
-  · exact length_orbitOwnerRow_le_divisor base v fixed _ b
+  rcases mem_layoutTable h with rfl | ⟨j, rfl⟩
   · exact Nat.zero_le _
+  · exact length_orbitOwnerRow_le_divisor base v fixed _ b
 
 /-- The block divisor is bounded by `2 ^ laneBits`. -/
 theorem divisor_le_two_pow_laneBits (port : ℕ) (js : List ℕ) :
     divisor js ≤ 2 ^ laneBits port 0 js := by
-  have h := block_positions 1 port 0 js
-  simp only [Nat.one_mul, pow_zero, Nat.mul_one] at h
-  have hpos : 0 < finalBases port js 1 := by
-    by_contra h0
-    have h0' : finalBases port js 1 = 0 := by omega
-    rw [h0', Nat.zero_mul] at h
-    exact (Nat.two_pow_pos _).ne' h
-  calc
-    divisor js ≤ finalBases port js 1 * divisor js := Nat.le_mul_of_pos_left _ hpos
-    _ = 2 ^ laneBits port 0 js := h.symm
+  refine Nat.le_of_dvd (Nat.two_pow_pos _) ⟨finalBases port js 1, ?_⟩
+  rw [Nat.mul_comm]
+  simpa using block_positions 1 port 0 js
 
 /-- The block base multiplier `finalBases port js 1` is bounded by `2 ^ laneBits`. -/
 theorem finalBases_one_le_two_pow_laneBits (port : ℕ) (js : List ℕ) :
     finalBases port js 1 ≤ 2 ^ laneBits port 0 js := by
-  have h := block_positions 1 port 0 js
-  simp only [Nat.one_mul, pow_zero, Nat.mul_one] at h
-  have hpos : 0 < divisor js := by
-    by_contra h0
-    have h0' : divisor js = 0 := by omega
-    rw [h0', Nat.mul_zero] at h
-    exact (Nat.two_pow_pos _).ne' h
-  calc
-    finalBases port js 1 ≤ finalBases port js 1 * divisor js := Nat.le_mul_of_pos_right _ hpos
-    _ = 2 ^ laneBits port 0 js := h.symm
+  refine Nat.le_of_dvd (Nat.two_pow_pos _) ⟨divisor js, ?_⟩
+  simpa using block_positions 1 port 0 js
 
 /-- **Every owner row has at most all input positions**, `n * 2 ^ inputLanes`. -/
 theorem length_orbitOwnerRow_le (lam : List (List Bool)) (b : Fin (T.outputBases k n)) :
