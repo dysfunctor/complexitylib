@@ -58,6 +58,17 @@ theorem slice_start (a : A) :
     rfl
   exact transport _ _
 
+/-- A bit of one field is outside every other field, at any base address. -/
+theorem slice_disjoint (base : ℕ) {a b : A} (hne : a ≠ b) (i : Fin (layout.width a)) :
+    ¬ (base + (layout.slice b).start ≤ base + (layout.slice a).start + i.val ∧
+      base + (layout.slice a).start + i.val < base + (layout.slice b).start + layout.width b) := by
+  have sep {x y : A} (h : layout.order x < layout.order y) :
+      (layout.slice x).start + layout.width x ≤ (layout.slice y).start := by
+    rw [slice_start, slice_start]
+    simpa only [lengths, Equiv.symm_apply_apply] using
+      Packing.offset_add_le_offset layout.lengths id (i := layout.order x) (j := layout.order y) h
+  rcases lt_or_gt_of_ne (layout.order.injective.ne hne) with h | h <;> have := sep h <;> omega
+
 /-- The physical start is at most its ordinal times the maximum record width. -/
 theorem slice_start_le (W : ℕ) (bound : ∀ a, layout.width a ≤ W) (a : A) :
     (layout.slice a).start ≤ (layout.order a).val * W := by

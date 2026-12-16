@@ -197,20 +197,14 @@ private theorem pending_next (i : Fin n) :
     pending layout i.val = layout.lengths i + pending layout (i.val + 1) :=
   pendingWidths_next layout.lengths i
 
-private theorem destination_disjoint (dst : ℕ) {i j : Fin n} (hne : i ≠ j)
+/-- A copied word cannot overwrite a different record's destination band. -/
+theorem destination_disjoint (dst : ℕ) {i j : Fin n} (hne : i ≠ j)
     (k : Fin (layout.lengths i)) :
     ¬ (destination layout dst j ≤ destination layout dst i + k.val ∧
       destination layout dst i + k.val < destination layout dst j + layout.lengths j) := by
-  intro inside
-  let l : Fin (layout.lengths j) :=
-    ⟨destination layout dst i + k.val - destination layout dst j, by omega⟩
-  have equal : (layout.numberedSlice i).start + k.val = (layout.numberedSlice j).start + l.val := by
-    dsimp only [destination] at inside
-    dsimp only [l, destination]
-    omega
-  have keys : (⟨i, k⟩ : (q : Fin n) × Fin (layout.lengths q)) = ⟨j, l⟩ :=
-    layout.location_injective equal
-  exact hne (congrArg Sigma.fst keys)
+  simpa only [FieldTape.slice_start, Equiv.apply_symm_apply, destination,
+    FieldTape.numberedSlice, FieldTape.lengths] using
+      layout.slice_disjoint dst (layout.order.symm.injective.ne hne) k
 
 /-- Gather each specified source prefix into the unchanged physical field destinations.
 The clock charges the copied words, and the frame includes the skipped field suffixes. -/

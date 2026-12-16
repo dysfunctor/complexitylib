@@ -329,58 +329,31 @@ theorem exec_with_inactive_zeros {X : Type} {w n raw base : ℕ} (L : FieldTape 
   have le (i : Fin n) : C.lengths i ≤ L.lengths i := by
     change (if active (L.order.symm i) then L.lengths i else 0) ≤ L.lengths i
     split <;> omega
-  have readAt (q : X) (b : Fin (L.width q)) :
-      y.mem (base + (L.slice q).start + b.val) = (words q b).toNat := by
-    by_cases h : active q
-    · let i := L.order q
-      have length : C.lengths i = C.width q := by
-        change C.width (C.order.symm (C.order q)) = C.width q
-        rw [Equiv.symm_apply_apply]
-      have maskWidth : C.width q = L.width q := ite_eq_left h
-      let c := Fin.cast maskWidth.symm b
-      let bi := Fin.cast length.symm c
-      have val : bi.val = b.val := rfl
-      have orig : (L.numberedSlice i).start = (L.slice q).start := (L.slice_start q).symm
-      have compact : (C.numberedSlice i).start = (C.slice q).start := (C.slice_start q).symm
-      have data := read i bi
-      rw [orig, compact, val] at data
-      have bit := ChoiceTapeAt.read C mask rawImage q c
-      have maskRead : mask q c = words q b := by
+  have rawAt := (C.pack_bits_iff mask).mp rawImage
+  have readAll : ChoiceTapeAt (L.pack words) base y.mem := by
+    refine (L.pack_bits_iff words).mpr fun i b => ?_
+    by_cases h : active (L.order.symm i)
+    · have width : C.lengths i = L.lengths i := ite_eq_left h
+      let c := Fin.cast width.symm b
+      have same : mask (L.order.symm i) c = words (L.order.symm i) b := by
         dsimp only [mask, RestrictedGuess.word]
         rw [dite_eq_left h]
-        exact congrArg (words q) (Fin.ext rfl)
-      change mem (raw + (C.slice q).start + b.val) = _ at bit
-      exact data.trans (bit.trans (congrArg Bool.toNat maskRead))
-    · let address := base + (L.slice q).start + b.val
-      have no (i : Fin n) : ¬(base + (L.numberedSlice i).start ≤ address ∧
-          address < base + (L.numberedSlice i).start + C.lengths i) := by
-        intro hit
-        let start := base + (L.numberedSlice i).start
-        let delta := address - start
-        have lt : delta < C.lengths i := by
-          have right : address < start + C.lengths i := hit.2
-          dsimp only [delta]
-          omega
-        let q' := L.order.symm i
-        let j : Fin (L.width q') := ⟨delta, lt.trans_le (le i)⟩
-        have addrEq : (L.slice q').start + j.val = (L.slice q).start + b.val := by
-          have atSite : (L.slice q').start = (L.numberedSlice i).start := by
-            unfold q'
-            rw [L.slice_start, Equiv.apply_symm_apply]
-            rfl
-          rw [atSite]
-          apply Nat.add_left_cancel (n := base)
-          rw [← Nat.add_assoc, ← Nat.add_assoc]
-          exact Nat.add_sub_of_le hit.1
-        have eq : (⟨q', j⟩ : (q : X) × Fin (L.width q)) = ⟨q, b⟩ :=
-          slice_location_injective L addrEq
-        have eqOwner : q' = q := congrArg Sigma.fst eq
-        have notActive : ¬active q' := fun p => h (eqOwner ▸ p)
-        have zero : C.lengths i = 0 := ite_eq_right notActive
-        exact (Nat.not_lt_zero _ (zero ▸ lt))
-      rw [frame address no, blank q b h, fixed q b h]
-      rfl
-  have readAll := NativePreparedAbsorbedProjection.choiceTapeAt_of_fields L words y.mem readAt
+        exact congrArg (words _) (Fin.ext rfl)
+      exact (read i c).trans ((rawAt i c).trans (congrArg Bool.toNat same))
+    · let address := base + (L.numberedSlice i).start + b.val
+      have no (k : Fin n) : ¬(base + (L.numberedSlice k).start ≤ address ∧
+          address < base + (L.numberedSlice k).start + C.lengths k) := by
+        by_cases eq : i = k
+        · subst k
+          have empty : C.lengths i = 0 := ite_eq_right h
+          rw [empty, Nat.add_zero]
+          exact fun ⟨lo, hi⟩ => hi.not_ge lo
+        · intro hit
+          exact TerminalRecordGather.destination_disjoint L base eq b
+            ⟨hit.1, hit.2.trans_le (Nat.add_le_add_left (le k) _)⟩
+      have zero := blank (L.order.symm i) b h
+      rw [L.slice_start, Equiv.apply_symm_apply] at zero
+      exact (frame address no).trans (zero.trans (congrArg Bool.toNat (fixed _ b h)).symm)
   refine ⟨y, run, readAll, ?_⟩
   intro a h
   have no (i : Fin n) : ¬(base + (L.numberedSlice i).start ≤ a ∧

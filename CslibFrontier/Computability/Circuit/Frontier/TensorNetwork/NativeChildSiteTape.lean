@@ -50,7 +50,7 @@ def incidence (B : Level n d r) (u : NumberedPosition n r) (i : Fin HalfCount) :
 
 private theorem halfArc_injective : Function.Injective (B.halfArc v) := by
   rintro (left | left) (right | right) eq
-  · exact congrArg Sum.inl (congrArg (fun e : Arc n d r => Prod.snd e.fst) eq)
+  · exact congrArg Sum.inl (congrArg Arc.slot eq)
   · have atRight : B.route ((v.fst, left), v.snd) = ((v.fst, right), v.snd) := by
       change ((v.fst, left), v.snd) = B.route.symm ((v.fst, right), v.snd) at eq
       rw [eq, Equiv.apply_symm_apply]
@@ -63,7 +63,7 @@ private theorem halfArc_injective : Function.Injective (B.halfArc v) := by
       (congrArg (fun e : Arc n d r => Prod.fst e.fst) atLeft))
   · have darts : ((v.fst, left), v.snd) = ((v.fst, right), v.snd) :=
       B.route.symm.injective eq
-    exact congrArg Sum.inr (congrArg (fun e : Arc n d r => Prod.snd e.fst) darts)
+    exact congrArg Sum.inr (congrArg Arc.slot darts)
 
 /-- No two local half-ports share a child tape interval in a loopless level. -/
 theorem incidence_injective : Function.Injective (incidence B v) :=
@@ -74,39 +74,14 @@ theorem nonincident_endpoints (B : Level n d r) (v : NumberedPosition n r)
     (a : Arc n d r) (off : ∀ i : Fin HalfCount, incidence B v i ≠ a) :
     site a ≠ v ∧ site (B.route a) ≠ v := by
   constructor
-  · intro eq
-    subst v
-    obtain ⟨⟨x, k⟩, g⟩ := a
-    apply off (finSumFinEquiv (.inl k))
+  · rintro rfl
+    apply off (finSumFinEquiv (.inl a.slot))
     rw [incidence, Equiv.symm_apply_apply]
     rfl
-  · intro eq
-    subst v
-    let arrived := B.route a
-    apply off (finSumFinEquiv (.inr (Prod.snd arrived.fst)))
+  · rintro rfl
+    apply off (finSumFinEquiv (.inr (Arc.slot (B.route a))))
     rw [incidence, Equiv.symm_apply_apply]
-    have dart : (((site arrived).fst, Prod.snd arrived.fst), (site arrived).snd) = arrived := by
-      obtain ⟨⟨x, k⟩, g⟩ := arrived
-      rfl
-    change B.route.symm (((site arrived).fst, Prod.snd arrived.fst), (site arrived).snd) = a
-    rw [dart]
     exact B.route.symm_apply_apply a
-
-private theorem disjointSlices {base : ℕ} {e f : Arc n d r} (different : e ≠ f)
-    (b : Fin (M.width e)) :
-    ¬(base + ((tape M).slice f).start ≤ base + ((tape M).slice e).start + b.val ∧
-      base + ((tape M).slice e).start + b.val < base + ((tape M).slice f).start + M.width f) := by
-  let L := tape M
-  have widths : L.lengths (L.order e) = M.width e := by
-    simp only [FieldTape.lengths, Equiv.symm_apply_apply]
-    rfl
-  have distinct : L.order e ≠ L.order f := fun h => different (L.order.injective h)
-  have disjoint := destination_disjoint L base distinct (Fin.cast widths.symm b)
-  change ¬(destination L base (L.order f) ≤ destination L base (L.order e) + b.val ∧
-    destination L base (L.order e) + b.val <
-      destination L base (L.order f) + L.lengths (L.order f)) at disjoint
-  simpa only [destination, FieldTape.slice_start, FieldTape.lengths, Equiv.symm_apply_apply,
-    FieldTape.numberedSlice, L, tape] using disjoint
 
 /-- The child metadata is read in a prefix and the lower scratch is reserved for
 absolute offsets and the three-word oriented copy rows. -/
@@ -300,7 +275,7 @@ private theorem rows_exec_image {w halfBase rows base : ℕ}
     rw [Nat.add_assoc]
     exact Nat.add_le_add_left (L.slice (incidence B v i)).endpoint _
   · intro i j different b₀
-    exact disjointSlices M (fun h => different (incidence_injective v h)) b₀
+    exact L.slice_disjoint base ((incidence_injective v).ne different) b₀
 
 /-- Produce the exact copy rows with the inverse in the source prefix. -/
 theorem rows_exec_framed {w halfBase rows base : ℕ} (T : NativePreparedChildVisits.Tables)
@@ -458,11 +433,8 @@ theorem exec_disjoint_sources {w halfBase rows base sourceLimit : ℕ}
       rw [finalMem]
       exact (copiedAt i b).trans ((clearFrame addr lowOrHigh).trans
         ((rowsFrame addr offsetsOutside rowsOutside).trans (source.values i b)))
-    · have disjoint (i : Fin HalfCount) : ¬(base + (L.slice (incidence B v i)).start ≤
-          base + (L.slice e).start + b.val ∧
-          base + (L.slice e).start + b.val <
-            base + (L.slice (incidence B v i)).start + M.width (incidence B v i)) := by
-        exact disjointSlices M (fun h => incident ⟨i, h.symm⟩) b
+    · have disjoint (i : Fin HalfCount) :=
+        L.slice_disjoint base (a := e) (b := incidence B v i) (fun h => incident ⟨i, h.symm⟩) b
       have within : (L.slice e).start + b.val < L.extent :=
         (Nat.add_lt_add_left (show b.val < L.width e from b.isLt) _).trans_le (L.slice e).endpoint
       have owns : base ≤ base + (L.slice e).start + b.val ∧

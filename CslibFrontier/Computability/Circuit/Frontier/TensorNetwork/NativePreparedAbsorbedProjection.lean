@@ -14,7 +14,6 @@ import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPrep
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedChoiceInputs
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedSupplyOffsets
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedAbsorbedCopy
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TerminalFieldTape
 import CslibFrontier.Computability.WordRAM.Trace.NativeClockOutputTape
 
 /-!
@@ -65,23 +64,9 @@ theorem choiceTapeAt_of_fields {X : Type} {count base : ℕ} (L : FieldTape X co
     (read : ∀ (q : X) (b : Fin (L.width q)),
       mem (base + (L.slice q).start + b.val) = (words q b).toNat) :
     ChoiceTapeAt (L.pack words) base mem := by
-  intro b
-  have f := (finSigmaFinEquiv (n := L.lengths)).surjective b
-  obtain ⟨⟨i, j⟩, hj⟩ := f
-  have coord := congrArg Fin.val hj
-  rw [finSigmaFinEquiv_apply, ← Packing.offset_id_eq_sum] at coord
-  change (L.numberedSlice i).start + j.val = b.val at coord
-  have index : (⟨(L.numberedSlice i).start + j.val,
-      (Nat.add_lt_add_left j.isLt _).trans_le (L.numberedSlice i).endpoint⟩ : Fin L.extent) =
-        b := Fin.ext coord
-  have atField := congrFun (L.read_numberedSlice words i) j
-  change L.pack words _ = _ at atField
-  rw [index] at atField
+  refine (L.pack_bits_iff words).mpr fun i j => ?_
   have h := read (L.order.symm i) j
-  rw [L.slice_start, Equiv.apply_symm_apply] at h
-  change mem (base + (L.numberedSlice i).start + j.val) = _ at h
-  rw [Nat.add_assoc, coord] at h
-  exact h.trans (congrArg Bool.toNat atField).symm
+  rwa [L.slice_start, Equiv.apply_symm_apply] at h
 
 variable {K : Type} [Field K] {n j r out : ℕ}
   {A : Level n (2 ^ j) (shrinkBits j r)} {B : Level (n * 2 ^ tagBits (2 ^ j)) out r}
@@ -197,21 +182,17 @@ theorem exec {w raw base U : ℕ} (T : NativePreparedAbsorbedCopy.Tables)
     exact pAt
   have disjoint : Function.Injective fun b : (i : Fin (Motifs * 4)) × Fin ((Compact).lengths i) =>
       dest b.fst + b.snd.val := by
-    intro i j h
-    let x : (a : Fin Motifs × Supply) × Fin ((Full).width a) := ⟨f i.fst, i.snd⟩
-    let y : (a : Fin Motifs × Supply) × Fin ((Full).width a) := ⟨f j.fst, j.snd⟩
-    have d : ((Full).slice x.fst).start + x.snd.val = ((Full).slice y.fst).start + y.snd.val :=
-      Nat.add_left_cancel (by simpa only [dest, x, y, Nat.add_assoc] using h)
-    have eq : x = y := slice_location_injective (Full) d
-    have key := congrArg Sigma.fst eq
-    have same : i.fst = j.fst := (Compact).order.symm.injective (fullKey_injective step key)
-    have bit : i.snd.val = j.snd.val := congrArg (fun q => q.snd.val) eq
-    apply Sigma.ext same
-    obtain ⟨i, u⟩ := i
-    obtain ⟨j, v⟩ := j
-    change i = j at same
+    rintro ⟨i, u⟩ ⟨j, v⟩ h
+    change dest i + u.val = dest j + v.val at h
+    have key : f i = f j := by
+      by_contra ne
+      apply (Full).slice_disjoint base ne u
+      change dest j ≤ dest i + u.val ∧ dest i + u.val < dest j + (Compact).lengths j
+      rw [h]
+      exact ⟨Nat.le_add_right .., Nat.add_lt_add_left v.isLt _⟩
+    have same : i = j := (Compact).order.symm.injective (fullKey_injective step key)
     subst j
-    exact heq_of_eq (Fin.ext bit)
+    exact congrArg (Sigma.mk i) (Fin.ext (Nat.add_left_cancel h))
   have start (i : Fin (Motifs * 4)) : base ≤ dest i := Nat.le_add_right ..
   have endAt (i : Fin (Motifs * 4)) : dest i + (Compact).lengths i ≤ base + (Full).extent := by
     change base + ((Full).slice (f i)).start + (Compact).lengths i ≤ _
@@ -230,23 +211,9 @@ theorem exec {w raw base U : ℕ} (T : NativePreparedAbsorbedCopy.Tables)
       y.mem (base + ((Full).slice q).start + b.val) = (words q b).toNat := by
     by_cases active : firstGroup q.snd = step.layout
     · obtain ⟨a, rfl⟩ := fullKey_cover step q active
-      let i := (Compact).order a
-      have fAt : f i = fullKey step a :=
-        congrArg (fullKey step) ((Compact).order.symm_apply_apply a)
-      have w : (Compact).lengths i = (Compact).width a := by
-        unfold FieldTape.lengths
-        rw [Equiv.symm_apply_apply]
-      let bi := Fin.cast w.symm b
-      have h := read i bi
-      have addr : dest i = base + ((Full).slice (fullKey step a)).start := by
-        unfold dest
-        rw [fAt]
-      rw [addr] at h
-      have offset : ((Compact).numberedSlice i).start = ((Compact).slice a).start :=
-        ((Compact).slice_start a).symm
-      rw [offset] at h
-      exact h.trans (ChoiceTapeAt.read (Compact) (step.absorbedChoiceWord N term hidden)
-        compact' a b)
+      obtain ⟨i, rfl⟩ := (Compact).order.symm.surjective a
+      have packed := ((Compact).pack_bits_iff (step.absorbedChoiceWord N term hidden)).mp compact'
+      exact (read i b).trans (packed i b)
     · let addr := base + ((Full).slice q).start + b.val
       have inside : base ≤ addr ∧ addr < base + (Full).extent := by
         have h := ((Full).slice q).endpoint
@@ -255,23 +222,10 @@ theorem exec {w raw base U : ℕ} (T : NativePreparedAbsorbedCopy.Tables)
         omega
       have noCopy (i : Fin (Motifs * 4)) :
           ¬(dest i ≤ addr ∧ addr < dest i + (Compact).lengths i) := by
-        intro hit
-        let j := addr - dest i
-        have jlt : j < (Full).width (f i) := by
-          have h := hit.2
-          rw [length] at h
-          dsimp only [j]
-          omega
-        let x : (k : Fin Motifs × Supply) × Fin ((Full).width k) := ⟨q, b⟩
-        let y : (k : Fin Motifs × Supply) × Fin ((Full).width k) := ⟨f i, ⟨j, jlt⟩⟩
-        have same : ((Full).slice x.fst).start + x.snd.val =
-            ((Full).slice y.fst).start + y.snd.val := by
-          have a : dest i + j = addr := Nat.add_sub_of_le hit.1
-          apply Nat.add_left_cancel (n := base)
-          simpa only [addr, dest, x, y, Nat.add_assoc] using a.symm
-        have eq : x = y := slice_location_injective (Full) same
-        exact active ((congrArg (fun q => firstGroup (Prod.snd (Sigma.fst q))) eq).trans
-          (fullKey_group step _))
+        have diff : q ≠ f i := by
+          rintro rfl
+          exact active (fullKey_group step _)
+        exact (Full).slice_disjoint base diff b
       have zeroAt : p.mem addr = 0 := by
         rw [pFrame _ (.inr (before.trans inside.1)), zeroed]
         exact WordRAM.fill_of_owns (base := base) (k := (Full).extent) inside
