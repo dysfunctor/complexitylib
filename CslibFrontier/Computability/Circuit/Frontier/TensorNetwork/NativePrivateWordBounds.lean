@@ -41,16 +41,14 @@ theorem Stage.indices_le (s : Stage T v) (e : D ≃ Fin (Fintype.card D)) {cap :
     (bounded : ∀ a, s.network.width a ≤ cap) : ∀ j, (s.indices e).get j ≤ cap := by
   intro j
   let halves := finProdFinEquiv.symm j
-  let vg := finProdFinEquiv.symm halves.1
+  let vg := (regionIndex s.nodes s.suffix).symm halves.1
   let cd := finProdFinEquiv.symm halves.2
-  let g := (equivFin s.suffix).symm vg.2
   let d := e.symm cd.2
-  change ((s.indexed.indices (vg.1, g)).val (cd.1, d)).val ≤ cap
-  rw [s.indexed.payload_eq]
-  have hi := bounded (restoredDart T.slots (vg.1, cd.1) g (.inr (.inl d)))
+  refine (s.indexed.payload_eq vg (cd.1, d)).le.trans ?_
+  have hi := bounded (restoredDart T.slots (vg.1, cd.1) vg.2 (.inr (.inl d)))
   change (termNetwork s.Z s.M v.portOrder v.loopless T.slots s.term).width _ ≤ cap at hi
   have eq := restoredWidth_internal s.Z T.graph v.portOrder v.loopless T.slots s.M s.term
-    vg.1 cd.1 g d
+    vg.1 cd.1 vg.2 d
   exact (Nat.le_add_left ..).trans (eq.symm.le.trans hi)
 
 theorem stageWords_fits (xs : List (Stage T v)) (f : Stage T v → InputWords) {w : ℕ}
@@ -58,9 +56,7 @@ theorem stageWords_fits (xs : List (Stage T v)) (f : Stage T v → InputWords) {
   induction xs with
   | nil => exact fun j => Fin.elim0 j
   | cons s ss ih =>
-    refine Fin.addCases (fun a => ?_) (fun b => ?_)
-    · simpa only [stageWords, InputWords.append, Fin.append_left] using fit s (.head _) a
-    · simpa only [stageWords, InputWords.append, Fin.append_right] using
-        ih (fun t ht => fit t (List.mem_cons_of_mem s ht)) b
+    exact NativeOrdered.fits_append (fit s (.head _))
+      (ih fun t ht => fit t (List.mem_cons_of_mem s ht))
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock

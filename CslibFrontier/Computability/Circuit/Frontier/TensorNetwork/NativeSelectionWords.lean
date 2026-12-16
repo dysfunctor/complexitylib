@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeWeightedSequence
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeIndexedRefreshPayload
 
 /-!
 # Contiguous native argument, guess and port-index images
@@ -71,36 +70,49 @@ theorem outside (x : InputWords) (base : ℕ) (mem : ℕ → ℕ) {a : ℕ}
 
 end InputWords
 
+section
+
+variable {D : Type} [Fintype D]
+
+/-- Flatten two independently numbered axes into one row-major word tape. -/
+@[expose] def matrixWords {X Y : Type} {n m : ℕ} (rows : X ≃ Fin n) (cols : Y ≃ Fin m) :
+    (X → Y → ℕ) ≃ (Fin (n * m) → ℕ) :=
+  (Equiv.curry X Y ℕ).symm.trans
+    (Equiv.arrowCongr ((rows.prodCongr cols).trans finProdFinEquiv) (Equiv.refl ℕ))
+
+/-- Bijection in the same region, lane, port and edge order used by the physical refresh. -/
+def rawIndexWords (e : D ≃ Fin (Fintype.card D)) (n r p : ℕ) :
+    ((Fin n × BitString r) → (Fin (2 ^ p) × D) → ℕ) ≃
+      (Fin (n * 2 ^ r * (2 ^ p * Fintype.card D)) → ℕ) :=
+  matrixWords (regionIndex n r)
+    (((Equiv.refl (Fin (2 ^ p))).prodCongr e).trans finProdFinEquiv)
+
+theorem rawIndexWords_read (e : D ≃ Fin (Fintype.card D)) (n r p : ℕ) (w)
+    (v : Fin n) (g : BitString r) (a : Fin (2 ^ p)) (d : D) :
+    rawIndexWords e n r p w (finProdFinEquiv
+      (finProdFinEquiv (v, BitString.equivFin r g), finProdFinEquiv (a, e d))) =
+        w (v, g) (a, d) := by
+  simp [rawIndexWords, regionIndex, matrixWords]
+
+end
+
 variable {K D : Type} [Field K] [Fintype D] [DecidableEq D] {T : BlockTables K D} {v : T.Valid}
 
 namespace Stage
 
 /-- Flatten the selected eight-word rows in the order used by shrinking admission. -/
 def guesses (s : Stage T v) : InputWords :=
-  ⟨s.guessWords, fun i => let row := finProdFinEquiv.symm i; s.tape row.1 row.2⟩
-
-private def flatten {n m p q : ℕ} (f : Fin n → Fin m → Fin p → Fin q → ℕ)
-    (i : Fin ((n * m) * (p * q))) : ℕ :=
-  let pair := (finProdFinEquiv (m := n * m) (n := p * q)).symm i
-  let left := (finProdFinEquiv (m := n) (n := m)).symm pair.1
-  let right := (finProdFinEquiv (m := p) (n := q)).symm pair.2
-  f left.1 left.2 right.1 right.2
-
-private theorem flatten_apply {n m p q : ℕ} (f : Fin n → Fin m → Fin p → Fin q → ℕ)
-    (v : Fin n) (g : Fin m) (a : Fin p) (d : Fin q) :
-    flatten f (finProdFinEquiv (finProdFinEquiv (v, g), finProdFinEquiv (a, d))) = f v g a d := by
-  simp only [flatten, Equiv.symm_apply_apply]
+  ⟨s.guessWords, matrixWords (Equiv.refl _) (Equiv.refl _) s.tape⟩
 
 /-- Flatten region, port and edge coordinates using the same public edge numbering as refresh. -/
 def indices (s : Stage T v) (e : D ≃ Fin (Fintype.card D)) : InputWords :=
-  ⟨s.indexWords, flatten (n := s.nodes) fun v g a d =>
-    ((s.indexed.indices (v, (equivFin s.suffix).symm g)).val (a, e.symm d)).val⟩
+  ⟨s.indexWords, rawIndexWords e s.nodes s.suffix T.port s.rawWords⟩
 
 theorem guessImage_of_at (s : Stage T v) (mem : ℕ → ℕ)
     (h : s.guesses.At s.cursor.guesses mem) : s.GuessImage mem := by
   intro i col
   have got := h (finProdFinEquiv (i, col))
-  simpa only [guesses, guessWords, Equiv.symm_apply_apply, finProdFinEquiv_apply_val,
+  simpa [guesses, guessWords, matrixWords, finProdFinEquiv_apply_val,
       Nat.add_comm col.val, Nat.mul_comm 8, Nat.add_assoc] using got
 
 theorem reads_guesses (s : Stage T v) (mem : ℕ → ℕ)
@@ -120,18 +132,11 @@ theorem reads_indices (s : Stage T v) (e : D ≃ Fin (Fintype.card D)) (mem : �
     (a : Fin (2 ^ T.port)) (d : D) :
     mem (s.raw + (NativeIndexedPayload.regionNumber v g * (2 ^ T.port * Fintype.card D) +
       (a.val * Fintype.card D + (e d).val))) = ((s.indexed.indices (v, g)).val (a, d)).val := by
-  let vg := finProdFinEquiv (v, equivFin s.suffix g)
-  let portEdge := finProdFinEquiv (a, e d)
-  have got := h (finProdFinEquiv (vg, portEdge))
-  change mem (s.raw + (finProdFinEquiv (vg, portEdge)).val) = _ at got
-  have value : (s.indices e).get (finProdFinEquiv (vg, portEdge)) =
-      ((s.indexed.indices (v, g)).val (a, d)).val := by
-    simp only [indices, vg, portEdge, flatten_apply, Equiv.symm_apply_apply]
-    exact congrArg (fun lane => ((s.indexed.indices (v, lane)).val (a, d)).val)
-      ((equivFin s.suffix).symm_apply_apply g)
-  refine (Eq.trans ?_ got).trans value
-  exact congrArg mem (by simp only [vg, portEdge, flat_val, NativeIndexedPayload.regionNumber])
-
+  let row := regionIndex _ _ (v, g)
+  let col := finProdFinEquiv (a, e d)
+  refine (Eq.trans ?_ (h (finProdFinEquiv (row, col)))).trans
+    (rawIndexWords_read e _ _ _ s.rawWords v g a d)
+  exact congrArg mem (by simp only [row, col, flat_val, regionIndex_val])
 
 end Stage
 

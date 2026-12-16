@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftIteration
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalDecodeWords
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSelectionDecoder
+import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSelectionWords
 
 /-!
 # Translating the private tapes of an iteration by a terminal lane
@@ -302,8 +302,7 @@ def wordShift (r n : ℕ) (t : BitString r) : Equiv.Perm (Fin (headWords T r n))
     (matrixPerm (finCongr counted) (Equiv.refl (Fin 8))
       (rowsPerm T.port r T.degrees n (RefreshNumbering.refreshLaneEmbed T.port r t))
       (Equiv.refl _))
-    (matrixPerm (((Equiv.refl (Fin (beforeRefresh T.degrees n))).prodCongr
-        (BitString.equivFin r)).trans finProdFinEquiv)
+    (matrixPerm (RefreshNumbering.regionIndex (beforeRefresh T.degrees n) r)
       (((Equiv.refl (Fin (2 ^ T.port))).prodCongr e).trans finProdFinEquiv)
       (lanePerm _ t) (Equiv.refl _))
 
@@ -315,8 +314,7 @@ theorem visitOrder_selectionShift {r n : ℕ} (t : BitString r) (w : T.Selection
   let R := finCongr (congrArg (fun js => guessRows T.port r js n) (degrees_cons v))
   let C := Equiv.refl (Fin 8)
   let P := rowsPerm T.port r T.degrees n (RefreshNumbering.refreshLaneEmbed T.port r t)
-  let Rw := ((Equiv.refl (Fin (beforeRefresh T.degrees n))).prodCongr
-    (BitString.equivFin r)).trans finProdFinEquiv
+  let Rw := RefreshNumbering.regionIndex (beforeRefresh T.degrees n) r
   let Cw := ((Equiv.refl (Fin (2 ^ T.port))).prodCongr e).trans finProdFinEquiv
   have h₁ := matrixWords_reindex R C P (Equiv.refl _) w.1
   have h₂ := matrixWords_reindex Rw Cw (lanePerm _ t) (Equiv.refl _) w.2
