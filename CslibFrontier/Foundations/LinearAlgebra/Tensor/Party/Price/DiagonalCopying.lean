@@ -197,26 +197,25 @@ theorem delta_insert_le [Infinite K] {R A : Finset Y} (hR : R.Nonempty) (hRA : R
   have hh := S.delta_image_insert_le e _ _ hr (subtype_mono hRA) ⟨j, mem_insert_self ..⟩
   simpa only [image_insert, him A hAU, him R hRU] using hh
 
+/-- Adding a whole finite set has diminishing cost, just as adding one site does. -/
+theorem delta_union_le [Infinite K] {R A : Finset Y} (hR : R.Nonempty) (hRA : R ⊆ A)
+    (F : Finset Y) :
+    S.delta (A ∪ F) - S.delta A ≤ S.delta (R ∪ F) - S.delta R := by
+  induction F using Finset.induction_on with
+  | empty => simp
+  | insert j F _ ih =>
+    have hinc := S.delta_insert_le (hR.mono (subset_union_left (s₂ := F)))
+      (union_subset_union hRA Subset.rfl) j
+    rw [union_insert, union_insert]
+    linarith only [hinc, ih]
+
 /-- **Submodularity of the diagonal price on intersecting sets**
 [OpenAI2026EuclideanSpectrum, Copying a common label]. -/
 theorem delta_submod [Infinite K] {A B : Finset Y} (h : (A ∩ B).Nonempty) :
     S.delta (A ∪ B) + S.delta (A ∩ B) ≤ S.delta A + S.delta B := by
-  let R := A ∩ B
-  have hRA : R ⊆ A := inter_subset_left
-  have hRB : R ⊆ B := inter_subset_right
-  have hb (F : Finset Y) :
-      S.delta (A ∪ F) - S.delta A ≤ S.delta (R ∪ F) - S.delta R := by
-    induction F using Finset.induction_on with
-    | empty => simp
-    | insert j F _ ih =>
-      have hinc := S.delta_insert_le (h.mono (subset_union_left (s₂ := F)))
-        (show R ∪ F ⊆ A ∪ F from union_subset_union hRA (Subset.rfl)) j
-      rw [union_insert, union_insert]
-      linarith
-  have := hb B
-  rw [union_eq_right.mpr hRB] at this
-  change S.delta (A ∪ B) + S.delta R ≤ _
-  linarith
+  have hinc := S.delta_union_le h inter_subset_left B
+  rw [union_eq_right.mpr inter_subset_right] at hinc
+  linarith only [hinc]
 
 /-- On an infinite field the Euclidean patch formula supplies the remaining diagonal-rate
 condition for a spectral space. -/

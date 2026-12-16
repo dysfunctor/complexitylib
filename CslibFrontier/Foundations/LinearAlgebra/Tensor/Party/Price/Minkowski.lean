@@ -105,52 +105,40 @@ theorem delta_image_add_zero_pair [Infinite K] (he : Isometry e) {A : Finset E}
   have htrans {F : Finset E} (hF : F.Nonempty) (u : E) : d (F + {u}) = d F :=
     S.delta_image_add_singleton e hadd hF u
   let T (n : ℕ) := A + {n • v}
-  let F (n : ℕ) := (range (n + 1)).biUnion T
-  have hT (n) : (T n).Nonempty := hA.add (singleton_nonempty _)
-  have hTF (n) : T n ⊆ F n := subset_biUnion_of_mem T (mem_range.mpr n.lt_succ_self)
-  have hT0 : T 0 = A := by simp [T, singleton_zero]
-  have hTG (n : ℕ) : T n ∪ T (n + 1) = G + {n • v} := by
-    have hp : ({0, v} : Finset E) = {0} ∪ {v} := by simp
-    rw [show G = A + {0, v} from rfl, hp, add_assoc, union_add, singleton_add_singleton,
-      singleton_add_singleton, zero_add, add_union, add_comm v, ← succ_nsmul]
-  have hG : G.Nonempty := hA.add (insert_nonempty ..)
-  have hstep (n : ℕ) : d (F (n + 1)) - d (F n) ≤ d G - d A := by
-    let U := (F n).image e
-    let V := (T n ∪ T (n + 1)).image e
-    have hsub : (T n).image e ⊆ U ∩ V :=
-      subset_inter (image_subset_image (hTF n)) (image_subset_image subset_union_left)
-    have hs := S.delta_submod (((hT n).image e).mono hsub)
-    have hm := S.delta_mono hsub
-    have hUnion : U ∪ V = (F (n + 1)).image e := by
-      rw [show F (n + 1) = T (n + 1) ∪ F n by unfold F; rw [range_add_one, biUnion_insert]]
-      simp only [U, V, image_union, ← union_assoc]
-      rw [union_eq_left.mpr (image_subset_image (hTF n)), union_comm]
-    rw [hUnion] at hs
-    have hV : S.delta V = d G := (congrArg d (hTG n)).trans (htrans hG _)
-    have ht : S.delta ((T n).image e) = d A := htrans hA _
-    rw [hV] at hs
-    rw [ht] at hm
-    change S.delta ((F (n + 1)).image e) - S.delta U ≤ _
-    linarith
-  have hchain (n : ℕ) : d (F n) ≤ d A + n * (d G - d A) := by
+  have adjacent (n : ℕ) : d (T n ∪ T (n + 1)) = d G := by
+    have h : T n ∪ T (n + 1) = G + {n • v} := by
+      simp only [T, G, insert_eq, add_assoc, union_add, singleton_add_singleton, zero_add,
+        add_union, add_comm v, ← succ_nsmul]
+    rw [h, htrans (hA.add (insert_nonempty ..))]
+  -- Keep only the original and the current translate. Inserting the next translate
+  -- costs at most its increment over the current one, which is translation invariant.
+  have chain (n : ℕ) : d (A ∪ T n) ≤ d A + n * (d G - d A) := by
     induction n with
-    | zero => simp [F, hT0]
-    | succ n ih => push_cast; linarith [hstep n]
+    | zero => simp [T, singleton_zero]
+    | succ n ih =>
+      have ht : (T n).Nonempty := hA.add (singleton_nonempty _)
+      have step := S.delta_union_le (ht.image e)
+        (image_subset_image (subset_union_right (s₁ := A))) ((T (n + 1)).image e)
+      rw [← image_union, ← image_union] at step
+      change d ((A ∪ T n) ∪ T (n + 1)) - d (A ∪ T n) ≤ d (T n ∪ T (n + 1)) - d (T n) at step
+      rw [adjacent, show d (T n) = d A from htrans hA _] at step
+      have mono : d (A ∪ T (n + 1)) ≤ d ((A ∪ T n) ∪ T (n + 1)) :=
+        S.delta_mono (image_subset_image (union_subset_union subset_union_left Subset.rfl))
+      push_cast
+      linarith only [mono, step, ih]
   obtain ⟨a, ha⟩ := hA
-  have hlow (n : ℕ) : (n : ℝ) * ‖v‖ ≤ d (F n) := by
-    have ha₀ : a ∈ F n := (subset_biUnion_of_mem T (mem_range.mpr (Nat.zero_lt_succ n)))
-      (hT0 ▸ ha)
-    have han : a + n • v ∈ F n := hTF n (add_mem_add ha (mem_singleton_self _))
-    have hp := S.delta_mono
-      (insert_subset (mem_image_of_mem e ha₀) (singleton_subset_iff.mpr (mem_image_of_mem e han)))
-    rw [S.delta_pair, he.dist_eq, dist_self_add_right, ← Nat.cast_smul_eq_nsmul ℝ, norm_smul,
-      Real.norm_natCast] at hp
+  have hlow (n : ℕ) : (n : ℝ) * ‖v‖ ≤ d (A ∪ T n) := by
+    have ends : {a, a + n • v} ⊆ A ∪ T n := insert_subset (mem_union_left _ ha)
+      (singleton_subset_iff.mpr (mem_union_right _ (add_mem_add ha (mem_singleton_self _))))
+    have hp := S.delta_mono (image_subset_image (f := e) ends)
+    rw [image_insert, image_singleton, S.delta_pair, he.dist_eq, dist_self_add_right,
+      ← Nat.cast_smul_eq_nsmul ℝ, norm_smul, Real.norm_natCast] at hp
     exact hp
   refine le_antisymm hupper ?_
   by_contra! hh
   have hx : 0 < (d A + ‖v‖) - d G := sub_pos.mpr hh
   obtain ⟨n, hn⟩ := exists_nat_gt (d A / ((d A + ‖v‖) - d G))
-  have hlo := (hlow n).trans (hchain n)
+  have hlo := (hlow n).trans (chain n)
   linarith [(div_lt_iff₀ hx).mp hn]
 
 include hadd in
