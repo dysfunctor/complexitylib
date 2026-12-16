@@ -2483,19 +2483,34 @@ private theorem outContOk.cons {ks : List OutCont} {k : OutCont} {L U B : ℕ}
     (k :: ks).length ≤ L ∧ ∀ c ∈ k :: ks, outContOk U B c :=
   ⟨hlen, List.forall_mem_cons.mpr ⟨hk, hks⟩⟩
 
+-- Calls and continuations have the same size obligations throughout the run.
+-- A successful return is either an unchanged terminal state or a checked wire.
+-- This lets the same induction track a bound on its width or its exact value.
+private def outStateInv (P : ℕ → Prop) (L U B : ℕ) (st : OutState) : Prop :=
+  match st with
+  | .ret (some w) ks => P w ∧ ks.length ≤ L ∧ ∀ k ∈ ks, outContOk U B k
+  | _ => outStateOk L U B st
+
+private theorem outStateInv_size {L U B : ℕ} {st : OutState} :
+    outStateInv (fun w => w.size ≤ B) L U B st ↔ outStateOk L U B st := by
+  cases st with
+  | ret val => cases val <;> rfl
+  | _ => rfl
+
 private theorem outRunStep_ok (D : AugDag) (K : DagCache) (wireCap : ℕ) {L U B : ℕ}
     (hU : (encList eAugNode D.nodes).length + 4 ≤ U)
     (hB : (encList eAugNode D.nodes).length + (eDagCache K).length + wireCap.size + 4 ≤ B)
-    {st : OutState} (hok : outStateOk L U B st) :
-    outStateOk (L + 2) U B (outRunStep ((D, K), wireCap) st) := by
+    {P : ℕ → Prop} (hret : ∀ w ≤ wireCap, P w)
+    {st : OutState} (hok : outStateInv P L U B st) :
+    outStateInv P (L + 2) U B (outRunStep ((D, K), wireCap) st) := by
   have hRetOk : ∀ w ks, ks.length ≤ L + 2 → (∀ k ∈ ks, outContOk U B k) →
-      outStateOk (L + 2) U B (outRetWire wireCap w ks) := fun w ks hl hks => by
+      outStateInv P (L + 2) U B (outRetWire wireCap w ks) := fun w ks hl hks => by
     unfold outRetWire
     split_ifs with hle
-    · exact ⟨(Nat.size_le_size hle).trans (by omega), hl, hks⟩
+    · exact ⟨hret w hle, hl, hks⟩
     · trivial
   have hRetOptOk : ∀ val ks, ks.length ≤ L + 2 → (∀ k ∈ ks, outContOk U B k) →
-      outStateOk (L + 2) U B (outRetOpt wireCap val ks) := fun val ks hl hks => by
+      outStateInv P (L + 2) U B (outRetOpt wireCap val ks) := fun val ks hl hks => by
     cases val with
     | none => exact ⟨by simp, by simp⟩
     | some w => exact hRetOk w ks hl hks
@@ -2538,7 +2553,7 @@ private theorem outRunStep_ok (D : AugDag) (K : DagCache) (wireCap : ℕ) {L U B
                 by_cases h2 : w < dagBalOutputs (K.outputCount op) fam lo (len / 2)
                 · simp only [h2, ↓reduceIte]
                   cases bf with
-                  | zero => exact ⟨by simp, hrl, hrest⟩
+                  | zero => exact ⟨hret 0 (Nat.zero_le _), hrl, hrest⟩
                   | succ bf' =>
                     dsimp only
                     split_ifs with h3 h4
@@ -2551,7 +2566,7 @@ private theorem outRunStep_ok (D : AugDag) (K : DagCache) (wireCap : ℕ) {L U B
                     · trivial
                 · simp only [h2, ↓reduceIte]
                   cases bf with
-                  | zero => exact ⟨by simp, hrl, hrest⟩
+                  | zero => exact ⟨hret 0 (Nat.zero_le _), hrl, hrest⟩
                   | succ bf' =>
                     dsimp only
                     split_ifs with h3 h4
@@ -2639,6 +2654,42 @@ private theorem outRunStep_ok (D : AugDag) (K : DagCache) (wireCap : ℕ) {L U B
                   by simpa only [Nat.zero_add] using (by omega : k.size ≤ B)⟩
     · simp only [hoCap, ↓reduceIte]; trivial
 
+/-- Every successful bounded output lookup respects the wire cap, even without
+a well-formedness assumption on the DAG or a sufficient step budget. -/
+theorem outDescBounded_le {D : AugDag} {K : DagCache} {steps fuel i o w : ℕ}
+    (h : outDescBounded D K steps fuel i o = some (some w)) :
+    w ≤ dagWireCap D K + o := by
+  let cap := dagWireCap D K + o
+  let N := (encList eAugNode D.nodes).length
+  let U := N + fuel + i + 4
+  let B := N + (eDagCache K).length + cap.size + 4
+  have state (s : ℕ) : outStateInv (· ≤ cap) (2 * s) U B
+      (outRun D K cap s (.call fuel i o [])) := by
+    induction s with
+    | zero =>
+      have ho : o.size ≤ cap.size := Nat.size_le_size (Nat.le_add_left ..)
+      have hindices : fuel ≤ U ∧ i ≤ U := by
+        unfold U
+        omega
+      have hsize : cap.size ≤ B := by
+        unfold B
+        omega
+      exact ⟨hindices.1, hindices.2, ho.trans hsize, by simp, by simp⟩
+    | succ s ih =>
+      have room : N + 4 ≤ U := by
+        unfold U
+        omega
+      rw [outRun, Function.iterate_succ_apply', Nat.mul_succ]
+      exact outRunStep_ok D K cap room le_rfl (fun _ hv => hv) ih
+  have hok := state steps
+  unfold outDescBounded at h
+  split at h
+  · rename_i val hr
+    obtain rfl := Option.some.inj h
+    rw [hr] at hok
+    exact hok.1
+  · cases h
+
 private theorem outContOk_mono {U U' B B' : ℕ} (hU : U ≤ U') (hB : B ≤ B') {k : OutCont}
     (hk : outContOk U B k) : outContOk U' B' k := by
   cases k <;> simp only [outContOk] at hk ⊢ <;> omega
@@ -2652,17 +2703,13 @@ private theorem outContOk_of_enc (k : OutCont) :
   case' bal f bn bf lo len => have := size_add_le_max lo len
   all_goals omega
 
-private theorem mem_eOutCont_le_encList {ks : List OutCont} {k : OutCont} (hk : k ∈ ks) :
-    (eOutCont k).length ≤ (encList eOutCont ks).length := by
-  exact length_le_encList_of_mem eOutCont hk
-
 private theorem outStateOk_of_enc {U B : ℕ} (st : OutState)
     (hU : (eOutState st).length ≤ U) (hB : (eOutState st).length + 1 ≤ B) :
     outStateOk (eOutState st).length U B st := by
   have stack (ks : List OutCont) {L : ℕ} (hl : (encList eOutCont ks).length ≤ L)
       (hu : L ≤ U) (hb : L + 1 ≤ B) : ks.length ≤ L ∧ ∀ k ∈ ks, outContOk U B k := by
     refine ⟨(list_length_le_encList eOutCont ks).trans hl, fun k hk => ?_⟩
-    have hkl := (mem_eOutCont_le_encList hk).trans hl
+    have hkl := (length_le_encList_of_mem eOutCont hk).trans hl
     exact outContOk_mono (hkl.trans hu) (by omega) (outContOk_of_enc k)
   cases st with
   | fail => trivial
@@ -2730,10 +2777,14 @@ theorem outRun_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       simpa only [Nat.mul_zero, Nat.add_zero] using
         outStateOk_of_enc (st0 x) (by dsimp only [U]; omega) (by dsimp only [B]; omega))
     (fun x s st _ hok => by
-      have hstep := outRunStep_ok (D x) (K x) (wireCap x) (by dsimp only [U]; omega)
-        (by dsimp only [B]; omega) hok
-      have heq : L0 x + 2 * s + 2 = L0 x + 2 * (s + 1) := by omega
-      rwa [heq] at hstep)
+      have room : (encList eAugNode (D x).nodes).length + (eDagCache (K x)).length +
+          (wireCap x).size + 4 ≤ B x := by
+        dsimp only [B]
+        omega
+      rw [Nat.mul_succ, ← Nat.add_assoc]
+      exact outStateInv_size.mp (outRunStep_ok (D x) (K x) (wireCap x)
+        (by dsimp only [U]; omega) room
+        (fun _ hw => (Nat.size_le_size hw).trans (by omega)) (outStateInv_size.mpr hok)))
     (size := fun x =>
       6 * U x + 6 * B x + (L0 x + 2 * steps x) * (20 * U x + 40 * B x + 41) + 12)
     (by
@@ -3535,7 +3586,7 @@ private theorem balGateRun_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       have hksl := list_length_le_encList eOutCont (ks x)
       refine ⟨by dsimp only [U]; omega, by dsimp only [B0]; omega, by dsimp only [B, B0]; omega,
         by dsimp only [L0]; omega, fun k hk => ?_⟩
-      have hkl := mem_eOutCont_le_encList hk
+      have hkl := length_le_encList_of_mem eOutCont hk
       exact outContOk_mono (by dsimp only [U]; omega) (by dsimp only [B, B0]; omega)
         (outContOk_of_enc k))
     (fun x _ _ _ hok =>
