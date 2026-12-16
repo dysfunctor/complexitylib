@@ -210,72 +210,35 @@ theorem length_publicTorusEntryOfGuesses_le {c : ℕ} (e : Option ι ≃ Fin c)
         2 * (Circuit.encCode (ArithOp.encoding encNat) code).length := by
   intro P C A
   let input := publicTorusEntryOfGuesses e B u S H W I M V i j μ words code guess
-  have hmod (x : ZMod p) : x.val < 2 ^ P :=
-    (ZMod.val_lt x).trans_le (Nat.le_pow_clog Nat.one_lt_two p)
-  have hRow (f : Fin b → ZMod p) : (encList encNat (List.ofFn fun d => (f d).val)).length ≤ C := by
-    simpa only [List.length_ofFn] using length_encList_le encNat (List.ofFn fun d => (f d).val)
-      (b := P) (fun x hx => by
-        obtain ⟨d, rfl⟩ := List.mem_ofFn.mp hx
-        exact length_encNat_le_of_lt_two_pow (hmod (f d)))
   have hp : (encNat input.modulus).length ≤ P + 1 :=
     length_encNat_le_of_le_two_pow (Nat.le_pow_clog Nat.one_lt_two p)
   have hW : (encUnary input.digits).length = W := by
     change (encUnary W).length = W
     simp [encUnary_apply]
-  have hi : (encBits input.source).length = Nat.clog 2 a := by
-    simp [input, publicTorusEntryOfGuesses, encBits, lowBits]
-  have hj : (encBits input.target).length = Nat.clog 2 a := by
-    simp [input, publicTorusEntryOfGuesses, encBits, lowBits]
+  have hi : (encBits input.source).length = Nat.clog 2 a := length_lowBits _ _
+  have hj : (encBits input.target).length = Nat.clog 2 a := length_lowBits _ _
   have hg : (encBits input.guess).length = P := List.length_ofFn
-  have hCoords (z : EvaluationField k p ((p ^ u - 1) * S)) :
-      (encList encNat (torusCoordinates V z)).length ≤ C := by
-    simpa only [torusCoordinates] using hRow (V.equivFun z)
-  have hOne : (encList encNat input.one).length ≤ C := hCoords _
-  have hSrc : (encList (encList encNat) input.sourceRows).length ≤ a * (2 * C + 1) := by
-    have hn : input.sourceRows.length = a := List.length_ofFn
-    rw [← hn]
-    apply length_encList_le
-    intro row hrow
-    obtain ⟨l, rfl⟩ := List.mem_ofFn.mp hrow
-    exact hCoords _
-  have hDst : (encList (encList encNat) input.targetRows).length ≤ a * (2 * C + 1) := by
-    have hn : input.targetRows.length = a := List.length_ofFn
-    rw [← hn]
-    apply length_encList_le
-    intro row hrow
-    obtain ⟨l, rfl⟩ := List.mem_ofFn.mp hrow
-    exact hRow _
+  have hOne : (encList encNat input.one).length ≤ C := length_torusRow_le _
+  have hSrc : (encList (encList encNat) input.sourceRows).length ≤ a * (2 * C + 1) :=
+    length_encList_ofFn_le fun _ => length_torusRow_le _
+  have hDst : (encList (encList encNat) input.targetRows).length ≤ a * (2 * C + 1) :=
+    length_encList_ofFn_le fun _ => length_torusRow_le _
   have hAx : (encList encPublicTorusAxis input.axes).length ≤ A := by
-    have hn : input.axes.length = c := List.length_ofFn
-    change _ ≤ c * (2 * (Q + 4 * I + 2 * M + C + 1) + 1)
-    rw [← hn]
-    apply length_encList_le
-    intro x hx
-    obtain ⟨l, rfl⟩ := List.mem_ofFn.mp hx
+    apply length_encList_ofFn_le
+    intro l
     have hq := hQ (e.symm l)
     simp only [encEntryCoordinateQuery_apply, encEntryCoordinateQueryFields, length_encProd] at hq
-    let point := List.ofFn fun d : Fin b => List.ofFn (words (e.symm l) d)
-    have hpoint : (encList encBits point).length ≤ C := by
-      simpa only [point, List.length_ofFn] using length_encList_le encBits point (b := P)
-        (fun y hy => by
-          obtain ⟨d, rfl⟩ := List.mem_ofFn.mp hy
-          exact List.length_ofFn.le)
-    change (encList encBits (List.ofFn fun d : Fin b => List.ofFn (words (e.symm l) d))).length ≤ C
-      at hpoint
-    have hBits (x : List Bool) : (encBits x).length = x.length := rfl
+    have hpoint :
+        (encList encBits (List.ofFn fun d : Fin b => List.ofFn (words (e.symm l) d))).length ≤ C :=
+      length_encList_ofFn_le fun _ => List.length_ofFn.le
     simp only [publicTorusAxisOfBits, encPublicTorusAxis_apply, encPublicTorusAxisFields,
-      length_encProd, hBits, length_lowBits]
+      length_encProd, encBits_apply, length_lowBits]
     omega
   change (encPublicTorusEntry input).length ≤ _
   simp only [encPublicTorusEntry_apply, encPublicTorusEntryFields, length_encProd]
   have hcode : input.code = code := rfl
   rw [hcode]
   omega
-
-private theorem storedCoordinate_le {H : ℕ} (I : Index ι (Fin a) H) (l : Option ι) :
-    (I.1.val l + (l.elim H fun _ => 0 : ℕ)).toNat ≤ 2 * H := by
-  have h := (mem_testBox.mp I.1.property).2.2 l
-  cases l <;> simp only [Option.elim_none, Option.elim_some, Int.natCast_zero] <;> omega
 
 /-- The native transducer decodes the literal public words to the same raw
 entry used in the signed-column mismatch. -/

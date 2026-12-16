@@ -281,6 +281,25 @@ theorem rawTorusEntryOfGuesses_canonical {c : ℕ} (e : Option ι ≃ Fin c)
 
 open Turing.MultiTapeTM Cslib.Encoding
 
+/-- Charge a vector of framed records using the bit bound at each index. -/
+theorem length_encList_ofFn_le {α : Type} {enc : α ↪ List Bool} {n bound : ℕ}
+    {f : Fin n → α} (h : ∀ i, (enc (f i)).length ≤ bound) :
+    (encList enc (List.ofFn f)).length ≤ n * (2 * bound + 1) := by
+  simpa only [List.length_ofFn] using length_encList_le enc (List.ofFn f)
+    (b := bound) (List.forall_mem_ofFn_iff.mpr h)
+
+/-- Both basis tables use one framed prime residue per coordinate of a row. -/
+theorem length_torusRow_le (row : Fin b → ZMod p) :
+    (encList encNat (List.ofFn fun i => (row i).val)).length ≤ b * (2 * Nat.clog 2 p + 1) :=
+  length_encList_ofFn_le fun i => length_encNat_le_of_lt_two_pow
+    ((ZMod.val_lt (row i)).trans_le (Nat.le_pow_clog Nat.one_lt_two p))
+
+/-- The signed-box shift moves either endpoint into the same interval of natural numbers. -/
+theorem storedCoordinate_le {H : ℕ} (I : Index ι (Fin a) H) (l : Option ι) :
+    (I.1.val l + (l.elim H fun _ => 0 : ℕ)).toNat ≤ 2 * H := by
+  have h := (mem_testBox.mp I.1.property).2.2 l
+  cases l <;> simp only [Option.elim_none, Option.elim_some, Int.natCast_zero] <;> omega
+
 /-- The largest exponent in the query is charged only through its binary length.
 The source and target words use the fixed shift of the signed box. -/
 theorem length_entryCoordinateOfIndices_le (q S N H M : ℕ)
@@ -291,32 +310,17 @@ theorem length_entryCoordinateOfIndices_le (q S N H M : ℕ)
   let D := q + (q - 1) * S + N + 2 * H + M
   have hword {v : ℕ} (hv : v ≤ D) : (encNat v).length ≤ K :=
     length_encNat_le_of_le_two_pow (hv.trans (Nat.le_pow_clog Nat.one_lt_two D))
-  let off := l.elim H (fun _ => 0)
-  have ho : off ≤ H := by cases l <;> simp [off]
-  have hrow (x : Index ι (Fin a) H) : (x.1.val l + (off : ℤ)).toNat ≤ 2 * H := by
-    have hx := (mem_testBox.mp x.1.property).2.2 l
-    omega
+  have ho : l.elim H (fun _ => 0) ≤ H := by cases l <;> simp
   have hq := hword (v := q) (by dsimp [D]; omega)
   have hb := hword (v := (q - 1) * S) (by dsimp [D]; omega)
   have hn := hword (v := N) (by dsimp [D]; omega)
-  have hi := hword (v := (i.1.val l + (off : ℤ)).toNat) (by
-    have := hrow i
-    dsimp [D]
-    omega)
-  have hj := hword (v := (j.1.val l + (off : ℤ)).toNat) (by
-    have := hrow j
-    dsimp [D]
-    omega)
-  have hoff := hword (v := off) (by dsimp [D]; omega)
-  have hm := hword (v := μ l) (by have := hμ l; dsimp [D]; omega)
+  have hbox : 2 * H ≤ D := (Nat.le_add_left ..).trans (Nat.le_add_right ..)
+  have hi := hword ((storedCoordinate_le i l).trans hbox)
+  have hj := hword ((storedCoordinate_le j l).trans hbox)
+  have hoff := hword (ho.trans (by omega))
+  have hm := hword ((hμ l).trans (Nat.le_add_left ..))
   simp only [encEntryCoordinateQuery_apply, encEntryCoordinateQueryFields,
     length_encProd, entryCoordinateOfIndices]
-  change (2 * (encNat q).length + 1 +
-    (2 * (encNat ((q - 1) * S)).length + 1 +
-      (2 * (encNat N).length + 1 +
-        (2 * (encNat (i.1.val l + (off : ℤ)).toNat).length + 1 +
-          (2 * (encNat (j.1.val l + (off : ℤ)).toNat).length + 1 +
-            (2 * (encNat off).length + 1 + (encNat (μ l)).length)))))) ≤ _
   omega
 
 /-- Charge all framed raw data for a fixed-width query, including both basis tables
@@ -348,39 +352,18 @@ theorem length_rawTorusEntryOfGuesses_le {c : ℕ} (e : Option ι ≃ Fin c)
     length_encNat_le_of_lt_two_pow (i.2.isLt.trans_le (Nat.le_pow_clog Nat.one_lt_two a))
   have hj : (encNat raw.target).length ≤ Nat.clog 2 a :=
     length_encNat_le_of_lt_two_pow (j.2.isLt.trans_le (Nat.le_pow_clog Nat.one_lt_two a))
-  have hr (f : Fin b → ℕ) (hf : ∀ k, f k < 2 ^ P) :
-      (encList encNat (List.ofFn f)).length ≤ C := by
-    simpa only [List.length_ofFn] using length_encList_le encNat (List.ofFn f) (b := P)
-      (fun x hx => by
-        obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hx
-        exact length_encNat_le_of_lt_two_pow (hf k))
-  have hmod (x : ZMod p) : x.val < 2 ^ P :=
-    (ZMod.val_lt x).trans_le (Nat.le_pow_clog Nat.one_lt_two p)
+  have hOne : (encList encNat raw.one).length ≤ C := length_torusRow_le _
+  have hSrc : (encList (encList encNat) raw.sourceRows).length ≤ a * (2 * C + 1) :=
+    length_encList_ofFn_le fun _ => length_torusRow_le _
+  have hDst : (encList (encList encNat) raw.targetRows).length ≤ a * (2 * C + 1) :=
+    length_encList_ofFn_le fun _ => length_torusRow_le _
   have ha : (encList encRawTorusAxis raw.axes).length ≤ A := by
-    have hlen : raw.axes.length = c := List.length_ofFn
-    change _ ≤ c * (2 * (2 * Q + 1 + C) + 1)
-    rw [← hlen]
-    apply length_encList_le
-    intro x hx
-    obtain ⟨l, rfl⟩ := List.mem_ofFn.mp hx
+    apply length_encList_ofFn_le
+    intro l
     rw [length_encProd]
     exact Nat.add_le_add (Nat.add_le_add_right (Nat.mul_le_mul_left _ (hQ (e.symm l))) _)
-      (hr _ fun k => (equivFin _ (words (e.symm l) k)).isLt)
-  have hOne : (encList encNat raw.one).length ≤ C := hr _ fun k => hmod _
-  have hSrc : (encList (encList encNat) raw.sourceRows).length ≤ a * (2 * C + 1) := by
-    have hlen : raw.sourceRows.length = a := List.length_ofFn
-    rw [← hlen]
-    apply length_encList_le
-    intro x hx
-    obtain ⟨l, rfl⟩ := List.mem_ofFn.mp hx
-    exact hr _ fun k => hmod _
-  have hDst : (encList (encList encNat) raw.targetRows).length ≤ a * (2 * C + 1) := by
-    have hlen : raw.targetRows.length = a := List.length_ofFn
-    rw [← hlen]
-    apply length_encList_le
-    intro x hx
-    obtain ⟨l, rfl⟩ := List.mem_ofFn.mp hx
-    exact hr _ fun k => hmod _
+      (length_encList_ofFn_le fun k =>
+        length_encNat_le_of_lt_two_pow (equivFin _ (words (e.symm l) k)).isLt)
   change (encRawTorusEntry raw).length ≤ _
   simp only [encRawTorusEntry_apply, encRawTorusEntryFields, length_encProd]
   have hcode : raw.code = code := rfl
