@@ -73,44 +73,17 @@ private theorem exec_real {w n j r out arc goal column sub : ℕ} (x : Data 16)
     (hKey : Fits w (realSlotWord n j r out arc goal column sub)) :
     ∃ y, ExecWithin w code x y 15 ∧ y.mem = x.mem ∧
       y.regs score = realSlotWord n j r out arc goal column sub := by
-  let h := residualStart j
-  let g := arc % 2 ^ shrinkBits j r
-  let a := (g >>> h) % 2 ^ r
-  let t := goal % 2 ^ r
-  have ga := Nat.mod_lt arc (Nat.two_pow_pos (shrinkBits j r))
-  have aa : a < 2 ^ r := Nat.mod_lt _ (Nat.two_pow_pos _)
-  have ta : t < 2 ^ r := Nat.mod_lt _ (Nat.two_pow_pos _)
-  have fs := hSpan.of_le ga.le
-  have sh := fs.of_le (Nat.shiftRight_le g h)
-  have pr : 2 ^ r ≤ 2 ^ shrinkBits j r :=
-    Nat.pow_le_pow_right (by decide) (by unfold shrinkBits; omega)
-  have rawFit (m : ℕ) (hm : m < 2 ^ r) := hSpan.of_le (hm.le.trans pr)
-  have shiftFit (m : ℕ) (hm : m < 2 ^ r) : Fits w (m <<< h) := by
-    apply hSpan.of_le
-    have width : shrinkBits j r = r + h := by dsimp [shrinkBits, h, residualStart]; omega
-    rw [Nat.shiftLeft_eq, width, pow_add 2 r h]
-    exact Nat.mul_le_mul_right _ hm.le
-  have xorBound := Nat.xor_lt_two_pow aa ta
-  have oldLe : (a <<< h) ≤ arc := by
-    rw [Nat.shiftLeft_eq]
-    exact (Nat.mul_le_mul_right _ (Nat.mod_le (g >>> h) _)).trans
-      (by rw [Nat.shiftRight_eq_div_pow]; exact (Nat.div_mul_le_self ..).trans (Nat.mod_le ..))
-  have removed := hArc.of_le (Nat.sub_le arc (a <<< h))
+  have residual := PlacementTable.NativeComparison.replaceResidual_steps arc goal hArc hSpan
   let moved := replaceResidual j r arc goal
-  have movedEq : arc - (a <<< h) + ((a ^^^ t) <<< h) = moved := by
-    simp only [moved, replaceResidual, h, a, t, g, window, Nat.shiftRight_eq_div_pow,
-      Nat.shiftLeft_eq, Nat.mul_comm]
   let c := column * arcCount n j r
-  have times : c + moved ≤ (c + moved) * out := Nat.le_mul_of_pos_right _ hOut
   have upper : Fits w ((c + moved) * out) := hKey.of_le (Nat.le_add_right ..)
-  have joined := upper.of_le times
+  have joined := upper.of_le (Nat.le_mul_of_pos_right _ hOut)
   have part := joined.of_le (Nat.le_add_right c moved)
   have smaller := joined.of_le (Nat.le_add_left moved c)
   unfold Ready at ready
-  wram_exec (disch := first | decide | fits | omega) [code, ready, initial, Matrix.cons_val,
-    kind, source, endpoint, supply, index, lanes, span, high, darts, degree, zero, fs, sh,
-    rawFit _ aa, rawFit _ ta, rawFit _ xorBound, shiftFit _ aa, shiftFit _ xorBound, removed,
-    movedEq, part, smaller, joined, upper, hKey, realSlotWord, h, g, a, t, c, moved]
+  wram_exec [code, ready, initial, Matrix.cons_val,
+    kind, source, endpoint, supply, index, lanes, span, high, darts, degree, zero,
+    residual, part, smaller, joined, upper, hKey, realSlotWord, c, moved]
   · exact ⟨rfl, rfl⟩
   · exact hKey
 
