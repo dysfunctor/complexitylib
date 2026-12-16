@@ -66,7 +66,7 @@ theorem profE_energy_smooth_le (hK' : 0 < K') (w : A → A → ℝ) (hw : ∀ a 
   simp only [profEnergy, Finset.expect_sum_comm, ← Finset.mul_expect]
   exact Finset.sum_le_sum fun a _ => Finset.sum_le_sum fun b _ =>
     mul_le_mul_of_nonneg_left
-      (expect_dist_smooth_update_sq_le (K := K) (K' := K') (by omega) f i a b) (hw a b)
+      (expect_dist_smooth_update_sq_le (Nat.add_pos_right K hK') f i a b) (hw a b)
 
 omit [DecidableEq A] [Nonempty A] in
 /-- **Moments of the smoothed profiles.** -/
@@ -79,12 +79,12 @@ theorem profE_moment_smooth_le (hK' : 0 < K') {η : ℝ} (hη0 : 0 ≤ η) (hη1
   refine Finset.expect_le_expect fun i _ => ?_
   simp only [profMoment, Finset.expect_sum_comm]
   exact Finset.sum_le_sum fun a _ => Finset.sum_le_sum fun b _ =>
-    expect_dist_smooth_update_rpow_le (K := K) (K' := K') (by omega) hη0 hη1 hη f i a b
+    expect_dist_smooth_update_rpow_le (Nat.add_pos_right K hK') hη0 hη1 hη f i a b
 
 omit [DecidableEq A] [Fintype A] [Nonempty A] in
 theorem pv_univ_eq {Z : Type*} [MetricSpace Z] [Fintype A] (f : (Fin p → A) → Z) :
     pv f univ = 𝔼 x, 𝔼 y, dist (f x) (f y) ^ 2 := by
-  unfold pv; simp [Finset.piecewise_univ]
+  simp only [pv, Finset.piecewise_univ]
 
 omit [DecidableEq A] in
 /-- **Smoothing keeps most of the pair variance of all coordinates.** -/
@@ -105,8 +105,8 @@ theorem sqrt_pv_univ_le_smooth (hK' : 0 < K') (f : (Fin p → A) → Y) :
     (fun p => f p.1) (fun p => f p.2) (fun p => f' p.1) (fun p => f' p.2)
   have hdisp := Real.sqrt_le_sqrt
     ((Finset.expect_le_expect fun x _ =>
-      dist_smooth_sq_le (K := K) (K' := K') (by omega) f (f x) x).trans
-      (expect_dist_resample_sq_le (K := K) (K' := K') (by omega) f))
+      dist_smooth_sq_le (Nat.add_pos_right K hK') f (f x) x).trans
+      (expect_dist_resample_sq_le (Nat.add_pos_right K hK') f))
   refine h.trans (add_le_add_right ?_ _)
   have hΛ (F) : Λ F = 𝔼 x, 𝔼 y, F (x, y) := rfl
   simp only [hΛ, Finset.expect_const Finset.univ_nonempty, two_mul]
@@ -180,6 +180,7 @@ private theorem normalized_placement [NeZero p] {Dg : Type} [Fintype Dg] [Nonemp
 
 /-! ### Lemma 6.3 -/
 
+open Filter Topology in
 /-- **Graph obstruction in Lemma 6.3** [OpenAI2026HamiltonianPermanent]. Let a family have no
 ports. Then no family of connected `D`-regular multigraphs of unbounded order has a common
 comparison `V ≤ b E` of the pair variance and the mean squared arc length on all power-realizable
@@ -198,14 +199,13 @@ theorem false_of_graphs {ι : Type*} (X : ι → Type) [∀ i, MetricSpace (X i)
   set L := Real.logb 2 (Fintype.card Dg + 1)
   have hL1 : 1 ≤ L := by
     rw [Real.le_logb_iff_rpow_le (by norm_num) (by positivity), Real.rpow_one]
-    have : (1 : ℝ) ≤ Fintype.card Dg := by exact_mod_cast Fintype.card_pos
-    linarith
+    norm_cast
+    exact Nat.succ_le_succ Fintype.card_pos
   have hC₂ : (0 : ℝ) < C₂ := by norm_num
   set T₀ : ℝ := max (16 * C₂ * (2 + L)) ((b + 2) * (8 * C₂ * (1 + L) * 16))
   obtain ⟨N, hN⟩ := exists_nat_ge ((2 : ℝ) ^ T₀)
   obtain ⟨A, _, _, _, G, hNA, hG, hpow, heuc⟩ := fam N
   set n := (Fintype.card A : ℝ)
-  have hn1 : (1 : ℝ) ≤ n := Nat.one_le_cast.mpr Fintype.card_pos
   set ℓ := Real.logb 2 n
   have hℓ : T₀ ≤ ℓ := by
     rw [Real.le_logb_iff_rpow_le (by norm_num) (by positivity)]
@@ -218,33 +218,23 @@ theorem false_of_graphs {ι : Type*} (X : ι → Type) [∀ i, MetricSpace (X i)
     rw [div_div, le_div_iff₀ (by positivity)]
     exact hmargin
   have hh₀ : 0 < h₀ := by linarith only [budget, hb]
-  -- the resampling parameters
-  obtain ⟨K, hK⟩ := exists_nat_ge (16 * c₃ * n / h₀)
+  -- A sufficiently small redraw probability preserves the variance budget.
+  have keepLim : Tendsto (fun K => keep A K 1) atTop (𝓝 1) := by
+    simpa only [keep, Nat.cast_one, one_mul] using tendsto_natCast_div_add_atTop n
+  obtain ⟨K, h1keep⟩ : ∃ K, (1 - keep A K 1) * c₃ ≤ h₀ / 16 := by
+    have lim := ((tendsto_const_nhds (x := (1 : ℝ))).sub keepLim).mul_const c₃
+    exact (lim.eventually_le_const (by rw [sub_self, zero_mul]; positivity)).exists
   set keep := keep A K 1
   have hkeep1 : keep < 1 := by
     simp only [keep, Smoothing.keep, Nat.cast_one, one_mul]
-    rw [div_lt_one (by positivity)]
-    linarith
-  have hkeep0 : 0 ≤ keep := Smoothing.keep_nonneg K 1
-  have h1keep : (1 - keep) * c₃ ≤ h₀ / 16 := by
-    have e : 1 - keep = n / (K + n) := by
-      simp only [keep, Smoothing.keep, Nat.cast_one, one_mul]
-      field_simp; ring
-    rw [e, div_mul_eq_mul_div, div_le_iff₀ (by positivity)]
-    rw [div_le_iff₀ hh₀] at hK
-    linarith only [hK, mul_nonneg hh₀.le (by positivity : 0 ≤ n)]
-  set η := (1 - keep ^ 2) / (2 + keep * (n - 1))
-  have hB : 1 ≤ 2 + keep * (n - 1) := by
-    linarith only [mul_nonneg hkeep0 (sub_nonneg.mpr hn1)]
-  have hη0 : 0 < η :=
-    div_pos (sub_pos.mpr (pow_lt_one₀ hkeep0 hkeep1 (by decide))) (zero_lt_one.trans_le hB)
-  have hη1 : η ≤ 1 :=
-    (div_le_one (zero_lt_one.trans_le hB)).mpr ((sub_le_self _ (sq_nonneg _)).trans hB)
-  have hηc : keep ^ 2 * (1 + η * (2 + keep * (n - 1))) ≤ 1 + η / 2 := by
-    have : η * (2 + keep * (n - 1)) = 1 - keep ^ 2 :=
-      div_mul_cancel₀ _ (zero_lt_one.trans_le hB).ne'
-    rw [this]
-    linarith only [sq_nonneg (1 - keep ^ 2), hη0]
+    exact (div_lt_one (by positivity)).mpr (lt_add_of_pos_right _ (by positivity))
+  -- At exponent two the moment inequality is strict, so it persists slightly above two.
+  have near : ∀ᶠ η : ℝ in 𝓝 0, keep ^ 2 * (1 + η * (2 + keep * (n - 1))) < 1 + η / 2 := by
+    apply ContinuousAt.eventually_lt (by fun_prop) (by fun_prop)
+    simpa using pow_lt_one₀ (Smoothing.keep_nonneg K 1) hkeep1 (by decide : 2 ≠ 0)
+  have pos : ∀ᶠ η : ℝ in 𝓝[>] 0, 0 < η := self_mem_nhdsWithin
+  obtain ⟨η, hη0, hη1, hηc⟩ :=
+    (pos.and (((gt_mem_nhds zero_lt_one).and near).filter_mono nhdsWithin_le_nhds)).exists
   set Mq : ℝ := n ^ 2 * c₃ ^ ((2 + η) / 2)
   refine false_of_placements (M := M) (energyW G) (energyW_nonneg G) (C₀ := b)
     (q := 2 + η) (h := h₀ / 4) (E₀ := 1) (Mq := Mq) hb (by linarith only [hη0])
@@ -282,7 +272,7 @@ theorem false_of_graphs {ι : Type*} (X : ι → Type) [∀ i, MetricSpace (X i)
     rw [profE_energy_single G hY' f']
     simp only [hE', Finset.expect_const univ_nonempty]
   · -- the moments
-    refine (profE_moment_smooth_le hY' one_pos hη0.le hη1 hηc f').trans ?_
+    refine (profE_moment_smooth_le hY' one_pos hη0.le hη1.le hηc.le f').trans ?_
     calc 𝔼 i, ∑ a, ∑ b, (𝔼 x, prof f' i x a b ^ 2) ^ ((2 + η) / 2)
         ≤ 𝔼 _i : Fin p, ∑ _a : A, ∑ _b : A, c₃ ^ ((2 + η) / 2) := by
           refine Finset.expect_le_expect fun i _ => Finset.sum_le_sum fun a _ =>
