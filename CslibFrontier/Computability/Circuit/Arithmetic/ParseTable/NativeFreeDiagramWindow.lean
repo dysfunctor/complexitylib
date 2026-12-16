@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeFreeDiagramSites
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalLiteralWindow
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeFreeDiagramEvaluator
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalLiteralWindow
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRecordInput
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordAddresses
 import all CslibFrontier.Computability.WordRAM.Trace.AugmentedPublicGraph
@@ -22,13 +21,11 @@ import all CslibFrontier.Computability.WordRAM.Trace.CircuitDagSliceLocality
 import all CslibFrontier.Computability.WordRAM.Trace.GraphPinTags
 import all CslibFrontier.Computability.WordRAM.Trace.JobWordEmitter
 import all CslibFrontier.Computability.WordRAM.Trace.LinkerWords.PackedGraph
-import all CslibFrontier.Computability.WordRAM.Trace.NativeRectangleBoundary
 import all CslibFrontier.Computability.WordRAM.Trace.NativeRectangleDiagram
 import all CslibFrontier.Computability.WordRAM.Trace.NativeRectangleLinker
 import all CslibFrontier.Computability.WordRAM.Trace.NativeRectangleTerminal
 import all CslibFrontier.Computability.WordRAM.Trace.PackedAddress
 import all CslibFrontier.Computability.WordRAM.Trace.PackedCheckerGraph
-import all CslibFrontier.Computability.WordRAM.Trace.PackedVertex
 import all CslibFrontier.Computability.WordRAM.Trace.PairSweep
 import all CslibFrontier.Computability.WordRAM.Trace.PairSweepCircuit
 import all CslibFrontier.Computability.WordRAM.Trace.PairSweepMatching
@@ -170,32 +167,15 @@ theorem augEmptyDag_cache_eq (emit : EventOutput.Family) (addr : PublicWiring.Ad
   intro D0 C
   set D := augmentedDag emit addr sel cmp family alu w n t p s advice dst
   have hfull := augmentedDagSlice_full_eq emit addr sel cmp family alu w n t p s advice dst
-  have hVF := augmentedDagSlice_valid emit addr sel cmp family alu w n t p s.pc dst hfit
-    advice.length 0 (advice.map (·.1.val)) (advice.map (·.2.val))
-  have hCeq := augmentedDagSlice_cache_eq emit addr sel cmp family alu w n t p s.pc dst
-    advice.length 0 0 [] [] (advice.map (·.1.val)) (advice.map (·.2.val))
-  dsimp only at hCeq
-  have hroot : D0.root = D.root := by
-    dsimp only [D0, D]; rw [← hfull]; exact hCeq.1
-  have hce : D0.cache = D.cache := by
-    dsimp only [D0, D]; rw [← hfull]; exact hCeq.2.2.2.1
-  have hVD : D.ChildrenEarlier ∧ D.root < D.nodes.length := by
-    dsimp only [D]; rw [← hfull]; exact ⟨hVF.1, hVF.2.2.1⟩
-  have hKD := Dag.cache_valid D D.root
-  have hrc : D.code D.root = C.code :=
+  obtain ⟨hroot, -, -, hcache, -⟩ :=
+    augmentedDagSlice_cache_eq emit addr sel cmp family alu w n t p s.pc dst
+      advice.length 0 0 [] [] (advice.map (·.1.val)) (advice.map (·.2.val))
+  rw [hfull] at hroot hcache
+  obtain ⟨hsize, hout, hargs⟩ := Dag.cache_valid D D.root
+  have hcode : D.code D.root = C.code :=
     augmentedDag_rootCode emit addr sel cmp family alu w n t p s advice dst hfit
-  rw [hce, hroot]
-  have hsize : D.cache.size D.root = C.size := by
-    rw [hKD.1, hrc]
-    simp only [Cslib.Circuits.Circuit.code, Cslib.Circuits.Program.code_eq_ofFn_lines,
-      List.length_ofFn]
-  have hout : D.cache.outputCount D.root = augOutputCount r (w + 1) n t := by
-    rw [hKD.2.1, hrc]; simp only [Cslib.Circuits.Circuit.code, List.length_ofFn]; rfl
-  have hcons : D.cache.arity D.root + D.cache.outputCount D.root =
-      (PairSweep.orderedConsumers C).length := by
-    rw [hKD.2.2, hKD.2.1, hrc, Cslib.Circuits.Circuit.length_argSlots]
-    exact circuit_arity_add_outputs C
-  exact ⟨hsize, hout, hcons⟩
+  rw [hcache, hroot, hsize, hout, hargs, hcode, Cslib.Circuits.Circuit.length_argSlots]
+  exact ⟨Cslib.Circuits.Circuit.length_code_fst C, List.length_ofFn, circuit_arity_add_outputs C⟩
 
 /-- Contiguous advice slice `(base, len)` covering all Band-1 links in `[first, first + count)`. -/
 def windowLinkRange (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
@@ -260,18 +240,11 @@ theorem augOutputCount_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Bool}
     (ht : Turing.MultiTapeTM.ComputableInPolyTime t encIn encNat) :
     Turing.MultiTapeTM.ComputableInPolyTime
       (fun x => augOutputCount r (w x + 1) (n x) (t x)) encIn encNat := by
-  unfold augOutputCount outputWidth probeWidth StreamPipeline.bitCount processorCount
+  unfold augOutputCount
   have hW := unary_to_binary.comp (unary_add' hw (const 1))
-  have ho1 := binary_mul' ht (const ((r + 2) * 1))
-  have how := binary_add' (binary_add' (binary_add' (binary_add' hW (const 1)) hW) (const 1))
-    (const 3)
-  have hf1 := binary_mul' ht how
-  have hu := writerTicks_polyTime hW hn ht
-  have ho2 := binary_mul' hu (const ((40 + 2) * 1))
-  have hf2 := binary_mul' hu how
-  have hq := binary_div' hn (const 8)
-  have hb := binary_mul' (binary_div' (binary_add' (binary_mul'
-    (binary_mul' (const 2) (binary_add' hW (const 1))) ht) hq) hq) hq
+  obtain ⟨ho1, hf1⟩ := clockOutputWidths_polyTime r hW ht
+  obtain ⟨ho2, hf2⟩ := clockOutputWidths_polyTime 40 hW (writerTicks_polyTime hW hn ht)
+  have hb := bitCount_polyTime hW hn ht
   exact binary_add' (binary_add' (binary_add' (binary_add' (binary_add' ho1 hf1) (const 1))
     (binary_add' ho2 hf2)) hb) (const 1)
 
@@ -564,26 +537,12 @@ private theorem flatMap_recordSlots_getElem? {α : Type}
               else if off % 12 ≤ 8 then (vs[off / 12]'h).1.mask.testBit (off % 12 - 1)
               else false)
       else none := by
-  induction vs generalizing off with
-  | nil => simp
-  | cons v vs ih =>
-    simp only [List.flatMap_cons, List.map_append]
-    have hlen : ((recordSlots v.1 v.2).map (Sum.elim id fun _ => false)).length = 12 := by
-      simp [recordSlots]
-    by_cases h12 : off < 12
-    · rw [List.getElem?_append_left (by omega)]
-      have hdiv : off / 12 = 0 := Nat.div_eq_of_lt h12
-      have hmod : off % 12 = off := Nat.mod_eq_of_lt h12
-      rw [dite_eq_left (by simp [hdiv])]
-      simp only [hdiv, hmod, List.getElem_cons_zero]
-      exact recordSlots_getElem? v.1 v.2 off h12
-    · rw [List.getElem?_append_right (by omega), hlen, ih (off - 12)]
-      have hdiv : off / 12 = (off - 12) / 12 + 1 := by omega
-      have hmod : off % 12 = (off - 12) % 12 := by omega
-      by_cases hlt : (off - 12) / 12 < vs.length
-      · rw [dite_eq_left hlt, dite_eq_left (by simp [hdiv]; omega)]
-        simp only [hdiv, hmod, List.getElem_cons_succ]
-      · rw [dite_eq_right hlt, dite_eq_right (by simp [hdiv]; omega)]
+  rw [List.getElem?_map, getElem?_flatMap_div_mod _ _ (by decide : 0 < 12)
+    (fun _ _ => by simp [recordSlots])]
+  split
+  · rw [← List.getElem?_map]
+    exact recordSlots_getElem? _ _ _ (Nat.mod_lt _ (by decide))
+  · rfl
 
 private theorem checkerSlots_literal_getElem? {α : Type} (checker : Desc) (n : ℕ)
     (vs : List (Kind × (Fin 3 → α))) (col : ℕ) :
@@ -598,49 +557,14 @@ private theorem checkerSlots_literal_getElem? {α : Type} (checker : Desc) (n : 
           else false
         else false := by
   unfold checkerSlots
-  set hdr := Encoding.delimit (eDesc checker)
-  set recsRaw : List (Bool ⊕ α) :=
-    vs.flatMap fun v : Kind × (Fin 3 → α) => recordSlots v.1 v.2
-  have h1 : (hdr.map (Sum.inl : Bool → Bool ⊕ α)).map (Sum.elim id fun _ => false) = hdr := by
-    simp [List.map_map, Function.comp_def]
-  have hmap : (((hdr.map (Sum.inl : Bool → Bool ⊕ α) ++ recsRaw) ++
-      Sum.inl false :: List.replicate (n - ((hdr.map (Sum.inl : Bool → Bool ⊕ α) ++
-        recsRaw).length + 1)) (Sum.inl false)).map (Sum.elim id fun _ => false)) =
-      hdr ++ (recsRaw.map (Sum.elim id fun _ => false)) ++
-        (false :: List.replicate (n - ((hdr.map (Sum.inl : Bool → Bool ⊕ α) ++
-          recsRaw).length + 1)) false) := by
-    simp only [List.map_append, h1, List.map_cons, Sum.elim_inl, id_eq, List.map_replicate]
-  rw [hmap]
-  by_cases hc : col < hdr.length
-  · rw [ite_eq_left hc, List.append_assoc, List.getElem?_append_left hc,
-      List.getD_eq_getElem?_getD]
-  · rw [ite_eq_right hc, List.append_assoc, List.getElem?_append_right (by omega)]
-    set body := recsRaw.map (Sum.elim id fun _ => false)
-    have hblen : body.length = 12 * vs.length := by
-      simp only [body, recsRaw, List.length_map, List.length_flatMap]
-      have h12 : ∀ x ∈ vs, (recordSlots x.1 x.2).length = 12 := fun x _ => by simp [recordSlots]
-      rw [List.map_congr_left h12]
-      have hsum : ∀ l : List (Kind × (Fin 3 → α)),
-          (l.map fun _ => 12).sum = 12 * l.length := by
-        intro l
-        induction l with
-        | nil => rfl
-        | cons _ tl ih => simp only [List.map_cons, List.sum_cons, List.length_cons, ih]; omega
-      exact hsum vs
-    by_cases h2 : (col - hdr.length) / 12 < vs.length
-    · have hlt : col - hdr.length < body.length := by omega
-      rw [List.getElem?_append_left hlt, dite_eq_left h2]
-      dsimp only [body, recsRaw]
-      rw [flatMap_recordSlots_getElem?, dite_eq_left h2]
-      rfl
-    · have hge : body.length ≤ col - hdr.length := by omega
-      rw [List.getElem?_append_right hge, dite_eq_right h2]
-      cases col - hdr.length - body.length with
-      | zero => rfl
-      | succ k => simp only [List.getElem?_cons_succ, List.getElem?_replicate]; split_ifs <;> rfl
+  dsimp only
+  rw [slotLiteral_getD, flatMap_recordSlots_getElem?]
+  split
+  · rfl
+  · split <;> rfl
 
 private theorem checkerLiteral_eq_closed {a o : ℕ} (C : Cslib.Circuits.Circuit signature a o)
-    (checker : Desc) (n ops tags row col : ℕ) (hn : 24 ≤ n)
+    (checker : Desc) (n ops tags row col : ℕ)
     (hrow : row < (a + C.size + o + (orderedConsumers C).length) ⌈/⌉ (n / 24)) :
     checkerLiteral C checker n ops tags (row, col) =
       let headLen := (Encoding.delimit (eDesc checker)).length
@@ -659,17 +583,10 @@ private theorem checkerLiteral_eq_closed {a o : ℕ} (C : Cslib.Circuits.Circuit
   unfold checkerLiteral checkerWords
   dsimp only
   set recs := checkerRecords C ops tags
-  have hcap : 0 < n / 24 := by omega
-  have hlen : recs.length = a + C.size + o + (orderedConsumers C).length :=
-    checkerRecords_length C ops tags
   have hrow' : row < (vertexBatches n recs).length := by
-    rw [vertexBatches_length, hlen]; exact hrow
-  have hbatch : (vertexBatches n recs)[row]'hrow' =
-      (recs.drop (n / 24 * row)).take (n / 24) := by
-    unfold vertexBatches
-    have hrow'' : row < recs.length ⌈/⌉ (n / 24) := by rw [hlen]; exact hrow
-    exact splitReplicate_get (n / 24) (recs.length ⌈/⌉ (n / 24)) row hrow'' recs
-  rw [List.getElem?_map, List.getElem?_map, List.getElem?_eq_getElem hrow', hbatch]
+    rwa [vertexBatches_length, checkerRecords_length]
+  rw [List.getElem?_map, List.getElem?_map, List.getElem?_eq_getElem hrow',
+    vertexBatches_getElem, Nat.mul_comm (n / 24) row]
   simp only [Option.map_some, Option.bind_some]
   rw [checkerSlots_literal_getElem?]
   dsimp only
@@ -677,26 +594,18 @@ private theorem checkerLiteral_eq_closed {a o : ℕ} (C : Cslib.Circuits.Circuit
   · rw [ite_eq_left h1, ite_eq_left h1]
   · rw [ite_eq_right h1, ite_eq_right h1]
     set off := col - (Encoding.delimit (eDesc checker)).length
-    have hblen : ((recs.drop (n / 24 * row)).take (n / 24)).length =
-        min (n / 24) (recs.length - n / 24 * row) := by
-      simp [List.length_take, List.length_drop]
-    have hcnt : (TagTape.circuitLayout C ops tags).count = recs.length := by
-      rw [hlen]; rfl
-    have hmulC : n / 24 * row = row * (n / 24) := Nat.mul_comm _ _
-    by_cases hok : off / 12 < n / 24 ∧ row * (n / 24) + off / 12 <
-        (TagTape.circuitLayout C ops tags).count
-    · have hlt : off / 12 < ((recs.drop (n / 24 * row)).take (n / 24)).length := by
-        rw [hblen, Nat.lt_min, hmulC]; omega
-      rw [dite_eq_left hlt, dite_eq_left hok]
-      have hget : ((recs.drop (n / 24 * row)).take (n / 24))[off / 12]'hlt =
-          recs[row * (n / 24) + off / 12]'(by omega) := by
-        rw [List.getElem_take, List.getElem_drop]
-        congr 1; ring
-      rw [hget]
+    have hvalid :
+        off / 12 < ((recs.drop (row * (n / 24))).take (n / 24)).length ↔
+          off / 12 < n / 24 ∧ row * (n / 24) + off / 12 <
+            (TagTape.circuitLayout C ops tags).count := by
+      rw [List.length_take, List.length_drop, Nat.lt_min, Nat.lt_sub_iff_add_lt',
+        checkerRecords_length]
+      rfl
+    split
+    next h =>
+      rw [dite_eq_left (hvalid.mp h), List.getElem_take, List.getElem_drop]
       simp only [recs, checkerRecords, List.getElem_ofFn]
-    · have hge : ¬ off / 12 < ((recs.drop (n / 24 * row)).take (n / 24)).length := by
-        rw [hblen, Nat.lt_min, hmulC]; omega
-      rw [dite_eq_right hge, dite_eq_right hok]
+    next h => rw [dite_eq_right (mt hvalid.mpr h)]
 
 private theorem circuitKind_eq_closed {a o : ℕ} (C : Cslib.Circuits.Circuit signature a o)
     (ops tags : ℕ) (v : Fin (TagTape.circuitLayout C ops tags).count) :
@@ -706,15 +615,7 @@ private theorem circuitKind_eq_closed {a o : ℕ} (C : Cslib.Circuits.Circuit si
       else if v.val < a + C.size + o then 153
       else 129 := by
   unfold TagTape.circuitKind
-  by_cases h1 : v.val < a
-  · rw [dite_eq_left h1, dite_eq_left h1]; rfl
-  · rw [dite_eq_right h1, dite_eq_right h1]
-    by_cases h2 : v.val < a + C.size
-    · rw [dite_eq_left h2, dite_eq_left h2]; rfl
-    · rw [dite_eq_right h2, dite_eq_right h2]
-      by_cases h3 : v.val < a + C.size + o
-      · rw [ite_eq_left h3, ite_eq_left h3]; rfl
-      · rw [ite_eq_right h3, ite_eq_right h3]; rfl
+  split_ifs <;> rfl
 
 private theorem rectanglePin_eq_closed {a o R n : ℕ} (C : Cslib.Circuits.Circuit signature a o)
     (checker processor : Desc) (src : ℕ) (spec : ExteriorSpec a o) (hn : 24 ≤ n)
@@ -735,89 +636,65 @@ private theorem rectanglePin_eq_closed {a o R n : ℕ} (C : Cslib.Circuits.Circu
         else if h2 : localIdx < cap ∧ f = 10 ∧ a + C.size ≤ v ∧ v < a + C.size + o then
           spec.output ⟨v - (a + C.size), by omega⟩
         else none := by
+  unfold rectanglePin
+  dsimp only
   set headLen := (Encoding.delimit (eDesc checker)).length
   set cap := n / 24
+  set off := s.2.val - headLen
+  set localIdx := off / 12
+  set f := off % 12
+  set v := s.1.val * cap + localIdx
   have hcap : 0 < cap := by omega
-  unfold rectanglePin
-  by_cases hIn : s ∈ Set.range (rectangleInputCell C checker processor src n R hn hh hR)
+  -- Read and reconstruct a packed cell by the two quotient/remainder decompositions.
+  have cell (p : LinkerWords.Slot R n) (idx field : ℕ) (hf : field < 12)
+      (hr : p.1.val = idx / cap) (hc : p.2.val = headLen + 12 * (idx % cap) + field) :
+      p = s ↔ headLen ≤ s.2.val ∧ localIdx < cap ∧ f = field ∧ v = idx := by
+    constructor
+    · rintro rfl
+      obtain ⟨hq, hrm⟩ : localIdx = idx % cap ∧ f = field :=
+        (Nat.div_mod_unique (by decide : 0 < 12)).mpr ⟨by dsimp [off]; omega, hf⟩
+      refine ⟨by omega, hq.trans_lt (Nat.mod_lt idx hcap), hrm, ?_⟩
+      rw [show v = p.1.val * cap + localIdx from rfl, hr, hq, Nat.div_add_mod']
+    · rintro ⟨hh, hl, rfl, rfl⟩
+      obtain ⟨hq, hrm⟩ : v / cap = s.1.val ∧ v % cap = localIdx :=
+        (Nat.div_mod_unique hcap).mpr ⟨by dsimp [v]; ac_rfl, hl⟩
+      refine Prod.ext (Fin.ext (hr.trans hq)) (Fin.ext ?_)
+      rw [hc, hrm, Nat.add_assoc, Nat.div_add_mod]
+      exact Nat.add_sub_of_le hh
+  set input := rectangleInputCell C checker processor src n R hn hh hR
+  set output := rectangleOutputCell C checker processor src n R hn hh hR
+  have hin (i : Fin a) := cell (input i) i.val 9 (by decide) rfl rfl
+  have hout (j : Fin o) := cell (output j) (a + C.size + j.val) 10 (by decide) rfl rfl
+  by_cases hIn : s ∈ Set.range input
   · obtain ⟨i, hi⟩ := hIn
-    rw [← hi,
-      spec.pin_input _ (rectangleInputCell C checker processor src n R hn hh hR).injective]
-    have hrowEq : (rectangleInputCell C checker processor src n R hn hh hR i).1.val = i.val / cap :=
-      rfl
-    have hcolEq : (rectangleInputCell C checker processor src n R hn hh hR i).2.val =
-        headLen + 12 * (i.val % cap) + 9 := rfl
-    have hge : ¬ (headLen + 12 * (i.val % cap) + 9 < headLen) := by omega
-    have hoff : headLen + 12 * (i.val % cap) + 9 - headLen = 12 * (i.val % cap) + 9 := by omega
-    have hloc : (12 * (i.val % cap) + 9) / 12 = i.val % cap := by omega
-    have hf : (12 * (i.val % cap) + 9) % 12 = 9 := by omega
-    have hv : (i.val / cap) * cap + i.val % cap = i.val := Nat.div_add_mod' i.val cap
-    have hcond : i.val % (n / 24) < n / 24 ∧ True ∧ i.val < a :=
-      ⟨Nat.mod_lt _ hcap, trivial, i.isLt⟩
-    dsimp only [headLen, cap] at hrowEq hcolEq hge hoff hloc hf hv ⊢
-    simp only [hrowEq, hcolEq, ite_eq_right hge, hoff, hloc, hf, hv]
-    rw [dite_eq_left hcond]
-  · by_cases hOut : s ∈ Set.range (rectangleOutputCell C checker processor src n R hn hh hR)
-    · obtain ⟨j, hj⟩ := hOut
-      rw [← hj, spec.pin_output
-        (rectangleOutputCell C checker processor src n R hn hh hR).injective
-        (rectangleInputCell_ne_outputCell hn hh hR)]
-      set v0 := a + C.size + j.val
-      have hrowEq : (rectangleOutputCell C checker processor src n R hn hh hR j).1.val =
-          v0 / cap := rfl
-      have hcolEq : (rectangleOutputCell C checker processor src n R hn hh hR j).2.val =
-          headLen + 12 * (v0 % cap) + 10 := rfl
-      have hge : ¬ (headLen + 12 * (v0 % cap) + 10 < headLen) := by omega
-      have hoff : headLen + 12 * (v0 % cap) + 10 - headLen = 12 * (v0 % cap) + 10 := by omega
-      have hloc : (12 * (v0 % cap) + 10) / 12 = v0 % cap := by omega
-      have hf : (12 * (v0 % cap) + 10) % 12 = 10 := by omega
-      have hv : (v0 / cap) * cap + v0 % cap = v0 := Nat.div_add_mod' v0 cap
-      have hnot1 : ¬ (v0 % cap < cap ∧ (10 : ℕ) = 9 ∧ v0 < a) := by omega
-      have hcond2 :
-          v0 % (n / 24) < n / 24 ∧ True ∧ a + C.size ≤ v0 ∧ v0 < a + C.size + o :=
-        ⟨Nat.mod_lt _ hcap, trivial, by omega, by have := j.isLt; omega⟩
-      dsimp only [headLen, cap] at hrowEq hcolEq hge hoff hloc hf hv hnot1 ⊢
-      simp only [hrowEq, hcolEq, ite_eq_right hge, hoff, hloc, hf, hv, dite_eq_right hnot1]
-      rw [dite_eq_left hcond2]
-      have hjEq : (⟨v0 - (a + C.size), by have := j.isLt; omega⟩ : Fin o) = j := by
-        apply Fin.ext; dsimp only [v0]; omega
-      rw [hjEq]
-    · rw [ExteriorSpec.pin_of_not_mem _ _ hIn hOut]
-      dsimp only
-      change none = if s.2.val < headLen then none else _
-      by_cases hltH : s.2.val < headLen
-      · rw [ite_eq_left hltH]
-      · rw [ite_eq_right hltH]
-        set off := s.2.val - headLen
-        set localIdx := off / 12
-        set f := off % 12
-        set v := s.1.val * cap + localIdx
-        have cell (hlc : localIdx < cap) :
-            v / cap = s.1.val ∧ headLen + 12 * (v % cap) + f = s.2.val := by
-          obtain ⟨div, mod⟩ : v / cap = s.1.val ∧ v % cap = localIdx :=
-            (Nat.div_mod_unique hcap).mpr ⟨by dsimp [v]; ac_rfl, hlc⟩
-          refine ⟨div, ?_⟩
-          rw [mod, Nat.add_assoc, Nat.div_add_mod]
-          exact Nat.add_sub_of_le (by omega)
-        have hnot1 : ¬ (localIdx < cap ∧ f = 9 ∧ v < a) := by
-          rintro ⟨hlc, hf9, hva⟩
-          apply hIn
-          refine ⟨⟨v, hva⟩, Prod.ext (Fin.ext (cell hlc).1) (Fin.ext ?_)⟩
-          change headLen + 12 * (v % cap) + 9 = s.2.val
-          rw [← hf9]
-          exact (cell hlc).2
-        have hnot2 :
-            ¬ (localIdx < cap ∧ f = 10 ∧ a + C.size ≤ v ∧ v < a + C.size + o) := by
-          rintro ⟨hlc, hf10, hv1, hv2⟩
-          apply hOut
-          refine ⟨⟨v - (a + C.size), by omega⟩, Prod.ext (Fin.ext ?_) (Fin.ext ?_)⟩
-          · change (a + C.size + (v - (a + C.size))) / cap = s.1.val
-            rw [Nat.add_sub_of_le hv1]
-            exact (cell hlc).1
-          · change headLen + 12 * ((a + C.size + (v - (a + C.size))) % cap) + 10 = s.2.val
-            rw [Nat.add_sub_of_le hv1, ← hf10]
-            exact (cell hlc).2
-        rw [dite_eq_right hnot1, dite_eq_right hnot2]
+    obtain ⟨hh, hl, hf, hv⟩ := (hin i).mp hi
+    have hei : (⟨v, hv.trans_lt i.isLt⟩ : Fin a) = i := Fin.ext hv
+    rw [ite_eq_right hh.not_gt, dite_eq_left ⟨hl, hf, hv.trans_lt i.isLt⟩, hei,
+      ← hi, spec.pin_input _ input.injective]
+  by_cases hOut : s ∈ Set.range output
+  · obtain ⟨j, hj⟩ := hOut
+    obtain ⟨hh', hl, hf, hv⟩ := (hout j).mp hj
+    have hjv : v - (a + C.size) = j.val := by rw [hv, Nat.add_sub_cancel_left]
+    have hej : (⟨v - (a + C.size), hjv.trans_lt j.isLt⟩ : Fin o) = j := Fin.ext hjv
+    have hlo : a + C.size ≤ v := (Nat.le_add_right ..).trans hv.ge
+    have hhi : v < a + C.size + o := hv.trans_lt (Nat.add_lt_add_left j.isLt _)
+    rw [ite_eq_right hh'.not_gt, dite_eq_right (by omega),
+      dite_eq_left ⟨hl, hf, hlo, hhi⟩, hej, ← hj,
+      spec.pin_output output.injective (rectangleInputCell_ne_outputCell hn hh hR)]
+  rw [spec.pin_of_not_mem _ hIn hOut]
+  split
+  · rfl
+  next h =>
+    split
+    next h1 =>
+      obtain ⟨hl, hf, hv⟩ := h1
+      exact (hIn ⟨⟨v, hv⟩, (hin _).mpr ⟨le_of_not_gt h, hl, hf, rfl⟩⟩).elim
+    split
+    next h2 =>
+      obtain ⟨hl, hf, hlo, hhi⟩ := h2
+      exact (hOut ⟨⟨v - (a + C.size), (Nat.sub_lt_iff_lt_add' hlo).mpr hhi⟩,
+        (hout _).mpr ⟨le_of_not_gt h, hl, hf, (Nat.add_sub_of_le hlo).symm⟩⟩).elim
+    · rfl
 
 private theorem packedIncidenceSlot_rawCoordinates_coord (program : Desc) (n count : ℕ)
     (hn : 24 ≤ n) (hh : 2 * ((Encoding.delimit (eDesc program)).length + 1) ≤ n)
@@ -826,21 +703,10 @@ private theorem packedIncidenceSlot_rawCoordinates_coord (program : Desc) (n cou
       (PackedAddress.endpoint n (Encoding.delimit (eDesc program)).length x.val).1 ∧
     (packedIncidenceSlot program n count hn hh (PairSweep.rawCoordinates count x)).2.val =
       (PackedAddress.endpoint n (Encoding.delimit (eDesc program)).length x.val).2 := by
-  have hv := PairSweep.rawCoordinates_val count x
-  have h2lt : (PairSweep.rawCoordinates count x).2.val < 3 :=
-    (PairSweep.rawCoordinates count x).2.isLt
-  have hdiv : (PairSweep.rawCoordinates count x).1.val = x.val / 3 := by omega
-  have hmod : (PairSweep.rawCoordinates count x).2.val = x.val % 3 := by omega
-  constructor
-  · change (PairSweep.rawCoordinates count x).1.val / (n / 24) = (x.val / 3) / (n / 24)
-    rw [hdiv]
-  · change (Encoding.delimit (eDesc program)).length +
-        12 * ((PairSweep.rawCoordinates count x).1.val % (n / 24)) + 9 +
-        (PairSweep.rawCoordinates count x).2.val =
-      (Encoding.delimit (eDesc program)).length +
-        12 * ((x.val / 3) % (n / 24)) + (9 + x.val % 3)
-    rw [hdiv, hmod]
-    omega
+  have h := PackedAddress.endpoint_eq_packedIncidenceSlot program n count hn hh
+    (PairSweep.rawCoordinates count x).1 (PairSweep.rawCoordinates count x).2
+  rw [PairSweep.rawCoordinates_val] at h
+  exact ⟨congrArg Prod.fst h.symm, congrArg Prod.snd h.symm⟩
 
 private theorem writtenCheckerDiagram_endpoint_coord {a o R n : ℕ}
     (C : Cslib.Circuits.Circuit signature a o) (checker processor : Desc) (src : ℕ)
@@ -1154,47 +1020,27 @@ private theorem evalAugBand5_eq (emit : EventOutput.Family) (addr : PublicWiring
     exact Nat.div_lt_of_lt_mul hrelLt
   have hcolLt : col < n := Nat.mod_lt rel (by omega)
   have haEq : a = litBase + row * n + col := by
-    have := Nat.div_add_mod rel n
-    rw [Nat.mul_comm] at this
-    dsimp only [row, col, rel] at this ⊢
-    omega
+    rw [Nat.add_assoc, Nat.div_add_mod' rel n]
+    exact (Nat.add_sub_of_le hlo5).symm
   rw [haEq, freeDiagramInput_literal wc (2 * n - 1) F ν hlinks ⟨row, hrowLt⟩ ⟨col, hcolLt⟩]
   change _ = ((pinnedDiagram (rectangleDiagram C checker processor src n R
     (processorCount (w + 1) n t) hn hh hp (augmentedReadOutputIndex r (w + 1) n t)
     (augmentedReadOutputIndex_injective r (w + 1) n t) description hcap)
     (rectanglePin (augmentedExteriorSpec w n t s) (by omega) hh hR)).literal
     (⟨row, hrowLt⟩, ⟨col, hcolLt⟩)).toNat
-  rw [pinnedDiagram_literal]
   by_cases hProc : J.checkerCount ≤ row
-  · rw [ite_eq_left hProc]
-    have hpinNone : rectanglePin (augmentedExteriorSpec w n t s) (by omega) hh hR
-        (⟨row, hrowLt⟩, ⟨col, hcolLt⟩) = none := by
-      unfold rectanglePin
-      apply ExteriorSpec.pin_of_not_mem
-      all_goals
-        rintro ⟨idx, hidx⟩
-        have hv := congrArg (fun z : LinkerWords.Slot R n => z.1.val) hidx
-        change (checkerBoundary C checker processor src n R (by omega) hh _).1.val = row at hv
-        apply hProc.not_gt
-        rw [← hv]
-        exact Fin.isLt _
-    rw [hpinNone, Option.getD_none]
-    congr 1
-    change processorRowLiteral processor n col =
-      rectangleLiteral checker processor J.checkerCount N.opcodes N.tags C
-        (⟨row, hrowLt⟩, ⟨col, hcolLt⟩)
-    unfold rectangleLiteral
-    rw [ite_eq_right (Nat.not_lt.mpr hProc)]
-    exact processorRowLiteral_eq processor n col
-  · rw [ite_eq_right hProc]
-    have hRowChk : row < J.checkerCount := by omega
+  · rw [ite_eq_left hProc, pinnedDiagram_literal_processorRow]
+    · exact congrArg Bool.toNat (processorRowLiteral_eq processor n col)
+    · exact hProc
+  · rw [ite_eq_right hProc, pinnedDiagram_literal]
+    have hRowChk : row < J.checkerCount := lt_of_not_ge hProc
     rw [rectanglePin_eq_closed C checker processor src (augmentedExteriorSpec w n t s)
       (by omega) hh hR (⟨row, hrowLt⟩, ⟨col, hcolLt⟩)]
     change _ = (Option.getD _ (rectangleLiteral checker processor J.checkerCount
       N.opcodes N.tags C (⟨row, hrowLt⟩, ⟨col, hcolLt⟩))).toNat
     unfold rectangleLiteral
     rw [ite_eq_left hRowChk, checkerLiteral_eq_closed C checker n N.opcodes N.tags row col
-      (by omega) hRowChk]
+      hRowChk]
     by_cases hH : col < headLen
     · rw [ite_eq_left hH, ite_eq_left hH, ite_eq_left hH, Option.getD_none]
     · rw [ite_eq_right hH, ite_eq_right hH, ite_eq_right hH]
@@ -1242,33 +1088,21 @@ private theorem evalAugBand5_eq (emit : EventOutput.Family) (addr : PublicWiring
             · rw [ite_eq_right hv1, dite_eq_right hv1]
               by_cases hv2 : v < augInputCount r (w + 1) n t s.pc + C.size
               · rw [ite_eq_left hv2, dite_eq_left hv2]
-                have hvb : vertBound litBase n headLen (litBase + row * n + col) = v :=
-                  vertBound_at_cell litBase n headLen row col (by omega) hcolLt hOk.1
-                have hloB : vertBound litBase n headLen first ≤ v := by
-                  rw [← hvb, ← haEq]
-                  exact vertBound_mono litBase n headLen hn hh hlo
-                have hhiB : v ≤ vertBound litBase n headLen first + (a - first) := by
-                  rw [← hvb]
-                  have hadd : first + (a - first) = litBase + row * n + col := by omega
-                  rw [← hadd]
-                  exact vertBound_add_le litBase n headLen first (a - first) hn hh
+                have hvb : vertBound litBase n headLen a = v := by
+                  rw [haEq]
+                  exact vertBound_at_cell litBase n headLen row col (le_of_not_gt hH) hcolLt hOk.1
+                have hloB := (vertBound_mono litBase n headLen hn hh hlo).trans_eq hvb
+                have hhiB := vertBound_add_le litBase n headLen first (a - first) hn hh
+                rw [Nat.add_sub_of_le hlo, hvb] at hhiB
                 have hgd := augSliceGateDesc_eq_slice emit addr sel cmp family alu w n t p s
                   adviceV dst hr ht hfit
                   (vertBound litBase n headLen first - augInputCount r (w + 1) n t s.pc)
                   (count + 1) (v - augInputCount r (w + 1) n t s.pc) (by omega) (by omega)
                 set Dfull := augmentedDag emit addr sel cmp family alu w n t p s adviceV dst
-                have hgd' : augSliceGateDesc emit addr sel cmp family alu w n t p s.pc dst
-                    adviceV.length rG.1 (((adviceV.map (·.1.val)).drop rG.1).take rG.2)
-                    (((adviceV.map (·.2.val)).drop rG.1).take rG.2)
-                    (v - augInputCount r (w + 1) n t s.pc) =
-                    Dfull.gateDesc Dfull.cache Dfull.nodes.length Dfull.root
-                      (v - augInputCount r (w + 1) n t s.pc) := hgd
-                rw [hgd']
+                erw [hgd]
                 have hVfull := augmentedDagSlice_valid emit addr sel cmp family alu w n t p s.pc dst
                   hfit adviceV.length 0 (adviceV.map (·.1.val)) (adviceV.map (·.2.val))
-                have hfullEq := augmentedDagSlice_full_eq emit addr sel cmp family alu w n t p s
-                  adviceV dst
-                rw [hfullEq] at hVfull
+                rw [augmentedDagSlice_full_eq] at hVfull
                 have hrc : Dfull.code Dfull.root = C.code :=
                   augmentedDag_rootCode emit addr sel cmp family alu w n t p s adviceV dst hfit
                 rw [Dag.gateDesc_eq hVfull.1 (Dag.cache_valid _) Dfull.nodes.length
@@ -1383,12 +1217,7 @@ theorem evalAugFreeInput_eq (emit : EventOutput.Family) (addr : PublicWiring.Add
       hr ht hfit (L := G) rfl after hkLo hkHi hkLt
     let words := PairSweep.pairWords G (PairSweep.circuitConsumerMemory C G
       ((finCongr rfl).trans (PairSweep.consumerOrder C)) after)
-    have hpw' : augSlicePairWords emit addr sel cmp family alu w n t p s.pc dst adviceV.length
-        rL.1 (((adviceV.map (·.1.val)).drop rL.1).take rL.2)
-        (((adviceV.map (·.2.val)).drop rL.1).take rL.2)
-        (augInputCount r (w + 1) n t s.pc) G.wireCount (a / 8) =
-        some (words (a / 8) 0, words (a / 8) 1, words (a / 8) 2, words (a / 8) 3) := hpw
-    rw [hpw']
+    erw [hpw]
     dsimp only
     let u : Fin links × Fin 2 :=
       (⟨a / 4, hdivL⟩, ⟨(a / 2) % 2, Nat.mod_lt _ (by decide)⟩)
@@ -1414,7 +1243,7 @@ theorem evalAugFreeInput_eq (emit : EventOutput.Family) (addr : PublicWiring.Add
       unfold words
       rw [← hsnd, ← hfst, circuitConsumerMemory_finCongr_refl C N.consumers after]
       exact pickPairWord_apply _ eOrd.2
-    rw [hpick]
+    erw [hpick]
     have hslot := writtenCheckerDiagram_endpoint_coord C checker processor src (by omega) hh
       description (⟨a / 4, hdivL1⟩, u.2)
     split_ifs
@@ -1435,10 +1264,10 @@ theorem evalAugFreeInput_eq (emit : EventOutput.Family) (addr : PublicWiring.Add
       let u : Fin links × Fin 2 :=
         (⟨a / 4, hdivL⟩, ⟨(a / 2) % 2, Nat.mod_lt _ (by decide)⟩)
       have huR : u.1 = Fin.natAdd (2 * G.count) iFin := by
-        apply Fin.ext; dsimp only [u, iFin, iVal]
-        have hsplit : a = 4 * (2 * G.count) + (a - 8 * G.count) := by omega
-        calc a / 4 = (4 * (2 * G.count) + (a - 8 * G.count)) / 4 := congrArg (· / 4) hsplit
-          _ = 2 * G.count + (a - 8 * G.count) / 4 := Nat.mul_add_div (by omega) _ _
+        apply Fin.ext
+        change a / 4 = 2 * G.count + (a - 8 * G.count) / 4
+        rw [show 8 * G.count = 4 * (2 * G.count) from Nat.mul_assoc 4 2 G.count,
+          Nat.sub_mul_div, Nat.add_sub_of_le (by omega)]
       have hFend : F.diagram.endpoint u =
           streamEndpoints C checker processor n N.consumers (processorCount (w + 1) n t) R
             hn hh hp (augmentedReadOutputIndex r (w + 1) n t)
@@ -1644,15 +1473,8 @@ private theorem evalAugBand2_polyTime (r : ℕ)
   have hW := unary_to_binary.comp (unary_add' hw (const 1))
   have hq8 := binary_div' hn (const 8)
   have hi := binary_div' (binary_sub' ha (binary_mul' (const 8) hL)) (const 4)
-  have how : Turing.MultiTapeTM.ComputableInPolyTime (fun z => outputWidth ((x z).w + 1))
-      encIn encNat := by
-    unfold outputWidth probeWidth
-    exact binary_add' (binary_add' (binary_add' (binary_add' hW (const 1)) hW) (const 1)) (const 3)
-  have ho1 := binary_mul' ht (const ((r + 2) * 1))
-  have hf1 := binary_mul' ht how
-  have hu := writerTicks_polyTime hW hn ht
-  have ho2 := binary_mul' hu (const ((40 + 2) * 1))
-  have hf2 := binary_mul' hu how
+  obtain ⟨ho1, hf1⟩ := clockOutputWidths_polyTime r hW ht
+  obtain ⟨ho2, hf2⟩ := clockOutputWidths_polyTime 40 hW (writerTicks_polyTime hW hn ht)
   have houtIdx := binary_add' (binary_add' (binary_add' (binary_add' ho1 hf1) (const 1))
     (binary_add' ho2 hf2)) hi
   have hs0 := packedAddress_polyTime hn hchkLen
@@ -1846,14 +1668,7 @@ theorem evalAugFreeInput_polyTime (emit : EventOutput.Family) (addr : PublicWiri
   have hV := binary_add' hwireCount hLcount
   have hcap := binary_div' hn (const 24)
   have hChk := binary_div' (binary_sub' (binary_add' hV hcap) (const 1)) hcap
-  have hq8 := binary_div' hn (const 8)
-  have hbits : Turing.MultiTapeTM.ComputableInPolyTime
-      (fun q : (List Bool × List Bool) × (FreeWindowParams × ℕ) =>
-        StreamPipeline.bitCount (q.2.1.w + 1) q.2.1.n q.2.1.t)
-      encQ encNat := by
-    unfold StreamPipeline.bitCount processorCount
-    exact binary_mul' (binary_div' (binary_add' (binary_mul'
-      (binary_mul' (const 2) (binary_add' hW (const 1))) ht) hq8) hq8) hq8
+  have hbits := bitCount_polyTime hW hn ht
   have hlinks := binary_add' (binary_mul' (const 2) hLcount) hbits
   have hfreeIn := augFreeInputCount_polyTime r hw hn ht hpc
   have hfree := augFreeSiteCount_polyTime r hw hn ht hpc hCsize

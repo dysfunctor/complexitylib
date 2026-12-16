@@ -165,6 +165,31 @@ private theorem rectangleExteriorSites_row_lt (spec : ExteriorSpec a o) (hn : 24
       (rectangle C checker processor src n R).checkerCount := by
   rcases x with x | x | x <;> exact liftSlots_row_lt hR _
 
+/-- Pins only affect checker rows. The unassigned processor rows retain their literal pattern. -/
+theorem pinnedDiagram_literal_processorRow (spec : ExteriorSpec a o) (hn : 4096 ≤ n)
+    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
+    (hp : 16 * (eDesc processor).length + 64 ≤ n)
+    (pins : Fin (count * (n / 8)) → Fin o) (hpin : Function.Injective pins)
+    (description : ℕ → ℕ)
+    (hcap : (rectangle C checker processor src n R).checkerCount + count ≤ R)
+    (c : LinkerWords.Slot R n)
+    (hc : (rectangle C checker processor src n R).checkerCount ≤ c.1.val) :
+    (pinnedDiagram (rectangleDiagram C checker processor src n R count hn hh hp pins hpin
+      description hcap) (rectanglePin spec (by omega) hh
+        ((Nat.le_add_right ..).trans hcap))).literal c =
+      (((processorSlots processor n).map (Sum.elim id fun _ => false))[c.2.val]?).getD false := by
+  have hR := (Nat.le_add_right ..).trans hcap
+  have h24 := (by decide : 24 ≤ 4096).trans hn
+  have hpinNone : rectanglePin spec h24 hh hR c = none := by
+    apply ExteriorSpec.pin_of_not_mem
+    all_goals
+      rintro ⟨x, rfl⟩
+      exact hc.not_gt (liftSlots_row_lt hR _)
+  rw [pinnedDiagram_literal, hpinNone, Option.getD_none]
+  change rectangleLiteral checker processor (rectangle C checker processor src n R).checkerCount
+    _ _ C c = _
+  exact ite_eq_right (Nat.not_lt.mpr hc)
+
 /-- The cells of a processor row of the verifier diagram, at or above the checker count, carry
 the fixed processor pattern: they are neither exterior sites nor pinned. -/
 theorem verifierDiagram_literal_processorRow (spec : ExteriorSpec a o) (hn : 4096 ≤ n)
@@ -185,33 +210,11 @@ theorem verifierDiagram_literal_processorRow (spec : ExteriorSpec a o) (hn : 409
     have hlt := rectangleExteriorSites_row_lt spec (by omega) hh description hR
       ((Fintype.equivFin _).symm x)
     simp only [Function.Embedding.trans_apply, Equiv.coe_toEmbedding] at hx
-    rw [hx] at hlt
-    omega
-  have hin : c ∉ Set.range (rectangleInputCell C checker processor src n R (by omega) hh hR) := by
-    rintro ⟨x, hx⟩
-    have hlt := liftSlots_row_lt hR
-      ((Function.Embedding.inl.trans (checkerBoundary C checker processor src n R
-        (by omega) hh)) x)
-    change (rectangleInputCell C checker processor src n R (by omega) hh hR x).1.val < _ at hlt
-    rw [hx] at hlt
-    omega
-  have hout :
-      c ∉ Set.range (rectangleOutputCell C checker processor src n R (by omega) hh hR) := by
-    rintro ⟨x, hx⟩
-    have hlt := liftSlots_row_lt hR
-      ((Function.Embedding.inr.trans (checkerBoundary C checker processor src n R
-        (by omega) hh)) x)
-    change (rectangleOutputCell C checker processor src n R (by omega) hh hR x).1.val < _ at hlt
-    rw [hx] at hlt
-    omega
+    exact hc.not_gt (hx ▸ hlt)
   unfold verifierDiagram
   dsimp only
-  rw [assignedDiagram_literal_of_not_site _ _ _ c hsite, pinnedDiagram_literal, rectanglePin,
-    ExteriorSpec.pin_of_not_mem _ c hin hout, Option.getD_none]
-  change rectangleLiteral checker processor (rectangle C checker processor src n R).checkerCount
-    _ _ C c = _
-  unfold rectangleLiteral
-  simp only [Nat.not_lt.mpr hc, ↓reduceIte]
+  rw [assignedDiagram_literal_of_not_site _ _ _ c hsite]
+  exact pinnedDiagram_literal_processorRow spec hn hh hp pins hpin description hcap c hc
 
 end ProcessorRows
 
