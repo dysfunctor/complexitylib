@@ -57,18 +57,11 @@ theorem gather_prepared_exec {w count : ℕ} (v : W) (h : eval.Hidden v)
   obtain ⟨y, run, _, read, offsets, frame⟩ := NativePreparedDescriptors.gather_exec layout words
     widthBase offsetBase mem widths sourceBits after separate room unit
   refine ⟨y, run, ?_, offsets, frame⟩
-  intro key b
-  let i := order key
-  have eq : layout.order.symm i = key := order.symm_apply_apply key
-  have bLt : b.val < layout.lengths i := by
-    change b.val < layout.width (layout.order.symm i)
-    rw [eq]
-    exact b.isLt
-  let j : Fin (layout.lengths i) := ⟨b.val, bLt⟩
-  have readWord (a : Address v) (same : a = key) (q : Fin (layout.width a))
-      (index : q.val = b.val) : words a q = words key b := by
-    subst a
-    exact congrArg (words key) (Fin.ext index)
-  exact (read i j).trans (congrArg Bool.toNat (readWord _ eq j rfl))
+  intro key
+  obtain ⟨i, rfl⟩ := order.symm.surjective key
+  intro b
+  unfold gatheredAddress gatheredAddressAt
+  rw [Equiv.apply_symm_apply]
+  exact read i b
 
 end Cslib.Circuits.Frontier.ShrinkPacking.PreparedContraction

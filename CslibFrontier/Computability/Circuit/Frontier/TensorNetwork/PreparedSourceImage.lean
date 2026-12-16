@@ -110,26 +110,12 @@ theorem sourceMemory_bits (i : Fin n)
     eval.sourceMemory v h bits order (eval.sourceAddress v h bits order i + j.val) =
       (eval.sourceWords v h bits order (order.symm i) j).toNat := by
   let layout := eval.sourceLayout v h bits order
-  have bounds := (layout.numberedSlice i).endpoint
-  have addr : eval.sourceAddress v h bits order i + j.val =
-      3 * n + ((layout.numberedSlice i).start + j.val) := by
-    change 3 * n + (layout.numberedSlice i).start + j.val =
-      3 * n + ((layout.numberedSlice i).start + j.val)
-    exact Nat.add_assoc ..
-  have jlt : j.val < layout.lengths i := j.isLt
-  have fits : (layout.numberedSlice i).start + j.val < layout.extent :=
-    (Nat.add_lt_add_left jlt _).trans_le bounds
-  rw [addr, sourceMemory]
-  rw [dite_eq_right (show ¬ 3 * n + ((layout.numberedSlice i).start + j.val) < 3 * n by omega)]
-  have indexEq : 3 * n + ((layout.numberedSlice i).start + j.val) - 3 * n =
-      (layout.numberedSlice i).start + j.val := by omega
-  split
-  next eq =>
-    have read := congrFun (layout.read_numberedSlice (eval.sourceWords v h bits order) i) j
-    unfold Slice.read at read
-    exact congrArg Bool.toNat
-      ((congrArg (layout.pack (eval.sourceWords v h bits order)) (Fin.ext indexEq)).trans read)
-  next ne => exact (ne (indexEq.symm ▸ fits)).elim
+  have filled : ∀ b : Fin layout.extent,
+      eval.sourceMemory v h bits order (3 * n + b.val) =
+        (layout.pack (eval.sourceWords v h bits order) b).toNat := by
+    intro b
+    simp [sourceMemory, b.isLt, layout]
+  exact (layout.pack_bits_iff (eval.sourceWords v h bits order)).mp filled i j
 
 /-- The native gatherer runs on the constructed source image of a fixed choice. -/
 theorem preparedGather_exec {w : ℕ} (hOne : Fits w 1)
@@ -182,22 +168,15 @@ theorem preparedGather_overlay {w : ℕ} (memory : ℕ → ℕ)
       fun i => (source_agrees _ (rowBound i 2 (by decide))).trans (before.widthWord i)⟩
   obtain ⟨y, run, copied, frame⟩ := gather_exec layout memory src image hOne hEnd
   refine ⟨y, run, ?_, frame⟩
-  intro key i
-  have back : layout.order.symm (order key) = key := order.symm_apply_apply key
-  have inRow : i.val < layout.lengths (order key) := by
-    change i.val < layout.width (layout.order.symm (order key))
-    rw [back]
-    exact i.isLt
-  let j : Fin (layout.lengths (order key)) := ⟨i.val, inRow⟩
-  have address : src (order key) + j.val < dst :=
-    (Nat.add_lt_add_left j.isLt _).trans_le (image.sourceBefore _)
-  have read := ((copied (order key) j).trans (source_agrees _ address)).trans
-    (eval.sourceMemory_bits v h bits order (order key) j)
-  have transfer (a : Address v) (eq : a = key) (q : Fin (layout.width a)) (hq : q.val = i.val) :
-      eval.sourceWords v h bits order a q = eval.sourceWords v h bits order key i := by
-    subst a
-    exact congrArg (eval.sourceWords v h bits order key) (Fin.ext hq)
-  exact read.trans (congrArg Bool.toNat (transfer _ back j rfl))
+  intro key
+  obtain ⟨i, rfl⟩ := order.symm.surjective key
+  intro j
+  unfold gatheredAddress gatheredAddressAt
+  rw [Equiv.apply_symm_apply]
+  have address : src i + j.val < dst :=
+    (Nat.add_lt_add_left j.isLt _).trans_le (image.sourceBefore i)
+  exact (copied i j).trans ((source_agrees _ address).trans
+    (eval.sourceMemory_bits v h bits order i j))
 
 /-- The exact words at the actual gathered addresses, including a literal zero for each zero bit. -/
 theorem preparedGather_words {w : ℕ} (hOne : Fits w 1)

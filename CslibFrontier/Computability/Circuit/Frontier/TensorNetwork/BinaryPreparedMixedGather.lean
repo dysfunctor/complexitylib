@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedRecordSupervisor
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedShrinking
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedShrinking
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TerminalRecordGather
 
 /-!
 # The mixed prepared sources feed the typed terminal gather
@@ -47,8 +45,7 @@ theorem readsKey_of_frame {mem next : ℕ → ℕ} {key other : Address v} (ne :
         (source) (order other) + (layout).lengths (order other) ≤ a → next a = mem a) :
     eval.ReadsKey v h bits order next key := by
   intro b
-  have diff : order key ≠ order other := fun eq => ne (order.injective eq)
-  have out := destination_disjoint (layout) (3 * count) diff b
+  have out := destination_disjoint (layout) (3 * count) (order.injective.ne ne) b
   apply Eq.trans (frame _ ?_) (existing b)
   change ¬ ((source) (order other) ≤ (source) (order key) + b.val ∧
     (source) (order key) + b.val < (source) (order other) + (layout).lengths (order other)) at out
