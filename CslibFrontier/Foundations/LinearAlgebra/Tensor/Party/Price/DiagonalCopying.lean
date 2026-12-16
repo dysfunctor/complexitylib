@@ -136,10 +136,9 @@ private theorem price_increment_scaled [Finite I] [Infinite K] (z : I → Y) (R 
   rw [S.delta_mul_log_unit _ _ hN] at hpush
   have him : univ.image π = insert j R := by
     ext i
-    simp [π, J, Sum.exists, Bool.exists_bool, Subtype.exists]
     by_cases he : i = i₀
-    · simp [he, hi₀]
-    · simp [he, Ne.symm he, or_comm, eq_comm]
+    · simp [π, J, Sum.exists, Bool.exists_bool, he, hi₀]
+    · simp [π, J, Sum.exists, Bool.exists_bool, he, Ne.symm he, or_comm, eq_comm]
   rw [← image_image, him] at hpush
   have hne := push_entry_ne_zero π hunit
   have hp := (S.toPricedSpace.price_le_of_le z hout hDn).trans hprice
