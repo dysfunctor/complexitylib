@@ -116,10 +116,6 @@ def Cursor.route (r g : ℕ) (c : Cursor) : Route :=
   | .merge => mergeRoute r g c.depth c.base c.ascending c.rank
   | .sort => sortRoute r g c.depth c.base c.ascending c.rank
 
-private theorem valid_of_task {r g : ℕ} {c : Cursor} {t : Task}
-    (h : c.task r g = some t) : c.Valid r g :=
-  List.getElem?_eq_some_iff.mp h |>.choose
-
 /-- A routing decision preserves the selected task and decreases the descent budget. -/
 def Routed (r g : ℕ) (c : Cursor) : Route → Prop
   | .ready t => c.task r g = some t
@@ -129,20 +125,43 @@ def Routed (r g : ℕ) (c : Cursor) : Route → Prop
 private theorem routed_descend {r g : ℕ} {c next : Cursor}
     (hc : c.Valid r g) (he : c.task r g = next.task r g)
     (hd : next.remaining < c.remaining) : Routed r g c (.descend next) := by
-  refine ⟨?_, he, hd⟩
-  have h : c.task r g = some ((c.tree.tasks r g c.base)[c.rank]'hc) :=
-    List.getElem?_eq_getElem hc
-  exact valid_of_task (he.symm.trans h)
+  have valid (x : Cursor) : x.Valid r g ↔ x.task r g ≠ none := by
+    rw [Cursor.Valid, Cursor.task, ne_eq, List.getElem?_eq_none_iff, Nat.not_le]
+  refine ⟨(valid next).mpr ?_, he, hd⟩
+  rw [← he]
+  exact (valid c).mp hc
+
+-- Both routes visit two equal-sized children, their parallel join, a suffix
+-- (empty for merge), then the sequential join. A merge also has a leading layer.
+private theorem postorder_lookup {α : Type*} {x y z : List α} {n m i : ℕ}
+    (hx : x.length = n) (hy : y.length = n) (hz : z.length = m) (p s : α)
+    (hi : i < (x ++ y ++ [p] ++ z ++ [s]).length) :
+    (x ++ y ++ [p] ++ z ++ [s])[i]? =
+      if i < n then x[i]? else if i < 2 * n then y[i - n]?
+      else if i = 2 * n then some p else if i < 2 * n + 1 + m then z[i - (2 * n + 1)]?
+      else some s := by
+  simp only [List.getElem?_append, List.length_append, List.length_singleton, hx, hy, hz,
+    ← Nat.two_mul, List.getElem?_singleton] at hi ⊢
+  by_cases children : i < 2 * n
+  · have before := Nat.lt_succ_of_lt children
+    simp only [children, before, Nat.lt_add_right m before, ↓reduceIte]
+  have pastLeft : ¬i < n := by omega
+  simp only [pastLeft, children, ↓reduceIte]
+  by_cases parallel : i = 2 * n
+  · have before : i < 2 * n + 1 := by omega
+    rw [ite_eq_left parallel, ite_eq_left (Nat.lt_add_right m before), ite_eq_left before,
+      ite_eq_left (by omega)]
+  rw [ite_eq_right parallel, ite_eq_right (show ¬i < 2 * n + 1 by omega)]
+  split
+  · rfl
+  · rw [ite_eq_left (by omega)]
 
 private theorem mergeRoute_correct (r g d b i : ℕ) (up : Bool)
     (h : (Cursor.mk .merge d b up i).Valid r g) :
     Routed r g ⟨.merge, d, b, up, i⟩ (mergeRoute r g d b up i) := by
   cases d with
   | zero =>
-    have hi : i = 0 := by
-      have hh : i < 1 := h
-      omega
-    subst i
+    obtain rfl : i = 0 := Nat.lt_one_iff.mp h
     rfl
   | succ d =>
     let m := merge d up
@@ -155,170 +174,82 @@ private theorem mergeRoute_correct (r g d b i : ℕ) (up : Bool)
     let pa := joinTask .parallel r g lb m m
     let sa := joinTask .sequential r g b a p
     let layer : Task := ⟨a.root r g b, .layer (BitonicSort.arity d) up⟩
-    let post := [layer] ++ (x ++ y ++ [pa]) ++ [sa]
+    let post := x ++ y ++ [pa] ++ [] ++ [sa]
     have hs : m.words r g = (sizes r g d).mergeWords := merge_words_up r g d up
-    have ht : (merge (d + 1) up).tasks r g b = post := by
+    have ht : (merge (d + 1) up).tasks r g b = layer :: post := by
       unfold post x y rb lb
-      simp only [merge, Tree.tasks, Tree.words, ← hs]
+      simp only [merge, Tree.tasks, Tree.words, ← hs, List.append_nil]
       rfl
-    have hx : x.length = (sizes r g d).mergeTasks := merge_task_count r g lb d up
-    have hy : y.length = (sizes r g d).mergeTasks := merge_task_count r g rb d up
-    have hi : i < post.length := by
-      change i < ((merge (d + 1) up).tasks r g b).length at h
-      rwa [ht] at h
-    have hp : i < 2 * (sizes r g d).mergeTasks + 3 := by
-      simp only [post, List.length_append, List.length_singleton, hx, hy] at hi
-      omega
-    rw [mergeRoute]
-    dsimp only
-    split
-    · rename_i hzero
-      subst i
-      change ((merge (d + 1) up).tasks r g b)[0]? = some layer
-      rw [ht]
-      rfl
-    · rename_i hzero
-      split
-      · rename_i hleft
-        apply routed_descend h
-        · change ((merge (d + 1) up).tasks r g b)[i]? = x[i - 1]?
-          simp only [ht, post, List.getElem?_append, List.length_append,
-            List.length_singleton, hx, hy]
-          repeat' split <;> try omega
-          rfl
-        · change 2 * d + 0 < 2 * (d + 1) + 0
-          omega
-      · rename_i hleft
-        split
-        · rename_i hright
-          apply routed_descend h
-          · change ((merge (d + 1) up).tasks r g b)[i]? = y[i - (1 + (sizes r g d).mergeTasks)]?
-            simp only [ht, post, List.getElem?_append, List.length_append,
-              List.length_singleton, hx, hy]
-            repeat' split <;> try omega
-            congr 1
-            omega
-          · change 2 * d + 0 < 2 * (d + 1) + 0
-            omega
-        · rename_i hright
-          split
-          · rename_i hlast
-            change ((merge (d + 1) up).tasks r g b)[i]? = some pa
-            simp only [ht, post, List.getElem?_append, List.length_append,
-              List.length_singleton, hx, hy]
-            repeat' split <;> try omega
-            rw [show i - 1 - ((sizes r g d).mergeTasks + (sizes r g d).mergeTasks) = 0 by omega]
-            rfl
-          · rename_i hlast
-            change ((merge (d + 1) up).tasks r g b)[i]? = some sa
-            simp only [ht, post, List.getElem?_append, List.length_append,
-              List.length_singleton, hx, hy]
-            repeat' split <;> try omega
-            rw [show i - (1 + ((sizes r g d).mergeTasks + (sizes r g d).mergeTasks + 1)) = 0
-              by omega]
-            rfl
+    cases i with
+    | zero => rfl
+    | succ i =>
+      have hx : x.length = (sizes r g d).mergeTasks := merge_task_count r g lb d up
+      have hy : y.length = (sizes r g d).mergeTasks := merge_task_count r g rb d up
+      have hi : i < post.length := by
+        change i + 1 < ((merge (d + 1) up).tasks r g b).length at h
+        rwa [ht, List.length_cons, Nat.succ_lt_succ_iff] at h
+      have lookup : (Cursor.mk .merge (d + 1) b up (i + 1)).task r g = post[i]? := by
+        change ((merge (d + 1) up).tasks r g b)[i + 1]? = _
+        rw [ht, List.getElem?_cons_succ]
+      unfold post at lookup
+      rw [postorder_lookup hx hy (List.length_nil (α := Task)) pa sa hi, Nat.add_zero]
+        at lookup
+      have smaller : 2 * d + 0 < 2 * (d + 1) + 0 := by omega
+      simp only [mergeRoute, Nat.one_add, Nat.succ_ne_zero, ↓reduceIte, Nat.succ_lt_succ_iff,
+        Nat.succ.injEq, Nat.succ_sub_succ_eq_sub]
+      split_ifs at lookup ⊢
+      · exact routed_descend h lookup smaller
+      · exact routed_descend h lookup smaller
+      · exact lookup
+      · omega
+      · exact lookup
 
 private theorem sortRoute_correct (r g d b i : ℕ) (up : Bool)
     (h : (Cursor.mk .sort d b up i).Valid r g) :
     Routed r g ⟨.sort, d, b, up, i⟩ (sortRoute r g d b up i) := by
   cases d with
   | zero =>
-    have hi : i = 0 := by
-      have hh : i < 1 := h
-      omega
-    subst i
+    obtain rfl : i = 0 := Nat.lt_one_iff.mp h
     rfl
   | succ d =>
     let l := sort d true
     let m := sort d false
     let p := Tree.parallel l m
     let a := merge (d + 1) up
-    let mb := b + (l.words r g + m.words r g + p.localWords r g)
+    let mb := b + 2 * (sizes r g d).sortWords + p.localWords r g
     let x := l.tasks r g b
     let y := m.tasks r g (b + (sizes r g d).sortWords)
     let z := a.tasks r g mb
     let pa := joinTask .parallel r g b l m
     let sa := joinTask .sequential r g b p a
-    let post := (x ++ y ++ [pa]) ++ z ++ [sa]
-    let ns := (sizes r g d).sortTasks
-    let nm := (sizes r g (d + 1)).mergeTasks
-    have hm : m.words r g = (sizes r g d).sortWords := sort_words_up r g d false
-    have ht : (sort (d + 1) up).tasks r g b = post := rfl
-    have hx : x.length = ns := sort_task_count r g b d true
-    have hy : y.length = ns := sort_task_count r g _ d false
-    have hz : z.length = nm := merge_task_count r g mb (d + 1) up
-    have hi : i < 2 * ns + nm + 2 := by
+    let post := x ++ y ++ [pa] ++ z ++ [sa]
+    have ht : (sort (d + 1) up).tasks r g b = post := by
+      have hm : m.words r g = (sizes r g d).sortWords := sort_words_up r g d false
+      have hb : b + p.words r g = mb := by
+        change b + ((sizes r g d).sortWords + m.words r g + p.localWords r g) = _
+        unfold mb
+        rw [hm, Nat.two_mul, ← Nat.add_assoc b]
+      change x ++ y ++ [pa] ++ a.tasks r g (b + p.words r g) ++ [sa] = _
+      rw [hb]
+    have hx : x.length = (sizes r g d).sortTasks := sort_task_count r g b d true
+    have hy : y.length = (sizes r g d).sortTasks := sort_task_count r g _ d false
+    have hz : z.length = (sizes r g (d + 1)).mergeTasks := merge_task_count r g mb (d + 1) up
+    have hi : i < post.length := by
       change i < ((sort (d + 1) up).tasks r g b).length at h
-      rw [ht] at h
-      simp only [post, List.length_append, List.length_singleton, hx, hy, hz] at h
-      omega
+      rwa [ht] at h
+    have lookup : (Cursor.mk .sort (d + 1) b up i).task r g = post[i]? :=
+      congrArg (fun tasks => tasks[i]?) ht
+    unfold post at lookup
+    rw [postorder_lookup hx hy hz pa sa hi] at lookup
+    have smaller : 2 * d + 1 < 2 * (d + 1) + 1 := by omega
     rw [sortRoute]
     dsimp only
-    split
-    · rename_i hh
-      apply routed_descend h
-      · change ((sort (d + 1) up).tasks r g b)[i]? = x[i]?
-        simp only [ht, post, List.getElem?_append, List.length_append,
-          List.length_singleton, hx, hy, hz]
-        change i < ns at hh
-        repeat' split <;> try omega
-        rfl
-      · change 2 * d + 1 < 2 * (d + 1) + 1
-        omega
-    · rename_i h₀
-      change ¬i < ns at h₀
-      split
-      · rename_i hh
-        change i < 2 * ns at hh
-        apply routed_descend h
-        · change ((sort (d + 1) up).tasks r g b)[i]? = y[i - ns]?
-          simp only [ht, post, List.getElem?_append, List.length_append,
-            List.length_singleton, hx, hy, hz]
-          repeat' split <;> try omega
-          rfl
-        · change 2 * d + 1 < 2 * (d + 1) + 1
-          omega
-      · rename_i h₁
-        change ¬i < 2 * ns at h₁
-        split
-        · rename_i hh
-          change i = 2 * ns at hh
-          change ((sort (d + 1) up).tasks r g b)[i]? = some pa
-          simp only [ht, post, List.getElem?_append, List.length_append,
-            List.length_singleton, hx, hy, hz]
-          repeat' split <;> try omega
-          rw [show i - (ns + ns) = 0 by omega]
-          rfl
-        · rename_i h₂
-          change i ≠ 2 * ns at h₂
-          split
-          · rename_i hh
-            change i < 2 * ns + 1 + nm at hh
-            apply routed_descend h
-            · let entry := b + 2 * (sizes r g d).sortWords + p.localWords r g
-              have hb : entry = mb := by
-                change _ = b + ((sizes r g d).sortWords + m.words r g + p.localWords r g)
-                rw [hm]
-                omega
-              change ((sort (d + 1) up).tasks r g b)[i]? =
-                (a.tasks r g entry)[i - (2 * ns + 1)]?
-              rw [hb]
-              change _ = z[i - (2 * ns + 1)]?
-              simp only [ht, post, List.getElem?_append, List.length_append,
-                List.length_singleton, hx, hy, hz]
-              repeat' split <;> try omega
-              congr 1
-              omega
-            · change 2 * (d + 1) + 0 < 2 * (d + 1) + 1
-              omega
-          · rename_i hh
-            change ¬i < 2 * ns + 1 + nm at hh
-            change ((sort (d + 1) up).tasks r g b)[i]? = some sa
-            simp only [ht, post, List.getElem?_append, List.length_append,
-              List.length_singleton, hx, hy, hz]
-            repeat' split <;> try omega
-            rw [show i - (ns + ns + 1 + nm) = 0 by omega]
-            rfl
+    split_ifs at lookup ⊢
+    · exact routed_descend h lookup smaller
+    · exact routed_descend h lookup smaller
+    · exact lookup
+    · exact routed_descend h lookup (Nat.lt_succ_self _)
+    · exact lookup
 
 /-- The cursor chooses precisely the task allocated by the recursive postorder. -/
 theorem Cursor.route_correct (r g : ℕ) (c : Cursor) (h : c.Valid r g) :
@@ -351,7 +282,8 @@ theorem Cursor.lookup_eq (r g fuel : ℕ) (c : Cursor) (h : c.Valid r g)
       exact hc.symm
     | descend child =>
       simp only [Routed, hroute] at hc
-      exact (ih _ hc.1 (by have hm := hc.2.2; omega)).trans hc.2.1.symm
+      obtain ⟨valid, same, smaller⟩ := hc
+      exact (ih _ valid (smaller.trans_le (Nat.lt_succ_iff.mp hf))).trans same.symm
 
 /-- Additive cost of traversing all allocated regions. -/
 def Task.span (t : Task) : ℕ :=

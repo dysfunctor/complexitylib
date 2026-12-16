@@ -103,87 +103,46 @@ private def fields (d sc b : ℕ) (up : Bool) (i active : ℕ) : Fin 10 → ℕ 
 def lookupInitial (d base : ℕ) (up : Bool) (i : ℕ) (mem : ℕ → ℕ) : Data 13 :=
   ⟨Fin.append (fields d (sortTraceSize d) base up i 1) (fun _ : Fin 3 => 0), mem⟩
 
-private def At (d sc b : ℕ) (up : Bool) (i active : ℕ) (x : Data 13) : Prop :=
-  x.regs ∘ Fin.castAddEmb 3 = fields d sc b up i active
+-- Track the ten live registers by name. The three scratch registers are unconstrained.
+private structure At (d sc b : ℕ) (up : Bool) (i active : ℕ) (x : Data 13) : Prop where
+  count : x.regs records = BitonicSort.arity d
+  merge : x.regs mergeCount = mergeTraceSize d
+  sort : x.regs sortCount = sc
+  base : x.regs layerBase = b
+  dir : x.regs direction = up.toNat
+  rank : x.regs ordinal = i
+  run : x.regs running = active
+  zeroReg : x.regs zero = 0
+  oneReg : x.regs one = 1
+  twoReg : x.regs two = 2
 
-private theorem reg {d sc b : ℕ} {up : Bool} {i active : ℕ} {x : Data 13}
-    (h : At d sc b up i active x) (j : Fin 10) :
-    x.regs (Fin.castAddEmb 3 j) = fields d sc b up i active j := congrFun h j
+private theorem At.guard {d sc b i : ℕ} {up : Bool} {x : Data 13} (h : At d sc b up i 1 x) :
+    (Cond.lt zero running).Holds x := by
+  simp [Cond.Holds, h.zeroReg, h.run]
+
+private theorem half_double (n : ℕ) : (n + n) / 2 = n := by
+  rw [← Nat.two_mul, Nat.mul_div_cancel_left _ Nat.two_pos]
 
 private theorem half_eq (d : ℕ) :
-    BitonicSort.arity (d + 1) / 2 = BitonicSort.arity d := by
-  rw [BitonicSort.arity]
-  omega
+    BitonicSort.arity (d + 1) / 2 = BitonicSort.arity d :=
+  half_double _
 
 private theorem mergeChild_eq (d : ℕ) :
-    mergeTraceSize (d + 1) - BitonicSort.arity d = mergeTraceSize d + mergeTraceSize d := by
-  rw [mergeTraceSize]
-  omega
+    (mergeTraceSize (d + 1) - BitonicSort.arity d) / 2 = mergeTraceSize d := by
+  rw [mergeTraceSize, Nat.add_sub_cancel_left, half_double]
 
 private theorem sortChild_eq (d : ℕ) :
-    sortTraceSize (d + 1) - mergeTraceSize (d + 1) = sortTraceSize d + sortTraceSize d := by
-  rw [sortTraceSize]
-  omega
-
-private theorem normalized_fin {x : Data 13} {d sc b i active : ℕ} {up : Bool}
-    (h : At d sc b up i active x) :
-    x.regs records = BitonicSort.arity d ∧
-      x.regs mergeCount = mergeTraceSize d ∧ x.regs sortCount = sc ∧
-      x.regs layerBase = b ∧ x.regs direction = up.toNat ∧ x.regs ordinal = i ∧
-      x.regs running = active ∧ x.regs zero = 0 ∧ x.regs one = 1 ∧ x.regs two = 2 :=
-  ⟨reg h 0, reg h 1, reg h 2, reg h 3, reg h 4, reg h 5, reg h 6, reg h 7, reg h 8, reg h 9⟩
-
-private theorem update_running {x : Data 13} {d sc b i before after : ℕ} {up : Bool}
-    (h : At d sc b up i before x) : At d sc b up i after (x.set running after) := by
-  funext j
-  by_cases h' : j = 6
-  · subst j
-    change (x.set running after).regs running = after
-    simp only [Data.set_regs, Function.update_self]
-  · have hn : (Fin.castAddEmb 3 : Fin 10 ↪ Fin 13) j ≠ running :=
-      fun e => h' ((Fin.castAddEmb 3).injective e)
-    change (x.set running after).regs (Fin.castAddEmb 3 j) = fields d sc b up i after j
-    rw [Data.set_regs, Function.update_of_ne hn, reg h j]
-    simp only [fields, Function.update_of_ne h']
-
-private theorem update_ordinal {x : Data 13} {d sc b before after active : ℕ} {up : Bool}
-    (h : At d sc b up before active x) : At d sc b up after active (x.set ordinal after) := by
-  funext j
-  by_cases h' : j = 5
-  · subst j
-    change (x.set ordinal after).regs ordinal = after
-    simp only [Data.set_regs, Function.update_self]
-  · have hn : (Fin.castAddEmb 3 : Fin 10 ↪ Fin 13) j ≠ ordinal :=
-      fun e => h' ((Fin.castAddEmb 3).injective e)
-    change (x.set ordinal after).regs (Fin.castAddEmb 3 j) = fields d sc b up after active j
-    rw [Data.set_regs, Function.update_of_ne hn, reg h j]
-    by_cases h₆ : j = 6
-    · subst j
-      rfl
-    · simp only [fields, Function.update_of_ne h', Function.update_of_ne h₆]
-
-private theorem set_scratch {x : Data 13} {d sc b i active v : ℕ} {up : Bool}
-    (h : At d sc b up i active x) (z : Fin 13) (hz : 10 ≤ z.val) :
-    At d sc b up i active (x.set z v) := by
-  funext j
-  have hn : (Fin.castAddEmb 3 : Fin 10 ↪ Fin 13) j ≠ z := by
-    intro e
-    have he := congrArg Fin.val e
-    change j.val = z.val at he
-    omega
-  change (x.set z v).regs (Fin.castAddEmb 3 j) = _
-  rw [Data.set_regs, Function.update_of_ne hn, reg h j]
+    (sortTraceSize (d + 1) - mergeTraceSize (d + 1)) / 2 = sortTraceSize d := by
+  rw [sortTraceSize, Nat.add_sub_cancel, half_double]
 
 private theorem merge_le_sort (d : ℕ) : mergeTraceSize d ≤ sortTraceSize d := by
   cases d <;> simp [sortTraceSize, mergeTraceSize]
 
-private theorem merge_down (d : ℕ) : mergeTraceSize d ≤ mergeTraceSize (d + 1) := by
-  simp only [mergeTraceSize]
-  omega
+private theorem merge_down (d : ℕ) : mergeTraceSize d ≤ mergeTraceSize (d + 1) :=
+  (Nat.le_add_right _ _).trans (Nat.le_add_left ..)
 
-private theorem sort_down (d : ℕ) : sortTraceSize d ≤ sortTraceSize (d + 1) := by
-  simp only [sortTraceSize]
-  omega
+private theorem sort_down (d : ℕ) : sortTraceSize d ≤ sortTraceSize (d + 1) :=
+  (Nat.le_add_right _ _).trans (Nat.le_add_right ..)
 
 private def sized (d : ℕ) (x : Data 13) : Data 13 :=
   ((x.set layerPairs (BitonicSort.arity d)).set mergeChild (mergeTraceSize d)).set
@@ -194,9 +153,8 @@ private theorem sortSizes_exec (w d b i : ℕ) (up : Bool) (x : Data 13)
     (hm : Fits w (mergeTraceSize (d + 1))) (hs : Fits w (sortTraceSize (d + 1)))
     (hn : Fits w (b + BitonicSort.arity (d + 1))) :
     Exec w sortSizes x (sized d x) 5 := by
-  obtain ⟨hr, hm', hs', _, _, _, _, _, _, htwo⟩ := normalized_fin h
-  have hhalf : Fits w (BitonicSort.arity (d + 1) / 2) := hn.of_le (by
-    exact (Nat.div_le_self ..).trans (Nat.le_add_left ..))
+  have hhalf : Fits w (BitonicSort.arity (d + 1) / 2) := hn.of_le
+    ((Nat.div_le_self ..).trans (Nat.le_add_left ..))
   have hmb : BitonicSort.arity d ≤ mergeTraceSize (d + 1) := by simp [mergeTraceSize]
   have hms : Fits w (mergeTraceSize (d + 1) - BitonicSort.arity d) :=
     hm.of_le (Nat.sub_le ..)
@@ -209,38 +167,9 @@ private theorem sortSizes_exec (w d b i : ℕ) (up : Bool) (x : Data 13)
     hss.of_le (Nat.div_le_self ..)
   have hle := merge_le_sort (d + 1)
   refine WP.Exact.exec ?_
-  wram_exec [sortSizes, mergeSizes, hr, hm', hs', htwo, hpos, hhalf, half_eq d, hmb, hms,
-    hmdiv, hle, hss, hsdiv]
-  have hmc : (mergeTraceSize (d + 1) - 2 ^ d) / 2 = mergeTraceSize d := by
-    rw [← BitonicSort.arity_eq_two_pow, mergeChild_eq]
-    omega
-  have hsc : (sortTraceSize d + sortTraceSize d) / 2 = sortTraceSize d := by omega
-  simp [sized, Data.set, Function.update_idem, sortChild_eq, hmc, hsc]
-
-private def descendSort (d b i : ℕ) (up : Bool) (x : Data 13) : Data 13 :=
-  (((((x.set records (BitonicSort.arity d)).set mergeCount (mergeTraceSize d)).set
-    sortCount (sortTraceSize d)).set layerBase b).set direction up.toNat).set ordinal i
-
-private theorem descendSort_at {d b i j base : ℕ} {up prev : Bool} {x : Data 13}
-    (h : At (d + 1) (sortTraceSize (d + 1)) base prev j 1 x) :
-    At d (sortTraceSize d) b up i 1 (descendSort d b i up (sized d x)) := by
-  funext a
-  have ha := reg h a
-  change (descendSort d b i up (sized d x)).regs (Fin.castAddEmb 3 a) =
-    fields d (sortTraceSize d) b up i 1 a
-  fin_cases a <;> first
-    | solve
-        | simp [descendSort, sized, Data.set_regs, Function.update, Fin.ext_iff,
-            Fin.castAddEmb, fields, records, mergeCount, sortCount, layerBase, direction,
-            ordinal, layerPairs, mergeChild, sortChild]
-    | simpa [descendSort, sized, Data.set_regs, Function.update, Fin.ext_iff,
-        Fin.castAddEmb, fields, records, mergeCount, sortCount, layerBase, direction,
-        ordinal, layerPairs, mergeChild, sortChild] using ha
-
-private theorem sorted_sizes_frame {d sc b i active e : ℕ} {up : Bool} {x : Data 13}
-    (h : At d sc b up i active x) : At d sc b up i active (sized e x) :=
-  set_scratch (set_scratch (set_scratch h layerPairs (by decide)) mergeChild (by decide))
-    sortChild (by decide)
+  wram_exec [sortSizes, mergeSizes, h.count, h.merge, h.sort, h.twoReg, hpos, hhalf, half_eq d,
+    hmb, hms, hmdiv, hle, hss, hsdiv]
+  simp only [sized, Data.set_set, mergeChild_eq, sortChild_eq]
 
 private theorem sortWalk_exec (w d b i : ℕ) (up : Bool) (x : Data 13)
     (h : At d (sortTraceSize d) b up i 1 x) (hi : i < sortTraceSize d)
@@ -260,82 +189,62 @@ private theorem sortWalk_exec (w d b i : ℕ) (up : Bool) (x : Data 13)
     have hs' : sortTraceSize (d + 1) = sc + sc + mergeTraceSize (d + 1) := rfl
     let u := sized d x
     have hu := sortSizes_exec w d b i up x h (hs.of_le (merge_le_sort _)) hs hn
-    have huAt := sorted_sizes_frame (e := d) h
-    obtain ⟨_, _, _, hb, _, hi', ha, hz, h₁, _⟩ := normalized_fin huAt
+    have hU : At (d + 1) (sortTraceSize (d + 1)) b up i 1 u := { h with }
     have hC : u.regs sortChild = sc := rfl
     have hN : u.regs layerPairs = n := rfl
     have hM : u.regs mergeChild = mc := rfl
-    have hg (y : Data 13) (hy : At (d + 1) (sortTraceSize (d + 1)) b up i 1 y) :
-        (Cond.lt zero running).Holds y := by
-      have h1' : y.regs running = 1 := reg hy 6
-      have h0' : y.regs zero = 0 := reg hy 7
-      simp [Cond.Holds, h1', h0']
     have hsChild : Fits w sc := hs.of_le (sort_down d)
     by_cases hL : i < sc
-    · let z := descendSort d b i true u
-      have he : Exec w routeSort u z 5 := by
-        refine WP.Exact.exec ?_
-        wram_exec [routeSort, takeSortChild, hi', hC, hN, hM, hL, h₁]
-        rw [show u.regs one = 1 from h₁]
-        ext a : 2
-        · fin_cases a <;> simp [z, descendSort, Data.set_regs, Function.update, Fin.ext_iff,
-            records, mergeCount, sortCount, layerBase, direction, ordinal, n, mc, sc,
-            show u.regs layerBase = b from hb, show u.regs ordinal = i from hi']
-        · rfl
+    · obtain ⟨z, he, hz, hm⟩ : ∃ z, Exec w routeSort u z 5 ∧ At d sc b true i 1 z ∧
+          z.mem = x.mem := by
+        apply WP.Exact.exists_exec
+        wram_exec [routeSort, takeSortChild, hU.rank, hC, hN, hM, hL, hU.oneReg]
+        exact ⟨{ hU with count := rfl, merge := rfl, sort := rfl, dir := rfl }, rfl⟩
       have hstep : Exec w sortStep x z 10 := hu.seq he
       have hn' : Fits w (b + BitonicSort.arity d) := hn.of_le (by omega)
       obtain ⟨y, e, base, rank, dir, hy, hAt, hed, hlt, hfit, haddr, hlook, hmem⟩ :=
-        ih b i true z (descendSort_at h) hL hsChild hn'
-      refine ⟨y, e, base, rank, dir, (ExecWithin.loop_iter (hg x h) hstep.within hy).mono
-        (by omega), hAt, by omega, hlt, hfit, haddr, ?_, hmem⟩
+        ih b i true z hz hL hsChild hn'
+      refine ⟨y, e, base, rank, dir, (ExecWithin.loop_iter h.guard hstep.within hy).mono
+        (by omega), hAt, by omega, hlt, hfit, haddr, ?_, hmem.trans hm⟩
       rw [sortAt, ite_eq_left hL]
       exact hlook
     · have hge : sc ≤ i := Nat.le_of_not_gt hL
       have hs₁ : Fits w (i - sc) := hs.of_le (by omega)
       by_cases hR : i - sc < sc
-      · let z := descendSort d (b + n) (i - sc) false u
-        have hn' : Fits w (b + n + BitonicSort.arity d) := hn.of_le (by
+      · have hn' : Fits w (b + n + BitonicSort.arity d) := hn.of_le (by
           change b + n + n ≤ b + BitonicSort.arity (d + 1)
           omega)
         have hf : Fits w (b + n) := hn'.of_le (Nat.le_add_right ..)
-        have he : Exec w routeSort u z 9 := by
-          refine WP.Exact.exec ?_
-          wram_exec [routeSort, takeSortChild, hi', hb, hz, hC, hN, hM, hL, hge, hR, hs₁, hf]
-          rw [show u.regs ordinal = i from hi', show u.regs layerBase = b from hb,
-            show u.regs zero = 0 from hz]
-          ext a : 2
-          · fin_cases a <;> simp [z, descendSort, Data.set_regs, Function.update, Fin.ext_iff,
-              records, mergeCount, sortCount, layerBase, direction, ordinal, n, mc, sc]
-          · rfl
+        obtain ⟨z, he, hz, hm⟩ : ∃ z, Exec w routeSort u z 9 ∧
+            At d sc (b + n) false (i - sc) 1 z ∧ z.mem = x.mem := by
+          apply WP.Exact.exists_exec
+          wram_exec [routeSort, takeSortChild, hU.rank, hU.base, hU.zeroReg, hC, hN, hM,
+            hL, hge, hR, hs₁, hf]
+          refine ⟨?_, rfl⟩
+          exact { hU with
+            count := rfl, merge := rfl, sort := rfl
+            base := rfl, dir := rfl, rank := rfl }
         have hstep : Exec w sortStep x z 14 := hu.seq he
         obtain ⟨y, e, base, rank, dir, hy, hAt, hed, hlt, hfit, haddr, hlook, hmem⟩ :=
-          ih (b + n) (i - sc) false z (descendSort_at h) hR hsChild hn'
-        refine ⟨y, e, base, rank, dir, (ExecWithin.loop_iter (hg x h) hstep.within hy).mono
-          (by omega), hAt, by omega, hlt, hfit, haddr, ?_, hmem⟩
+          ih (b + n) (i - sc) false z hz hR hsChild hn'
+        refine ⟨y, e, base, rank, dir, (ExecWithin.loop_iter h.guard hstep.within hy).mono
+          (by omega), hAt, by omega, hlt, hfit, haddr, ?_, hmem.trans hm⟩
         rw [sortAt, ite_eq_right hL, ite_eq_left hR]
         exact hlook
       · have hge' : sc ≤ i - sc := Nat.le_of_not_gt hR
         have hs₂ : Fits w (i - sc - sc) := hs.of_le (by omega)
-        let z := (u.set ordinal (i - sc - sc)).set running 0
-        have he : Exec w routeSort u z 7 := by
-          refine WP.Exact.exec ?_
-          wram_exec [routeSort, hi', hz, hC, hL, hge, hR, hge', hs₁, hs₂]
-          simp [z, Data.set, Function.update_idem, show u.regs ordinal = i from hi',
-            show u.regs zero = 0 from hz]
-        have hAt : At (d + 1) (sortTraceSize (d + 1)) b up (i - sc - sc) 0 z :=
-          update_running (update_ordinal huAt)
+        obtain ⟨z, he, hAt, hm⟩ : ∃ z, Exec w routeSort u z 7 ∧
+            At (d + 1) (sortTraceSize (d + 1)) b up (i - sc - sc) 0 z ∧ z.mem = x.mem := by
+          apply WP.Exact.exists_exec
+          wram_exec [routeSort, hU.rank, hU.zeroReg, hC, hL, hge, hR, hge', hs₁, hs₂]
+          exact ⟨{ hU with rank := rfl, run := rfl }, rfl⟩
         have hguard : ¬ (Cond.lt zero running).Holds z := by
-          have h0 : z.regs zero = 0 := reg hAt 7
-          simp [Cond.Holds, h0, z]
+          simp [Cond.Holds, hAt.zeroReg, hAt.run]
         have hstep : Exec w sortStep x z 12 := hu.seq he
         refine ⟨z, d + 1, b, i - sc - sc, up,
-          (ExecWithin.loop_iter (hg x h) hstep.within (Exec.loop_exit hguard).within).mono
-            (by omega), hAt, le_rfl, by omega, hs.of_le (merge_le_sort _), hn, ?_, rfl⟩
+          (ExecWithin.loop_iter h.guard hstep.within (Exec.loop_exit hguard).within).mono
+            (by omega), hAt, le_rfl, by omega, hs.of_le (merge_le_sort _), hn, ?_, hm⟩
         rw [sortAt, ite_eq_right hL, ite_eq_right hR]
-
-private def descendMerge (d b i : ℕ) (x : Data 13) : Data 13 :=
-  (((x.set records (BitonicSort.arity d)).set mergeCount (mergeTraceSize d)).set
-    layerBase b).set ordinal i
 
 private theorem mergeWalk_exec (w d sc b i : ℕ) (up : Bool) (x : Data 13)
     (h : At d sc b up i 1 x) (hi : i < mergeTraceSize d)
@@ -351,31 +260,28 @@ private theorem mergeWalk_exec (w d sc b i : ℕ) (up : Bool) (x : Data 13)
     let mc := mergeTraceSize d
     have hd : BitonicSort.arity (d + 1) = n + n := rfl
     have hsz : mergeTraceSize (d + 1) = n + (mc + mc) := rfl
-    obtain ⟨hr, hm', _, _, _, _, hrun, hzero, _, htwo⟩ := normalized_fin h
-    have hguard : (Cond.lt zero running).Holds x := by simp [Cond.Holds, hzero, hrun]
     let u := x.set layerPairs n
     have hu : Exec w (.op (.exactBin .div layerPairs records two)) x u 1 := by
-      have hf : Fits w (BitonicSort.arity (d + 1) / 2) := hn.of_le (by
-        exact (Nat.div_le_self ..).trans (Nat.le_add_left ..))
+      have hf : Fits w (BitonicSort.arity (d + 1) / 2) := hn.of_le
+        ((Nat.div_le_self ..).trans (Nat.le_add_left ..))
       refine WP.Exact.exec ?_
-      wram_exec [hr, htwo, hf, half_eq d, show 0 < (2 : ℕ) by decide]
+      wram_exec [h.count, h.twoReg, hf, half_eq d, show 0 < (2 : ℕ) by decide]
       rfl
-    have hU : At (d + 1) sc b up i 1 u := set_scratch h layerPairs (by decide)
-    obtain ⟨_, hum, _, hub, hup, hui, _, hu0, _, hu2⟩ := normalized_fin hU
+    have hU : At (d + 1) sc b up i 1 u := { h with }
     have hN : u.regs layerPairs = n := rfl
     by_cases ht : i < n
     · let z := u.set running 0
       have hr : Exec w routeMerge u z 2 := by
         refine WP.Exact.exec ?_
-        wram_exec [routeMerge, hui, hN, ht, hu0]
+        wram_exec [routeMerge, hU.rank, hN, ht, hU.zeroReg]
         rfl
       have hstop : ¬ (Cond.lt zero running).Holds z := by
-        have h0 : z.regs zero = 0 := hu0
+        have h0 : z.regs zero = 0 := hU.zeroReg
         simp [Cond.Holds, h0, z]
       have hstep : Exec w mergeStep x z 3 := hu.seq hr
       refine ⟨z, (⟨b, n, up⟩, i),
-        (ExecWithin.loop_iter hguard hstep.within (Exec.loop_exit hstop).within).mono
-          (by omega), ?_, hub, hN, hup, hui, rfl⟩
+        (ExecWithin.loop_iter h.guard hstep.within (Exec.loop_exit hstop).within).mono
+          (by omega), ?_, hU.base, hN, hU.dir, hU.rank, rfl⟩
       rw [mergeAt, ite_eq_left ht]
     · have hge := Nat.le_of_not_gt ht
       have hmod : Fits w (i - n) := hm.of_le (by omega)
@@ -383,62 +289,42 @@ private theorem mergeWalk_exec (w d sc b i : ℕ) (up : Bool) (x : Data 13)
       have hsub : Fits w (mergeTraceSize (d + 1) - n) := hm.of_le (Nat.sub_le ..)
       have hdiv : Fits w ((mergeTraceSize (d + 1) - n) / 2) :=
         hsub.of_le (Nat.div_le_self ..)
-      have hmc : (mergeTraceSize (d + 1) - n) / 2 = mc := by omega
+      have hmc : (mergeTraceSize (d + 1) - n) / 2 = mc := mergeChild_eq d
       have hpos : 0 < (2 : ℕ) := by decide
-      let v := (u.set ordinal (i - n)).set mergeChild mc
-      have hprev : At (d + 1) sc b up (i - n) 1 v :=
-        set_scratch (update_ordinal hU) mergeChild (by decide)
       have hbound (c : ℕ) (hc : c = b ∨ c = b + n) :
           Fits w (c + BitonicSort.arity d) := hn.of_le (by
         change c + n ≤ b + BitonicSort.arity (d + 1)
         rcases hc with hc | hc <;> omega)
-      have hnext (base rank : ℕ) :
-          At d sc base up rank 1 (descendMerge d base rank v) := by
-        funext j
-        have hj := reg hprev j
-        change (descendMerge d base rank v).regs (Fin.castAddEmb 3 j) = fields d sc base up rank 1 j
-        fin_cases j <;> first
-          | solve
-              | simp [descendMerge, Data.set_regs, Function.update, Fin.ext_iff,
-                  Fin.castAddEmb, fields, records, mergeCount, layerBase, ordinal]
-          | simpa [descendMerge, Data.set_regs, Function.update, Fin.ext_iff, Fin.castAddEmb,
-              fields, records, mergeCount, layerBase, ordinal] using hj
       have hmf := hm.of_le (merge_down d)
       by_cases hL : i - n < mc
-      · let z := descendMerge d b (i - n) v
-        have hr : Exec w routeMerge u z 9 := by
-          refine WP.Exact.exec ?_
-          wram_exec [routeMerge, mergeSizes, takeMergeChild, hum, hui, hN, hu2, ht, hge,
-            hmod, hpre, hsub, hpos, hdiv, hmc, hL]
-          ext j : 2
-          · fin_cases j <;> simp [z, v, descendMerge, Data.set_regs, Function.update, Fin.ext_iff,
-              records, mergeCount, layerBase, ordinal, mergeChild, direction, n, mc, hub]
-          · rfl
+      · obtain ⟨z, hr, hz, hzm⟩ : ∃ z, Exec w routeMerge u z 9 ∧
+            At d sc b up (i - n) 1 z ∧ z.mem = x.mem := by
+          apply WP.Exact.exists_exec
+          wram_exec [routeMerge, mergeSizes, takeMergeChild, hU.merge, hU.rank, hN,
+            hU.twoReg, ht, hge, hmod, hpre, hsub, hpos, hdiv, hmc, hL]
+          exact ⟨{ hU with count := rfl, merge := rfl, rank := rfl }, rfl⟩
         have hstep : Exec w mergeStep x z 10 := hu.seq hr
         obtain ⟨y, c, hy, hlook, hbase, hpairs, hdir, hrank, hmem⟩ :=
-          ih b (i - n) z (hnext b _) hL hmf (hbound b (.inl rfl))
-        refine ⟨y, c, (ExecWithin.loop_iter hguard hstep.within hy).mono
-          (by omega), ?_, hbase, hpairs, hdir, hrank, hmem⟩
+          ih b (i - n) z hz hL hmf (hbound b (.inl rfl))
+        refine ⟨y, c, (ExecWithin.loop_iter h.guard hstep.within hy).mono
+          (by omega), ?_, hbase, hpairs, hdir, hrank, hmem.trans hzm⟩
         rw [mergeAt, ite_eq_right ht, ite_eq_left hL]
         exact hlook
-      · let z := descendMerge d (b + n) (i - n - mc) v
-        have hR : i - n - mc < mc := by omega
+      · have hR : i - n - mc < mc := by omega
         have hge' := Nat.le_of_not_gt hL
         have hf : Fits w (b + n) := hbound (b + n) (.inr rfl) |>.of_le (Nat.le_add_right ..)
         have hs : Fits w (i - n - mc) := hmod.of_le (Nat.sub_le ..)
-        have hr : Exec w routeMerge u z 11 := by
-          refine WP.Exact.exec ?_
-          wram_exec [routeMerge, mergeSizes, takeMergeChild, hum, hub, hui, hN, hu2, ht, hge,
-            hmod, hpre, hsub, hpos, hdiv, hmc, hL, hge', hf, hs]
-          ext j : 2
-          · fin_cases j <;> simp [z, v, descendMerge, Data.set_regs, Function.update, Fin.ext_iff,
-              records, mergeCount, layerBase, ordinal, mergeChild, n, mc]
-          · rfl
+        obtain ⟨z, hr, hz, hzm⟩ : ∃ z, Exec w routeMerge u z 11 ∧
+            At d sc (b + n) up (i - n - mc) 1 z ∧ z.mem = x.mem := by
+          apply WP.Exact.exists_exec
+          wram_exec [routeMerge, mergeSizes, takeMergeChild, hU.merge, hU.base, hU.rank, hN,
+            hU.twoReg, ht, hge, hmod, hpre, hsub, hpos, hdiv, hmc, hL, hge', hf, hs]
+          exact ⟨{ hU with count := rfl, merge := rfl, base := rfl, rank := rfl }, rfl⟩
         have hstep : Exec w mergeStep x z 12 := hu.seq hr
         obtain ⟨y, c, hy, hlook, hbase, hpairs, hdir, hrank, hmem⟩ :=
-          ih (b + n) (i - n - mc) z (hnext (b + n) _) hR hmf (hbound (b + n) (.inr rfl))
-        refine ⟨y, c, (ExecWithin.loop_iter hguard hstep.within hy).mono
-          (by omega), ?_, hbase, hpairs, hdir, hrank, hmem⟩
+          ih (b + n) (i - n - mc) z hz hR hmf (hbound (b + n) (.inr rfl))
+        refine ⟨y, c, (ExecWithin.loop_iter h.guard hstep.within hy).mono
+          (by omega), ?_, hbase, hpairs, hdir, hrank, hmem.trans hzm⟩
         rw [mergeAt, ite_eq_right ht, ite_eq_right hL]
         exact hlook
 
@@ -454,21 +340,18 @@ private theorem lookup_exec_from (w d b i : ℕ) (up : Bool) (x : Data 13)
     sortWalk_exec w d b i up x hAt hi hs hb
   let u := z.set running 1
   have hu : Exec w (.op (.copy running one) : Code .exact 13) z u 1 := by
-    have h1 : z.regs one = 1 := reg hzAt 8
     have hc : Exec w (.op (.copy running one) : Code .exact 13) z
         (z.set running (z.regs one)) 1 := Exec.copy
-    simpa only [h1] using hc
+    simpa only [hzAt.oneReg] using hc
   obtain ⟨y, c, hy, hlook, hbase, hpairs, hdir, hindex, hmem⟩ :=
-    mergeWalk_exec w e (sortTraceSize e) base rank dir u (update_running hzAt) hrank hfit haddr
+    mergeWalk_exec w e (sortTraceSize e) base rank dir u { hzAt with run := rfl } hrank hfit haddr
   refine ⟨y, c, (hz.seq (hu.within.seq hy)).mono (by omega), hs'.trans hlook,
     hbase, hpairs, hdir, hindex, hmem.trans hm⟩
 
 private theorem at_start (d b i : ℕ) (up : Bool) (scratch : Fin 3 → ℕ) (mem : ℕ → ℕ) :
     At d (sortTraceSize d) b up i 1
       ⟨Fin.append (fields d (sortTraceSize d) b up i 1) scratch, mem⟩ := by
-  funext j
-  change Fin.append (fields d (sortTraceSize d) b up i 1) scratch (Fin.castAdd 3 j) = _
-  exact Fin.append_left _ _ j
+  constructor <;> rfl
 
 /-- The native lookup returns the layer and local pair ordinal of any scheduled comparison.
 The bound is linear in the sort depth and counts only word-level operations. -/
@@ -504,33 +387,18 @@ private theorem grow_exec (w j b i left : ℕ) (up : Bool) (x : Data 13)
     (hf : Fits w left) :
     ∃ y, Exec w grow x y 6 ∧ At (j + 1) (sortTraceSize (j + 1)) b up i 1 y ∧
       y.regs layerPairs = left ∧ y.mem = x.mem := by
-  obtain ⟨hr, hm, hs, _, _, _, _, _, h1, _⟩ := normalized_fin h
   have hmerge : mergeTraceSize j + mergeTraceSize j + BitonicSort.arity j =
-      mergeTraceSize (j + 1) := by rw [mergeTraceSize]; omega
+      mergeTraceSize (j + 1) := Nat.add_comm ..
   have hsort : sortTraceSize j + sortTraceSize j + mergeTraceSize (j + 1) =
       sortTraceSize (j + 1) := rfl
   have hrecords : BitonicSort.arity j + BitonicSort.arity j = BitonicSort.arity (j + 1) := rfl
-  have hm₁ : Fits w (mergeTraceSize j + mergeTraceSize j) :=
-    hc.of_le (by have := merge_le_sort (j + 1); omega)
   have hm₂ : Fits w (mergeTraceSize (j + 1)) := hc.of_le (merge_le_sort _)
-  have hs₁ : Fits w (sortTraceSize j + sortTraceSize j) := hc.of_le (by omega)
-  have hp : 1 ≤ left + 1 := by omega
-  have hd : left + 1 - 1 = left := by omega
-  let y := (((x.set mergeCount (mergeTraceSize (j + 1))).set sortCount
-    (sortTraceSize (j + 1))).set records (BitonicSort.arity (j + 1))).set layerPairs left
-  refine ⟨y, WP.Exact.exec ?_, ?_, rfl, rfl⟩
-  · wram_exec [grow, hr, hm, hs, h1, hleft, hmerge, hsort, hrecords,
-      hm₁, hm₂, hs₁, hc, ha, hp, hd, hf]
-    simp [y, Data.set, Function.update_idem]
-  · funext a
-    have hreg := reg h a
-    change y.regs (Fin.castAddEmb 3 a) = fields (j + 1) (sortTraceSize (j + 1)) b up i 1 a
-    fin_cases a <;> first
-      | solve
-          | simp [y, Data.set_regs, Function.update, Fin.ext_iff, Fin.castAddEmb, fields,
-              records, mergeCount, sortCount, layerPairs]
-      | simpa [y, Data.set_regs, Function.update, Fin.ext_iff, Fin.castAddEmb, fields,
-          records, mergeCount, sortCount, layerPairs] using hreg
+  have hm₁ : Fits w (mergeTraceSize j + mergeTraceSize j) := hm₂.of_le (Nat.le_add_left ..)
+  have hs₁ : Fits w (sortTraceSize j + sortTraceSize j) := hc.of_le (Nat.le_add_right ..)
+  apply WP.Exact.exists_exec
+  wram_exec [grow, h.count, h.merge, h.sort, h.oneReg, hleft, hmerge, hsort, hrecords,
+    hm₁, hm₂, hs₁, hc, ha, Nat.le_add_left 1 left, Nat.succ_sub_one, hf]
+  exact ⟨{ h with count := rfl, merge := rfl, sort := rfl }, rfl, rfl⟩
 
 private theorem arity_monotone : Monotone BitonicSort.arity := by
   apply monotone_nat_of_le_succ
@@ -548,25 +416,19 @@ private theorem prepareSizes_exec (w d b i : ℕ) (up : Bool) (mem : ℕ → ℕ
         At d (sortTraceSize d) b up i 1 y ∧ y.mem = x.mem := by
     induction left generalizing j x with
     | zero =>
-      have he : j = d := by omega
-      have h0 : x.regs zero = 0 := reg hx 7
-      exact ⟨x, Exec.loop_exit (by simp [Cond.Holds, h0, hl]), he ▸ hx, rfl⟩
+      exact ⟨x, Exec.loop_exit (by simp [Cond.Holds, hx.zeroReg, hl]), hj ▸ hx, rfl⟩
     | succ left ih =>
       have hfit := hd.of_le (show left ≤ d by omega)
-      have hac := ha.of_le (arity_monotone (show j + 1 ≤ d by omega))
-      have hsc := hc.of_le ((monotone_nat_of_le_succ sort_down) (show j + 1 ≤ d by omega))
+      have hj' : j + 1 ≤ d := by omega
+      have hac := ha.of_le (arity_monotone hj')
+      have hsc := hc.of_le ((monotone_nat_of_le_succ sort_down) hj')
       obtain ⟨u, hu, huAt, huLeft, huMem⟩ := grow_exec w j b i left up x hx hl hsc hac hfit
       obtain ⟨y, hy, hyAt, hyMem⟩ := ih (j + 1) u (by omega) huAt huLeft
-      have h0 : x.regs zero = 0 := reg hx 7
-      have hguard : (Cond.lt zero layerPairs).Holds x := by simp [Cond.Holds, h0, hl]
+      have hguard : (Cond.lt zero layerPairs).Holds x := by simp [Cond.Holds, hx.zeroReg, hl]
       refine ⟨y, ?_, hyAt, hyMem.trans huMem⟩
       rw [show 8 * (left + 1) + 2 = 6 + (8 * left + 2) + 2 by omega]
       exact Exec.loop_iter hguard hu hy
-  have hleft : (rankInitial d b up i mem).regs layerPairs = d := by
-    change Fin.append (fields 0 (sortTraceSize 0) b up i 1) ![d, 0, 0]
-      (Fin.natAdd 10 (0 : Fin 3)) = _
-    exact Fin.append_right _ _ _
-  exact aux d 0 _ (Nat.zero_add _) (at_start 0 b i up _ mem) hleft
+  exact aux d 0 _ (Nat.zero_add _) (at_start 0 b i up _ mem) rfl
 
 /-- Uniformly locate any comparator from the depth and comparison ordinal, with no schedule
 tape. The result gives the physical layer base, pair count, direction and local ordinal. -/

@@ -32,16 +32,17 @@ def outputSlot (n r i : ℕ) : ℕ × ℕ :=
     let b := (i - n * 2) % r
     if j < n then (j, 2 + b) else (j - n, 2 + (r + b))
 
+private theorem width_pos_of_record {n r i : ℕ} (hi : i < n * 2 + (n + n) * r)
+    (h : ¬ i < n * 2) : 0 < r :=
+  Nat.pos_of_ne_zero fun hr => h (by simpa only [hr, Nat.mul_zero, Nat.add_zero] using hi)
+
 private theorem outputSlot_bounds {n r i : ℕ} (hi : i < n * 2 + (n + n) * r) :
     (outputSlot n r i).1 < n ∧ (outputSlot n r i).2 < 2 + (r + r) := by
   by_cases hc : i < n * 2
   · simp only [outputSlot, hc, ↓reduceIte]
     have := Nat.mod_lt i (by decide : 0 < 2)
     omega
-  · have hr : 0 < r := by
-      by_contra! h
-      have e : r = 0 := by omega
-      exact hc (by simpa only [e, Nat.mul_zero, Nat.add_zero] using hi)
+  · have hr := width_pos_of_record hi hc
     have hj : (i - n * 2) / r < n + n := (Nat.div_lt_iff_lt_mul hr).2 (by omega)
     have hb := Nat.mod_lt (i - n * 2) hr
     by_cases he : (i - n * 2) / r < n <;> simp [outputSlot, hc, he] <;> omega
@@ -164,10 +165,11 @@ def outputCode : Code .exact 13 := .seq select (.seq fetch relocate)
 def outputInitial (n r s src i : ℕ) (mem : ℕ → ℕ) : Data 13 :=
   ⟨![i, n, r, s, src, n * 2, r + r, (n + n) * r, 2, 0, 0, 0, 0], mem⟩
 
-private def outputSelected (n r s src i : ℕ) (mem : ℕ → ℕ) : Data 13 :=
-  let q := outputSlot n r i
-  let x := outputInitial n r s src i mem
-  (x.set pairIndex q.1).set localIndex q.2
+-- Selection, fetching and relocation write only scratch registers 9 through 12.
+private theorem query_input_set {j : Fin 13} (hj : j.val < 9)
+    {k : Fin 13} (hk : 9 ≤ k.val) (x : Data 13) (v : ℕ) :
+    (x.set k v).regs j = x.regs j :=
+  Data.set_regs_of_ne (fun he : j = k => hj.not_ge (he.symm ▸ hk)) _
 
 private theorem select_exec (w n r s src i : ℕ) (mem : ℕ → ℕ)
     (hi : i < n * 2 + (n + n) * r)
@@ -178,7 +180,7 @@ private theorem select_exec (w n r s src i : ℕ) (mem : ℕ → ℕ)
       x.regs localIndex = (outputSlot n r i).2 ∧
       (∀ j : Fin 13, j.val < 9 → x.regs j = (outputInitial n r s src i mem).regs j) ∧
       x.mem = mem := by
-  let x := outputInitial n r s src i mem
+  set x := outputInitial n r s src i mem
   have hi0 : x.regs index = i := rfl
   have hn : x.regs pairs = n := rfl
   have hr : x.regs width = r := rfl
@@ -188,81 +190,37 @@ private theorem select_exec (w n r s src i : ℕ) (mem : ℕ → ℕ)
     hb.of_le ((Nat.div_le_self ..).trans (by omega))
   have hm (a b : ℕ) (ha : a ≤ i) : Fits w (a % b) :=
     hb.of_le ((Nat.mod_le ..).trans (by omega))
-  have frame (y : Data 13)
-      (h : y = outputSelected n r s src i mem ∨
-        ∃ v, y = (outputSelected n r s src i mem).set temp v) :
-      y.regs pairIndex = (outputSlot n r i).1 ∧
-      y.regs localIndex = (outputSlot n r i).2 ∧
-      (∀ j : Fin 13, j.val < 9 → y.regs j = x.regs j) ∧ y.mem = mem := by
-    have hn (j : Fin 13) (hj : j.val < 9) : j ≠ pairIndex := fun he => by
-      rw [he] at hj
-      exact (by decide : ¬ (9 : ℕ) < 9) hj
-    have hl (j : Fin 13) (hj : j.val < 9) : j ≠ localIndex := fun he => by
-      rw [he] at hj
-      exact (by decide : ¬ (10 : ℕ) < 9) hj
-    have hp (j : Fin 13) (hj : j.val < 9) : j ≠ temp := fun he => by
-      rw [he] at hj
-      exact (by decide : ¬ (11 : ℕ) < 9) hj
-    rcases h with rfl | ⟨v, rfl⟩
-    · exact ⟨rfl, rfl, fun j hj => by
-        simp [x, outputSelected, Data.set_regs, hn j hj, hl j hj], rfl⟩
-    · refine ⟨?_, ?_, fun j hj => ?_, rfl⟩
-      · rfl
-      · rfl
-      · simp [x, outputSelected, Data.set_regs, hn j hj, hl j hj, hp j hj]
+  apply WP.exists_execWithin
   by_cases h : i < n * 2
-  · let y := outputSelected n r s src i mem
-    have hdiv := hd i 2 le_rfl
+  · have hdiv := hd i 2 le_rfl
     have hmod := hm i 2 le_rfl
-    have hpos : 0 < (2 : ℕ) := by decide
-    have he : Exec w select x y 3 := by
-      refine WP.Exact.exec ?_
-      wram_exec [select, controlSlot, hi0, ht, h2, h, hpos, hdiv, hmod]
-      simp [x, y, outputSelected, outputSlot, h]
-    exact ⟨y, he.within.mono (by decide), frame y (.inl rfl)⟩
-  · let t := i - n * 2
-    have hge : n * 2 ≤ i := by omega
+    wram_exec [select, controlSlot, hi0, ht, h2, h, Nat.two_pos, hdiv, hmod]
+    simp only [outputSlot, h, ↓reduceIte]
+    refine ⟨rfl, rfl, fun j hj => ?_, rfl⟩
+    simp (disch := decide) only [query_input_set hj]
+  · have hge := Nat.le_of_not_gt h
     have hsub : Fits w (i - n * 2) := hb.of_le (by omega)
-    have hpos : 0 < r := by
-      by_contra! he
-      have e : r = 0 := by omega
-      exact h (by simpa only [e, Nat.mul_zero, Nat.add_zero] using hi)
-    have hdiv : Fits w ((i - n * 2) / r) := hd t r (Nat.sub_le ..)
-    have hmod : Fits w ((i - n * 2) % r) := hm t r (Nat.sub_le ..)
-    have hmpos := Nat.mod_lt t hpos
+    have hpos := width_pos_of_record hi h
+    have hdiv := hd (i - n * 2) r (Nat.sub_le ..)
+    have hmod := hm (i - n * 2) r (Nat.sub_le ..)
+    have hmpos := Nat.mod_lt (i - n * 2) hpos
     by_cases hl : (i - n * 2) / r < n
-    · let y := (outputSelected n r s src i mem).set temp t
-      have hword : Fits w ((i - n * 2) % r + 2) := hf.of_le (by
-        change (i - n * 2) % r < r at hmpos
-        omega)
-      have he : Exec w select x y 8 := by
-        refine WP.Exact.exec ?_
-        wram_exec [select, recordSlot, hi0, hn, hr, ht, h2, h, hge, hsub, hpos,
-          hdiv, hmod, hl, hword]
-        ext a : 2
-        · fin_cases a <;> simp [x, y, outputSelected, outputSlot, h, hl, t, Data.set,
-            Function.update, Fin.ext_iff, pairIndex, localIndex, temp, Nat.add_comm]
-        · rfl
-      exact ⟨y, he.within.mono (by decide), frame y (.inr ⟨t, rfl⟩)⟩
-    · let y := (outputSelected n r s src i mem).set temp t
-      have hlg : n ≤ (i - n * 2) / r := by omega
+    · have hword : Fits w ((i - n * 2) % r + 2) := hf.of_le (by omega)
+      wram_exec [select, recordSlot, hi0, hn, hr, ht, h2, h, hge, hsub, hpos,
+        hdiv, hmod, hl, hword]
+      simp only [outputSlot, h, hl, ↓reduceIte]
+      refine ⟨rfl, Nat.add_comm .., fun j hj => ?_, rfl⟩
+      simp (disch := decide) only [query_input_set hj]
+    · have hlg := Nat.le_of_not_gt hl
       have hdsub : Fits w ((i - n * 2) / r - n) := hdiv.of_le (Nat.sub_le ..)
-      have ha : Fits w ((i - n * 2) % r + r) := hf.of_le (by
-        change (i - n * 2) % r < r at hmpos
-        omega)
-      have hb' : Fits w ((i - n * 2) % r + r + 2) := hf.of_le (by
-        change (i - n * 2) % r < r at hmpos
-        omega)
-      have he : Exec w select x y 10 := by
-        refine WP.Exact.exec ?_
-        wram_exec [select, recordSlot, highSlot, hi0, hn, hr, ht, h2, h, hge, hsub,
-          hpos, hdiv, hmod, hl, hlg, hdsub, ha, hb']
-        ext a : 2
-        · fin_cases a <;>
-            simp [x, y, outputSelected, outputSlot, h, hl, t, Data.set, Function.update,
-              Fin.ext_iff, pairIndex, localIndex, temp, Nat.add_comm, Nat.add_left_comm]
-        · rfl
-      exact ⟨y, he.within, frame y (.inr ⟨t, rfl⟩)⟩
+      have ha : Fits w ((i - n * 2) % r + r) := hf.of_le (by omega)
+      have hb' : Fits w ((i - n * 2) % r + r + 2) := hf.of_le (by omega)
+      wram_exec [select, recordSlot, highSlot, hi0, hn, hr, ht, h2, h, hge, hsub,
+        hpos, hdiv, hmod, hl, hlg, hdsub, ha, hb']
+      simp only [outputSlot, h, hl, ↓reduceIte]
+      refine ⟨rfl, ?_, fun j hj => ?_, rfl⟩
+      · exact (Nat.add_comm ..).trans (congrArg (2 + ·) (Nat.add_comm ..))
+      · simp (disch := decide) only [query_input_set hj]
 
 private def wireIndex (n r s p j : ℕ) : ℕ :=
   if j < r + r then
@@ -277,32 +235,20 @@ private theorem relocate_exec (w n r s p j : ℕ) (x : Data 13)
     (h5 : x.regs pairIndex = p) (h6 : x.regs result = j) :
     ∃ y, ExecWithin w relocate x y 8 ∧ y.regs result = wireIndex n r s p j ∧
       (∀ a : Fin 13, a.val < 9 → y.regs a = x.regs a) ∧ y.mem = x.mem := by
-  have hread (a : Fin 13) (ha : a.val < 9) (v z : ℕ) :
-      ((x.set temp v).set result z).regs a = x.regs a := by
-    have ht : a ≠ temp := fun h => by
-      rw [h] at ha
-      exact (by decide : ¬ (11 : ℕ) < 9) ha
-    have hr : a ≠ result := fun h => by
-      rw [h] at ha
-      exact (by decide : ¬ (12 : ℕ) < 9) ha
-    simp [Data.set_regs, ht, hr]
+  apply WP.exists_execWithin
   have hs₀ : (p + 1) * r ≤ (n + n) * r := Nat.mul_le_mul_right _ (by omega)
   have hs₁ : (n + p + 1) * r ≤ (n + n) * r := Nat.mul_le_mul_right _ (by omega)
   have hs₂ : (p + 1) * s ≤ n * s := Nat.mul_le_mul_right _ hp
   rw [Nat.succ_mul] at hs₀ hs₁ hs₂
   by_cases hl : j < r + r
   · by_cases hr : j < r
-    · let y := (x.set temp (p * r)).set result (p * r + j)
-      have ha : Fits w (p * r) := hf.of_le (by omega)
+    · have ha : Fits w (p * r) := hf.of_le (by omega)
       have hb : Fits w (p * r + j) := hf.of_le (by omega)
-      have he : Exec w relocate x y 4 := by
-        refine WP.Exact.exec ?_
-        wram_exec [relocate, lowInput, h1, h3, h5, h6, hl, hr, ha, hb]
-        rfl
-      exact ⟨y, he.within.mono (by decide), by simp [y, wireIndex, hl, hr],
-        fun a ha => hread a ha _ _, rfl⟩
-    · let y := (x.set temp ((n + p) * r)).set result ((n + p) * r + (j - r))
-      have hn : r ≤ j := by omega
+      wram_exec [relocate, lowInput, h1, h3, h5, h6, hl, hr, ha, hb]
+      simp only [wireIndex, hl, hr, ↓reduceIte]
+      refine ⟨rfl, fun a h => ?_, rfl⟩
+      simp (disch := decide) only [query_input_set h]
+    · have hn := Nat.le_of_not_gt hr
       have ha : Fits w (n + p) := hf.of_le (by
         have hp' : 1 ≤ r := by omega
         have hm := Nat.le_mul_of_pos_right (n + p) hp'
@@ -311,24 +257,19 @@ private theorem relocate_exec (w n r s p j : ℕ) (x : Data 13)
       have hb : Fits w ((n + p) * r) := hf.of_le (by omega)
       have hc : Fits w (j - r) := hf.of_le (by omega)
       have hd : Fits w ((n + p) * r + (j - r)) := hf.of_le (by omega)
-      have he : Exec w relocate x y 7 := by
-        refine WP.Exact.exec ?_
-        wram_exec [relocate, highInput, h0, h1, h3, h5, h6, hl, hr, hn, ha, hb, hc, hd]
-        simp [y, Data.set, Function.update_idem]
-      exact ⟨y, he.within.mono (by decide), by simp [y, wireIndex, hl, hr],
-        fun a ha => hread a ha _ _, rfl⟩
-  · let y := (x.set temp ((n + n) * r + p * s)).set result ((n + n) * r + p * s + (j - (r + r)))
-    have hn : r + r ≤ j := by omega
+      wram_exec [relocate, highInput, h0, h1, h3, h5, h6, hl, hr, hn, ha, hb, hc, hd]
+      simp only [wireIndex, hl, hr, ↓reduceIte]
+      refine ⟨rfl, fun a h => ?_, rfl⟩
+      simp (disch := decide) only [query_input_set h]
+  · have hn := Nat.le_of_not_gt hl
     have ha : Fits w (p * s) := hf.of_le (by omega)
     have hb : Fits w ((n + n) * r + p * s) := hf.of_le (by omega)
     have hc : Fits w (j - (r + r)) := hf.of_le (by omega)
     have hd : Fits w ((n + n) * r + p * s + (j - (r + r))) := hf.of_le (by omega)
-    have he : Exec w relocate x y 6 := by
-      refine WP.Exact.exec ?_
-      wram_exec [relocate, gateWire, h2, h3, h4, h5, h6, hl, hn, ha, hb, hc, hd]
-      simp [y, Data.set, Function.update_idem]
-    exact ⟨y, he.within.mono (by decide), by simp [y, wireIndex, hl],
-      fun a ha => hread a ha _ _, rfl⟩
+    wram_exec [relocate, gateWire, h2, h3, h4, h5, h6, hl, hn, ha, hb, hc, hd]
+    simp only [wireIndex, hl, ↓reduceIte]
+    refine ⟨rfl, fun a h => ?_, rfl⟩
+    simp (disch := decide) only [query_input_set h]
 
 private theorem sourceOutput_lt {k r : ℕ} (key : Fin k → Fin r) (up : Bool)
     (i : ℕ) (hi : i < 2 + (r + r)) :
@@ -380,24 +321,18 @@ theorem outputCode_exec {k r : ℕ} (w n src : ℕ) (key : Fin k → Fin r) (up 
     refine WP.Exact.exec ?_
     wram_exec [fetch, hsrc, hlocal, ha, hb, hc, hh]
     simp [z, Data.set, Function.update_idem]
-  have hz (a : Fin 13) (h : a.val < 9) : z.regs a = x.regs a := by
-    have ht : a ≠ temp := fun e => by rw [e] at h; exact (by decide : ¬ (11 : ℕ) < 9) h
-    have hr : a ≠ result := fun e => by rw [e] at h; exact (by decide : ¬ (12 : ℕ) < 9) h
-    simp [z, Data.set_regs, ht, hr]
+  have hz (a : Fin 13) (h : a.val < 9) :
+      z.regs a = (outputInitial n r c.size src i.val mem).regs a := by
+    simp (disch := decide) only [z, query_input_set h, hreg a h]
   have hgate : Fits w ((n + n) * r + n * c.size) := by
     rw [← layer_size key n up]
     exact hw
   obtain ⟨y, hy, hr, hyreg, hymem⟩ := relocate_exec w n r c.size q.1 j z p.isLt
     (sourceOutput_lt key up q.2 hq) hgate
-    ((hz _ (by decide)).trans (hreg _ (by decide)))
-    ((hz _ (by decide)).trans (hreg _ (by decide)))
-    ((hz _ (by decide)).trans (hreg _ (by decide)))
-    ((hz _ (by decide)).trans (hreg _ (by decide)))
-    ((hz _ (by decide)).trans (hreg _ (by decide)))
-    (by simpa only [z, Data.set_regs, Function.update_of_ne (by decide : pairIndex ≠ result),
-      Function.update_of_ne (by decide : pairIndex ≠ temp)] using hp) rfl
+    (hz pairs (by decide)) (hz width (by decide)) (hz gates (by decide))
+    (hz inputs (by decide)) (hz frontier (by decide)) hp rfl
   refine ⟨y, hrun.seq (hfetch.within.seq hy), ?_,
-    fun a h => (hyreg a h).trans ((hz a h).trans (hreg a h)), hymem.trans hmem⟩
+    fun a h => (hyreg a h).trans (hz a h), hymem.trans hmem⟩
   have hdata := outputData key n up i
   have hout : layer.code.2[i.val]? = some (layer.outputs i).toNat := by
     simp [layer, Circuit.code]
@@ -479,38 +414,30 @@ private def OutputAt (n r s src target count i : ℕ) (x : Data 17) : Prop :=
     x.regs (queryBank j) = (outputInitial n r s src i x.mem).regs j) ∧
   x.regs ∘ writeBank = outputTail target count i
 
+private theorem OutputAt.guard {n r s src target count i : ℕ} {x : Data 17}
+    (h : OutputAt n r s src target count i x) :
+    (Cond.lt (queryBank index) limit).Holds x ↔ i < count := by
+  have hreg : x.regs (queryBank index) = i := h.1 index (by decide)
+  have hlimit : x.regs limit = count := congrFun h.2 1
+  simp only [Cond.Holds, hreg, hlimit]
+
 private theorem resetQuery_exec (w n r s src target count i : ℕ) (x : Data 17)
     (h : OutputAt n r s src target count i x) :
     Exec w resetQuery x ((outputInitial n r s src i x.mem).extend queryBank x) 4 := by
   have h0 : x.regs zero = 0 := congrFun h.2 3
-  let y := outputInitial n r s src i x.mem
-  let z := (((x.set (queryBank pairIndex) 0).set (queryBank localIndex) 0).set
-    (queryBank temp) 0).set (queryBank result) 0
+  let q := x.comap queryBank
+  have reset : (((q.set pairIndex 0).set localIndex 0).set temp 0).set result 0 =
+      outputInitial n r s src i x.mem := by
+    ext j : 2
+    · refine Fin.addCases (m := 9) (n := 4) (fun a => ?_) (fun a => ?_) j
+      · have hj : (Fin.castAdd 4 a).val < 9 := a.isLt
+        simp (disch := decide) only [query_input_set hj, q, Data.comap_regs, h.1 _ hj]
+      · fin_cases a <;> rfl
+    · rfl
   refine WP.Exact.exec ?_
   wram_exec [resetQuery, h0]
-  ext j : 2
-  · refine Fin.addCases (m := 13) (n := 4) (fun a => ?_) (fun a => ?_) j
-    · change z.regs (queryBank a) = (y.extend queryBank x).regs (queryBank a)
-      rw [show (y.extend queryBank x).regs (queryBank a) = y.regs a from
-        queryBank.injective.extend_apply ..]
-      by_cases hb : a.val < 9
-      · have hn (j : Fin 13) (hj : 9 ≤ j.val) : queryBank a ≠ queryBank j :=
-          fun e => by rw [← queryBank.injective e] at hj; omega
-        simpa only [z, Data.set_regs, Function.update_of_ne (hn pairIndex (by decide)),
-          Function.update_of_ne (hn localIndex (by decide)),
-          Function.update_of_ne (hn temp (by decide)),
-          Function.update_of_ne (hn result (by decide))] using h.1 a hb
-      · fin_cases a <;> first
-        | exact (hb (by decide)).elim
-        | rfl
-    · have ha : 13 ≤ (writeBank a).val := Nat.le_add_right _ _
-      change z.regs (writeBank a) =
-        (y.extend (Fin.castLE (by decide : 13 ≤ 17)) x).regs (writeBank a)
-      rw [Data.extend_castLE_regs_of_le (hrs := by decide) y x _ ha]
-      simp only [z, Data.set_regs, Function.update_of_ne (banks_ne a result),
-        Function.update_of_ne (banks_ne a temp), Function.update_of_ne (banks_ne a localIndex),
-        Function.update_of_ne (banks_ne a pairIndex)]
-  · rfl
+  rw [← reset]
+  simp only [Data.extend_set queryBank.injective, q, Data.extend_comap queryBank.injective]
 
 private theorem outputWrite_exec (w n r s src target count i v : ℕ) (x : Data 17)
     (h : OutputAt n r s src target count i x) (hi : i < count)
@@ -526,50 +453,36 @@ private theorem outputWrite_exec (w n r s src target count i v : ℕ) (x : Data 
   have h1 : x.regs one = 1 := congrFun h.2 2
   have hp : x.regs outputPtr = a := congrFun h.2 0
   have he : x.regs (queryBank index) = i := h.1 index (by decide)
-  have hf₁ : Fits w (a + 1) := ha.of_le (by dsimp [a]; omega)
-  have hf₂ : Fits w (a + 1 + 1) := ha.of_le (by dsimp [a]; omega)
-  have hf₃ : Fits w (a + 1 + 1 + 1) := ha.of_le (by dsimp [a]; omega)
+  have hf₃ : Fits w (a + 1 + 1 + 1) := ha.of_le (by
+    unfold a
+    omega)
+  have hf₂ : Fits w (a + 1 + 1) := hf₃.of_le (Nat.le_succ _)
+  have hf₁ : Fits w (a + 1) := hf₂.of_le (Nat.le_succ _)
   have hn : Fits w (i + 1) := hc.of_le hi
-  let y := { (x.set outputPtr (a + 3)).set (queryBank index) (i + 1) with mem := tape }
-  refine ⟨y, WP.Exact.exec ?_, ?_, rfl⟩
-  · wram_exec [writeOutput, h0, h1, hp, he, hword, hf₁, hf₂, hf₃, hn]
-    simp [y, tape, Data.set, Data.write, Function.update_idem, Nat.add_assoc]
-  · constructor
-    · intro j hj
-      by_cases heq : j = index
-      · subst j
-        change Function.update ((x.set outputPtr (a + 3)).regs)
-          (queryBank index) (i + 1) (queryBank index) = i + 1
-        rw [Function.update_self]
-      · have hn : queryBank j ≠ queryBank index := fun e => heq (queryBank.injective e)
-        have hprev := h.1 j hj
-        have hnew : (outputInitial n r s src (i + 1) y.mem).regs j =
-            (outputInitial n r s src i x.mem).regs j := by
-          fin_cases j <;> first
-          | exact (heq rfl).elim
-          | rfl
-        rw [hnew, ← hprev]
-        simp only [y, Data.set_regs, Function.update_of_ne hn,
-          Function.update_of_ne (Ne.symm (banks_ne 0 j))]
-    · funext j
-      have hj := congrFun h.2 j
-      change x.regs (writeBank j) = outputTail target count i j at hj
-      change y.regs (writeBank j) = outputTail target count (i + 1) j
-      simp only [y, Data.set_regs, Function.update_of_ne (banks_ne j index)]
-      by_cases heq : j = 0
-      · subst j
-        rw [Function.update_self]
-        change a + 3 = target + 3 * (i + 1)
-        dsimp [a]
-        omega
-      · rw [Function.update_of_ne (fun e => heq (writeBank.injective e)), hj]
-        fin_cases j <;> first
-        | exact (heq rfl).elim
-        | rfl
-
-private theorem query_preserves_tail (y : Data 13) (x : Data 17) (j : Fin 4) :
-    (y.extend queryBank x).regs (writeBank j) = x.regs (writeBank j) :=
-  Data.extend_castLE_regs_of_le (hrs := by decide) y x _ (Nat.le_add_right _ _)
+  apply WP.Exact.exists_exec
+  wram_exec [writeOutput, h0, h1, hp, he, hword, hf₁, hf₂, hf₃, hn]
+  refine ⟨⟨?_, ?_⟩, rfl⟩
+  · intro j hj
+    cases j using Fin.cases with
+    | zero => rfl
+    | succ j =>
+      have hne : queryBank j.succ ≠ queryBank index :=
+        fun e => j.succ_ne_zero (queryBank.injective e)
+      simp only [Data.set_regs, Data.write_regs, Function.update_of_ne hne,
+        Function.update_of_ne (banks_ne 0 j.succ).symm]
+      exact h.1 j.succ hj
+  · funext j
+    simp only [Function.comp_apply, Data.set_regs, Data.write_regs,
+      Function.update_of_ne (banks_ne j index)]
+    cases j using Fin.cases with
+    | zero =>
+      change a + 3 = target + 3 * (i + 1)
+      rw [Nat.mul_succ, ← Nat.add_assoc]
+    | succ j =>
+      have hne : writeBank j.succ ≠ outputPtr :=
+        fun e => j.succ_ne_zero (writeBank.injective e)
+      simp only [Function.update_of_ne hne]
+      exact congrFun h.2 j.succ
 
 /-- Emit a suffix of the designated output rows with the original global wire indices.
 Only the suffix's physical words change. -/
@@ -602,16 +515,11 @@ theorem outputRowsSuffix_exec {k r : ℕ} (w n src target start : ℕ) (key : Fi
         ∀ a, a < target + 3 * i ∨ target + 3 * count ≤ a → y.mem a = x.mem a := by
     induction d generalizing i x with
     | zero =>
-      have hreg : x.regs (queryBank index) = i := hx.1 index (by decide)
-      have hlimit : x.regs limit = count := congrFun hx.2 1
-      have hguard : ¬ (Cond.lt (queryBank index) limit).Holds x := by
-        simp only [Cond.Holds, hreg, hlimit]
-        omega
-      exact ⟨x, (Exec.loop_exit hguard).within, fun j _ hj => by have := j.isLt; omega,
-        fun _ _ => rfl⟩
+      have he : i = count := hd
+      subst i
+      exact ⟨x, (Exec.loop_exit (hx.guard.not.mpr (Nat.lt_irrefl _))).within,
+        fun j _ hj => (j.isLt.not_ge hj).elim, fun _ _ => rfl⟩
     | succ d ih =>
-      have hreg : x.regs (queryBank index) = i := hx.1 index (by decide)
-      have hlimit : x.regs limit = count := congrFun hx.2 1
       have hlt : i < count := by omega
       let t : Fin count := ⟨i, hlt⟩
       let q := outputInitial n r s src i x.mem
@@ -622,22 +530,20 @@ theorem outputRowsSuffix_exec {k r : ℕ} (w n src target start : ℕ) (key : Fi
         (hm _ (by omega)).trans (ht j hj)
       obtain ⟨b, hb, hword, hregs, hmem⟩ := outputCode_exec w n src key up t x.mem
         hsource hs hc hw
-      let z := b.extend queryBank u
-      have hquery : ExecWithin w (outputCode.rename queryBank) u z 22 :=
-        ExecWithin.rename queryBank.injective (by
-          have hcomap : u.comap queryBank = q := by
-            ext j : 2
-            · exact queryBank.injective.extend_apply ..
-            · rfl
-          rw [hcomap]
-          exact hb)
+      let z := b.extend queryBank x
+      have hquery : ExecWithin w (outputCode.rename queryBank) u z 22 := by
+        have ext : b.extend queryBank u = z := Data.extend_extend queryBank.injective q b x
+        rw [← ext]
+        apply ExecWithin.rename queryBank.injective
+        rw [show u.comap queryBank = q from Data.comap_extend queryBank.injective q x]
+        exact hb
       have hz : OutputAt n r s src target count i z := by
         constructor
         · intro j hj
           exact (queryBank.injective.extend_apply ..).trans (hregs j hj)
         · funext j
-          exact (query_preserves_tail b u j).trans
-            ((query_preserves_tail q x j).trans (congrFun hx.2 j))
+          exact (Data.extend_regs_of_forall_ne b x (writeBank j)
+            (fun a => (banks_ne j a).symm)).trans (congrFun hx.2 j)
       have hZ : z.mem = x.mem := hmem
       let a := target + 3 * i
       let v := (layer.outputs t).toNat
@@ -649,35 +555,29 @@ theorem outputRowsSuffix_exec {k r : ℕ} (w n src target start : ℕ) (key : Fi
       change u'.mem =
         Function.update (Function.update (Function.update z.mem a 1) (a + 1) v)
           (a + 2) 0 at huMem
-      have huTape (p : ℕ) (hn : p ≠ a) (h₁ : p ≠ a + 1) (h₂ : p ≠ a + 2) :
-          u'.mem p = x.mem p := by
-        rw [huMem, Function.update_of_ne h₂, Function.update_of_ne h₁,
-          Function.update_of_ne hn, hZ]
+      have huTape (p : ℕ) (hp : p < a ∨ a + 3 ≤ p) : u'.mem p = x.mem p := by
+        rw [huMem, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
+          Function.update_of_ne (by omega), hZ]
       have hbelow (p : ℕ) (hp : p < target) : u'.mem p = mem p :=
-        (huTape p (by dsimp [a]; omega) (by dsimp [a]; omega) (by dsimp [a]; omega)).trans
-          (hm p hp)
+        (huTape p (.inl (hp.trans_le (Nat.le_add_right ..)))).trans (hm p hp)
       obtain ⟨y, hy, hyrow, hyframe⟩ := ih (i + 1) u' (by omega) huAt hbelow
-      have hguard : (Cond.lt (queryBank index) limit).Holds x := by
-        simpa only [Cond.Holds, hreg, hlimit] using hlt
       have he : ExecWithin w outputBody x u' 33 := hreset.within.seq (hquery.seq hu'.within)
       refine ⟨y, ?_, ?_, ?_⟩
       · rw [show 35 * (d + 1) + 2 = 33 + (35 * d + 2) + 2 by omega]
-        exact ExecWithin.loop_iter hguard he hy
+        exact ExecWithin.loop_iter (hx.guard.mpr hlt) he hy
       · intro j col hj
-        by_cases heq : j.val = i
-        · have he : j = t := Fin.ext heq
-          subst j
-          rw [hyframe _ (.inl (by have := col.isLt; dsimp [t]; omega)),
-            normalizedOutput layer t col]
-          have he : target + 3 * t.val + col.val = a + col.val := rfl
-          rw [he]
-          fin_cases col <;> simp [huMem, Function.update, v]
-        · exact hyrow j col (by omega)
+        rcases Nat.eq_or_lt_of_le hj with heq | hlt
+        · obtain rfl : j = t := Fin.ext heq.symm
+          have hbefore : target + 3 * t.val + col.val < target + 3 * (i + 1) := by
+            dsimp only [t]
+            omega
+          rw [hyframe _ (.inl hbefore), normalizedOutput layer t col]
+          fin_cases col <;> simp [huMem, Function.update, t, a, v]
+        · exact hyrow j col hlt
       · intro p hp
-        have h' : p < target + 3 * (i + 1) ∨ target + 3 * count ≤ p :=
-          hp.imp (by omega) id
-        rw [hyframe p h', huTape p]
-        all_goals rcases hp with h | h <;> dsimp [a] <;> omega
+        exact (hyframe p (hp.imp (by omega) id)).trans (huTape p (hp.imp id (by
+          unfold a
+          omega)))
   have hinit : OutputAt n r s src target count start
       (outputRowsSuffixInitial n r s src target count start mem) := by
     exact ⟨fun j _ => Fin.append_left _ _ j, funext fun j => Fin.append_right _ _ j⟩
