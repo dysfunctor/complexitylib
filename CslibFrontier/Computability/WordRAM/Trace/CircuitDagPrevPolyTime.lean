@@ -42,24 +42,6 @@ private theorem dagBalOut_succ {F : Type*} [DagCodeFamily F] [DagCodeFamilySums 
       else (opOut o).map (dagBalWire n fam sop oop opOut fuel lo len) :=
   rfl
 
-private theorem prev_length_encList_cons {α : Type} (enc : α ↪ List Bool) (a : α)
-    (l : List α) :
-    (encList enc (a :: l)).length = (encList enc l).length + (2 * (enc a).length + 1) := by
-  simp only [Cslib.Encoding.length_encList, List.map_cons, List.sum_cons, List.length_cons]
-  omega
-
-private theorem prev_length_encList_append {α : Type} (enc : α ↪ List Bool)
-    (l₁ l₂ : List α) :
-    (encList enc (l₁ ++ l₂)).length =
-      (encList enc l₁).length + (encList enc l₂).length := by
-  simp only [Cslib.Encoding.length_encList, List.map_append, List.sum_append, List.length_append]
-  omega
-
-private theorem prev_unary_isZero {γ : Type} {encIn : γ ↪ List Bool} {a : γ → ℕ}
-    (ha : ComputableInPolyTime a encIn encUnary) :
-    ComputableInPolyTime (fun x => decide (a x = 0)) encIn encBool :=
-  (unary_le' ha (const 0)).of_enc_eq fun x => by congr 1; simp
-
 /-- A miss chooses the alternate search, and a hit is shifted to the enclosing block. -/
 private theorem prevResult_fallback_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {off : γ → ℕ} {r retry : γ → PrevResult}
@@ -426,7 +408,8 @@ theorem evalPredBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
         | some v => dsimp only at hv ⊢; omega
       | cons hd tl =>
         have htl : (encList ePredStep tl).length ≤ (encList ePredStep (hd :: tl)).length := by
-          rw [prev_length_encList_cons]; omega
+          rw [encList_cons, List.length_append]
+          exact Nat.le_add_left _ _
         cases val with
         | none => exact ⟨htl.trans hxs, trivial⟩
         | some v =>
@@ -534,89 +517,6 @@ theorem childSupportImage_polyTime {γ : Type} {encIn : γ ↪ List Bool}
   | none => rfl
   | some node => cases node <;> rfl
 
-private theorem intervalUnion_snd_le {p q : ℕ × ℕ} {M : ℕ}
-    (hb : p.2 ≤ M) (hd : q.2 ≤ M) :
-    (intervalUnion p q).2 ≤ M := by
-  rcases p with ⟨a, b⟩; rcases q with ⟨c, d⟩
-  unfold intervalUnion; split_ifs <;> omega
-
-private theorem shiftInterval_snd_le {c M : ℕ} {p : ℕ × ℕ} (hb : p.2 ≤ M) :
-    (shiftInterval c p).2 ≤ c + M := by
-  rcases p with ⟨a, b⟩
-  unfold shiftInterval; split_ifs <;> omega
-
-private theorem wireExpr_inputImage_snd_le : ∀ (f : WireExpr) (m lo hi : ℕ),
-    (f.inputImage m lo hi).2 ≤ m
-  | .affine _ _, m, _, _ => by unfold WireExpr.inputImage; split_ifs <;> omega
-  | .digits _ (.affine _ _) _, m, _, _ => by
-    unfold WireExpr.inputImage; dsimp only; split_ifs <;> omega
-  | .cond 0 c loE hiE, m, lo, hi => by
-    unfold WireExpr.inputImage
-    refine intervalUnion_snd_le
-      ((wireExpr_inputImage_snd_le loE (min c m) lo hi).trans (Nat.min_le_right _ _)) ?_
-    unfold shiftInterval
-    split_ifs with h
-    · exact Nat.zero_le _
-    · have h2 := wireExpr_inputImage_snd_le hiE (m - c) lo hi
-      omega
-  | .table _, m, _, _ | .comp _ _, m, _, _ | .cond (_ + 1) _ _ _, m, _, _
-  | .digits _ (.table _) _, m, _, _ | .digits _ (.digits _ _ _) _, m, _, _
-  | .digits _ (.cond _ _ _ _) _, m, _, _ | .digits _ (.comp _ _) _, m, _, _ => by
-    simp only [WireExpr.inputImage]; split_ifs <;> omega
-
-private def substCSum : SubstExpr → ℕ
-  | .cond _ c loE hiE => c + max (substCSum loE) (substCSum hiE)
-  | .bind s _ => substCSum s
-  | _ => 0
-
-private theorem substExpr_inputImage_snd_le : ∀ (s : SubstExpr) (m lo hi : ℕ),
-    (s.inputImage m lo hi).2 ≤ m + substCSum s
-  | .inp f, m, lo, hi => by
-    simp only [SubstExpr.inputImage, substCSum, Nat.add_zero]
-    exact wireExpr_inputImage_snd_le f m lo hi
-  | .const _, _, _, _ | .bit _ _ _, _, _, _ | .adv _ _ _ _ _, _, _, _
-  | .bitLsb _ _, _, _, _ | .advLsb _ _ _ _, _, _, _ => Nat.zero_le _
-  | .cond 0 c loE hiE, m, lo, hi => by
-    simp only [SubstExpr.inputImage, substCSum]
-    refine intervalUnion_snd_le ?_ ?_
-    · have h1 := substExpr_inputImage_snd_le loE (min c m) lo hi; omega
-    · have h2 := shiftInterval_snd_le (c := c) (substExpr_inputImage_snd_le hiE (m - c) lo hi)
-      omega
-  | .cond (_ + 1) c loE hiE, m, lo, hi => by
-    simp only [SubstExpr.inputImage, substCSum]
-    refine intervalUnion_snd_le ?_ ?_
-    · have h1 := substExpr_inputImage_snd_le loE m lo hi; omega
-    · have h2 := shiftInterval_snd_le (c := c) (substExpr_inputImage_snd_le hiE m lo hi); omega
-  | .bind s t, m, lo, hi => by
-    simp only [SubstExpr.inputImage, substCSum]
-    exact substExpr_inputImage_snd_le s m _ _
-
-private theorem size_substCSum_le (s : SubstExpr) :
-    (substCSum s).size ≤ (eSubstExpr s).length := by
-  have haux : ∀ s : SubstExpr,
-      (substCSum s).size ≤ (encList eSubstTok (substToFlat s)).length := by
-    intro s
-    induction s with
-    | inp _ | const _ | bit _ _ _ | adv _ _ _ _ _ | bitLsb _ _ | advLsb _ _ _ _ =>
-      simp [substCSum]
-    | bind s t ihs _ =>
-      simp only [substCSum, substToFlat]
-      rw [prev_length_encList_cons, prev_length_encList_append]
-      omega
-    | cond k c loE hiE ihL ihH =>
-      simp only [substCSum, substToFlat]
-      rw [prev_length_encList_cons, prev_length_encList_append]
-      have hadd := size_add_le_max c (max (substCSum loE) (substCSum hiE))
-      have hmax : (max (substCSum loE) (substCSum hiE)).size ≤
-          max (substCSum loE).size (substCSum hiE).size := by
-        rcases le_total (substCSum loE) (substCSum hiE) with h | h
-        · rw [max_eq_right h]; exact le_max_right _ _
-        · rw [max_eq_left h]; exact le_max_left _ _
-      have hcSize : c.size ≤ (eSubstTok (.cond k c (substToFlat loE).length)).length := by
-        enc_len [eSubstTok_apply, eSubstTok_toSum, length_encNat_eq_size]
-      omega
-  exact haux s
-
 theorem size_childSupportImage_snd_le (D : AugDag) (K : DagCache) (c lo hi : ℕ) :
     ((D.childSupportImage K c lo hi).2).size ≤
       (encList eAugNode D.nodes).length + (eDagCache K).length + 4 := by
@@ -630,13 +530,11 @@ theorem size_childSupportImage_snd_le (D : AugDag) (K : DagCache) (c lo hi : ℕ
     cases node with
     | wire n m f =>
       dsimp only at hfields
-      have hle := Nat.size_le_size (wireExpr_inputImage_snd_le f m lo hi)
+      have hle := Nat.size_le_size (wireInputImage_endpoints_le f m lo hi).2
       dsimp only; omega
     | subst n m ρ =>
       dsimp only at hfields
-      have hle := Nat.size_le_size (substExpr_inputImage_snd_le ρ m lo hi)
-      have hadd := size_add_le_max m (substCSum ρ)
-      have hcs := size_substCSum_le ρ
+      have hle := (substInputImage_size_le ρ m lo hi).2
       dsimp only; omega
     | _ => exact hOutSz.trans (by omega)
 
@@ -729,7 +627,7 @@ theorem dagBalOutBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
                 (const (encOut := encOption encNat) none))
             (const (encOut := encOption encNat) none)).comp (id'.prod hrun)
           exact ite_decide (binary_le' (hlen.comp hp2) (const 1)) hmemOut
-            (ite_decide (prev_unary_isZero (hbf.comp hp2))
+            (ite_decide (decide_eq' (hbf.comp hp2) (const 0))
               (const (encOut := encOption encNat) none) hret))
         (hnone1.comp (fst _ _))).comp (id'.prod (augNodeToData_polyTime hx)))
   refine h.of_enc_eq fun x => ?_
@@ -837,148 +735,73 @@ def AugNodeFamOk (K : DagCache) (cap : ℕ) : AugNode → Prop
 def AllNodesFamOk (D : AugDag) (K : DagCache) (cap : ℕ) : Prop :=
   ∀ j < D.nodes.length, ∀ x, D.nodes[j]? = some x → AugNodeFamOk K cap x
 
+-- A builder preserves the family conditions exactly when all newly introduced
+-- families satisfy them. Ordinary pushes add no condition.
+private def StateFamOk (K : DagCache) (cap : ℕ) (s : DagState) : Prop :=
+  ∀ y ∈ s.nodes, AugNodeFamOk K cap y
+
 private theorem push_famOk_iff {K : DagCache} {cap : ℕ} {s : DagState} {x : AugNode} :
-    (∀ y ∈ (s.push x).1.nodes, AugNodeFamOk K cap y) ↔
-      (∀ y ∈ s.nodes, AugNodeFamOk K cap y) ∧ AugNodeFamOk K cap x := by
-  simp only [DagState.push, List.mem_append, List.mem_singleton]
-  constructor
-  · intro h; exact ⟨fun y hy => h y (Or.inl hy), h x (Or.inr rfl)⟩
-  · rintro ⟨h1, h2⟩ y (hy | rfl)
-    · exact h1 y hy
-    · exact h2
+    StateFamOk K cap (s.push x).1 ↔ StateFamOk K cap s ∧ AugNodeFamOk K cap x := by
+  simp only [StateFamOk, DagState.push, List.forall_mem_append, List.forall_mem_singleton]
 
 private theorem buildBroadcast_famOk {K : DagCache} {cap : ℕ} {s : DagState}
-    {count k width : ℕ} (hcount : 0 < count) (hs : ∀ y ∈ s.nodes, AugNodeFamOk K cap y) :
-    ∀ y ∈ (s.buildBroadcast count k width).1.nodes, AugNodeFamOk K cap y := by
-  dsimp only [DagState.buildBroadcast, DagState.push]
-  simp only [List.mem_append, List.mem_singleton]
-  rintro y ((((((((((((hy | rfl) | rfl) | rfl) | rfl) | rfl) | rfl) | rfl) | rfl) | rfl) | rfl) |
-    rfl) | rfl)
-  · exact hs y hy
-  · exact ⟨by omega, le_rfl, le_rfl⟩
-  · exact le_rfl
-  · trivial
-  · trivial
-  · trivial
-  · trivial
-  · trivial
-  · trivial
-  · trivial
-  · trivial
-  · trivial
-  · trivial
+    {count k width : ℕ} :
+    StateFamOk K cap (s.buildBroadcast count k width).1 ↔
+      StateFamOk K cap s ∧ count ≠ 0 := by
+  simp only [DagState.buildBroadcast, push_famOk_iff, AugNodeFamOk, augFamilyValidBounds,
+    le_refl, and_true]
 
-private theorem buildLayer_famOk {K : DagCache} {cap : ℕ} {s : DagState} {r n cmp : ℕ}
-    (hs : ∀ y ∈ s.nodes, AugNodeFamOk K cap y) :
-    ∀ y ∈ (s.buildLayer r n cmp).1.nodes, AugNodeFamOk K cap y := by
-  unfold DagState.buildLayer
-  exact push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨push_famOk_iff.2
-    ⟨push_famOk_iff.2 ⟨hs, trivial⟩, trivial⟩, trivial⟩, trivial⟩, trivial⟩
-
-private theorem buildHalves_famOk {K : DagCache} {cap : ℕ} {s : DagState} {a b n r l rt : ℕ}
-    (hs : ∀ y ∈ s.nodes, AugNodeFamOk K cap y) :
-    ∀ y ∈ (s.buildHalves a b n r l rt).1.nodes, AugNodeFamOk K cap y := by
-  unfold DagState.buildHalves
-  exact push_famOk_iff.2 ⟨push_famOk_iff.2
-    ⟨push_famOk_iff.2 ⟨hs, trivial⟩, trivial⟩, trivial⟩
-
-private theorem buildChain_famOk {K : DagCache} {cap : ℕ} {s : DagState}
-    {input a b n m r fst snd : ℕ} (hs : ∀ y ∈ s.nodes, AugNodeFamOk K cap y) :
-    ∀ y ∈ (s.buildChain input a b n m r fst snd).1.nodes, AugNodeFamOk K cap y := by
-  unfold DagState.buildChain
-  exact push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨push_famOk_iff.2
-    ⟨push_famOk_iff.2 ⟨hs, trivial⟩, trivial⟩, trivial⟩, trivial⟩, trivial⟩
-
-private theorem buildSortTraceAux_famOk {K : DagCache} {cap : ℕ} {r cmpT cmpF : ℕ} :
-    ∀ d (s : DagState), (∀ y ∈ s.nodes, AugNodeFamOk K cap y) →
-      ∀ y ∈ (DagState.buildSortTraceAux r cmpT cmpF d s).1.nodes, AugNodeFamOk K cap y
-  | 0, s, hs => by
-    unfold DagState.buildSortTraceAux; exact push_famOk_iff.2 ⟨hs, trivial⟩
-  | d + 1, s, hs => by
-    unfold DagState.buildSortTraceAux; dsimp only
-    exact buildChain_famOk (buildChain_famOk (buildHalves_famOk (buildChain_famOk
-      (buildChain_famOk (buildHalves_famOk (buildHalves_famOk (buildLayer_famOk
-        (buildLayer_famOk (buildSortTraceAux_famOk d s hs)))))))))
+private theorem buildSortTraceAux_famOk {K : DagCache} {cap : ℕ} {s : DagState}
+    {r cmpT cmpF d : ℕ} :
+    StateFamOk K cap (DagState.buildSortTraceAux r cmpT cmpF d s).1 ↔ StateFamOk K cap s := by
+  induction d with
+  | zero => simp only [DagState.buildSortTraceAux, push_famOk_iff, AugNodeFamOk, and_true]
+  | succ d ih =>
+    simp only [DagState.buildSortTraceAux, DagState.buildLayer, DagState.buildHalves,
+      DagState.buildChain, push_famOk_iff, AugNodeFamOk, and_true, ih]
 
 private theorem buildSortTrace_famOk {K : DagCache} {cap : ℕ} {s : DagState}
-    {k r : ℕ} {key : Fin k → Fin r} {d : ℕ}
-    (hs : ∀ y ∈ s.nodes, AugNodeFamOk K cap y) :
-    ∀ y ∈ (s.buildSortTrace key d).1.nodes, AugNodeFamOk K cap y := by
-  unfold DagState.buildSortTrace; dsimp only
-  exact buildSortTraceAux_famOk d _ (push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨hs, trivial⟩, trivial⟩)
+    {k r : ℕ} {key : Fin k → Fin r} {d : ℕ} :
+    StateFamOk K cap (s.buildSortTrace key d).1 ↔ StateFamOk K cap s := by
+  simp only [DagState.buildSortTrace, buildSortTraceAux_famOk, push_famOk_iff, AugNodeFamOk,
+    and_true]
 
 private theorem buildBitonicSort_famOk {K : DagCache} {cap : ℕ} {s : DagState}
-    {k r : ℕ} {key : Fin k → Fin r} {d : ℕ}
-    (hs : ∀ y ∈ s.nodes, AugNodeFamOk K cap y) :
-    ∀ y ∈ (s.buildBitonicSort key d).1.nodes, AugNodeFamOk K cap y := by
-  unfold DagState.buildBitonicSort; dsimp only
-  exact push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨buildSortTrace_famOk hs, trivial⟩, trivial⟩
+    {k r : ℕ} {key : Fin k → Fin r} {d : ℕ} :
+    StateFamOk K cap (s.buildBitonicSort key d).1 ↔ StateFamOk K cap s := by
+  simp only [DagState.buildBitonicSort, buildSortTrace_famOk, push_famOk_iff, AugNodeFamOk,
+    and_true]
 
-private theorem buildUnlayer_famOk {K : DagCache} {cap : ℕ} {s : DagState} {r n sw : ℕ}
-    (hs : ∀ y ∈ s.nodes, AugNodeFamOk K cap y) :
-    ∀ y ∈ (s.buildUnlayer r n sw).1.nodes, AugNodeFamOk K cap y := by
-  unfold DagState.buildUnlayer
-  exact push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨push_famOk_iff.2
-    ⟨push_famOk_iff.2 ⟨hs, trivial⟩, trivial⟩, trivial⟩, trivial⟩, trivial⟩
+private theorem buildUnsortAux_famOk {K : DagCache} {cap : ℕ} {s : DagState} {r sw d : ℕ} :
+    StateFamOk K cap (DagState.buildUnsortAux r sw d s).1 ↔ StateFamOk K cap s := by
+  induction d with
+  | zero => simp only [DagState.buildUnsortAux, push_famOk_iff, AugNodeFamOk, and_true]
+  | succ d ih =>
+    simp only [DagState.buildUnsortAux, DagState.buildUnlayer, DagState.buildUnhalves,
+      DagState.buildUnchain, push_famOk_iff, AugNodeFamOk, and_true, ih]
 
-private theorem buildUnhalves_famOk {K : DagCache} {cap : ℕ} {s : DagState} {a b n r l rt : ℕ}
-    (hs : ∀ y ∈ s.nodes, AugNodeFamOk K cap y) :
-    ∀ y ∈ (s.buildUnhalves a b n r l rt).1.nodes, AugNodeFamOk K cap y := by
-  unfold DagState.buildUnhalves
-  exact push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨push_famOk_iff.2
-    ⟨push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨push_famOk_iff.2
-      ⟨push_famOk_iff.2 ⟨hs, trivial⟩, trivial⟩, trivial⟩, trivial⟩,
-      trivial⟩, trivial⟩, trivial⟩
-
-private theorem buildUnchain_famOk {K : DagCache} {cap : ℕ} {s : DagState}
-    {a b n r fst snd : ℕ} (hs : ∀ y ∈ s.nodes, AugNodeFamOk K cap y) :
-    ∀ y ∈ (s.buildUnchain a b n r fst snd).1.nodes, AugNodeFamOk K cap y := by
-  unfold DagState.buildUnchain
-  exact push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨push_famOk_iff.2
-    ⟨push_famOk_iff.2 ⟨hs, trivial⟩, trivial⟩, trivial⟩, trivial⟩, trivial⟩
-
-private theorem buildUnsortAux_famOk {K : DagCache} {cap : ℕ} {r sw : ℕ} :
-    ∀ d (s : DagState), (∀ y ∈ s.nodes, AugNodeFamOk K cap y) →
-      ∀ y ∈ (DagState.buildUnsortAux r sw d s).1.nodes, AugNodeFamOk K cap y
-  | 0, s, hs => by
-    unfold DagState.buildUnsortAux; exact push_famOk_iff.2 ⟨hs, trivial⟩
-  | d + 1, s, hs => by
-    unfold DagState.buildUnsortAux; dsimp only
-    exact buildUnchain_famOk (buildUnhalves_famOk (buildUnchain_famOk (buildUnhalves_famOk
-      (buildUnlayer_famOk (buildUnsortAux_famOk d s hs)))))
-
-private theorem buildUnsort_famOk {K : DagCache} {cap : ℕ} {s : DagState} {width d : ℕ}
-    (hs : ∀ y ∈ s.nodes, AugNodeFamOk K cap y) :
-    ∀ y ∈ (s.buildUnsort width d).1.nodes, AugNodeFamOk K cap y := by
-  unfold DagState.buildUnsort; dsimp only
-  exact buildUnsortAux_famOk d _ (push_famOk_iff.2 ⟨hs, trivial⟩)
-
-private theorem buildRouteValues_famOk {K : DagCache} {cap : ℕ} {s : DagState} {k d width : ℕ}
-    (hs : ∀ y ∈ s.nodes, AugNodeFamOk K cap y) :
-    ∀ y ∈ (s.buildRouteValues k d width).1.nodes, AugNodeFamOk K cap y := by
-  unfold DagState.buildRouteValues; dsimp only
-  exact push_famOk_iff.2 ⟨buildUnsort_famOk (push_famOk_iff.2 ⟨push_famOk_iff.2
-    ⟨push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨push_famOk_iff.2
-      ⟨buildBroadcast_famOk (by simp)
-        (buildSortTrace_famOk hs),
-        trivial⟩, trivial⟩, trivial⟩, trivial⟩, trivial⟩), trivial⟩
+private theorem buildRouteValues_famOk {K : DagCache} {cap : ℕ} {s : DagState} {k d width : ℕ} :
+    StateFamOk K cap (s.buildRouteValues k d width).1 ↔ StateFamOk K cap s := by
+  have hcount : BitonicSort.arity d ≠ 0 := by simp
+  simp only [DagState.buildRouteValues, DagState.buildUnsort, buildSortTrace_famOk,
+    buildBroadcast_famOk, buildUnsortAux_famOk, push_famOk_iff, AugNodeFamOk, and_true]
+  exact and_iff_left hcount
 
 private theorem buildTraceCheck_famOk {D : AugDag} (hD : D.ChildrenEarlier) {K : DagCache}
     (hK : K.Valid D)
     {cap : ℕ} (hcap : 1 ≤ cap) {s : DagState} {d a w : ℕ}
     (hIn : (s.buildTraceCheck d a w).1.InDag D)
-    (hs : ∀ y ∈ s.nodes, AugNodeFamOk K cap y) :
-    ∀ y ∈ (s.buildTraceCheck d a w).1.nodes, AugNodeFamOk K cap y := by
+    (hs : StateFamOk K cap s) :
+    StateFamOk K cap (s.buildTraceCheck d a w).1 := by
   unfold DagState.buildTraceCheck at hIn ⊢; dsimp only at hIn ⊢
   set p1 := s.buildBitonicSort _ d
-  have h1 : ∀ y ∈ p1.1.nodes, AugNodeFamOk K cap y := buildBitonicSort_famOk hs
+  have h1 : StateFamOk K cap p1.1 := buildBitonicSort_famOk.mpr hs
   set p2 := p1.1.push _
   set p3 := p2.1.push _
   set p4 := p3.1.push (.leaf 2 (Circuit.oneGate (σ := signature) .and id).code)
   set p5 := p4.1.push _
-  have h5 : ∀ y ∈ p5.1.nodes, AugNodeFamOk K cap y :=
-    push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨h1, trivial⟩,
-      trivial⟩, trivial⟩, trivial⟩
+  have h5 : StateFamOk K cap p5.1 := by
+    simpa only [p5, p4, p3, p2, push_famOk_iff, AugNodeFamOk, and_true] using h1
   have hIn6 : (p5.1.push (.balanced (2 ^ d * ((a + (w + w)) + 1)) p4.2 p5.2 (2 ^ d)
       (.adjacentRow (2 ^ d) a w))).1.InDag D := DagState.inDag_push_prev hIn
   have hIn5 : p5.1.InDag D := DagState.inDag_push_prev hIn6
@@ -994,12 +817,12 @@ private theorem buildAdviceTraceCheckSlice_famOk {D : AugDag} (hD : D.ChildrenEa
     {K : DagCache} (hK : K.Valid D) {cap : ℕ} (hcap : 1 ≤ cap) {s : DagState}
     {a w n adviceLen base : ℕ} {addrsSlice valsSlice : List ℕ}
     (hIn : (s.buildAdviceTraceCheckSlice a w n adviceLen base addrsSlice valsSlice).1.1.InDag D)
-    (hs : ∀ y ∈ s.nodes, AugNodeFamOk K cap y) :
-    ∀ y ∈ (s.buildAdviceTraceCheckSlice a w n adviceLen base addrsSlice valsSlice).1.1.nodes,
-      AugNodeFamOk K cap y := by
+    (hs : StateFamOk K cap s) :
+    StateFamOk K cap
+      (s.buildAdviceTraceCheckSlice a w n adviceLen base addrsSlice valsSlice).1.1 := by
   unfold DagState.buildAdviceTraceCheckSlice at hIn ⊢; dsimp only at hIn ⊢
   set p1 := s.push _
-  have h1 : ∀ y ∈ p1.1.nodes, AugNodeFamOk K cap y := push_famOk_iff.2 ⟨hs, trivial⟩
+  have h1 : StateFamOk K cap p1.1 := push_famOk_iff.2 ⟨hs, trivial⟩
   have hInTC : (p1.1.buildTraceCheck (Nat.clog 2 (adviceLen + n)) a w).1.InDag D :=
     DagState.inDag_push_prev hIn
   exact push_famOk_iff.2 ⟨buildTraceCheck_famOk hD hK hcap hInTC h1, trivial⟩
@@ -1008,8 +831,8 @@ private theorem buildAdviceTraceCheck_famOk {D : AugDag} (hD : D.ChildrenEarlier
     {K : DagCache} (hK : K.Valid D) {cap : ℕ} (hcap : 1 ≤ cap) {s : DagState}
     {a w n : ℕ} {advice : List (Fin (2 ^ a) × Fin (2 ^ w))}
     (hIn : (s.buildAdviceTraceCheck n advice).1.InDag D)
-    (hs : ∀ y ∈ s.nodes, AugNodeFamOk K cap y) :
-    ∀ y ∈ (s.buildAdviceTraceCheck n advice).1.nodes, AugNodeFamOk K cap y := by
+    (hs : StateFamOk K cap s) :
+    StateFamOk K cap (s.buildAdviceTraceCheck n advice).1 := by
   have hfull := DagState.buildAdviceTraceCheckSlice_full (s := s) n advice
   rw [← hfull] at hIn ⊢
   exact buildAdviceTraceCheckSlice_famOk hD hK hcap hIn hs
@@ -1018,12 +841,11 @@ private theorem buildAugmentedReadCheck_famOk {D : AugDag} (hD : D.ChildrenEarli
     {K : DagCache} (hK : K.Valid D) {cap : ℕ} (hcap : 1 ≤ cap) {s : DagState}
     {a w u n base : ℕ} {advice : List (Fin (2 ^ a) × Fin (2 ^ (w + 1)))}
     (hIn : (s.buildAugmentedReadCheck u n advice base).1.InDag D)
-    (hs : ∀ y ∈ s.nodes, AugNodeFamOk K cap y) :
-    ∀ y ∈ (s.buildAugmentedReadCheck u n advice base).1.nodes,
-      AugNodeFamOk K cap y := by
+    (hs : StateFamOk K cap s) :
+    StateFamOk K cap (s.buildAugmentedReadCheck u n advice base).1 := by
   unfold DagState.buildAugmentedReadCheck at hIn ⊢; dsimp only at hIn ⊢
   set p1 := s.push _
-  have h1 : ∀ y ∈ p1.1.nodes, AugNodeFamOk K cap y := push_famOk_iff.2 ⟨hs, trivial⟩
+  have h1 : StateFamOk K cap p1.1 := push_famOk_iff.2 ⟨hs, trivial⟩
   have hInATC : (p1.1.buildAdviceTraceCheck (a := a) (w := w + 1) (u + n) advice).1.InDag D :=
     DagState.inDag_push_prev hIn
   exact push_famOk_iff.2 ⟨buildAdviceTraceCheck_famOk hD hK hcap hInATC h1, trivial⟩
@@ -1033,106 +855,41 @@ private theorem buildAugmentedWriterCheck_famOk {D : AugDag} (hD : D.ChildrenEar
     {a w d_cmd u n base : ℕ} {advice : List (Fin (2 ^ a) × Fin (2 ^ (w + 1)))}
     {srcE : WireExpr}
     (hIn : (s.buildAugmentedWriterCheck d_cmd u n advice srcE base).1.InDag D)
-    (hs : ∀ y ∈ s.nodes, AugNodeFamOk K cap y) :
-    ∀ y ∈ (s.buildAugmentedWriterCheck d_cmd u n advice srcE base).1.nodes,
-      AugNodeFamOk K cap y := by
+    (hs : StateFamOk K cap s) :
+    StateFamOk K cap (s.buildAugmentedWriterCheck d_cmd u n advice srcE base).1 := by
   unfold DagState.buildAugmentedWriterCheck at hIn ⊢; dsimp only at hIn ⊢
   set p1 := s.push _
-  have h1 : ∀ y ∈ p1.1.nodes, AugNodeFamOk K cap y := push_famOk_iff.2 ⟨hs, trivial⟩
+  have h1 : StateFamOk K cap p1.1 := push_famOk_iff.2 ⟨hs, trivial⟩
   have hInRC :
       (p1.1.buildAugmentedReadCheck (a := a) (w := w) (d_cmd + u) n advice base).1.InDag D :=
     DagState.inDag_push_prev hIn
   exact push_famOk_iff.2 ⟨buildAugmentedReadCheck_famOk hD hK hcap hInRC h1, trivial⟩
 
 private theorem buildClockOutputs_famOk {K : DagCache} {cap : ℕ} {s : DagState}
-    {x y n orig writ : ℕ} (hs : ∀ z ∈ s.nodes, AugNodeFamOk K cap z) :
-    ∀ z ∈ (s.buildClockOutputs x y n orig writ).1.nodes, AugNodeFamOk K cap z := by
-  unfold DagState.buildClockOutputs
-  exact push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨push_famOk_iff.2
-    ⟨push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨push_famOk_iff.2
-      ⟨push_famOk_iff.2 ⟨hs, trivial⟩, trivial⟩, trivial⟩, trivial⟩, trivial⟩,
-      trivial⟩, trivial⟩, trivial⟩, trivial⟩
+    {x y n orig writ : ℕ} :
+    StateFamOk K cap (s.buildClockOutputs x y n orig writ).1 ↔ StateFamOk K cap s := by
+  simp only [DagState.buildClockOutputs, push_famOk_iff, AugNodeFamOk, and_true]
+
+private theorem buildFetchRowsRaw_famOk {K : DagCache} {cap : ℕ} {s : DagState}
+    {w k t : ℕ} {L : ClockLeaves} :
+    StateFamOk K cap (s.buildFetchRowsRaw w k t L).1 ↔ StateFamOk K cap s := by
+  simp only [DagState.buildFetchRowsRaw, DagState.buildFetchRaw, DagState.buildCompactLookupRaw,
+    DagState.buildInstructionDecoder, buildRouteValues_famOk, push_famOk_iff, AugNodeFamOk,
+    and_true]
+
+private theorem buildActionClockRaw_famOk {K : DagCache} {cap : ℕ} {s : DagState}
+    {r w k t : ℕ} {L : ClockLeaves} :
+    StateFamOk K cap (s.buildActionClockRaw r w k t L).1 ↔ StateFamOk K cap s := by
+  simp only [DagState.buildActionClockRaw, DagState.buildAfterFetch, DagState.buildJointRaw,
+    buildFetchRowsRaw_famOk, DagState.buildPrepare, DagState.buildShiftRows,
+    push_famOk_iff, AugNodeFamOk, and_true]
 
 private theorem buildEventCircuitryRaw_famOk {K : DagCache} {cap : ℕ} {s : DagState}
-    {r w k t : ℕ} {L : ClockLeaves}
-    (hs : ∀ y ∈ s.nodes, AugNodeFamOk K cap y) :
-    ∀ y ∈ (s.buildEventCircuitryRaw r w k t L).1.nodes, AugNodeFamOk K cap y := by
-  have hCL : ∀ (st : DagState), (∀ y ∈ st.nodes, AugNodeFamOk K cap y) →
-      ∀ y ∈ (st.buildCompactLookupRaw w t L).1.nodes, AugNodeFamOk K cap y := fun st h => by
-    unfold DagState.buildCompactLookupRaw; dsimp only
-    exact push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨push_famOk_iff.2
-      ⟨buildRouteValues_famOk (push_famOk_iff.2 ⟨h, trivial⟩), trivial⟩, trivial⟩, trivial⟩
-  have hID : ∀ (st : DagState), (∀ y ∈ st.nodes, AugNodeFamOk K cap y) →
-      ∀ y ∈ (st.buildInstructionDecoder w).1.nodes, AugNodeFamOk K cap y := fun st h => by
-    unfold DagState.buildInstructionDecoder; dsimp only [DagState.push]
-    simp only [List.mem_append, List.mem_singleton]
-    intro y hy; repeat (rcases hy with hy | rfl; swap; trivial)
-    exact h y hy
-  have hFR : ∀ (st : DagState), (∀ y ∈ st.nodes, AugNodeFamOk K cap y) →
-      ∀ y ∈ (st.buildFetchRowsRaw w k t L).1.nodes, AugNodeFamOk K cap y := fun st h => by
-    unfold DagState.buildFetchRowsRaw DagState.buildFetchRaw; dsimp only
-    exact push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨push_famOk_iff.2
-      ⟨hID _ (hCL _ (push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨h, trivial⟩, trivial⟩)),
-        trivial⟩, trivial⟩, trivial⟩
-  have hShift : ∀ (st : DagState) (rowW rows : ℕ),
-      (∀ y ∈ st.nodes, AugNodeFamOk K cap y) →
-      ∀ y ∈ (st.buildShiftRows rowW (w + 1) rows).1.nodes, AugNodeFamOk K cap y :=
-    fun st rowW rows h => by
-      unfold DagState.buildShiftRows; dsimp only [DagState.push]
-      simp only [List.mem_append, List.mem_singleton]
-      intro y hy; repeat (rcases hy with hy | rfl; swap; trivial)
-      exact h y hy
-  have hJoin : ∀ (st : DagState) (inp rows aW bW aN bN : ℕ),
-      (∀ y ∈ st.nodes, AugNodeFamOk K cap y) →
-      ∀ y ∈ (st.buildJoin inp rows aW bW aN bN).1.nodes, AugNodeFamOk K cap y :=
-    fun st inp rows aW bW aN bN h => by
-      unfold DagState.buildJoin
-      exact push_famOk_iff.2 ⟨push_famOk_iff.2
-        ⟨push_famOk_iff.2 ⟨h, trivial⟩, trivial⟩, trivial⟩
-  have hPrep : ∀ (st : DagState), (∀ y ∈ st.nodes, AugNodeFamOk K cap y) →
-      ∀ y ∈ (st.buildPrepare r w k t).1.nodes, AugNodeFamOk K cap y := fun st h => by
-    unfold DagState.buildPrepare; dsimp only [DagState.buildShiftRows, DagState.push]
-    simp only [List.mem_append, List.mem_singleton]
-    intro y hy; repeat (rcases hy with hy | rfl; swap; trivial)
-    exact h y hy
-  have hJnt : ∀ (st : DagState), (∀ y ∈ st.nodes, AugNodeFamOk K cap y) →
-      ∀ y ∈ (st.buildJointRaw r w L).1.nodes, AugNodeFamOk K cap y := fun st h => by
-    unfold DagState.buildJointRaw; dsimp only [DagState.push]
-    simp only [List.mem_append, List.mem_singleton]
-    intro y hy; repeat (rcases hy with hy | rfl; swap; trivial)
-    exact h y hy
-  have hAF : ∀ (st : DagState) (a b c rows fN jN : ℕ),
-      (∀ y ∈ st.nodes, AugNodeFamOk K cap y) →
-      ∀ y ∈ (st.buildAfterFetch a b c rows fN jN).1.nodes, AugNodeFamOk K cap y :=
-    fun st a b c rows fN jN h => by
-      unfold DagState.buildAfterFetch; dsimp only [DagState.push]
-      simp only [List.mem_append, List.mem_singleton]
-      intro y hy; repeat (rcases hy with hy | rfl; swap; trivial)
-      exact h y hy
-  have hRA : ∀ (st : DagState) (D w1 rows : ℕ), (∀ y ∈ st.nodes, AugNodeFamOk K cap y) →
-      ∀ y ∈ (st.buildRowAux D w1 rows).1.nodes, AugNodeFamOk K cap y := fun st D w1 rows h => by
-    unfold DagState.buildRowAux
-    dsimp only [DagState.buildShiftRows, DagState.buildJoin, DagState.push]
-    simp only [List.mem_append, List.mem_singleton]
-    intro y hy; repeat (rcases hy with hy | rfl; swap; trivial)
-    exact h y hy
-  have hCB : ∀ (st : DagState), (∀ y ∈ st.nodes, AugNodeFamOk K cap y) →
-      ∀ y ∈ (st.buildComparisonBankRaw r w k L).1.nodes, AugNodeFamOk K cap y := fun st h => by
-    unfold DagState.buildComparisonBankRaw; dsimp only [DagState.push]
-    simp only [List.mem_append, List.mem_singleton]
-    intro y hy; repeat (rcases hy with hy | rfl; swap; trivial)
-    exact h y hy
-  have hER : ∀ (st : DagState), (∀ y ∈ st.nodes, AugNodeFamOk K cap y) →
-      ∀ y ∈ (st.buildEmitRowRaw r w k L).1.nodes, AugNodeFamOk K cap y := fun st h => by
-    unfold DagState.buildEmitRowRaw; dsimp only [DagState.push]
-    simp only [List.mem_append, List.mem_singleton]
-    intro y hy; repeat (rcases hy with hy | rfl; swap; trivial)
-    exact h y hy
-  unfold DagState.buildEventCircuitryRaw DagState.buildActionClockRaw; dsimp only
-  exact push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨push_famOk_iff.2
-    ⟨hER _ (push_famOk_iff.2 ⟨hCB _ (hJoin _ _ _ _ _ _ _ (hRA _ _ _ _
-      (push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨hAF _ _ _ _ _ _ _ (hJnt _ (hFR _ (hPrep _
-        (hShift s _ _ hs)))), trivial⟩, trivial⟩))), trivial⟩), trivial⟩, trivial⟩, trivial⟩
+    {r w k t : ℕ} {L : ClockLeaves} :
+    StateFamOk K cap (s.buildEventCircuitryRaw r w k t L).1 ↔ StateFamOk K cap s := by
+  simp only [DagState.buildEventCircuitryRaw, buildActionClockRaw_famOk, DagState.buildRowAux,
+    DagState.buildShiftRows, DagState.buildJoin, DagState.buildComparisonBankRaw,
+    DagState.buildEmitRowRaw, push_famOk_iff, AugNodeFamOk, and_true]
 
 /-- Every `.pi` and `.balanced` node of `DagState.buildAugmentedGraphRaw` satisfies
 `AugNodeFamOk K cap` whenever `1 ≤ cap`. -/
@@ -1178,29 +935,28 @@ theorem buildAugmentedGraphRaw_fam_ok {origL writL : ClockLeaves}
     (buildClockOutputs_extends p3.1 x y nReads p2.1.2 p3.2).inDag hIn4
   have hIn2 : p2.1.1.InDag D :=
     (buildEventCircuitryRaw_extends p2.1.1 40 W kWriter u writL).inDag hIn3
-  have h1 : ∀ y ∈ p1.1.nodes, AugNodeFamOk K cap y :=
-    buildEventCircuitryRaw_famOk (fun _ h => by simp [DagState.empty] at h)
-  have h2 : ∀ y ∈ p2.1.1.nodes, AugNodeFamOk K cap y := by
+  have h1 : StateFamOk K cap p1.1 :=
+    buildEventCircuitryRaw_famOk.mpr (by simp [StateFamOk, DagState.empty])
+  have h2 : StateFamOk K cap p2.1.1 := by
     have hInCM : (p1.1.buildCheckMemorySlice x (t * ((r + 2) * 1)) t W adviceLen base addrsSlice
         valsSlice p1.2).1.1.InDag D := hIn2
     dsimp only [p2, DagState.buildCheckMemorySlice] at hInCM ⊢
     set a1 := p1.1.push _; set a2 := a1.1.push _
-    have hA2 : ∀ y ∈ a2.1.nodes, AugNodeFamOk K cap y :=
-      push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨h1, trivial⟩, trivial⟩
+    have hA2 : StateFamOk K cap a2.1 := by
+      simpa only [a2, a1, push_famOk_iff, AugNodeFamOk, and_true] using h1
     have hInATC : (a2.1.buildAdviceTraceCheckSlice (W + 1) W t adviceLen base
         addrsSlice valsSlice).1.1.InDag D :=
       DagState.inDag_push_prev (DagState.inDag_push_prev (DagState.inDag_push_prev hInCM))
     have hATC := buildAdviceTraceCheckSlice_famOk hD hK hcap hInATC hA2
-    exact push_famOk_iff.2 ⟨push_famOk_iff.2
-      ⟨push_famOk_iff.2 ⟨hATC, trivial⟩, trivial⟩, trivial⟩
-  have h3 : ∀ y ∈ p3.1.nodes, AugNodeFamOk K cap y := buildEventCircuitryRaw_famOk h2
-  have h6 : ∀ y ∈ p6.1.nodes, AugNodeFamOk K cap y :=
-    push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨buildClockOutputs_famOk h3, trivial⟩, trivial⟩
-  have h7 : ∀ y ∈ p7.1.nodes, AugNodeFamOk K cap y :=
+    simpa only [push_famOk_iff, AugNodeFamOk, and_true] using hATC
+  have h3 : StateFamOk K cap p3.1 := buildEventCircuitryRaw_famOk.mpr h2
+  have h6 : StateFamOk K cap p6.1 := by
+    simpa only [p6, p5, p4, push_famOk_iff, AugNodeFamOk, and_true, buildClockOutputs_famOk]
+      using h3
+  have h7 : StateFamOk K cap p7.1 :=
     buildAugmentedWriterCheck_famOk hD hK hcap hIn7 h6
-  have h10 : ∀ y ∈ p10.1.nodes, AugNodeFamOk K cap y :=
-    push_famOk_iff.2 ⟨push_famOk_iff.2
-      ⟨push_famOk_iff.2 ⟨h7, trivial⟩, trivial⟩, trivial⟩
+  have h10 : StateFamOk K cap p10.1 := by
+    simpa only [p10, p9, p8, push_famOk_iff, AugNodeFamOk, and_true] using h7
   intro j _ z hz
   exact h10 z (List.mem_of_getElem? hz)
 
@@ -1814,7 +1570,7 @@ private theorem predMachineStep_polyTime
               have hfrs' := cons' hfr (hfrs2.comp hp3)
               have hstepC := ePredStep_out_polyTime hc3 ((optionSome encNat).comp hn3)
               have hbr2 := ite_decide (binary_le' (snd' hsup) (fst' hsup))
-                (ite_decide (prev_unary_isZero (hf2.comp hp3))
+                (ite_decide (decide_eq' (hf2.comp hp3) (const 0))
                   (ePredState_unwind_polyTime (const (encOut := ePrevResult) .unknown) hfrs')
                   (ePredState_unwind_polyTime (const (encOut := ePrevResult) .miss) hfrs'))
                 (ePredState_desc_polyTime (hf2.comp hp3) hd3 (cons' hstepC (hst2.comp hp3))
@@ -1882,7 +1638,7 @@ private theorem predMachineStep_polyTime
             (hUnk2.comp (fst _ _))
             (hUnk2.comp (fst _ _))
             (hUnk2.comp (fst _ _))).comp (id'.prod (augNodeToData_polyTime hx)))
-      exact ite_decide (prev_unary_isZero hfuel) hUnk
+      exact ite_decide (decide_eq' hfuel (const 0)) hUnk
         ((bool_or' (binary_beq' hk (const 0)) (binary_le' hhi hlo)).ite hMiss hnode))
     (by
       let encU := encProd ePrevResult (encList ePredFrame)

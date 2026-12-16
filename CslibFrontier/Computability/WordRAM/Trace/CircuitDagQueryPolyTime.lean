@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagBuildPolyTime
 import all CslibFrontier.Computability.WordRAM.Trace.BroadcastSourceCode
 import all CslibFrontier.Computability.Circuit.Boolean.CircuitDag
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Tactic.EncLen
@@ -90,11 +92,8 @@ variable {γ α β δ : Type} {encIn : γ ↪ List Bool} {encA : α ↪ List Boo
 theorem binary_eq' {a b : γ → ℕ}
     (ha : ComputableInPolyTime a encIn encNat)
     (hb : ComputableInPolyTime b encIn encNat) :
-    ComputableInPolyTime (fun x => decide (a x = b x)) encIn encBool := by
-  have h := binary_beq' ha hb
-  refine h.of_enc_eq fun x => ?_
-  apply congrArg encBool
-  by_cases he : a x = b x <;> simp [he]
+    ComputableInPolyTime (fun x => decide (a x = b x)) encIn encBool :=
+  ha.decide_eq' hb
 
 theorem dagCache_size_polyTime {K : γ → DagCache} {i : γ → ℕ}
     (hK : ComputableInPolyTime K encIn eDagCache)
@@ -207,12 +206,8 @@ theorem dagSlotShift_polyTime {off : γ → ℕ} {p : γ → ℕ × ℕ}
 theorem optionMapPair {opt : γ → Option α} {f : γ × α → β}
     (hopt : ComputableInPolyTime opt encIn (encOption encA))
     (hf : ComputableInPolyTime f (encProd encIn encA) encB) :
-    ComputableInPolyTime (fun x => (opt x).map fun a => f (x, a)) encIn (encOption encB) := by
-  have h := optionElimPair hopt (const (encOut := encOption encB) none)
-    ((optionSome encB).comp hf)
-  refine h.of_enc_eq fun x => ?_
-  apply congrArg (encOption encB)
-  cases opt x <;> rfl
+    ComputableInPolyTime (fun x => (opt x).map fun a => f (x, a)) encIn (encOption encB) :=
+  hopt.optionMapWithInput (f := fun x a => f (x, a)) hf
 
 -- A terminal lookup is the same for explicit code, a generated member and
 -- a balanced leaf. Shifting the slot changes only its gate index.
@@ -229,13 +224,8 @@ private theorem shiftedSlot_polyTime
 theorem binary_max' {a b : γ → ℕ}
     (ha : ComputableInPolyTime a encIn encNat)
     (hb : ComputableInPolyTime b encIn encNat) :
-    ComputableInPolyTime (fun x => max (a x) (b x)) encIn encNat := by
-  have h := ite_decide (binary_le' ha hb) hb ha
-  refine h.of_enc_eq fun x => ?_
-  apply congrArg encNat
-  by_cases hle : a x ≤ b x
-  · simp [hle]
-  · simp [hle, Nat.max_eq_left (Nat.le_of_not_ge hle)]
+    ComputableInPolyTime (fun x => max (a x) (b x)) encIn encNat :=
+  ComputableInPolyTime.binary_max' ha hb
 
 theorem le_foldl_max_of_mem {l : List ℕ} {a : ℕ} (h : a ∈ l) : a ≤ l.foldl max 0 :=
   List.le_max_of_mem (List.mem_cons_of_mem 0 h)
@@ -255,88 +245,20 @@ theorem size_foldl_max_le (l : List ℕ) : (l.foldl max 0).size ≤ (encList enc
 
 theorem listMax_binary {l : γ → List ℕ}
     (hl : ComputableInPolyTime l encIn (encList encNat)) :
-    ComputableInPolyTime (fun x => (l x).foldl max 0) encIn encNat := by
-  have hstep : ComputableInPolyTime (fun p : ℕ × ℕ => max p.1 p.2)
-      (encProd encNat encNat) encNat :=
-    binary_max' (fst encNat encNat) (snd encNat encNat)
-  exact (foldl_spec (step := fun (acc : ℕ) (a : ℕ) => max acc a) hl (const 0) hstep
-    (fun z _ acc => acc ≤ (l z).foldl max 0)
-    (fun _ => Nat.zero_le _)
-    (fun z consumed acc a hpref hle => by
-      have hmem : a ∈ l z := by
-        obtain ⟨t, ht⟩ := hpref
-        rw [← ht]
-        simp
-      exact max_le hle (le_foldl_max_of_mem hmem))
-    (size := fun z => (encList encNat (l z)).length)
-    hl.polyBounded_length
-    (fun z _ acc _ hle => by
-      rw [length_encNat_eq_size]
-      have h1 : acc.size ≤ ((l z).foldl max 0).size := Nat.size_le_size hle
-      have h2 := size_foldl_max_le (l z)
-      omega)).1
+    ComputableInPolyTime (fun x => (l x).foldl max 0) encIn encNat :=
+  foldlChoice_polyTime (step := max) hl (const 0) (binary_max' (fst _ _) (snd _ _))
+    max_choice
 
 theorem listRange_unary {n : γ → ℕ}
     (hn : ComputableInPolyTime n encIn encUnary) :
-    ComputableInPolyTime (fun x => List.range (n x)) encIn (encList encNat) := by
-  have hstep : ComputableInPolyTime
-      (fun p : Unit × (ℕ × List ℕ) => (p.2.1 + 1, p.2.2 ++ [p.2.1]))
-      (encProd encUnit (encProd encUnary (encList encNat)))
-      (encProd encUnary (encList encNat)) := by
-    poly_fields ⟨_, hk, hl⟩ from encProd encUnit (encProd encUnary (encList encNat))
-    exact (unary_add' hk (const 1)).prod
-      (append' hl (cons' (unary_to_binary.comp hk) (const [])))
-  have hinit : ComputableInPolyTime (fun _ : γ => (0, ([] : List ℕ)))
-      encIn (encProd encUnary (encList encNat)) := const (0, [])
-  have hiter := (iterateWith_spec
-    (step := fun (_ : Unit) (st : ℕ × List ℕ) => (st.1 + 1, st.2 ++ [st.1]))
-    (const ()) hn hinit hstep
-    (fun _ s st => st = (s, List.range s))
-    (fun _ => rfl)
-    (fun _ s st _ hst => by
-      subst hst
-      simp [List.range_succ])
-    (size := fun x => 2 * n x + (n x * (2 * n x + 1)) + 4)
-    (by
-      have hnPB := hn.polyBounded
-      exact ((((PolyBounded.const 2).mul hnPB).add
-        (hnPB.mul (((PolyBounded.const 2).mul hnPB).add (PolyBounded.const 1)))).add
-        (PolyBounded.const 4)))
-    (fun x s st hs hst => by
-      subst hst
-      have hl := length_encList_le_of_forall encNat (List.range s) (n x) (fun a ha => by
-        rw [length_encNat_eq_size]
-        have haLt : a < s := List.mem_range.1 ha
-        have h1 : a.size ≤ a := Nat.size_le.2 Nat.lt_two_pow_self
-        omega)
-      simp only [List.length_range] at hl
-      have hmul : s * (2 * n x + 1) ≤ n x * (2 * n x + 1) := Nat.mul_le_mul_right _ hs
-      enc_len)).1
-  have hres := snd' hiter
-  refine hres.of_enc_eq fun x => ?_
-  apply congrArg (encList encNat)
-  have heq : ∀ s, ((fun st : ℕ × List ℕ => (st.1 + 1, st.2 ++ [st.1]))^[s] (0, [])) =
-      (s, List.range s) := by
-    intro s
-    induction s with
-    | zero => rfl
-    | succ m ih => rw [Function.iterate_succ_apply', ih, List.range_succ]
-  exact (congrArg Prod.snd (heq (n x))).symm
+    ComputableInPolyTime (fun x => List.range (n x)) encIn (encList encNat) :=
+  range_binary' hn
 
 theorem listMem_binary {a : γ → ℕ} {l : γ → List ℕ}
     (ha : ComputableInPolyTime a encIn encNat)
     (hl : ComputableInPolyTime l encIn (encList encNat)) :
-    ComputableInPolyTime (fun x => decide (a x ∈ l x)) encIn encBool := by
-  have hany := anyWithInput (test := fun x y => a x == y) hl
-    (binary_beq' (ha.comp (fst encIn encNat)) (snd encIn encNat))
-  refine hany.of_enc_eq fun x => ?_
-  apply congrArg encBool
-  by_cases h : a x ∈ l x
-  · simp only [h, decide_true, Bool.true_eq, List.any_eq_true, beq_iff_eq]
-    exact ⟨a x, h, rfl⟩
-  · simp only [h, decide_false, Bool.false_eq, List.any_eq_false, beq_iff_eq]
-    intro y hy heq
-    exact h (heq ▸ hy)
+    ComputableInPolyTime (fun x => decide (a x ∈ l x)) encIn encBool :=
+  decide_mem hl ha
 
 end BasicHelpers
 
@@ -1213,11 +1135,13 @@ private def outSupDescStep (par : (AugDag × DagCache) × ℕ) (st : OutSupState
       | _ => .inr ((0, K.outputCount i), stk)
     | _ => .inr ((0, K.outputCount i), stk)
 
+private def outSupUnwindStep (D : AugDag) (acc : ℕ × ℕ) (d : ℕ) : ℕ × ℕ :=
+  match D.nodes[d]? with
+  | some (.subst _ m ρ) => ρ.inputImage m acc.1 acc.2
+  | _ => acc
+
 private def outSupUnwind (D : AugDag) (r : ℕ × ℕ) (stk : List ℕ) : ℕ × ℕ :=
-  stk.foldl (fun acc d =>
-    match D.nodes[d]? with
-    | some (DagNode.subst _ m' ρ') => ρ'.inputImage m' acc.1 acc.2
-    | _ => acc) r
+  stk.foldl (outSupUnwindStep D) r
 
 private theorem outSupDescStep_inr (par : (AugDag × DagCache) × ℕ) (done : (ℕ × ℕ) × List ℕ) :
     ∀ fuel, (outSupDescStep par)^[fuel] (.inr done) = .inr done
@@ -1228,7 +1152,7 @@ private theorem outSupDescStep_inr (par : (AugDag × DagCache) × ℕ) (done : (
 private theorem outSupUnwind_cons (D : AugDag) (r : ℕ × ℕ) (d : ℕ) (stk : List ℕ)
     {n' m' : ℕ} {ρ' : SubstExpr} (hd : D.nodes[d]? = some (DagNode.subst n' m' ρ')) :
     outSupUnwind D r (d :: stk) = outSupUnwind D (ρ'.inputImage m' r.1 r.2) stk := by
-  simp [outSupUnwind, hd]
+  simp [outSupUnwind, outSupUnwindStep, hd]
 
 private theorem outSupportDesc_eq_iter (D : AugDag) (K : DagCache) (w : ℕ) :
     ∀ fuel i stk,
@@ -1356,140 +1280,6 @@ private theorem outSupDescStep_polyTime :
           | _ => simp
       | _ => simp [augNodeToData, eAugNodeData_elim, eAugNodeData_toSum]
 
-private theorem substRangeBound_size_le (s : SubstExpr) (m : ℕ) :
-    (s.rangeBound m).size ≤ m.size + 40 * ((eSubstExpr s).length + 10) ^ 3 := by
-  have heq : s.rangeBound m = sRangeRun (substToFlat s) 0 m :=
-    (sRangeRun_eq (substToFlat s) 0 s (fun k _ => by simp) le_rfl m).symm
-  rw [heq]
-  have h := sRangeRun_size_le (substToFlat s) 0 m
-  have hlen := list_length_le_encList eSubstTok (substToFlat s)
-  set L := (eSubstExpr s).length
-  have hL : (encList eSubstTok (substToFlat s)).length = L := rfl
-  rw [hL] at h
-  have hbound : 3 * (substToFlat s).length * (3 * (L + 4) * (L + 4 + 6) + 6) ≤
-      40 * (L + 10) ^ 3 := by
-    have h1 : (substToFlat s).length ≤ L := hlen
-    have h2 : 3 * (L + 4) * (L + 4 + 6) + 6 ≤ 10 * (L + 10) ^ 2 := by nlinarith
-    have h3 : 3 * (substToFlat s).length ≤ 3 * (L + 10) := by omega
-    nlinarith
-  exact h.trans (Nat.add_le_add_left hbound _)
-
-private theorem length_eSubstExpr_cond (R c : ℕ) (loE hiE : SubstExpr) :
-    (eSubstExpr loE).length + (eSubstExpr hiE).length + 1 ≤
-      (eSubstExpr (.cond R c loE hiE)).length := by
-  change (encList eSubstTok (substToFlat loE)).length +
-    (encList eSubstTok (substToFlat hiE)).length + 1 ≤
-    (encList eSubstTok (.cond R c (substToFlat loE).length ::
-      (substToFlat loE ++ substToFlat hiE))).length
-  simp only [Cslib.Encoding.length_encList, List.map_cons, List.map_append, List.sum_cons,
-    List.sum_append, List.length_cons, List.length_append]
-  omega
-
-private theorem length_eSubstExpr_bind (s t : SubstExpr) :
-    (eSubstExpr s).length + (eSubstExpr t).length + 1 ≤
-      (eSubstExpr (.bind s t)).length := by
-  change (encList eSubstTok (substToFlat s)).length +
-    (encList eSubstTok (substToFlat t)).length + 1 ≤
-    (encList eSubstTok (.bind (substToFlat s).length ::
-      (substToFlat s ++ substToFlat t))).length
-  simp only [Cslib.Encoding.length_encList, List.map_cons, List.map_append, List.sum_cons,
-    List.sum_append, List.length_cons, List.length_append]
-  omega
-
-private theorem length_eWireExpr_le_subst_inp (f : WireExpr) :
-    (eWireExpr f).length ≤ (eSubstExpr (.inp f)).length := by
-  change (eWireExpr f).length ≤ (encList eSubstTok [.inp f]).length
-  simp only [Cslib.Encoding.length_encList, List.map_singleton, List.sum_singleton,
-    eSubstTok_apply, eSubstTok_toSum, encSum_inl, List.length_cons]
-  omega
-
-private theorem length_shiftInterval_size_le {B1 B2 : ℕ} (c : ℕ) (r : ℕ × ℕ)
-    (hr1 : r.1.size ≤ B1) (hr2 : r.2.size ≤ B2) :
-    (shiftInterval c r).1.size ≤ max c.size B1 + 1 ∧
-      (shiftInterval c r).2.size ≤ max c.size B2 + 1 := by
-  have := size_shiftInterval_le c r
-  exact ⟨by omega, by omega⟩
-
-private theorem length_intervalUnion_size_le (B1 B2 C1 C2 : ℕ) (a b : ℕ × ℕ)
-    (ha1 : a.1.size ≤ B1) (ha2 : a.2.size ≤ C1) (hb1 : b.1.size ≤ B2) (hb2 : b.2.size ≤ C2) :
-    (intervalUnion a b).1.size ≤ max B1 B2 ∧ (intervalUnion a b).2.size ≤ max C1 C2 := by
-  have := size_intervalUnion_le a b
-  exact ⟨by omega, by omega⟩
-
-private theorem pow4_ge_lin (n : ℕ) : n + 1 ≤ 10000 * (n + 1) ^ 4 := by
-  have : n + 1 ≤ (n + 1) ^ 4 := Nat.le_self_pow (by decide) (n + 1)
-  omega
-
-private theorem pow4_succ_bound (a c : ℕ) (h : a + 1 ≤ c) :
-    10000 * (a + 1) ^ 4 + 1 ≤ 10000 * (c + 1) ^ 4 := by
-  have : (a + 1) ^ 4 < (c + 1) ^ 4 := Nat.pow_lt_pow_left (by omega) (by decide)
-  omega
-
-private theorem pow4_bind_bound (a b c : ℕ) (h : a + b + 1 ≤ c) :
-    40 * (a + 10) ^ 3 + 10000 * (b + 1) ^ 4 + 10000 * (a + 1) ^ 4 ≤
-      10000 * (c + 1) ^ 4 := by
-  have hlen : a + b + 2 ≤ c + 1 := Nat.succ_le_succ h
-  refine le_trans ?_ (Nat.mul_le_mul_left 10000 (Nat.pow_le_pow_left hlen 4))
-  ring_nf
-  omega
-
-private theorem substInputImage_size_le (s : SubstExpr) :
-    ∀ m lo hi,
-      (s.inputImage m lo hi).1.size ≤
-        max m.size lo.size + 10000 * ((eSubstExpr s).length + 1) ^ 4 ∧
-      (s.inputImage m lo hi).2.size ≤
-        m.size + 10000 * ((eSubstExpr s).length + 1) ^ 4 := by
-  induction s with
-  | inp f =>
-    intro m lo hi
-    simp only [SubstExpr.inputImage]
-    have hw := wireInputImage_size_le f m lo hi
-    have hfl := length_eWireExpr_le_subst_inp f
-    have hpow := pow4_ge_lin (eSubstExpr (.inp f)).length
-    have h2 : (f.inputImage m lo hi).2.size ≤ m.size := Nat.size_le_size hw.2
-    exact ⟨by omega, by omega⟩
-  | const _ | bit _ _ _ | adv _ _ _ _ _ | bitLsb _ _ | advLsb _ _ _ _ =>
-    intro m _ _; simp [SubstExpr.inputImage]
-  | cond R c loE hiE ih1 ih2 =>
-    intro m lo hi
-    have hlen := length_eSubstExpr_cond R c loE hiE
-    have hcs : c.size ≤ (eSubstExpr (.cond R c loE hiE)).length := by
-      change c.size ≤ (encList eSubstTok (.cond R c (substToFlat loE).length ::
-        (substToFlat loE ++ substToFlat hiE))).length
-      simp only [Cslib.Encoding.length_encList, List.map_cons, List.sum_cons, List.length_cons,
-        eSubstTok_apply, eSubstTok_toSum, encSum_inr, encSum_inl, length_encProd,
-        length_encNat_eq_size]
-      omega
-    have h1 : 10000 * ((eSubstExpr loE).length + 1) ^ 4 ≤
-        10000 * ((eSubstExpr (.cond R c loE hiE)).length + 1) ^ 4 :=
-      Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) 4)
-    have h2 := pow4_succ_bound (eSubstExpr hiE).length (eSubstExpr (.cond R c loE hiE)).length
-      (by omega)
-    have h3 := pow4_ge_lin (eSubstExpr (.cond R c loE hiE)).length
-    let leftWidth := if R = 0 then min c m else m
-    let rightWidth := if R = 0 then m - c else m
-    have hl : leftWidth.size ≤ m.size := Nat.size_le_size (by unfold leftWidth; split <;> omega)
-    have hr : rightWidth.size ≤ m.size := Nat.size_le_size (by unfold rightWidth; split <;> omega)
-    have ha := ih1 leftWidth lo hi
-    have hb := ih2 rightWidth lo hi
-    have hs := length_shiftInterval_size_le c _ hb.1 hb.2
-    have hu := length_intervalUnion_size_le _ _ _ _ _ _ ha.1 ha.2 hs.1 hs.2
-    cases R <;>
-      simp only [SubstExpr.inputImage, leftWidth, rightWidth, Nat.succ_ne_zero,
-        ↓reduceIte] at hl hr hu ⊢ <;>
-      omega
-  | bind s t ihs iht =>
-    intro m lo hi
-    simp only [SubstExpr.inputImage]
-    have hrb := substRangeBound_size_le s m
-    have ht := iht (s.rangeBound m) lo hi
-    have hs := ihs m (t.inputImage (s.rangeBound m) lo hi).1
-      (t.inputImage (s.rangeBound m) lo hi).2
-    have hlen := length_eSubstExpr_bind s t
-    have hcomb := pow4_bind_bound (eSubstExpr s).length (eSubstExpr t).length
-      (eSubstExpr (.bind s t)).length hlen
-    exact ⟨by omega, by omega⟩
-
 private theorem substConstSupport_le_m (s : SubstExpr) :
     ∀ m b, (s.constSupport m b).1 ≤ m ∧ (s.constSupport m b).2 ≤ m := by
   induction s with
@@ -1509,6 +1299,94 @@ private theorem substConstSupport_le_m (s : SubstExpr) :
       dsimp only [intervalUnion, shiftInterval]
       split_ifs <;> omega
 
+-- A descent pushes at most one child index or returns a pair of bounded endpoints.
+private theorem outSupDescStep_growth (D : AugDag) (K : DagCache) (w : ℕ) (st : OutSupState) :
+    (eOutSupState (outSupDescStep ((D, K), w) st)).length ≤ (eOutSupState st).length +
+      6 * ((encList eAugNode D.nodes).length + (eDagCache K).length + 1) := by
+  rcases st with ⟨i, stk⟩ | done
+  · have hfall : (eOutSupState (.inr ((0, K.outputCount i), stk))).length ≤
+        (eOutSupState (.inl (i, stk))).length +
+          6 * ((encList eAugNode D.nodes).length + (eDagCache K).length + 1) := by
+      have := size_dagCache_outputCount_le K i
+      enc_len [eOutSupState, length_encNat_eq_size, Nat.size_zero]
+    dsimp only [outSupDescStep]
+    cases hnd : D.nodes[i]? with
+    | none => exact hfall
+    | some nd =>
+      have hfields := (payload_le_length_eAugNode _).trans
+        (length_le_encList_of_mem eAugNode (List.mem_of_getElem? hnd))
+      cases nd with
+      | subst n m ρ =>
+        dsimp only at hfields ⊢
+        have hconst (b : Bool) :
+            (ρ.constSupport m b).1.size ≤ m.size ∧ (ρ.constSupport m b).2.size ≤ m.size := by
+          obtain ⟨hlo, hhi⟩ := substConstSupport_le_m ρ m b
+          exact ⟨Nat.size_le_size hlo, Nat.size_le_size hhi⟩
+        have hfalse := hconst false
+        have htrue := hconst true
+        split_ifs <;> enc_len [eOutSupState, length_encNat_eq_size, Nat.size_zero]
+      | comp n d c =>
+        dsimp only at hfields ⊢
+        cases D.nodes[d]? with
+        | none => exact hfall
+        | some child =>
+          cases child with
+          | subst =>
+            dsimp only
+            split
+            · enc_len [eOutSupState]
+            · exact hfall
+          | _ => exact hfall
+      | _ => exact hfall
+  · exact Nat.le_add_right _ _
+
+private theorem outSupUnwindStep_polyTime :
+    ComputableInPolyTime (fun q : (AugDag × (ℕ × ℕ)) × ℕ => outSupUnwindStep q.1.1 q.1.2 q.2)
+      (encProd (encProd eAugDag (encProd encNat encNat)) encUnary) (encProd encNat encNat) := by
+  let encP := encProd eAugDag (encProd encNat encNat)
+  let encQ := encProd encP encUnary
+  poly_fields ⟨⟨hD', hacc⟩, hidx⟩ from encQ
+  have hns' := augDag_nodes_polyTime hD'
+  have hget := ComputableInPolyTime.getElem? (encA := eAugNode) hns' hidx
+  have h := optionElimPair hget hacc
+    ((eAugNodeData_elim_polyTime
+      (hacc.comp (fst encQ _)) (hacc.comp (fst encQ _))
+      (hacc.comp (fst encQ _)) (hacc.comp (fst encQ _))
+      (hacc.comp (fst encQ _)) (hacc.comp (fst encQ _))
+      (hacc.comp (fst encQ _))
+      (by
+        poly_fields ⟨hp, _, hm, hρ⟩ from encProd encQ (encProd encNat (encProd encNat eSubstExpr))
+        poly_fields ⟨hlo, hhi⟩ := hacc.comp hp
+        exact substExpr_inputImage_polyTime hρ hm hlo hhi)
+      (hacc.comp (fst encQ _)) (hacc.comp (fst encQ _))
+      (hacc.comp (fst encQ _))).comp
+      ((fst encQ eAugNode).prod (augNodeToData_polyTime (snd encQ eAugNode))))
+  refine h.of_enc_eq fun q => ?_
+  apply congrArg (encProd encNat encNat)
+  rcases q with ⟨⟨D', acc⟩, d⟩
+  dsimp only [Function.comp_apply, outSupUnwindStep]
+  cases hd : D'.nodes[d]? with
+  | none => rfl
+  | some nd => cases nd <;> simp [augNodeToData, eAugNodeData_elim, eAugNodeData_toSum]
+
+-- The encoded lower endpoint can grow by one substitution length. The upper
+-- endpoint fits in the node payload, and the pair encoding doubles its first field.
+private theorem outSupUnwindStep_growth (D : AugDag) (acc : ℕ × ℕ) (d : ℕ) :
+    (encProd encNat encNat (outSupUnwindStep D acc d)).length ≤
+      (encProd encNat encNat acc).length + 3 * (encList eAugNode D.nodes).length := by
+  unfold outSupUnwindStep
+  cases hd : D.nodes[d]? with
+  | none => exact Nat.le_add_right _ _
+  | some nd =>
+    cases nd with
+    | subst n m ρ =>
+      have hfields := (payload_le_length_eAugNode _).trans
+        (length_le_encList_of_mem eAugNode (List.mem_of_getElem? hd))
+      have him := substInputImage_size_le ρ m acc.1 acc.2
+      dsimp only at hfields ⊢
+      enc_len [length_encNat_eq_size]
+    | _ => exact Nat.le_add_right _ _
+
 /-- Unconditional polynomial-time computability of `Dag.outSupportDesc`. -/
 theorem outSupportDesc_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {D : γ → AugDag} {K : γ → DagCache} {fuel i w : γ → ℕ}
@@ -1524,97 +1402,12 @@ theorem outSupportDesc_polyTime {γ : Type} {encIn : γ ↪ List Bool}
   have hinit : ComputableInPolyTime (fun x => (Sum.inl (i x, ([] : List ℕ)) : OutSupState))
       encIn eOutSupState :=
     (sumInl encL encR).comp (hi.prod (const []))
-  let N : γ → ℕ := fun x => (encList eAugNode (D x).nodes).length + (eDagCache (K x)).length + 10
-  let Q : γ → ℕ := fun x =>
-    10000 * (((N x + 1) * (N x + 1)) * ((N x + 1) * (N x + 1)))
-  have hQeq : ∀ x, Q x = 10000 * (N x + 1) ^ 4 := fun x => by dsimp only [Q]; ring
-  have hiter := (iterateWith_spec (step := outSupDescStep)
+  have hiter := iterateWith_of_bounded_growth (step := outSupDescStep)
     ((hD.prod hK).prod hw) hfuel hinit outSupDescStep_polyTime
-    (fun x s st =>
-      match st with
-      | .inl (i', stk) =>
-        i' ≤ max (i x) (N x) ∧ stk.length ≤ s ∧ ∀ d ∈ stk, d ≤ N x
-      | .inr (r, stk) =>
-        r.1.size ≤ N x ∧ r.2.size ≤ N x ∧ stk.length ≤ s ∧ ∀ d ∈ stk, d ≤ N x)
-    (fun _ => ⟨le_max_left _ _, le_rfl, by simp⟩)
-    (fun x s st _ hok => by
-      cases st with
-      | inr done =>
-        rcases done with ⟨r, stk⟩
-        exact ⟨hok.1, hok.2.1, by omega, hok.2.2.2⟩
-      | inl q =>
-        rcases q with ⟨i', stk⟩
-        obtain ⟨hi', hlen, hmem⟩ := hok
-        dsimp only [outSupDescStep]
-        have houtLe : ((K x).outputCount i').size ≤ N x :=
-          (size_dagCache_outputCount_le (K x) i').trans (by dsimp only [N]; omega)
-        cases hnd : (D x).nodes[i']? with
-        | none =>
-          dsimp only; exact ⟨by simp, houtLe, by omega, hmem⟩
-        | some nd =>
-          have hfields := (payload_le_length_eAugNode _).trans
-            (length_le_encList_of_mem eAugNode (List.mem_of_getElem? hnd))
-          cases nd with
-          | subst n m ρ =>
-            dsimp only at hfields
-            have hmL : m.size ≤ N x := by dsimp only [N]; omega
-            dsimp only
-            split_ifs
-            · have hc := substConstSupport_le_m ρ m false
-              exact ⟨(Nat.size_le_size hc.1).trans hmL, (Nat.size_le_size hc.2).trans hmL,
-                by omega, hmem⟩
-            · have hc := substConstSupport_le_m ρ m true
-              exact ⟨(Nat.size_le_size hc.1).trans hmL, (Nat.size_le_size hc.2).trans hmL,
-                by omega, hmem⟩
-            · exact ⟨by simp, hmL, by omega, hmem⟩
-          | comp n d c =>
-            dsimp only at hfields
-            have hdc : d ≤ N x ∧ c ≤ N x := by dsimp only [N]; omega
-            dsimp only
-            cases hd : (D x).nodes[d]? with
-            | none => dsimp only; exact ⟨by simp, houtLe, by omega, hmem⟩
-            | some xd =>
-              cases xd with
-              | subst n' m' ρ' =>
-                dsimp only
-                split_ifs
-                · refine ⟨le_trans hdc.2 (le_max_right _ _), by simp; omega, fun u hu => ?_⟩
-                  rcases List.mem_cons.1 hu with rfl | hu'
-                  · exact hdc.1
-                  · exact hmem u hu'
-                · exact ⟨by simp, houtLe, by omega, hmem⟩
-              | _ => dsimp only; exact ⟨by simp, houtLe, by omega, hmem⟩
-          | _ => dsimp only; exact ⟨by simp, houtLe, by omega, hmem⟩)
-    (size := fun x =>
-      4 * (i x + 2 * N x + fuel x * (2 * N x + 1) + 10))
-    (by
-      have hiPB := hi.polyBounded
-      have hfuelPB := hfuel.polyBounded
-      have hNPB : PolyBounded (fun x => (encIn x).length) N :=
-        ((augDag_nodes_polyTime hD).polyBounded_length.add hK.polyBounded_length).add
-          (PolyBounded.const 10)
-      exact (PolyBounded.const 4).mul
-        ((((hiPB.add ((PolyBounded.const 2).mul hNPB)).add
-          (hfuelPB.mul (((PolyBounded.const 2).mul hNPB).add (PolyBounded.const 1)))).add
-          (PolyBounded.const 10))))
-    (fun x s st hs hok => by
-      cases st with
-      | inl q =>
-        rcases q with ⟨i', stk⟩
-        obtain ⟨hi', hlen, hmem⟩ := hok
-        have hstkL := length_encList_le_of_forall encUnary stk (N x) (fun d hd => by
-          simpa [encUnary_apply] using hmem d hd)
-        have hmul : stk.length * (2 * N x + 1) ≤ fuel x * (2 * N x + 1) :=
-          Nat.mul_le_mul_right _ (hlen.trans hs)
-        enc_len [eOutSupState]
-      | inr done =>
-        rcases done with ⟨r, stk⟩
-        obtain ⟨hr1, hr2, hlen, hmem⟩ := hok
-        have hstkL := length_encList_le_of_forall encUnary stk (N x) (fun d hd => by
-          simpa [encUnary_apply] using hmem d hd)
-        have hmul : stk.length * (2 * N x + 1) ≤ fuel x * (2 * N x + 1) :=
-          Nat.mul_le_mul_right _ (hlen.trans hs)
-        enc_len [eOutSupState, length_encNat_eq_size])).1
+    ((PolyBounded.const 6).mul
+      (((augDag_nodes_polyTime hD).polyBounded_length.add hK.polyBounded_length).add
+        (PolyBounded.const 1)))
+    (fun x st => outSupDescStep_growth (D x) (K x) (w x) st)
   let pairFn : γ → (ℕ × ℕ) × List ℕ := fun x =>
     match (outSupDescStep ((D x, K x), w x))^[fuel x] (.inl (i x, [])) with
     | .inl (i', stk') => ((0, (K x).outputCount i'), stk')
@@ -1629,96 +1422,10 @@ theorem outSupportDesc_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     dsimp only [pairFn]
     cases (outSupDescStep ((D x, K x), w x))^[fuel x] (.inl (i x, [])) <;> rfl
   poly_fields ⟨hr0, hstk0⟩ := hpair
-  have hunwStep : ComputableInPolyTime
-      (fun q : (AugDag × (ℕ × ℕ)) × ℕ =>
-        match q.1.1.nodes[q.2]? with
-        | some (.subst _ m' ρ') => ρ'.inputImage m' q.1.2.1 q.1.2.2
-        | _ => q.1.2)
-      (encProd (encProd eAugDag (encProd encNat encNat)) encUnary) (encProd encNat encNat) := by
-    let encP := encProd eAugDag (encProd encNat encNat)
-    let encQ := encProd encP encUnary
-    poly_fields ⟨⟨hD', hacc⟩, hidx⟩ from encQ
-    have hns' := augDag_nodes_polyTime hD'
-    have hget := ComputableInPolyTime.getElem? (encA := eAugNode) hns' hidx
-    have h := optionElimPair hget hacc
-      ((eAugNodeData_elim_polyTime
-        (hacc.comp (fst encQ _)) (hacc.comp (fst encQ _))
-        (hacc.comp (fst encQ _)) (hacc.comp (fst encQ _))
-        (hacc.comp (fst encQ _)) (hacc.comp (fst encQ _))
-        (hacc.comp (fst encQ _))
-        (by
-          poly_fields ⟨hp, hpay⟩ from encProd encQ (encProd encNat (encProd encNat eSubstExpr))
-          exact substExpr_inputImage_polyTime (snd' (snd' hpay)) (fst' (snd' hpay))
-            (fst' (hacc.comp hp)) (snd' (hacc.comp hp)))
-        (hacc.comp (fst encQ _)) (hacc.comp (fst encQ _))
-        (hacc.comp (fst encQ _))).comp
-        ((fst encQ eAugNode).prod (augNodeToData_polyTime (snd encQ eAugNode))))
-    refine h.of_enc_eq fun q => ?_
-    apply congrArg (encProd encNat encNat)
-    rcases q with ⟨⟨D', acc⟩, d⟩
-    dsimp only [Function.comp_apply]
-    cases hd : D'.nodes[d]? with
-    | none => rfl
-    | some nd =>
-      cases nd with
-      | subst _ m' ρ' => simp [augNodeToData, eAugNodeData_elim, eAugNodeData_toSum]
-      | _ => simp [augNodeToData, eAugNodeData_elim, eAugNodeData_toSum]
-  have hfold := (foldlWith_spec
-    (step := fun (D' : AugDag) (acc : ℕ × ℕ) (d : ℕ) =>
-      match D'.nodes[d]? with
-      | some (.subst _ m' ρ') => ρ'.inputImage m' acc.1 acc.2
-      | _ => acc)
-    hD hstk0 hr0 hunwStep
-    (fun x consumed acc =>
-      acc.1.size ≤ (pairFn x).1.1.size + consumed.length * (N x + Q x) ∧
-      acc.2.size ≤ max (pairFn x).1.2.size (N x + Q x))
-    (fun _ => ⟨by simp, le_max_left _ _⟩)
-    (fun x consumed acc d _ hok => by
-      have hmul : (consumed.length + 1) * (N x + Q x) =
-          consumed.length * (N x + Q x) + (N x + Q x) := by ring
-      cases hd : (D x).nodes[d]? with
-      | none => exact ⟨by simp only [List.length_append, List.length_singleton]; omega, hok.2⟩
-      | some nd =>
-        cases nd with
-        | subst n' m' ρ' =>
-          have hfields := (payload_le_length_eAugNode _).trans
-            (length_le_encList_of_mem eAugNode (List.mem_of_getElem? hd))
-          dsimp only at hfields
-          have hmL : m'.size ≤ N x ∧ (eSubstExpr ρ').length ≤ N x := by dsimp only [N]; omega
-          have hqLe : 10000 * ((eSubstExpr ρ').length + 1) ^ 4 ≤ Q x := by
-            rw [hQeq x]
-            exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) 4)
-          have him := substInputImage_size_le ρ' m' acc.1 acc.2
-          simp only [List.length_append, List.length_singleton]
-          exact ⟨by omega, by omega⟩
-        | _ => exact ⟨by simp only [List.length_append, List.length_singleton]; omega, hok.2⟩)
-    (size := fun x =>
-      4 * (encProd encNat encNat (pairFn x).1).length +
-        4 * (pairFn x).2.length * (N x + Q x) + 4 * (N x + Q x) + 10)
-    (by
-      have hNPB : PolyBounded (fun x => (encIn x).length) N :=
-        ((augDag_nodes_polyTime hD).polyBounded_length.add hK.polyBounded_length).add
-          (PolyBounded.const 10)
-      have hN1 := hNPB.add (PolyBounded.const 1)
-      have hQPB : PolyBounded (fun x => (encIn x).length) Q :=
-        (PolyBounded.const 10000).mul ((hN1.mul hN1).mul (hN1.mul hN1))
-      have hstkPB : PolyBounded (fun x => (encIn x).length) (fun x => (pairFn x).2.length) := by
-        obtain ⟨b, hb, hle⟩ := hstk0.polyBounded_length
-        exact ⟨b, hb, fun x => (list_length_le_encList encUnary (pairFn x).2).trans (hle x)⟩
-      exact ((((PolyBounded.const 4).mul hr0.polyBounded_length).add
-        (((PolyBounded.const 4).mul hstkPB).mul (hNPB.add hQPB))).add
-        ((PolyBounded.const 4).mul (hNPB.add hQPB))).add (PolyBounded.const 10))
-    (fun x consumed acc hpref hok => by
-      have hcl : consumed.length ≤ (pairFn x).2.length := by
-        obtain ⟨t, ht⟩ := hpref; rw [← ht, List.length_append]; omega
-      have hmul : consumed.length * (N x + Q x) ≤ (pairFn x).2.length * (N x + Q x) :=
-        Nat.mul_le_mul_right _ hcl
-      have h4 : 4 * (pairFn x).2.length * (N x + Q x) =
-          4 * ((pairFn x).2.length * (N x + Q x)) := by ring
-      have hr0L : (pairFn x).1.1.size ≤ (encProd encNat encNat (pairFn x).1).length ∧
-          (pairFn x).1.2.size ≤ (encProd encNat encNat (pairFn x).1).length := by
-        enc_len [length_encNat_eq_size]
-      enc_len [length_encNat_eq_size])).1
+  have hfold := foldlWith_of_bounded_growth (step := outSupUnwindStep) hD hstk0 hr0
+    outSupUnwindStep_polyTime
+    ((PolyBounded.const 3).mul (augDag_nodes_polyTime hD).polyBounded_length)
+    (fun x acc d _ => outSupUnwindStep_growth (D x) acc d)
   refine hfold.of_enc_eq fun x => ?_
   apply congrArg (encProd encNat encNat)
   have heq := outSupportDesc_eq_iter (D x) (K x) (w x) (fuel x) (i x) []
@@ -2575,7 +2282,7 @@ private theorem outRunStep_call_polyTime :
           (const (encOut := eOutState) (.ret none [])))).comp
       ((fst encOutCall eAugNode).prod (augNodeToData_polyTime (snd encOutCall eAugNode))))
   have result := ite_decide (binary_le' ho hcap)
-    (ite_decide (binary_eq' (unary_to_binary.comp hfuel) (const 0))
+    (ite_decide (decide_eq' hfuel (const 0))
       (const (encOut := eOutState) (.ret none [])) hbody)
     (const (encOut := eOutState) .fail)
   refine result.of_enc_eq fun q => ?_
@@ -2707,7 +2414,7 @@ private theorem outRunStep_ret_polyTime :
                   (shiftCodeWire_polyTime (hn.comp (fst encBal encNat))
                     (hsL.comp (fst encBal encNat)) (snd encBal encNat))
                 have hvalR := (optionGetD encNat).comp (hmapR.prod (const 0))
-                have hbrL := ite_decide (binary_eq' (unary_to_binary.comp hbf4) (const 0))
+                have hbrL := ite_decide (decide_eq' hbf4 (const 0))
                   (eOutState_ret_polyTime (const (some 0)) htl4)
                   (ite_decide (binary_le' hh (const 1))
                     (outRetWire_polyTime hcap4 hvalL htl4)
@@ -2715,7 +2422,7 @@ private theorem outRunStep_ret_polyTime :
                       (eOutState_call_polyTime hf4 hop hw4
                         (cons' (eOutCont_bal_polyTime hf4 hbn4 hbf' hlo4 hh) htl4))
                       (const (encOut := eOutState) .fail)))
-                have hbrR := ite_decide (binary_eq' (unary_to_binary.comp hbf4) (const 0))
+                have hbrR := ite_decide (decide_eq' hbf4 (const 0))
                   (eOutState_ret_polyTime (const (some 0)) htl4)
                   (ite_decide (binary_le' hlenR (const 1))
                     (outRetWire_polyTime hcap4 hvalR htl4)
@@ -3712,7 +3419,7 @@ private theorem balGateStep_polyTime :
       have hgoOp := (sumInr encL encR).comp
         (((sumInr (encProd encNat encNat) encNat).comp (binary_sub' hg hsTot)).prod
           (cons' (eOutCont_bal_polyTime hf' hbn' hbf' hlo hlen) hks))
-      exact ite_decide (binary_eq' (unary_to_binary.comp hbf) (const 0)) hzero
+      exact ite_decide (decide_eq' hbf (const 0)) hzero
         (ite_decide (binary_le' hlen (const 1)) hleaf
           (ite_decide (binary_lt' hg hsTot)
             (ite_decide (binary_lt' hg hsL) hgoL hgoR) hgoOp)))
@@ -4040,7 +3747,7 @@ private theorem gateDescStep_polyTime :
           -- propagate
           (hleafLike encNat)).comp
           ((fst encC eAugNode).prod (augNodeToData_polyTime (snd encC eAugNode))))
-      exact ite_decide (binary_eq' (unary_to_binary.comp hfuel) (const 0))
+      exact ite_decide (decide_eq' hfuel (const 0))
         (const (encOut := eGateDescState) (.inr (none, []))) hbody)
     -- inr done
     ((sumInr encL encR).comp (snd encQ encR))

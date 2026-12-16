@@ -55,10 +55,8 @@ theorem sumElimPair {v : γ → α ⊕ β} {l : γ × α → δ} {r : γ × β �
 theorem bool_beq' {a b : γ → Bool}
     (ha : ComputableInPolyTime a encIn encBool)
     (hb : ComputableInPolyTime b encIn encBool) :
-    ComputableInPolyTime (fun x => a x == b x) encIn encBool := by
-  have h := ha.ite hb (hb.ite (const false) (const true))
-  refine h.of_enc_eq fun x => ?_
-  cases a x <;> cases b x <;> rfl
+    ComputableInPolyTime (fun x => a x == b x) encIn encBool :=
+  ha.beq hb
 
 /-- Constant De Morgan gate constructor `(op, wires)`. -/
 theorem gate_mk_polyTime (op : Circuits.Boolean.Op) {ws : γ → List ℕ}
@@ -171,12 +169,8 @@ private theorem substTokBits_le_len (t : SubstTok) :
     omega
 
 private theorem substTokBits_mem_le {toks : List SubstTok} {t : SubstTok} (ht : t ∈ toks) :
-    substTokBits t ≤ (encList eSubstTok toks).length + 4 := by
-  have h1 := substTokBits_le_len t
-  have h2 : (eSubstTok t).length ≤ (toks.map fun u => (eSubstTok u).length).sum :=
-    List.le_sum_of_mem (List.mem_map.2 ⟨t, ht, rfl⟩)
-  have h3 := sum_length_le_length_encList eSubstTok toks
-  omega
+    substTokBits t ≤ (encList eSubstTok toks).length + 4 :=
+  (substTokBits_le_len t).trans (Nat.add_le_add_right (length_le_encList_of_mem eSubstTok ht) 4)
 
 /-! #### `SubstExpr.eval` stack evaluator -/
 
@@ -1132,7 +1126,7 @@ private theorem sImgStep_ok (toks : List SubstTok) {C V P B : ℕ}
         cases tok with
         | inp f =>
           simp only [substTokBits] at htb
-          obtain ⟨h1, h2⟩ := wireInputImage_size_le f m lo hi
+          obtain ⟨h1, h2⟩ := wireInputImage_endpoints_le f m lo hi
           have := Nat.size_le_size h2
           exact push (f.inputImage m lo hi) (by omega)
         | const _ | bit _ _ _ | adv _ _ _ _ _ | bitLsb _ _ | advLsb _ _ _ _ =>
@@ -1378,6 +1372,56 @@ theorem substExpr_inputImage_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (fun k _ => by simp) le_rfl (m x) (lo x) (hi x) [] []
   have hfin := iterate_add_of_fixed (sImgStep (substToFlat (s x))) hrun rfl hsteps
   simp [sImgRun, hfin]
+
+/-- Bound the widths of the returned endpoints separately by the widths of the lower
+endpoint and domain, plus the substitution length. At a bind the lower width estimate
+is independent of the intermediate range, and the outer substitution bounds the upper one. -/
+theorem substInputImage_size_le (s : SubstExpr) (m lo hi : ℕ) :
+    (s.inputImage m lo hi).1.size ≤ lo.size + (eSubstExpr s).length ∧
+    (s.inputImage m lo hi).2.size ≤ m.size + (eSubstExpr s).length := by
+  induction s generalizing m lo hi with
+  | inp f =>
+    simp only [SubstExpr.inputImage]
+    obtain ⟨hlo, hhi⟩ := wireInputImage_endpoints_le f m lo hi
+    have hlen := substTokBits_mem_le (t := .inp f) (toks := [.inp f]) List.mem_cons_self
+    simp only [substTokBits] at hlen
+    exact ⟨hlo.trans (Nat.add_le_add_left (Nat.le_of_add_le_add_right hlen) _),
+      (Nat.size_le_size hhi).trans (Nat.le_add_right _ _)⟩
+  | const _ | bit _ _ _ | adv _ _ _ _ _ | bitLsb _ _ | advLsb _ _ _ _ =>
+    simp [SubstExpr.inputImage]
+  | cond R c left right ihL ihR =>
+    have hlen : c.size + (eSubstExpr left).length + (eSubstExpr right).length + 1 ≤
+        (eSubstExpr (.cond R c left right)).length := by
+      have hc := substTokBits_le_len (.cond R c (substToFlat left).length)
+      simp only [substTokBits] at hc
+      simp only [eSubstExpr, Function.Embedding.coeFn_mk, substToFlat, encList_cons,
+        encList_append, List.length_append, length_delimit]
+      omega
+    let ml := if R = 0 then min c m else m
+    let mr := if R = 0 then m - c else m
+    have hl : ml.size ≤ m.size := Nat.size_le_size (by unfold ml; split <;> omega)
+    have hr : mr.size ≤ m.size := Nat.size_le_size (by unfold mr; split <;> omega)
+    have ha := ihL ml lo hi
+    have hb := ihR mr lo hi
+    have hs := size_shiftInterval_le c (right.inputImage mr lo hi)
+    have hu := size_intervalUnion_le (left.inputImage ml lo hi)
+      (shiftInterval c (right.inputImage mr lo hi))
+    have heq : (SubstExpr.cond R c left right).inputImage m lo hi =
+        intervalUnion (left.inputImage ml lo hi) (shiftInterval c (right.inputImage mr lo hi)) := by
+      cases R <;> rfl
+    rw [heq]
+    exact ⟨by omega, by omega⟩
+  | bind s t ihS ihT =>
+    have hlen : (eSubstExpr s).length + (eSubstExpr t).length ≤
+        (eSubstExpr (.bind s t)).length := by
+      simp only [eSubstExpr, Function.Embedding.coeFn_mk, substToFlat, encList_cons,
+        encList_append, List.length_append]
+      exact Nat.le_add_left _ _
+    simp only [SubstExpr.inputImage]
+    have ht := ihT (s.rangeBound m) lo hi
+    have hs := ihS m (t.inputImage (s.rangeBound m) lo hi).1
+      (t.inputImage (s.rangeBound m) lo hi).2
+    exact ⟨by omega, by omega⟩
 
 /-! #### Capped `SubstExpr.cands` and `SubstExpr.preimages` -/
 

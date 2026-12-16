@@ -25,7 +25,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.CourseOfValues
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryTestBit
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
@@ -96,15 +99,8 @@ theorem binary_testBit_binary {n k : γ → ℕ} (hn : ComputableInPolyTime n en
 theorem listGetElem?_binary {l : γ → List α} {i : γ → ℕ}
     (hl : ComputableInPolyTime l encIn (encList encA))
     (hi : ComputableInPolyTime i encIn encNat) :
-    ComputableInPolyTime (fun x => (l x)[i x]?) encIn (encOption encA) := by
-  have hmap : ComputableInPolyTime (fun x => (l x).map some) encIn (encList (encOption encA)) :=
-    (map (optionSome encA)).comp hl
-  have hget := listGetD_binary (encA := encOption encA) (encL := encList (encOption encA))
-    none hmap hi
-  refine hget.of_enc_eq fun x => ?_
-  congr 1
-  rw [List.getD_eq_getElem?_getD, List.getElem?_map]
-  cases (l x)[i x]? <;> rfl
+    ComputableInPolyTime (fun x => (l x)[i x]?) encIn (encOption encA) :=
+  listGetElem?_binary_with hl hi
 
 /-- Deduplicate a list of binary naturals in polynomial time. -/
 theorem listDedup_polyTime {l : γ → List ℕ}
@@ -214,55 +210,43 @@ theorem maxOpt_polyTime {a b : γ → Option ℕ}
   refine h.of_enc_eq fun x => ?_
   cases a x <;> cases b x <;> rfl
 
+/-- A fold that selects one of its arguments only stores the initial value
+or a member of the input list. This covers both ordinary and optional maxima. -/
+theorem foldlChoice_polyTime {l : γ → List α} {init : γ → α} {step : α → α → α}
+    (hl : ComputableInPolyTime l encIn (encList encA))
+    (hinit : ComputableInPolyTime init encIn encA)
+    (hstep : ComputableInPolyTime (fun p : α × α => step p.1 p.2) (encProd encA encA) encA)
+    (hchoice : ∀ a b, step a b = a ∨ step a b = b) :
+    ComputableInPolyTime (fun x => (l x).foldl step (init x)) encIn encA :=
+  (foldl_spec hl hinit hstep (fun x _ acc => acc = init x ∨ acc ∈ l x)
+    (fun _ => Or.inl rfl)
+    (fun _ _ acc v hpre hacc => by
+      rcases hchoice acc v with h | h
+      · rw [h]; exact hacc
+      · rw [h]; exact Or.inr (hpre.subset (by simp)))
+    (hinit.polyBounded_length.add hl.polyBounded_length)
+    (fun _ _ acc _ h => by
+      rcases h with rfl | hmem
+      · exact Nat.le_add_right _ _
+      · exact (length_le_encList_of_mem encA hmem).trans (Nat.le_add_left _ _))).1
+
+/-- The optional maximum always selects one of its two inputs. -/
+theorem maxOpt_choice (a b : Option ℕ) : maxOpt a b = a ∨ maxOpt a b = b := by
+  cases a <;> cases b <;> simp [maxOpt, le_total]
+
 /-- `maxOptList` on `encList (encOption encNat)`. -/
 theorem maxOptList_polyTime {l : γ → List (Option ℕ)}
     (hl : ComputableInPolyTime l encIn (encList (encOption encNat))) :
     ComputableInPolyTime (fun x => maxOptList (l x)) encIn (encOption encNat) := by
-  have hstep : ComputableInPolyTime (fun p : Option ℕ × Option ℕ => maxOpt p.1 p.2)
-      (encProd (encOption encNat) (encOption encNat)) (encOption encNat) :=
-    maxOpt_polyTime (fst _ _) (snd _ _)
-  have hfold : ComputableInPolyTime (fun x => (l x).foldl maxOpt none)
-      encIn (encOption encNat) :=
-    (foldl_spec hl (const none) hstep
-      (fun x _ acc => acc = none ∨ acc ∈ l x)
-      (fun _ => Or.inl rfl)
-      (fun x consumed acc v hpref hinv => by
-        have hv : v ∈ l x := hpref.subset (by simp)
-        cases acc with
-        | none => cases v <;> simp [maxOpt, hv]
-        | some a =>
-          cases v with
-          | none => simpa [maxOpt] using hinv
-          | some b =>
-            simp only [maxOpt]
-            by_cases hle : a ≤ b
-            · rw [max_eq_right hle]; exact Or.inr hv
-            · rw [max_eq_left (by omega)]; exact hinv)
-      (size := fun x => (encList (encOption encNat) (l x)).length + 2)
-      (hl.polyBounded_length.add (.const 2))
-      (fun x _ acc _ hinv => by
-        rcases hinv with rfl | hmem
-        · simp [encOption]
-        · have hle := SizedListEncoding.length_elem_le (encA := encOption encNat)
-            (encL := encList (encOption encNat)) (l x) acc hmem
-          omega)).1
-  have heq : ∀ xs : List (Option ℕ), xs.foldl maxOpt none = maxOptList xs := by
-    have hcomm : ∀ a b : Option ℕ, maxOpt a b = maxOpt b a := by
-      intro a b; cases a <;> cases b <;> simp [maxOpt, Nat.max_comm]
-    have hassoc : ∀ a b c : Option ℕ, maxOpt (maxOpt a b) c = maxOpt a (maxOpt b c) := by
-      intro a b c; cases a <;> cases b <;> cases c <;> simp [maxOpt, Nat.max_assoc]
-    have hfold_acc : ∀ (xs : List (Option ℕ)) (acc : Option ℕ),
-        xs.foldl maxOpt acc = maxOpt acc (maxOptList xs) := by
-      intro xs
-      induction xs with
-      | nil => intro acc; cases acc <;> rfl
-      | cons y ys ih =>
-        intro acc
-        simp only [List.foldl_cons, maxOptList, ih, hassoc]
-    intro xs
-    rw [hfold_acc]; cases maxOptList xs <;> rfl
+  have hfold := foldlChoice_polyTime (step := fun acc v => maxOpt v acc)
+    (listReverseWithInput hl) (const none) (maxOpt_polyTime (snd _ _) (fst _ _))
+    (fun acc v => (maxOpt_choice v acc).symm)
   refine hfold.of_enc_eq fun x => ?_
-  rw [heq]
+  rw [List.foldl_reverse]
+  congr 1
+  induction l x with
+  | nil => rfl
+  | cons v vs ih => rw [List.foldr_cons, maxOptList, ih]
 
 /-- `listPrevIdx l (P x) k` in polynomial time for any polytime list `l`, predicate `P`, and
 binary bound `k`. -/
@@ -271,50 +255,18 @@ theorem listPrevIdx_polyTime {l : γ → List ℕ} {P : γ → ℕ → Bool} {k 
     (hP : ComputableInPolyTime (fun p : γ × ℕ => P p.1 p.2) (encProd encIn encNat) encBool)
     (hk : ComputableInPolyTime k encIn encNat) :
     ComputableInPolyTime (fun x => listPrevIdx (l x) (P x) (k x)) encIn (encOption encNat) := by
-  have hlen : ComputableInPolyTime (fun x => (l x).length) encIn encUnary := by fun_prop
-  have hmin : ComputableInPolyTime (fun x => min (l x).length (k x)) encIn encUnary :=
-    binary_min_unary' hlen hk
-  have hrng : ComputableInPolyTime (fun x => List.range (min (l x).length (k x)))
-      encIn (encList encUnary) := by fun_prop
-  have hfilt : ComputableInPolyTime
-      (fun x => (List.range (min (l x).length (k x))).filter fun j => ((l x)[j]?).any (P x))
-      encIn (encList encUnary) := by
-    refine filterWithInput hrng ?_
-    have hget : ComputableInPolyTime (fun p : γ × ℕ => (l p.1)[p.2]?)
-        (encProd encIn encUnary) (encOption encNat) := by
-      have h1 := hl.comp (fst encIn encUnary)
-      have h2 := snd encIn encUnary
-      fun_prop
-    have hany : ComputableInPolyTime (fun p : γ × ℕ => (l p.1)[p.2]?.elim false (P p.1))
-        (encProd encIn encUnary) encBool :=
-      hget.optionElimWithInput (const false)
-        (hP.comp (((fst encIn encUnary).comp (fst _ _)).prod (snd _ _)))
+  have hrange := range_binary' (binary_min_unary' (length_list' hl) hk)
+  have hfilt := filterWithInput (test := fun x j => ((l x)[j]?).any (P x)) hrange (by
+    poly_fields ⟨hx, hj⟩ from encProd encIn encNat
+    have hget := listGetElem?_binary_with (hl.comp hx) hj
+    have hany := hget.optionElimWithInput (body := fun (q : γ × ℕ) v => P q.1 v)
+      (const (encOut := encBool) false) (hP.comp ((hx.comp (fst _ _)).prod (snd _ _)))
     refine hany.of_enc_eq fun p => ?_
-    cases (l p.1)[p.2]? <;> rfl
-  have hlast : ComputableInPolyTime
-      (fun x => ((List.range (min (l x).length (k x))).filter fun j =>
-        ((l x)[j]?).any (P x)).getLast?)
-      encIn (encOption encUnary) := by
-    have hrev : ComputableInPolyTime
-        (fun x => ((List.range (min (l x).length (k x))).filter fun j =>
-          ((l x)[j]?).any (P x)).reverse) encIn (encList encUnary) :=
-      (listReverse encUnary).comp hfilt
-    have hhd : ComputableInPolyTime
-        (fun x => (((List.range (min (l x).length (k x))).filter fun j =>
-          ((l x)[j]?).any (P x)).reverse).head?) encIn (encOption encUnary) := by fun_prop
-    refine hhd.of_enc_eq fun x => ?_
-    congr 1
-    exact List.head?_reverse.symm
-  have hbin : ComputableInPolyTime
-      (fun x => (((List.range (min (l x).length (k x))).filter fun j =>
-        ((l x)[j]?).any (P x)).getLast?).elim none some) encIn (encOption encNat) := by
-    refine hlast.optionElimWithInput (const none) ?_
-    exact (optionSome encNat).comp (unary_to_binary.comp (snd encIn encUnary))
-  refine hbin.of_enc_eq fun x => ?_
-  congr 1
-  simp only [listPrevIdx, Nat.min_comm (k x)]
-  cases ((List.range (min (l x).length (k x))).filter fun j =>
-    ((l x)[j]?).any (P x)).getLast? <;> rfl
+    dsimp only [Function.comp_apply]
+    cases (l p.1)[p.2]? <;> rfl)
+  have hlast := (ComputableInPolyTime.head? encNat).comp (listReverseWithInput hfilt)
+  refine hlast.of_enc_eq fun x => ?_
+  simp only [listPrevIdx, Function.comp_apply, List.head?_reverse, Nat.min_comm (k x)]
 
 /-- `argWires` of a raw circuit code in polynomial time. -/
 theorem argWires_polyTime {c : γ → RawCode}
@@ -328,24 +280,8 @@ theorem argWires_polyTime {c : γ → RawCode}
 /-- `dagArity` of a gate list in polynomial time (unary output, bounded by total code size). -/
 theorem dagArity_unary_polyTime {l : γ → List (Circuits.Boolean.Op × List ℕ)}
     (hl : ComputableInPolyTime l encIn (encList encGate)) :
-    ComputableInPolyTime (fun x => dagArity (l x)) encIn encUnary := by
-  have hlens : ComputableInPolyTime (fun x => (l x).map fun g => g.2.length)
-      encIn (encList encUnary) := by
-    refine mapWithInput hl ?_
-    have h2 : ComputableInPolyTime (fun p : γ × (Circuits.Boolean.Op × List ℕ) => p.2.2)
-        (encProd encIn encGate) (encList encNat) :=
-      (snd encOp (encList encNat)).comp (snd encIn encGate)
-    fun_prop
-  have hsum : ComputableInPolyTime List.sum (encList encUnary) encUnary := by
-    have h := foldl' (encA := encUnary) (encL := encList encUnary) (encB := encUnary)
-      (list := id) (init := fun _ => 0) (step := fun acc a => acc + a) id' (const 0)
-      unary_add (B := fun xs => (encList encUnary xs).length) .self (fun xs i _ => by
-        simp only [id_eq, encUnary_apply, List.length_replicate, ← List.sum_eq_foldl,
-          Cslib.Encoding.length_encList, List.map_id']
-        have := List.sum_take_add_sum_drop xs i
-        omega)
-    simpa only [id_eq, ← List.sum_eq_foldl] using h
-  exact hsum.comp hlens
+    ComputableInPolyTime (fun x => dagArity (l x)) encIn encUnary :=
+  unary_sum.comp ((map (length_list' (snd encOp (encList encNat)))).comp hl)
 
 /-- `argSlots` of a gate list in polynomial time (binary pairs `(g, a)`). -/
 theorem argSlots_polyTime {l : γ → List (Circuits.Boolean.Op × List ℕ)}
@@ -358,20 +294,9 @@ theorem argSlots_polyTime {l : γ → List (Circuits.Boolean.Op × List ℕ)}
         (List.range p.1.2.length).map fun a => (p.2, a))
       encIn (encList (encProd encNat encNat)) := by
     refine flatMapWithInput hzip ?_
-    have hga : ComputableInPolyTime
-        (fun q : γ × ((Circuits.Boolean.Op × List ℕ) × ℕ) => List.range q.2.1.2.length)
-        (encProd encIn (encProd encGate encUnary)) (encList encUnary) := by
-      have h2 : ComputableInPolyTime
-          (fun q : γ × ((Circuits.Boolean.Op × List ℕ) × ℕ) => q.2.1.2)
-          (encProd encIn (encProd encGate encUnary)) (encList encNat) :=
-        (snd encOp (encList encNat)).comp ((fst encGate encUnary).comp (snd encIn _))
-      fun_prop
-    refine mapWithInput hga ?_
-    have hg : ComputableInPolyTime
-        (fun r : (γ × ((Circuits.Boolean.Op × List ℕ) × ℕ)) × ℕ => r.1.2.2)
-        (encProd (encProd encIn (encProd encGate encUnary)) encUnary) encNat :=
-      unary_to_binary.comp ((snd encGate encUnary).comp ((snd encIn _).comp (fst _ _)))
-    exact hg.prod (unary_to_binary.comp (snd _ _))
+    poly_fields ⟨_, ⟨_, hwires⟩, hg⟩ from encProd encIn (encProd encGate encUnary)
+    refine mapWithInput (range_binary' (length_list' hwires)) ?_
+    exact ((unary_to_binary.comp hg).comp (fst _ _)).prod (snd _ _)
   have heq : ∀ (xs : List (Circuits.Boolean.Op × List ℕ)) (off : ℕ),
       (xs.zipIdx off).flatMap (fun p => (List.range p.1.2.length).map fun a => (p.2, a)) =
         (argSlots xs).map (dagSlotShift off) := by
@@ -430,7 +355,7 @@ theorem append' {a b : γ → List α}
     (ha : ComputableInPolyTime a encIn (encList encA))
     (hb : ComputableInPolyTime b encIn (encList encA)) :
     ComputableInPolyTime (fun x => a x ++ b x) encIn (encList encA) :=
-  (listAppend encA).comp (ha.prod hb)
+  ha.listAppend' hb
 
 /-- Binary sum of a list of binary naturals in polynomial time. -/
 theorem listSum_binary {l : γ → List ℕ}
@@ -1788,7 +1713,7 @@ theorem size_intervalUnion_le (a b : ℕ × ℕ) :
   · exact ⟨le_max_right _ _, le_max_right _ _⟩
   · exact ⟨le_max_left _ _, le_max_left _ _⟩
   · exact ⟨(Nat.size_le_size (min_le_left _ _)).trans (le_max_left _ _),
-      by dsimp only; rw [max_def]; split <;> omega⟩
+      (Monotone.map_max (f := Nat.size) fun _ _ => Nat.size_le_size).le⟩
 
 private def wImgStateOk (C V P B : ℕ) (st : List WImgCmd × List (ℕ × ℕ)) : Prop :=
   StackBounds C V (wImgCmdOk P B) (fun r => r.1.size ≤ B ∧ r.2.size ≤ B) st
@@ -2897,8 +2822,10 @@ theorem wireRangeBound_size_le (f : WireExpr) (n : ℕ) :
     Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 3 hlen)
   exact h.trans (Nat.add_le_add_left hmul _)
 
-theorem wireInputImage_size_le (f : WireExpr) (m lo hi : ℕ) :
-    (f.inputImage m lo hi).1.size ≤ max m.size lo.size + (eWireExpr f).length ∧
+/-- Only the lower endpoint and the expression encoding contribute to the width of
+the returned lower endpoint. The domain width bounds the upper endpoint separately. -/
+theorem wireInputImage_endpoints_le (f : WireExpr) (m lo hi : ℕ) :
+    (f.inputImage m lo hi).1.size ≤ lo.size + (eWireExpr f).length ∧
     (f.inputImage m lo hi).2 ≤ m := by
   induction f generalizing m with
   | affine a b =>
@@ -2911,7 +2838,7 @@ theorem wireInputImage_size_le (f : WireExpr) (m lo hi : ℕ) :
     · refine ⟨?_, min_le_left _ _⟩
       have h1 : ((lo - b) / a).size ≤ lo.size :=
         Nat.size_le_size (le_trans (Nat.div_le_self _ _) (Nat.sub_le _ _))
-      exact h1.trans (le_trans (le_max_right _ _) (Nat.le_add_right _ _))
+      exact h1.trans (Nat.le_add_right _ _)
   | digits R hiE loE _ _ =>
     cases hiE with
     | affine a b =>
@@ -2928,7 +2855,7 @@ theorem wireInputImage_size_le (f : WireExpr) (m lo hi : ℕ) :
           (t := .digits R (wireToFlat (.affine a b)).length) (by simp [wireToFlat])
         simp only [wireTokBits] at htb
         change ((lo - (b + loE.rangeBound R)) / a * R).size ≤
-            max m.size lo.size + (encList eWireTok _).length
+            lo.size + (encList eWireTok _).length
         omega
     | digits _ _ _ | cond _ _ _ _ | comp _ _ | table _ =>
       simp only [WireExpr.inputImage]
@@ -2939,38 +2866,31 @@ theorem wireInputImage_size_le (f : WireExpr) (m lo hi : ℕ) :
       simp only [WireExpr.inputImage]
       obtain ⟨hlo1, hlo2⟩ := ihLo (min c m)
       obtain ⟨hhi1, hhi2⟩ := ihHi (m - c)
-      have hlen1 : (eWireExpr loE).length ≤ (eWireExpr (WireExpr.cond 0 c loE hiE)).length := by
-        change (encList eWireTok _).length ≤ (encList eWireTok _).length
-        simp only [wireToFlat, encList_cons, encList_append, List.length_append]
+      have hlen : c.size + (eWireExpr loE).length + (eWireExpr hiE).length + 1 ≤
+          (eWireExpr (.cond 0 c loE hiE)).length := by
+        have hc := wireTokBits_le_len (.cond 0 c (wireToFlat loE).length)
+        simp only [wireTokBits] at hc
+        simp only [eWireExpr, Function.Embedding.coeFn_mk, wireToFlat, encList_cons,
+          encList_append, List.length_append, length_delimit]
         omega
-      have hms : (min c m).size ≤ m.size := Nat.size_le_size (min_le_right c m)
-      have hlo1' : (loE.inputImage (min c m) lo hi).1.size ≤
-          max m.size lo.size + (eWireExpr (WireExpr.cond 0 c loE hiE)).length := by omega
-      have hlo2' : (loE.inputImage (min c m) lo hi).2 ≤ m := hlo2.trans (min_le_right c m)
-      have hsh : (shiftInterval c (hiE.inputImage (m - c) lo hi)).1.size ≤ m.size ∧
-          (shiftInterval c (hiE.inputImage (m - c) lo hi)).2 ≤ m := by
-        unfold shiftInterval
-        split_ifs with hle
-        · exact ⟨by simp, Nat.zero_le _⟩
-        · have hlt : (hiE.inputImage (m - c) lo hi).1 < (hiE.inputImage (m - c) lo hi).2 :=
-            Nat.lt_of_not_le hle
-          have hcm : c + (hiE.inputImage (m - c) lo hi).2 ≤ m := by omega
-          exact ⟨Nat.size_le_size (by omega), hcm⟩
-      unfold intervalUnion
-      split_ifs
-      · exact ⟨hsh.1.trans (le_trans (le_max_left _ _) (Nat.le_add_right _ _)), hsh.2⟩
-      · exact ⟨hlo1', hlo2'⟩
-      · refine ⟨?_, max_le hlo2' hsh.2⟩
-        dsimp only
-        rcases min_cases (loE.inputImage (min c m) lo hi).1
-          (shiftInterval c (hiE.inputImage (m - c) lo hi)).1 with ⟨hm, _⟩ | ⟨hm, _⟩ <;>
-          rw [hm] <;> omega
+      constructor
+      · have hshift := (size_shiftInterval_le c (hiE.inputImage (m - c) lo hi)).1
+        refine (size_intervalUnion_le _ _).1.trans ?_
+        omega
+      · unfold intervalUnion shiftInterval
+        split_ifs <;> omega
     | succ R =>
       simp only [WireExpr.inputImage]
       split_ifs <;> exact ⟨by simp, by omega⟩
   | comp _ _ _ _ | table _ =>
     simp only [WireExpr.inputImage]
     split_ifs <;> exact ⟨by simp, by omega⟩
+
+theorem wireInputImage_size_le (f : WireExpr) (m lo hi : ℕ) :
+    (f.inputImage m lo hi).1.size ≤ max m.size lo.size + (eWireExpr f).length ∧
+    (f.inputImage m lo hi).2 ≤ m := by
+  obtain ⟨hlo, hhi⟩ := wireInputImage_endpoints_le f m lo hi
+  exact ⟨hlo.trans (Nat.add_le_add_right (le_max_right _ _) _), hhi⟩
 
 theorem wireCandsBounded_ok (f : WireExpr) (cap y n : ℕ) :
     let L := (eWireExpr f).length + 6

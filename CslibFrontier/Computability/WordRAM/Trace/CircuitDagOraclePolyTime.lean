@@ -1355,9 +1355,9 @@ private theorem argPrevStep_call_polyTime :
           (hr2.comp hp3) (hks2.comp hp3))).comp
       (id'.prod (augNodeToData_polyTime hnd))
   have hnodeCase := optionElimPair hget hmiss helim
-  have hfull := ite_decide (prev_unary_isZero hf)
+  have hfull := ite_decide (decide_eq' hf (const 0))
     (eArgPrevState_ret_polyTime (const (encOut := ePrevResult) .unknown) hr hks)
-    (ite_decide (prev_unary_isZero hr)
+    (ite_decide (decide_eq' hr (const 0))
       (eArgPrevState_ret_polyTime (const (encOut := ePrevResult) .unknown) (const 0) hks)
       (ite_decide (binary_beq' hk (const 0)) hmiss hnodeCase))
   refine hfull.of_enc_eq fun p => ?_
@@ -1479,9 +1479,9 @@ private theorem argPrevStep_balCall_polyTime :
           (ite_decide (binary_le' (binary_add' hn hsL) hw3) hbr2
             (ite_decide (binary_le' hn hw3) hbr3 hbr4))))
   have hnodeCase := optionElimPair hget hunk helim
-  have hfull := ite_decide (prev_unary_isZero hbf)
+  have hfull := ite_decide (decide_eq' hbf (const 0))
     (eArgPrevState_ret_polyTime (const (encOut := ePrevResult) .unknown) hr hks)
-    (ite_decide (prev_unary_isZero hr)
+    (ite_decide (decide_eq' hr (const 0))
       (eArgPrevState_ret_polyTime (const (encOut := ePrevResult) .unknown) (const 0) hks)
       (ite_decide (binary_beq' hk (const 0)) hmiss hnodeCase))
   refine hfull.of_enc_eq fun p => ?_
@@ -1559,13 +1559,13 @@ private theorem argPrevStep_ret_polyTime :
       have haLR := binary_add' haL haR
       have hmid := binary_div' hlen (const 2)
       have hlenR := binary_sub' hlen hmid
-      have hmissBr := ite_decide (prev_unary_isZero hmode)
+      have hmissBr := ite_decide (decide_eq' hmode (const 0))
         (ite_decide (binary_le' hk haL)
           (eArgPrevState_ret_polyTime (const (encOut := ePrevResult) .miss) hrem' htl')
           (eArgPrevState_balCall_polyTime hbn hf hbf hrem' (binary_add' hlo hmid) hlenR
             (binary_sub' hw hsL) (binary_min' haR (binary_sub' hk haL)) hts
             (cons' (eArgPrevCont_shift_polyTime haL) htl')))
-        (ite_decide (binary_beq' (unary_to_binary.comp hmode) (const 1))
+        (ite_decide (hmode.beq (const 1))
           (eArgPrevState_balCall_polyTime hbn hf hbf hrem' hlo hmid hw (binary_min' hk haL)
             hts htl')
           (ite_decide (binary_le' hk haL)
@@ -1642,14 +1642,11 @@ private theorem ResultBound.lookup {B k : ℕ} {l : List ℕ} {P : ℕ → Bool}
 
 private theorem maxOptList_mem {l : List (Option ℕ)} {j : ℕ} (h : maxOptList l = some j) :
     some j ∈ l := by
-  have pick (a b : Option ℕ) : maxOpt a b = a ∨ maxOpt a b = b := by
-    cases a <;> cases b <;> simp [maxOpt]
-    omega
   induction l with
   | nil => cases h
   | cons a l ih =>
     rw [maxOptList] at h
-    rcases pick a (maxOptList l) with eq | eq
+    rcases maxOpt_choice a (maxOptList l) with eq | eq
     · exact List.mem_cons.mpr (.inl (h.symm.trans eq))
     · exact List.mem_cons_of_mem _ (ih (eq.symm.trans h))
 

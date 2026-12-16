@@ -712,7 +712,7 @@ private theorem preRunStep_call_polyTime :
           (ePreState_ret_polyTime (const (some [])) hks'))).comp
       ((fst encPreCall eAugNode).prod (augNodeToData_polyTime (snd encPreCall eAugNode))))
   have result := ite_decide (binary_le' hw hwcap)
-    (ite_decide (binary_eq' (unary_to_binary.comp hfuel) (const 0))
+    (ite_decide (decide_eq' hfuel (const 0))
       (const (encOut := ePreState) (.ret none []))
       (hshort.ite (ePreState_ret_polyTime (const (some [])) hks) hbody))
     (const (encOut := ePreState) .fail)
