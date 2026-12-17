@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSelectionWords
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeWeightedFamily
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSelectionWords
 
 /-!

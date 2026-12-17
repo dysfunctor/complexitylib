@@ -8,13 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeOldFactorDispatch
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRetainedPortOffsets
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketBodyPrepare
+import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketInput
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TerminalFieldTape
+public import CslibFrontier.Computability.WordRAM.CopyExact
+public import CslibFrontier.Computability.WordRAM.Trace.JobArrayEmitter
+public import CslibFrontier.Computability.WordRAM.UniformRecord
+import all CslibFrontier.Computability.WordRAM.UniformRecord
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeOldFactorDispatch
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketPreparedClock
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketJobRequest
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketHeaderWrite
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketBodyPrepare
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TerminalFieldTape
 import all CslibFrontier.Computability.WordRAM.Trace.ButterflyBucketReplay
 import all CslibFrontier.Computability.WordRAM.Trace.ButterflyNativeWeightedBucket
@@ -29,7 +29,6 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.NativeRetainedOldFact
 open WordRAM WordRAM.RegisterTrace WordRAM.RegisterTrace.Compiler
 open Butterfly Butterfly.Clock Butterfly.Layers Butterfly.NativeWeightedBucket
 open Butterfly.Chronological.Fetch SixPartyLayout.NativeMotifInput ShrinkVertexStep
-open SixPartyLayout.NativeMotifInput.TerminalRecordGather
 open Turing Turing.MultiTapeTM Cslib.Encoding Jobs
 open Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked (program)
 
@@ -127,10 +126,6 @@ local notation "Layout" => eval.sourceLayout v hidden edgeBits order
 local notation "Head" => retainedBucketHead t k (oldPosition v u) advice low
 local notation "AdviceSlice" => Clock.bucketAdvice h low t advice (Prod.snd (oldPosition v u))
 local notation "Ticks" => retainedBucketTicks t k (oldPosition v u) advice low
-local notation "Cuts" => retainedPortCuts hh hd cmp control alu advice cover start eval ports
-  v hidden edgeBits order u
-local notation "Body" => historyRequestBody Head start P Cuts (List.length AdviceSlice)
-local notation "Header" => RequestHeaderTape.header (2 * w + 16) Ticks Body
 
 /-- The row number in the retained terminal descriptor of each original port. -/
 noncomputable def retainedPortRow (i : Fin 4) : Fin count :=
@@ -138,152 +133,6 @@ noncomputable def retainedPortRow (i : Fin 4) : Fin count :=
 
 local notation "PortRow" => retainedPortRow hh hd cmp control alu advice cover start eval ports
   v order u
-
-/-- Each cut descriptor is the actual word offset from the terminal address order. -/
-theorem retainedPortCuts_start (i : Fin 4) :
-    (Cuts i).start = Packing.offset (Layout).lengths id (PortRow i) := by
-  unfold retainedPortCuts
-  apply eval.bucketCuts_start
-
-/-- Subtract the packed tape base from the retained destination column to read
-the numeric start used by both request writers. -/
-theorem retainedPortCuts_read_destination {rows base : ℕ} {mem source}
-    (image : RowImage Layout rows base mem source) (i : Fin 4) :
-    mem (rows + 3 * (PortRow i).val + 1) - base = (Cuts i).start := by
-  rw [image.destinationWord, retainedPortCuts_start]
-  simp only [destination, SixPartyLayout.NativeMotifInput.FieldTape.numberedSlice,
-    Nat.add_sub_cancel_left]
-
-/-- The four retained port row numbers suffice to write the canonical cuts.
-The numeric offset cells are produced from the authoritative terminal descriptor. -/
-theorem retainedPortCuts_exec {W' rows keys base target : ℕ} {mem source}
-    (image : RowImage Layout rows base mem source)
-    (atKeys : ∀ i : Fin 4, mem (keys + i.val) = (PortRow i).val)
-    (beforeKeys : keys + 4 ≤ target) (beforeBase : base ≤ target)
-    (fit : Fits W' (target + 4)) (endFit : Fits W' (base + (Layout).extent)) :
-    ∃ y, ExecWithin W' PortOffsets.code (PortOffsets.initial rows keys base target mem) y 50 ∧
-      (∀ i : Fin 4, y.mem (target + i.val) = (Cuts i).start) ∧
-      ∀ a, a < target ∨ target + 4 ≤ a → y.mem a = mem a := by
-  obtain ⟨y, run, written, frame⟩ :=
-    PortOffsets.code_exec image PortRow atKeys beforeKeys beforeBase fit endFit
-  refine ⟨y, run, fun i => (written i).trans ?_, frame⟩
-  rw [retainedPortCuts_start]
-  rfl
-
-/-- The serialized descriptor and retained payload form the exact bucket request. -/
-theorem retainedBucketInput_eq_parts (base : ℕ) (mem : ℕ → ℕ) :
-    retainedBucketInput hh hd cmp control alu advice cover start eval ports
-        v hidden edgeBits order u base mem =
-      RequestHeaderTape.header (2 * w + 16) Ticks Body ++
-        WordEmitter.tagBits (retainedBucketLiterals AdviceSlice) ++
-        false :: List.ofFn (readTape Layout base mem) := by
-  let frame := historyRawFrame h low Head start AdviceSlice P Cuts
-  change requestEncoding (2 * w + 16, Ticks, (frame, List.ofFn (readTape Layout base mem))) = _
-  rw [requestEncoding_eq_header (2 * w + 16) Ticks frame
-    (List.ofFn (BucketLiterals.fixedWord w start)) (retainedBucketLiterals AdviceSlice) _
-    (historyRawFrame_exterior Head start AdviceSlice P Cuts)]
-  rw [show requestHeader (2 * w + 16) Ticks frame
-      (List.ofFn (BucketLiterals.fixedWord w start)) =
-      historyRequestHeader Head start P Cuts (2 * w + 16) Ticks (List.length AdviceSlice) from
-    historyRequestHeader_eq Head start P Cuts (2 * w + 16) Ticks AdviceSlice,
-    historyRequestHeader_eq_body]
-
-/-- Assemble the exact untagged descriptor body in the retained memory. The native program
-constructs all cut records and packs the head, opcode and fixed-start fields in wire order.
-The original history remains readable at its earlier address. -/
-theorem retainedBucketBody_exec {wordWidth : ℕ} (base : ℕ) (mem : ℕ → ℕ)
-    (bodyLayout : HistoryBodyLayout)
-    (hOne : Fits wordWidth 1) (hMem : ∀ j, Fits wordWidth (mem j))
-    (hWidth : Fits wordWidth w) (hLiteral : Fits wordWidth (List.length AdviceSlice))
-    (hExtent : Fits wordWidth (Fixed + List.length AdviceSlice * w + (Layout).extent))
-    (hHead : ∀ j : Fin 1936, mem (bodyLayout.head + j.val) = Head j)
-    (hProg : ∀ j : Fin (ProgramTape.words P).length,
-      mem (bodyLayout.program + j.val) = (ProgramTape.words P)[j.val])
-    (hFixed : ∀ j : Fin Fixed, mem (bodyLayout.fixed + j.val) =
-      (BucketLiterals.fixedWord w start j).toNat)
-    (room : bodyLayout.Room wordWidth (ProgramTape.words P).length Fixed
-      (encList encNat (List.ofFn Head)).length (encList encNat (ProgramTape.words P)).length
-      (encPi RawCut.encoding (historyRequestCuts Cuts (List.length AdviceSlice))).length)
-    (hEnd : Fits wordWidth (bodyLayout.output + (Body).length))
-    (historyBefore : base + (Layout).extent ≤ bodyLayout.cuts) :
-    ∃ y, ExecWithin wordWidth prepareHistoryBodyCode
-        (prepareHistoryBodyInput Cuts (List.length AdviceSlice) mem bodyLayout
-          (ProgramTape.words P).length Fixed) y
-        (prepareHistoryBodyTicks wordWidth (ProgramTape.words P).length Fixed) ∧
-      y.regs preparedBodyEndReg = bodyLayout.output + (Body).length ∧
-      (∀ j : Fin (Body).length, y.mem (bodyLayout.output + j.val) = ((Body)[j.val]'j.isLt).toNat) ∧
-      readTape Layout base y.mem = readTape Layout base mem ∧
-      retainedBucketInput hh hd cmp control alu advice cover start eval ports
-        v hidden edgeBits order u base y.mem =
-        retainedBucketInput hh hd cmp control alu advice cover start eval ports
-          v hidden edgeBits order u base mem ∧
-      (∀ j < bodyLayout.cuts, y.mem j = mem j) ∧ (∀ j, Fits wordWidth (y.mem j)) ∧
-      (∀ j, bodyLayout.output + (Body).length ≤ j → y.mem j = mem j) := by
-  obtain ⟨y, exec, finish, body, frame, fit, above⟩ := prepare_history_request_body
-    Head start P Cuts (List.length AdviceSlice) mem bodyLayout hOne hMem hWidth hLiteral hExtent
-    hHead hProg hFixed room hEnd
-  have tape : readTape Layout base y.mem = readTape Layout base mem := by
-    funext j
-    exact congrArg (fun n : ℕ => decide (n = 1)) (frame _ (by omega))
-  refine ⟨y, exec, finish, body, tape, ?_, frame, fit, above⟩
-  rw [retainedBucketInput_eq_parts, retainedBucketInput_eq_parts, tape]
-
-/-- Prefix the numeric width and timeout and tag the unwrapped body already written in RAM.
-The native header is read back in the complete retained request, whose two remaining bit
-bands are the resident advice values and the retained history. -/
-theorem retainedBucketHeader_exec {W' : ℕ} (base literalBase src target : ℕ) (mem : ℕ → ℕ)
-    (bodyImage : ∀ j : Fin (Body).length, mem (src + j.val) = ((Body)[j.val]'j.isLt).toNat)
-    (literalImage : ∀ j : Fin advice.length,
-      mem (literalBase + j.val) = (advice[j.val]'j.isLt).2.val)
-    (bodyBefore : src + (Body).length ≤ target)
-    (tapeBefore : base + (Layout).extent ≤ target)
-    (literalBefore : literalBase + advice.length ≤ target)
-    (hWidth : Fits W' (2 * w + 16)) (hTicks : Fits W' Ticks)
-    (endRoom : Fits W' (target + (Header).length)) :
-    let lane := (oldPosition v u).2.val
-    let pad := 2 ^ (h + low) - (advice.length + t)
-    let first := LiteralSlices.cut pad advice.length (lane * 2 ^ low)
-    let count := LiteralSlices.count pad advice.length (lane * 2 ^ low) (2 ^ low)
-    ∃ y, Exec W' RequestHeaderTape.code
-        (RequestHeaderTape.initial mem target (2 * w + 16) Ticks src (Body).length) y
-        (8 * ((2 * w + 16) + (Ticks).bits.length) + 9 * (Body).length + 12) ∧
-      y.regs RequestHeaderTape.endReg = target + (Header).length ∧
-      (∀ j < target, y.mem j = mem j) ∧
-      retainedBucketInput hh hd cmp control alu advice cover start eval ports
-          v hidden edgeBits order u base mem =
-        (List.ofFn fun j : Fin (Header).length => decide (y.mem (target + j.val) = 1)) ++
-        WordEmitter.tagBits (WordEmitter.payload y.mem (literalBase + first) w count) ++
-        false :: List.ofFn (readTape Layout base y.mem) := by
-  intro lane pad first count
-  obtain ⟨y, exec, written, finish⟩ := RequestHeaderTape.code_exec mem target
-    (2 * w + 16) Ticks src Body hWidth hTicks bodyImage bodyBefore endRoom
-  have frame (j : ℕ) (hj : j < target) : y.mem j = mem j := by
-    rw [written, RequestHeaderTape.writeBits_before _ _ _ hj]
-  have headerBytes :
-      (List.ofFn fun j : Fin (Header).length => decide (y.mem (target + j.val) = 1)) =
-        Header := by
-    apply List.ext_getElem
-    · exact List.length_ofFn
-    · intro i hi hi'
-      simp only [List.getElem_ofFn]
-      have read := (congrFun written (target + i)).trans
-        (RequestHeaderTape.writeBits_read _ _ _ ⟨i, hi'⟩)
-      change decide (y.mem (target + i) = 1) = (Header)[i]'hi'
-      exact (congrArg (fun a : ℕ => decide (a = 1)) read).trans (by
-        cases (Header)[i]'hi' <;> rfl)
-  have advAfter (j : Fin advice.length) :
-      y.mem (literalBase + j.val) = (advice[j.val]'j.isLt).2.val :=
-    (frame _ ((Nat.add_lt_add_left j.isLt literalBase).trans_le literalBefore)).trans
-      (literalImage j)
-  have tapeAfter : readTape Layout base y.mem = readTape Layout base mem := by
-    funext j
-    exact congrArg (fun n : ℕ => decide (n = 1))
-      (frame _ ((Nat.add_lt_add_left j.isLt base).trans_le tapeBefore))
-  have literalBytes : retainedBucketLiterals AdviceSlice =
-      WordEmitter.payload y.mem (literalBase + first) w count :=
-    retainedBucketLiterals_eq_payload (oldPosition v u) advice literalBase y.mem advAfter
-  refine ⟨y, exec, finish, frame, ?_⟩
-  rw [retainedBucketInput_eq_parts, headerBytes, tapeAfter, literalBytes]
 
 end Bucket
 

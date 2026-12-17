@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeDecisionPreparation
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChargedMachine
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChargedDecision
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBlockLoop
 
 /-!
@@ -79,47 +79,5 @@ theorem TapeLayout.after_prepare {i t : Params} {s : Visit.State} {W cfg src : �
   · intro j
     have hj := j.isLt
     exact (frame _ (.inr (by omega)) (.inl (by omega))).trans (bits j)
-
-/-- The generator and decision share a single memory and return the literal decoder's bit. -/
-theorem generated_bits {i t : Params} {extra per : ℕ} {prep : Code .exact (24 + regs extra)}
-    (generate : PrepProgram T i t extra per prep)
-    {shrink : (p j : ℕ) → (js : List ℕ) → Code .exact (size i t js)}
-    (s : Visit.State) {W : ℕ} {L : Level s.n T.degree (T.inputLanes s.suffix s.remaining)}
-    (N : L.Network K) {I : Type}
-    (binary : SelectionDecoder (BitString (guessBitCharge T s.suffix s.remaining s.n W)) I)
-    (check : DecidesBits T e shrink N binary) (cfg src low w : ℕ) (mem : ℕ → ℕ)
-    (tape : BitString (guessBitCharge T s.suffix s.remaining s.n W))
-    (bits : ∀ j, mem (src + j.val) = (tape j).toNat) (two : Fits w 2)
-    (layout : TapeLayout T i t s W cfg src)
-    (width : stageBits T W + s.remaining * growthBits T + 2 ≤ w)
-    (room : Fits w (s.raw + indexSize T s.suffix s.remaining s.n))
-    (cap : Fits w (writerCapacity T i t s))
-    (small : (prepareState T extra s W cfg src mem).Bounded w)
-    (limits : TableLimits T i t w low s.suffix s.shapes s.remaining s.n s.address s.cursor s.raw)
-    (root : Starts T s.suffix s.shapes mem s.cursor s.remaining L N)
-    (tables : RootTables (s.raw + indexSize T s.suffix s.remaining s.n ≤ ·) s.cursor s.shapes s.n
-      T.degree (T.inputLanes s.suffix s.remaining) T.grid.resolution) :
-    let args := NativeOrdered.banks (prepareState T extra s W cfg src mem)
-      (decisionState T i t s cfg mem).regs
-    ∃ y, ExecWithin w (NativeOrdered.followedBy prep (chargedCode T e shrink)) args y
-        (preparedClock T i t per s W) ∧
-      y.regs (Fin.natAdd (24 + regs extra) (Fin.natAdd 31 (Loop.bank (rowFlag T i t)))) =
-        (binary.read tape).isSome.toNat ∧
-      ∀ a < low, (a < cfg ∨ cfg + 28 * s.remaining ≤ a) →
-        (a < s.address ∨ s.address + rowSize T i t * s.remaining ≤ a) →
-        Outside s.cursor.guesses (guessSize T s.suffix s.remaining s.n) s.raw
-          (indexSize T s.suffix s.remaining s.n) a → y.mem a = mem a := by
-  intro args
-  obtain ⟨a, write, pack, rows, outside⟩ := generate s W cfg src mem w layout width room cap small
-  obtain ⟨initial, protectedTables, read⟩ := layout.after_prepare T outside root tables bits
-  obtain ⟨cfgEnd, srcEnd, rowsEnd, gEnd⟩ := layout
-  obtain ⟨b, run, bit, frame⟩ := check s.cursor s.shapes w low s.raw s.address cfg src tape a.mem
-    (write.bounded small).2 pack read two (by omega) cfgEnd (by omega) gEnd room
-    (schedule_from_rows T limits rows) rowsEnd initial protectedTables
-  obtain ⟨y, exec, readReg, sameMem⟩ := NativeOrdered.followedBy_exec_right
-    (regs := (decisionState T i t s cfg mem).regs) write run
-  refine ⟨y, exec, (readReg _).trans bit, ?_⟩
-  intro z hz hc hr ht
-  exact (congrFun sameMem z).trans ((frame z hz ht).trans (outside z hc hr))
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeDecidingGraph.Block

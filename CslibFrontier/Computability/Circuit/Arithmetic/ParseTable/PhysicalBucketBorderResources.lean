@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketBorderDepth
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketIterationResources
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketScalar
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryLocalContractionBounds
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalRelayClock
 
 /-!
@@ -311,58 +312,6 @@ local notation "sourceClock" =>
   paddedButterflyPhysicalNetwork hh hd (Clock.literals h low t advice)
     (Clock.length_literals advice cover) cmp control alu nativeProgram start
     (fun a => (BucketTerminal.haltOne a : K))
-
-/-- Run the same fixed (n^{20}) machine on this selected occurrence and the
-complete packed history. The public border profile and the actual iteration's
-record count and kernel certificate supply the full resource argument. -/
-theorem VerifiesPreparedBucket.run_of_border_bounds {tapes : ℕ} {Q : Type}
-    {threshold : ℕ} {tm : Turing.MultiTapeTM tapes Bool Q}
-    {eval : PreparedContraction sourceClock M place records.Address}
-    {ports : OriginalPortRecords eval}
-    (verified : VerifiesPreparedBucket hh hd cmp control alu nativeProgram advice cover start
-      threshold tm eval ports)
-    (profile : BorderBucketBounds n R h low t k w recordCap fieldGain)
-    (hThreshold : threshold ≤ n) (bounded : eval.BoundsFieldWidths fieldGain)
-    {count : ℕ} (v : W) (hidden : eval.Hidden v)
-    (edgeBits : (a : E) → BitString (M.width a)) (u : {u // place u = v})
-    (order : records.Address v ≃ Fin count) (hCount : count ≤ recordCap)
-    (hOwner : u.val.1.val = 0) (dense : ∀ q : Fin advice.length, (advice[q]).1.val = q.val) :
-    let bucket := (numberedButterflyPosition h).symm u.val
-    let words := eval.oldAssignment v hidden edgeBits u
-    let bits := readPaddedButterflyBits hd words
-    let slots := butterflyPortSlot hd
-    let key (i : Fin 4) := ports.key v u (bucketHalfSlot slots slots i)
-    let layout := eval.sourceLayout v hidden edgeBits order
-    let packed := layout.pack (eval.sourceWords v hidden edgeBits order)
-    let read := ports.paddedBucketRead hh hd (Clock.literals h low t advice)
-      (Clock.length_literals advice cover) cmp control alu nativeProgram start
-      (fun a => (BucketTerminal.haltOne a : K)) v hidden edgeBits u
-    let cut := eval.bucketCuts v hidden edgeBits order bucket bits key read
-    let slice := Clock.bucketAdvice h low t advice bucket.2
-    let fixedAt := inputFixed h low 115 k w
-    let tape := inputClip h low 115 k w
-    let dispatch := ProgramTape.backend (instructionArea h low 115 k w
-      slice.length (nativeProgram).length)
-    let zero q : Data q := ⟨fun _ => 0, fun _ => 0⟩
-    let head := (initialWith dispatch bucket low t 115 k inputBase fixedAt tape advice
-      (fun _ => 0) (zero 267) (zero 544) (zero 238) (zero 89)).regs
-    let frame := (historyRawFrame h low head start slice nativeProgram cut, List.ofFn packed)
-    let T := 3878 + serializedTicks bucket low t 115 k w advice.length
-    let last := tm.runFrom (tm.initCfg (requestEncoding (2 * w + 16, T, frame))) (n ^ 20)
-    (∀ i, (cut i).start = Packing.offset layout.lengths id (order (key i)) ∧
-      (cut i).start + inputPortSize h low 115 k w ≤ n ^ 2) ∧
-    ∃ value : ℕ, value ≤ 1 ∧ last.Halted ∧ last.output = encNat value ∧
-      (value : K) = (sourceClock).tensor u.val words := by
-  let D := inputPortSize h low 115 k w
-  have hWords (a) : (sourceClock).width a + 1 ≤ D + 1 :=
-    Nat.succ_le_succ (paddedButterflyWidth_le D a)
-  exact VerifiesPreparedBucket.run_of_dimensions hh hd cmp control alu nativeProgram advice
-    cover start verified v hidden edgeBits u order hOwner dense hThreshold profile.ambient
-    profile.geometry profile.clockWidth profile.busWidth profile.inputBase_le profile.arity
-    profile.programLength
-    profile.opcodes profile.cells profile.ticks profile.wordWidth
-    ((Nat.mul_le_mul_right (fieldGain * (D + 1)) hCount).trans profile.history)
-    (bounded (D + 1) (Nat.succ_pos _) hWords v hidden edgeBits)
 
 end Machine
 

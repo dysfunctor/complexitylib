@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLo
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRetainedRelayBudget
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeOldFactorDispatch
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRetainedOldFactors
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketPreparedClock
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketHistoryInput
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketDescriptor
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipeLayout
@@ -54,7 +53,6 @@ open Cslib.WordRAM Cslib.WordRAM.RegisterTrace Cslib.WordRAM.RegisterTrace.Compi
 open Butterfly Butterfly.Clock Butterfly.Layers Butterfly.NativeWeightedBucket
 open Butterfly.Chronological.Fetch SixPartyLayout.NativeMotifInput
 open Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked (program BorderBucketBounds)
-open SixPartyLayout.NativeMotifInput.TerminalRecordGather
 open BinaryLane BinaryLane.NativeRetainedOldFactors BinaryLane.ShrinkVertexStep
 open Turing Turing.MultiTapeTM Universal
 
@@ -217,13 +215,6 @@ section Retained
 def bitMemory {n : ℕ} (tape : BitString n) (a : ℕ) : ℕ :=
   if h : a < n then (tape ⟨a, h⟩).toNat else 0
 
-/-- Reading back a tape stored by `bitMemory` returns the tape. -/
-theorem readTape_bitMemory {A : Type} {n : ℕ} (layout : FieldTape A n)
-    (tape : BitString layout.extent) : readTape layout 0 (bitMemory tape) = tape := by
-  funext j
-  simp only [readTape, bitMemory, Nat.zero_add, j.isLt, dite_true, Fin.eta]
-  cases tape j <;> rfl
-
 variable {h d low t k w : ℕ} {K W E : Type} [Field K]
   (hh : 2 ≤ h) (hd : 2 ≤ d)
   (cmp : RowAdjacency.Family) (control : PublicControl.Family) (alu : ExactArithmetic.Family)
@@ -321,126 +312,6 @@ theorem ofFn_sourcePack_of_represents
     ((congrArg List.flatten rows).trans ?_)
   rw [Src.readAll, List.map_flatten]
   rfl
-
-/-- The four port slices of a retained owner start at its public offsets. -/
-theorem retainedPortCuts_start_of_represents
-    (rep : Represents R eval v bank recOf lowerRec order oldOrder)
-    (z : eval.Hidden v) (bits : (e : E) → BitString (M.width e)) (u : {u // place u = v})
-    (i : Fin 4) :
-    (retainedPortCuts hh hd cmp control alu advice cover start eval ports v z bits order u i).start
-      = ownerStarts hh hd cmp control alu advice cover start eval ports v R order u i := by
-  have transport {e a b : ℕ} (eq : a = b) (s : Slice e a) :
-      (eq ▸ s : Slice e b).start = s.start := by
-    cases eq
-    rfl
-  unfold retainedPortCuts PreparedContraction.bucketCuts
-  refine (transport _ _).trans ?_
-  rw [FieldTape.slice_start, sourceLayout_lengths_of_represents hh hd cmp control alu advice cover
-    start eval v R order rep]
-  rfl
-
-/-- **Each retained request is its owner template on the local bits.** When the gathered tape is
-the packed field tape, the retained request of an owner, with private width `2 * w + 16`, is the
-request of `retainedTemplate` on the hidden word and the received bits. -/
-theorem retainedRequest_eq_template
-    (rep : Represents R eval v bank recOf lowerRec order oldOrder) (z : eval.Hidden v)
-    (bits : (e : E) → BitString (M.width e)) (u : {u // place u = v}) (base : ℕ)
-    (mem : ℕ → ℕ) (gathered : readTape (eval.sourceLayout v z bits order) base mem =
-      (eval.sourceLayout v z bits order).pack (eval.sourceWords v z bits order)) :
-    retainedRequest hh hd cmp control alu advice cover start eval ports v z bits order u base mem
-        (2 * w + 16) =
-      (retainedTemplate hh hd cmp control alu advice cover start eval ports v R order u).request
-        (List.ofFn (rep.word z), recOf bits) := by
-  have htape : List.ofFn (readTape (eval.sourceLayout v z bits order) base mem) =
-      Src.readAll (List.ofFn (rep.word z), recOf bits) R.fields.flatten := by
-    rw [gathered]
-    exact ofFn_sourcePack_of_represents hh hd cmp control alu advice cover start eval v R order
-      rep z bits
-  have hs := retainedPortCuts_start_of_represents hh hd cmp control alu advice cover start eval
-    ports v R order rep z bits u
-  unfold retainedRequest retainedTemplate
-  by_cases cursor : u.val.1.val = 0
-  · rw [ite_eq_left cursor, ite_eq_left cursor]
-    unfold retainedBucketInput
-    exact bucketRequest_eq_template advice start (oldPosition v u) _ _ _ _ _ hs htape
-  · rw [ite_eq_right cursor, ite_eq_right cursor]
-    exact relayRequest_eq_template (oldPosition v u) (2 * w + 16) _ _ _ _ _ hs htape
-
-/-- **The owner verdict of the retained plan checks the old factors.** With the public border
-profile at clock `n`, the owner verdict of `retainedPlan` on the hidden word and the received bits
-accepts exactly when every original factor of the terminal fiber is one. -/
-theorem ownerVerdict_iff {owners bucketTapes relayTapes : ℕ} {BQ RQ : Type}
-    [Fintype BQ] [Fintype RQ] (eBucket : BQ ↪ ℕ) (eRelay : RQ ↪ ℕ)
-    (bucketMachine : MultiTapeTM bucketTapes Bool BQ)
-    (relayMachine : MultiTapeTM relayTapes Bool RQ)
-    {bucketThreshold relayThreshold n size recordCap fieldGain : ℕ}
-    (bucket : VerifiesPreparedBucket (K := K) hh hd cmp control alu P advice cover start
-      bucketThreshold bucketMachine eval ports)
-    (relay : VerifiesOldRelay relayThreshold relayMachine)
-    (profile : BorderBucketBounds n size h low t k w recordCap fieldGain)
-    (bucketReady : bucketThreshold ≤ n) (relayReady : relayThreshold ≤ n)
-    (bounded : eval.BoundsFieldWidths fieldGain) (hCount : R.fields.length ≤ recordCap)
-    (dense : ∀ q : Fin advice.length, (advice[q]).1.val = q.val)
-    (ownerOrder : {u // place u = v} ≃ Fin owners)
-    (rep : Represents R eval v bank recOf lowerRec order oldOrder) (z : eval.Hidden v)
-    (bits : (e : E) → BitString (M.width e)) :
-    ownerVerdict (desc eBucket eBit bucketMachine) (desc eRelay eBit relayMachine) n
-        (retainedPlan hh hd cmp control alu advice cover start eval ports v R order ownerOrder)
-        (List.ofFn (rep.word z), recOf bits) = true ↔
-      ∀ u : {u // place u = v}, (N).tensor u.val (eval.oldAssignment v z bits u) = 1 := by
-  let layout := eval.sourceLayout v z bits order
-  let mem := bitMemory (layout.pack (eval.sourceWords v z bits order))
-  have gathered : readTape layout 0 mem = layout.pack (eval.sourceWords v z bits order) :=
-    readTape_bitMemory layout _
-  have accepts := retainedBatch_accepts hh hd cmp control alu advice cover start eval ports
-    v z bits order eBucket eRelay bucketMachine relayMachine (privateWidth := 2 * w + 16) bucket
-    relay profile bucketReady relayReady bounded hCount dense ownerOrder 0 mem gathered
-    (fun u _ fields _ => relayBudget_of_border profile (oldPosition v u) fields)
-  refine Iff.trans (Eq.to_iff ?_) accepts
-  unfold ownerVerdict retainedPlan retainedBatch
-  rw [List.map_ofFn]
-  congr 3
-  refine congrArg List.ofFn (funext fun i => ?_)
-  exact (retainedRequest_eq_template hh hd cmp control alu advice cover start eval ports v R order
-    rep z bits (ownerOrder.symm i) 0 mem gathered).symm
-
-open Cslib.Circuits.Arithmetic.ParseTable CompressorClaims in
-/-- **The terminal tensor counts the guesses accepted with owner checks.** For a recipe
-representing the prepared contraction, the terminal tensor is the claim-weighted sum of the
-numbers of guesses accepted by `recipeVerdict` whose old factors are the owner verdict of the
-retained plan. -/
-theorem tensor_eq_ownerRecipeCounts {owners bucketTapes relayTapes : ℕ} {BQ RQ : Type}
-    [Fintype BQ] [Fintype RQ] (eBucket : BQ ↪ ℕ) (eRelay : RQ ↪ ℕ)
-    (bucketMachine : MultiTapeTM bucketTapes Bool BQ)
-    (relayMachine : MultiTapeTM relayTapes Bool RQ)
-    {bucketThreshold relayThreshold n size recordCap fieldGain digits padded : ℕ}
-    (bucket : VerifiesPreparedBucket (K := K) hh hd cmp control alu P advice cover start
-      bucketThreshold bucketMachine eval ports)
-    (relay : VerifiesOldRelay relayThreshold relayMachine)
-    (profile : BorderBucketBounds n size h low t k w recordCap fieldGain)
-    (bucketReady : bucketThreshold ≤ n) (relayReady : relayThreshold ≤ n)
-    (bounded : eval.BoundsFieldWidths fieldGain) (hCount : R.fields.length ≤ recordCap)
-    (dense : ∀ q : Fin advice.length, (advice[q]).1.val = q.val)
-    (ownerOrder : {u // place u = v} ≃ Fin owners)
-    (rep : Represents R eval v bank recOf lowerRec order oldOrder)
-    (bits : (e : E) → BitString (M.width e)) (fits : R.hidden ≤ padded)
-    (width : ∀ z j, eval.claim v bank z bits j < 2 ^ digits) :
-    M.tensor v bits = ∑ c : Claim scalars digits,
-      (Nat.card {g : BitString padded //
-          recipeVerdict R (ownerVerdict (desc eBucket eBit bucketMachine)
-            (desc eRelay eBit relayMachine) n
-            (retainedPlan hh hd cmp control alu advice cover start eval ports v R order
-              ownerOrder)) padded (CompressorClaimRow.words c) (recOf bits) (List.ofFn g) =
-            true} : K) *
-        ∏ j, scalar j ^ (c j).val :=
-  tensor_eq_recipeCounts rep bits
-    (fun z => ∀ u : {u // place u = v}, (N).tensor u.val (eval.oldAssignment v z bits u) = 1)
-    _ (fun z => ownerVerdict_iff hh hd cmp control alu advice cover start eval ports v R order
-      eBucket eRelay bucketMachine relayMachine bucket relay profile bucketReady relayReady
-      bounded hCount dense ownerOrder rep z bits)
-    fits width
-    (fun z => paddedButterfly_oldProduct_eq_indicator hh hd pre cap cmp control alu P start
-      eval v z bits)
 
 end Retained
 

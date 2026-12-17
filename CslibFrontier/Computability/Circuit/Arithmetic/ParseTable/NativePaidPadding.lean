@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMotifInput
 public import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRegisterHandoff
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedChoiceInputs
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedChoiceInputs
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOrderedAssembly
+import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOrderedAssembly
+import all CslibFrontier.Computability.WordRAM.RegisterFrame
 import all CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.GhostLoop
 
@@ -217,17 +217,5 @@ theorem after_exec {w r time base used cap : ℕ} {front : Code .exact r}
   · intro zero j
     have hj : used + j.val < cap := by have := j.isLt; omega
     simpa only [Nat.add_assoc] using zero ⟨used + j.val, hj⟩ (Nat.le_add_right ..)
-
-open Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane in
-/-- For a bit-valued reservation, the native zero test is exactly canonical padding. -/
-theorem suffix_iff_eq_pad {base used cap : ℕ} (leCap : used ≤ cap)
-    (candidate : BitString cap) {mem : ℕ → ℕ}
-    (image : ShrinkVertexStep.ChoiceTapeAt candidate base mem) :
-    (∀ i : Fin cap, used ≤ i.val → mem (base + i.val) = 0) ↔
-      candidate = pad (fun i => candidate (Fin.castLE leCap i)) := by
-  rw [eq_pad_iff leCap]
-  refine ⟨fun zero => ⟨fun _ => rfl, fun i hi => ?_⟩, fun ⟨_, zero⟩ i hi => ?_⟩
-  · simpa using (image i).symm.trans (zero i hi)
-  · exact (image i).trans (congrArg Bool.toNat (zero i hi))
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativePaidPadding

@@ -113,23 +113,4 @@ theorem driverTime_le (i t : Params) (s : Stage T v) (ss : List (Stage T v))
   rw [time, Nat.mul_add (positions s) _ 2, Nat.mul_add (positions s) (iterationUnit T i t)]
   exact Nat.add_le_add (Nat.add_le_add main loop) exitCost
 
-/-- A single native program executes every nonempty compatible selection of the fixed tables
-within a constant times the starting position count, retaining the selected outputs. -/
-theorem exists_linear_program (T : BlockTables K D) (v : T.Valid)
-    (e : D ≃ Fin (Fintype.card D)) :
-    ∃ (i t : Params) (program : Code .exact (rowSize i t T + 3)),
-      ∀ (w low base : ℕ) (s : Stage T v) (ss : List (Stage T v)) (mem : ℕ → ℕ),
-        let xs := s :: ss
-        0 < s.n → RowsAt i t mem base xs → base + rowSize i t T * xs.length ≤ low →
-        Fits w low → (∀ a, Fits w (mem a)) → (∀ b ∈ xs, b.Prepared i t e w low mem) →
-        Adjacent xs → Begins mem xs →
-        ∃ y, ExecWithin w program (Loop.initial base xs.length mem) y
-          (positions s * (iterationUnit T i t + (2 * rowSize i t T + 5) + 2)) ∧
-          Images e xs mem y.mem := by
-  obtain ⟨i, t, p, run⟩ := exists_iteration T v e
-  refine ⟨i, t, p, ?_⟩
-  intro w low base s ss mem xs hn rows range fit bounded prepared adj first
-  obtain ⟨y, exec, images⟩ := run w low base xs mem rows range fit bounded prepared adj first
-  exact ⟨y, exec.mono (driverTime_le i t s ss adj hn), images⟩
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock

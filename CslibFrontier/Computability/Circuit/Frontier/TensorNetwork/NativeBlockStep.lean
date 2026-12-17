@@ -187,42 +187,6 @@ def InteriorPass (p : Params) (program : ℕ → ℕ → Code .exact (Interior p
         NativePairedDarts.DepartureImage step (a.departureBase n j r) z.mem ∧
         Ready S d shapes nextStep later (step.outputNumbering.network term.network) M z.mem
 
-theorem exists_interior : ∃ (p : Params) (program : ℕ → ℕ → Code .exact (Interior p)),
-    InteriorPass p program := by
-  obtain ⟨k, l, r, C, H, program, build⟩ := NativeShrinkTransition.exists_history_step
-  let p : Params := ⟨k,l,r,C,H⟩
-  refine ⟨p, program, ?_⟩
-  intro K inst S c n j next port suffix w shapes js A B D Z step nextStep later N M mem
-    tail bits a d x input grid arithmetic room tags fit
-  obtain ⟨mass, lanes, stride, envelope, budget⟩ := arithmetic
-  obtain ⟨z, run, owned, graph, _, _, shape,
-    ⟨term, order, layout, selected, widths, matched, bound, ws, cuts, supplies, demands, pieces⟩,
-    routes, departures, ids, old, _, _⟩ :=
-    build S c.graph step nextStep later N M _ mem input.matched
-    (fun _ _ => rfl) input.allocated input.holds input.widthEnd (width_input input) input.bounded
-    mass lanes stride grid.constant input.guessesEnd input.shapesEnd input.shapesAt
-    grid.resolution grid.power grid.product room envelope tags budget fit
-  have addr := tapes_before_advance S c n j next tail
-  change a.routes + a.count ≤ d.base at addr
-  have orig := base_before_routes n j bits (2 ^ next) c.base
-  change c.base ≤ a.routes at orig
-  have interval : a.widths + a.count = a.routes := rfl
-  have guesses := input.guessesEnd
-  change c.guesses + (a.motifs + guessRows port suffix (next :: js) _) * 8 ≤ c.base at guesses
-  rw [order] at demands
-  refine ⟨z, run.mono ?_, old, term, order, layout,
-    ⟨by change c.guesses + a.motifs * 8 ≤ c.base; omega, selected⟩, widths,
-    ⟨cuts, ids, supplies, demands, pieces⟩, departures, matched, owned, graph,
-    ?_, ws, bound, ?_, input.shapesEnd.trans (by omega), shape, ?_⟩
-  · dsimp only [interiorTime, levelTime, p, tail]
-    omega
-  · change a.widths + a.count ≤ d.base
-    omega
-  · change c.guesses + a.motifs * 8 + guessRows port suffix (next :: js) _ * 8 ≤ d.base
-    rw [Nat.add_mul] at guesses
-    omega
-  · exact ⟨addr, routes⟩
-
 /-- The last level before refresh supplies the terminal network named by the history. -/
 def TerminalPass (p : Params) (program : ℕ → ℕ → Code .exact (Terminal p)) : Prop :=
   ∀ {K : Type} [Field K] (S : ShrinkGrid K) (c : Cursor) {n j port suffix w shapes : ℕ}
@@ -246,33 +210,5 @@ def TerminalPass (p : Params) (program : ℕ → ℕ → Code .exact (Terminal p
         (∀ m e, term.width m e ≤ (c.widthBound + 1) * S.fieldFactor) ∧
         Rows step a term.width N z.mem ∧
         NativePairedDarts.DepartureImage step (a.departureBase n j r) z.mem
-
-theorem exists_terminal : ∃ (p : Params) (program : ℕ → ℕ → Code .exact (Terminal p)),
-    TerminalPass p program := by
-  obtain ⟨k,l,r,C,H,program,build⟩ := NativeTerminalTransition.exists_builder
-  let p : Params := ⟨k,l,r,C,H⟩
-  refine ⟨p, program, ?_⟩
-  intro K inst S c n j port suffix w shapes A B step N M mem bits a x input grid arithmetic room fit
-  obtain ⟨mass, lanes, stride, envelope, budget⟩ := arithmetic
-  obtain ⟨term, order, layout, hM, data, words⟩ := MatchesGuessTape.read_terminal S step N M _
-    mem input.matched (fun _ _ => rfl)
-  have fit' : (prefixState S p c n j bits (2 ^ port) shapes mem).Bounded w :=
-    bounded_left fit
-  have guessEnd := input.guessesEnd
-  change c.guesses + (a.motifs + 0) * 8 ≤ c.base at guessEnd
-  obtain ⟨z, run, ws, rs, departures, cuts, ids, supplies, demands, pieces, old, _, _⟩ :=
-    build S c.graph step N mem term data order layout words input.allocated input.holds
-      input.widthEnd (width_input input) input.bounded mass lanes stride grid.constant
-      (by change c.guesses + a.motifs * 8 ≤ c.base; simpa only [Nat.add_zero] using guessEnd)
-      input.shapesEnd input.shapesAt grid.resolution
-      grid.power grid.product (Nat.two_pow_pos port) room envelope budget fit'
-  rw [order] at demands
-  exact ⟨z, run.mono (by dsimp only [terminalTime, levelTime, p, bits]; omega),
-    hM.symm ▸ ws, rs, old, term, hM, order, layout,
-    ⟨by
-      change c.guesses + a.motifs * 8 ≤ c.base
-      simpa only [Nat.add_zero] using guessEnd, data, words⟩,
-    NativeGraphAdmission.selected_supply_le step N term data input.bounded,
-    ⟨cuts, ids, supplies, demands, pieces⟩, departures⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock

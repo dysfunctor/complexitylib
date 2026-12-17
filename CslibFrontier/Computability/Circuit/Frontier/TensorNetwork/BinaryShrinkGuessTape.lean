@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkGuessTape
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryWeightedShrinking
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WidthOnlyShrinkStep
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryVertexHistory
 
 /-!

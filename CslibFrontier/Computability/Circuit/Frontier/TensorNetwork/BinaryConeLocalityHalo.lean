@@ -7,7 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryConeLocalityIteration
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryConeLocalityBlocks
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChronologicalIteration
 
 /-!
 # The local data of one stage, from widths on a halo and from the selection words
@@ -344,26 +345,6 @@ theorem BlockSelection.refresh_of_words {v : B.Valid} {n r : ℕ}
   funext a
   exact Fin.ext ((hdir _ a).trans ((congrArg (fun w => WireEnergyGrid.direction (w a)
     (Finset.univ.sup w) B.resolution B.power) hblock).trans (hdir' _ a).symm))
-
-/-- **The local data of one block, from data on its halo.** The local data of two selections of
-one placed block at `x` follow from local agreement of the shrinking summands, equal pre-refresh
-widths on the region of the port of `x`, and equal refresh words there. -/
-theorem BlockSelection.stageAgree_of_words {v : B.Valid} {n r : ℕ}
-    {L : Level n B.degree (laneBits B.port r B.degrees)} {F : Level (B.nextBases n) B.degree r}
-    {place : BlockVertexHistory B.graph v.portOrder v.loopless B.slots B.degrees L F}
-    {N N' : L.Network K} {M M' : F.Network K}
-    (c : B.BlockSelection v place N M) (c' : B.BlockSelection v place N' M')
-    {sh : SelectedShrinks B.grid B.port r place.shrinking N c.middle c.tape}
-    {sh' : SelectedShrinks B.grid B.port r place.shrinking N' c'.middle c'.tape}
-    (fc : c.FollowsFixedGrid) (fc' : c'.FollowsFixedGrid) (x : Fin (B.nextBases n) × BitString r)
-    (agree : sh.Agree sh'
-      ((vertices place.middle B.graph v.portOrder v.loopless B.slots).symm x))
-    (hw : BundlePlan.RegionWidthsAgree (plan place.middle c.middle)
-      (plan place.middle c'.middle) (refreshPort place x).1)
-    (hwords : (c.words B).2 (refreshPort place x).1 = (c'.words B).2 (refreshPort place x).1) :
-    c.StageAgree c' sh sh' x :=
-  ⟨agree, hw, (c.refresh_of_words c' fc fc' _ hw hwords).1,
-    (c.refresh_of_words c' fc fc' _ hw hwords).2⟩
 
 end BlockTables
 

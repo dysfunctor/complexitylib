@@ -116,37 +116,6 @@ open RefreshNumbering
 
 variable {K D : Type} [Field K] [Fintype D] [DecidableEq D] {B : BlockTables K D}
 
-/-- **One block is local on its halo.** Two selections of one placed block following the fixed
-grid, whose shrinking rows agree on the row halo, whose refresh words agree on the read regions,
-and whose inputs have the same widths on the width halo, have the same local data at every
-position of `X` and the same output widths on `W`. -/
-theorem BlockSelection.stageAgree_of_halo {v : B.Valid} {n r : ℕ}
-    {L : Level n B.degree (laneBits B.port r B.degrees)} {F : Level (B.nextBases n) B.degree r}
-    {place : BlockVertexHistory B.graph v.portOrder v.loopless B.slots B.degrees L F}
-    {N N' : L.Network K} {M M' : F.Network K}
-    (c : B.BlockSelection v place N M) (c' : B.BlockSelection v place N' M')
-    {sh : SelectedShrinks B.grid B.port r place.shrinking N c.middle c.tape}
-    {sh' : SelectedShrinks B.grid B.port r place.shrinking N' c'.middle c'.tape}
-    (fc : c.FollowsFixedGrid) (fc' : c'.FollowsFixedGrid)
-    {W : Set (Arc (B.nextBases n) B.degree r)} {X : Set (Fin (B.nextBases n) × BitString r)}
-    (rows : sh.RowsAgree sh' (place.midArcs W X) (place.midPositions X))
-    (hwords : ∀ y ∈ place.regions W X, (c.words B).2 y = (c'.words B).2 y)
-    (hN : ∀ a ∈ place.need W X, N.width a = N'.width a) :
-    (∀ x ∈ X, c.StageAgree c' sh sh' x) ∧ ∀ b ∈ W, M.width b = M'.width b := by
-  obtain ⟨hA, hmid⟩ := rows.agree hN
-  have hreg (y) (hy : y ∈ place.regions W X) : BundlePlan.RegionWidthsAgree
-      (plan place.middle c.middle) (plan place.middle c'.middle) y :=
-    place.regionWidthsAgree_of_regionArcs fun a ha => hmid a (place.regionArcs_subset_midArcs hy ha)
-  refine ⟨fun x hx => ?_, fun b hb => ?_⟩
-  · have hy : (refreshPort place x).1 ∈ place.regions W X := Or.inl ⟨x, hx, rfl⟩
-    refine c.stageAgree_of_words c' fc fc' x (hA _ ?_) (hreg _ hy) (hwords _ hy)
-    exact (congrArg (· ∈ X)
-      ((vertices place.middle B.graph v.portOrder v.loopless B.slots).apply_symm_apply x)).mpr hx
-  · have hy : (refreshPort place (site b)).1 ∈ place.regions W X := Or.inr ⟨b, hb, rfl⟩
-    exact Level.width_eq_of_heq place.restored c.output c'.output
-      (termNetwork_width_eq place.middle _ _ _ c.term c'.term b (hreg _ hy)
-        (c.refresh_of_words c' fc fc' _ (hreg _ hy) (hwords _ hy)).1)
-
 namespace VertexIteration
 
 /-- **The width halo of a placement history.** The input arcs whose widths a selected iteration
@@ -239,42 +208,6 @@ inductive HaloAgree : {t n : ℕ} → {A : Level n B.degree (B.inputLanes r t)} 
         refresh y = refresh' y)
       (tail : HaloAgree later later' W X) :
       HaloAgree (.cons choice words shrinking later) (.cons choice' words' shrinking' later') W X
-
-/-- **A selected iteration is local on its halo.** Two selected iterations of one history that
-follow the fixed grid and agree on the halo of `W` and `X`, with the same input widths on the
-width halo, agree locally at every position of `X` and have the same terminal widths on `W`. -/
-theorem HaloAgree.agree {t n : ℕ} {A : Level n B.degree (B.inputLanes r t)}
-    {F : Level (B.outputBases t n) B.degree r} {history : VertexIteration B r t A F}
-    {N N' : A.Network K} {M M' : F.Network K} {tape tape' : B.IterationTape r t n}
-    {sel : SelectedBlocks valid r history N M tape}
-    {sel' : SelectedBlocks valid r history N' M' tape'}
-    {W : Set (Arc (B.outputBases t n) B.degree r)} {X : Set (Fin (B.outputBases t n) × BitString r)}
-    (h : HaloAgree sel sel' W X) (hg : sel.AllFollowGrid) (hg' : sel'.AllFollowGrid)
-    (hN : ∀ a ∈ history.need W X, N.width a = N'.width a) :
-    (∀ x ∈ X, Agree sel sel' x) ∧ ∀ b ∈ W, M.width b = M'.width b := by
-  induction h with
-  | nil N N' tape tape' W X => exact ⟨fun x _ => .nil N N' tape tape' x, hN⟩
-  | @cons t n L A F block rest input input' mid mid' output output' tape tape' choice choice'
-      words words' shrinking shrinking' later later' W X rows regions tail ih =>
-    obtain ⟨hstage, hmid⟩ := choice.stageAgree_of_halo choice' hg.1 hg'.1 rows
-      (fun y hy => by rw [words, words']; exact regions y hy) hN
-    obtain ⟨hA, hM⟩ := ih hg.2 hg'.2 hmid
-    refine ⟨fun x hx => .cons (fun y hy => hstage y ?_) (hA x hx), hM⟩
-    change rest.place y ∈ X
-    rw [hy]
-    exact hx
-
-/-- **The terminal tensor is local on the halo.** Two selected iterations of one placement
-history on the same input network, which follow the fixed grid and agree on the halo of a
-terminal position `x`, have terminal networks that agree at `x`. -/
-theorem HaloAgree.agreeAt_of_input {t n : ℕ} {A : Level n B.degree (B.inputLanes r t)}
-    {F : Level (B.outputBases t n) B.degree r} {history : VertexIteration B r t A F}
-    {N : A.Network K} {M M' : F.Network K} {tape tape' : B.IterationTape r t n}
-    {sel : SelectedBlocks valid r history N M tape}
-    {sel' : SelectedBlocks valid r history N M' tape'}
-    {x : Fin (B.outputBases t n) × BitString r} (h : HaloAgree sel sel' ∅ {x})
-    (hg : sel.AllFollowGrid) (hg' : sel'.AllFollowGrid) : M.AgreeAt M' x :=
-  ((h.agree hg hg' fun _ _ => rfl).1 x rfl).agreeAt_of_input
 
 end NativeOwnerSchedule.SelectedBlocks
 

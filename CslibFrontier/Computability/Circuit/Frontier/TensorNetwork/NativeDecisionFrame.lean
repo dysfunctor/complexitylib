@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRestoredDecision
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryWeightedBlock
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOrderedAssembly
 
 /-!

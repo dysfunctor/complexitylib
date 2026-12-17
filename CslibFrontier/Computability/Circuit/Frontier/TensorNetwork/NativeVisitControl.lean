@@ -110,40 +110,4 @@ theorem embed_phase {need ticks : ℕ} {body : Code .exact (14 + need)} {bound :
   · exact (keep 0).trans live.zero
   · exact (keep 1).trans live.one
 
-private theorem embed (T : BlockTables K D) (i t : Params) (b : Bool) :
-    ∃ (need ticks : ℕ), ∀ e, need ≤ e →
-      ∃ p, Phase T i t b e ticks p (phaseBound T i t 0 b) := by
-  obtain ⟨need, ticks, body, run⟩ := phase_with_capacity T i t b
-  refine ⟨need, ticks, ?_⟩
-  intro e room
-  obtain ⟨p, work⟩ := embed_phase (image := fun s before after =>
-    (row T i t b s).At s.address after ∧
-      ∀ a, a < s.address ∨ s.address + rowSize i t T ≤ a → after a = before a)
-    (next := successor T i t b) (body := body) (bound := phaseBound T i t 0 b)
-    (fun s x w reads fit => by
-      obtain ⟨y, exec, words, frame, state⟩ := run s x w reads fit
-      exact ⟨y, exec, ⟨words, frame⟩, state⟩) e room
-  refine ⟨p, ?_⟩
-  intro s x w live cap
-  obtain ⟨y, exec, ⟨words, frame⟩, state⟩ := work s x w live cap
-  exact ⟨y, exec, words, frame, state⟩
-
-/-- The linked and terminal phases use one register file at every depth. -/
-theorem common_with_capacity (T : BlockTables K D) (i t : Params) :
-    ∃ (e l f : ℕ) (link last : Code .exact (regs e)),
-      Phase T i t true e l link (phaseBound T i t 0 true) ∧
-        Phase T i t false e f last (phaseBound T i t 0 false) := by
-  obtain ⟨a, l, h⟩ := embed T i t true
-  obtain ⟨b, f, h'⟩ := embed T i t false
-  obtain ⟨link, hl⟩ := h (max a b) (le_max_left ..)
-  obtain ⟨last, hf⟩ := h' (max a b) (le_max_right ..)
-  exact ⟨_, l, f, link, last, hl, hf⟩
-
-/-- Package the fixed capacity for the two embedded phases. -/
-theorem common (T : BlockTables K D) (i t : Params) :
-    ∃ (e l f : ℕ) (link last : Code .exact (regs e)) (lb fb : State → ℕ),
-      Phase T i t true e l link lb ∧ Phase T i t false e f last fb := by
-  obtain ⟨e, l, f, link, last, hl, hf⟩ := common_with_capacity T i t
-  exact ⟨e, l, f, link, last, _, _, hl, hf⟩
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.Visit.Control

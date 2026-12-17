@@ -8,11 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.LinkerWords.FreeDiagram
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeWiringClaimEvaluation
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedBoundaryColumn
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalLiteralWindow
 public import CslibFrontier.Computability.WordRAM.Trace.VerifierDiagramMain
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalCoefficient
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeWiringClaimEvaluation
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedWiring
 import all CslibFrontier.Computability.WordRAM.Trace.JobChunks
 import all CslibFrontier.Computability.WordRAM.Trace.VerifierDiagramRows
@@ -36,7 +35,7 @@ namespace Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked
 
 open Cslib.WordRAM Cslib.WordRAM.GuessFrame Cslib.WordRAM.RegisterTrace BinaryChoice
 open Cslib.WordRAM.RegisterTrace.Compiler LinkerWords NativeVerifier Butterfly Butterfly.Clock
-open Cslib.Circuits.Frontier.ShrinkPacking BinaryLane CompressorClaims
+open Cslib.Circuits.Frontier.ShrinkPacking BinaryLane
 open Cslib.Probability Filter Real
 
 section Input
@@ -349,41 +348,6 @@ theorem free_coeff_cast_eq_coefficientClock {w s n p links free high low degree 
   | some cfg =>
     cases cfg with
     | mk u cmds => cases u <;> rfl
-
-/-- Selected-claim evaluation directly for `freeCoefficientClock`, with no exterior-bit sum. -/
-theorem free_coeff_cast_eq_selectedClaimValues
-    {w s n p links free high low degree k digits : ℕ}
-    {R Tape I : Type} [CommRing R] [Fintype Tape] [Fintype I]
-    {V E : I → Type} [∀ a, Fintype (V a)] [∀ a, Fintype (E a)]
-    [∀ a, DecidableEq (V a)] [∀ a, DecidableEq (E a)]
-    {src dst : (a : I) → E a → V a} (terminal : (a : I) → WidthNetwork (src a) (dst a) R)
-    {Witness : (a : I) → V a → Type} [∀ a v, Finite (Witness a v)]
-    (decoder : SelectionDecoder Tape I) (scalar : Fin k → R)
-    (test : (a : I) → ((e : E a) → BitString ((terminal a).width e)) →
-      (v : V a) → Witness a v → Option (Claim k digits))
-    (F : FreeDiagram p n links free) (ν : Param (n * 2) s n →₀ ℕ)
-    (hn : 0 < n) (hh : 2 ≤ high) (hd : 2 ≤ degree) (hop : Fits w operandBound)
-    (hf : Fits w (space s n (2 * n - 1) p + p * (2 * n - 1) + p +
-      6 * ((2 * n - 1) + 1) + s + 2 * n + 2)) (hq : ∀ a, Fits w (ν a))
-    (clock : ℕ) (ht : pathTicks w s n (2 * n - 1) p (links + free) ≤ clock)
-    (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (ha : ∀ e ∈ advice, e.1.val < 2 ^ w)
-    (cap : advice.length + clock ≤ 2 ^ (high + low))
-    (hm : Probe.adviceMemory advice =
-      (start w s n (2 * n - 1) p (links + free) 0 (freeDiagramInput w (2 * n - 1) F ν)).mem)
-    (cmp : RowAdjacency.Family) (control : PublicControl.Family) (alu : ExactArithmetic.Family)
-    (split : (freeCoefficientClock F ν hh hd clock advice cap cmp control alu).value =
-      ∑ a, (terminal a).value)
-    (localValue : ∀ a bits v, (terminal a).tensor v bits = ∑ claim : Claim k digits,
-      (multiplicity (test a bits v) claim : R) * ∏ i, scalar i ^ (claim i).val) :
-    ((wiringPolynomial s F.word).coeff ν : R) =
-      ∑ tape, (decoder.read tape).elim 0 (fun a => (terminal a).claimValue scalar (test a)) := by
-  rw [free_coeff_cast_eq_coefficientClock F ν hn hh hd hop hf hq clock ht advice ha cap hm
-    cmp control alu, split, decoder.sum_read]
-  apply Finset.sum_congr rfl
-  intro tape _
-  cases decoder.read tape with
-  | none => rfl
-  | some a => exact (terminal a).value_eq_claimValue scalar (test a) (localValue a)
 
 end Butterfly
 

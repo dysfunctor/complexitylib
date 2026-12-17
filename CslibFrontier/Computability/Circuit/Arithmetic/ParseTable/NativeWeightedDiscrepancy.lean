@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRecordColumn
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.BinaryColumn
 
 /-!
 # Signed disagreement for the joint native dispatcher
@@ -79,55 +79,11 @@ theorem card_guessedColumnChoices_mixed {ι J RowBits ExpBits : Type*}
 
 section Native
 
-open RecordWords.NativeVerifier
 
 variable {A : Type*} [Fintype A] {p n s h a H processors bits w clock coeffWidth coeffClock q : ℕ}
 local notation "Par" => Param (n * 2) s n
 local notation "Idx" => Index Par (Fin a) H
 local notation "deg" => Fintype.card (Fin processors) * (2 * n - 1)
-
-/-- Transfer the prepared signed discrepancy to the actual common-clock dispatcher.
-The dispatcher and prepared entry weights are compared in the coefficient field, where
-the algebraic disagreement is stated. -/
-theorem exists_disagreement_of_weighted_dispatch
-    (param : Par ≃ Fin h) (seed : Idx) (word : Idx → A → Fin processors → Fin n → Bool)
-    (hH : 2 * H < 2 ^ bits) (hb : a ≤ 2 ^ bits) (hL : deg < 2 ^ bits)
-    (prepared : (Par → Fin (deg + 1)) → Idx → Idx → Type*)
-    [∀ m i j, Finite (prepared m i j)]
-    (entryWeight : (Par → Fin (deg + 1)) → Idx → Idx → ZMod p)
-    (hEntryWeight : ∀ m i j, (Nat.card (prepared m i j) : ZMod p) = entryWeight m i j)
-    (program : WordRAM.Program .exact q) (start : Idx → Data q)
-    (hCount : ∀ target, (completedEntryCount w clock program (start target) : ZMod p) =
-      ((decide (target = seed)).toNat : ZMod p) +
-        ∑ pair : Idx × {m : Fin h → Fin (deg + 1) // InDegree m},
-          (Nat.card (CompletedChoices coeffWidth coeffClock (word pair.1)
-            (codedExponent (fun j => pair.2.val (param j)))) : ZMod p) *
-          entryWeight (fun j => pair.2.val (param j)) pair.1 target)
-    (hDiff : ∃ target, (signedContraction (word target) : ZMod p) ≠
-      (Nat.card (NativeProcessorColumn param (Equiv.refl _) bits hH hb hL
-        coeffWidth coeffClock word prepared seed target) : ZMod p)) :
-    ∃ target, (signedContraction (word target) : ZMod p) ≠
-      (completedEntryCount w clock program (start target) : ZMod p) := by
-  classical
-  obtain ⟨target, ht⟩ := hDiff
-  refine ⟨target, ?_⟩
-  have card : (Nat.card (NativeProcessorColumn param (Equiv.refl _) bits hH hb hL
-        coeffWidth coeffClock word prepared seed target) : ZMod p) =
-      (completedEntryCount w clock program (start target) : ZMod p) := by
-    rw [hCount]
-    let : DecidableEq {z : Fin (h + 2) → Cslib.BitString bits // ValidIndexWords h a H
-        (fun j => (Cslib.BitString.equivFin bits (z j)).val)} := Classical.decEq _
-    have h := congrArg (fun n : ℕ => (n : ZMod p))
-      (card_guessedColumnChoices_mixed param
-        (indexBitsEquiv param (Equiv.refl _) bits hH hb) (exponentBitsEquiv deg bits hL)
-        (fun i m => CompletedChoices coeffWidth coeffClock (word i) (codedExponent m))
-        prepared seed target)
-    push_cast at h
-    by_cases hj : target = seed
-    · simpa only [NativeProcessorColumn, hEntryWeight, hj, eq_self, decide_true] using h
-    · simpa only [NativeProcessorColumn, hEntryWeight, hj, decide_false] using h
-  rw [← card]
-  exact ht
 
 end Native
 

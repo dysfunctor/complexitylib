@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketBorderMachine
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketHeader
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketInput
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketDescriptor
 

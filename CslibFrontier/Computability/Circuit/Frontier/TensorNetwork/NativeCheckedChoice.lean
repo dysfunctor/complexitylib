@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRegisterHandoff
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOrderedAssembly
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOrderedAssembly
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 

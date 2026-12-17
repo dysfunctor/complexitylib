@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Trace.PackedAugmentedSignedContraction
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedWiring
 public import CslibFrontier.Computability.WordRAM.Trace.LinkerWords
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedWiring
 import all CslibFrontier.Computability.WordRAM.Trace.LinkerWords
@@ -39,8 +39,8 @@ public section
 
 namespace Cslib.WordRAM.RegisterTrace.Compiler.PublicCount
 
-open Circuits Circuits.Boolean Jobs Jobs.Writer Jobs.CheckerPins BinaryChoice PublicControl
-open RowAdjacency OutputBuses PublicBuses PublicWiring PublicClock EventOutput Probe PairSweep
+open Circuits Circuits.Boolean BinaryChoice
+open Probe
 open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal
 open Cslib.Circuits.Arithmetic.ParseTable (signedContraction wiringPolynomial)
 
@@ -134,40 +134,6 @@ theorem signedContraction_literalDiagram {A : Type*} [Fintype A]
   simp only [word_literalDiagram]
 
 end Diagrams
-
-/-- The left side of `exists_packedAugmented_publicCount` is the signed contraction of a
-family of diagrams indexed by any type `A` with room for `ShortSideIndex`. Each diagram has
-no links: its literal rectangle is one padded row of `exists_packedAugmented_signedContraction`.
-The index type and the link counts are fixed by the public sizes and the vertex bound `V`. -/
-theorem exists_packedAugmented_literalDiagramWord :
-    ∃ N₀ : ℕ, ∀ (emit : EventOutput.Family) (addr : AddressFamily) (sel : SelectFamily)
-      (cmp : RowAdjacency.Family) (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-      {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (s : Registers r)
-      (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
-      (dst : Fin 23) (h : WriterFits r (w + 1) n t) (checker processor : Desc)
-      (base gateSource tagBase : ℕ) (rest : ℕ → ℕ) (V R : ℕ) (A : Type) [Fintype A],
-      N₀ ≤ n → 2 * ((delimit (eDesc checker)).length + 1) ≤ n →
-      16 * (eDesc processor).length + 64 ≤ n →
-      graphVertexCount
-        (augmentedGraphCircuit emit addr sel cmp family alu w n t p s advice dst h) ≤ V →
-      V ⌈/⌉ (n / 24) + processorCount (w + 1) n t ≤ R →
-      Fintype.card (ShortSideIndex r w n t s.pc V) ≤ Fintype.card A →
-      ∃ Dg : A → LinkerWords.Diagram R n 0,
-        (∑ xs : Fin t → Slot (w + 1),
-          ∑ y : BitString (t * rowWidth r (busWidth r (w + 1) s.pc t)),
-            packedAugmentedOutputCount emit addr sel cmp family alu w n t p s advice dst h
-              checker n base gateSource tagBase rest xs y
-              (streamProcessorWeight processor (w + 1) n t)) =
-          signedContraction
-            (fun a : (Σ _ : A, BitString 0) => LinkerWords.word (Dg a.1) a.2) := by
-  obtain ⟨N₀, hN⟩ := exists_packedAugmented_signedContraction
-  refine ⟨N₀, ?_⟩
-  intro emit addr sel cmp family alu r w n t p s advice dst h checker processor base gateSource
-    tagBase rest V R A _ hn hc hp hV hR hA
-  obtain ⟨word, hword⟩ := hN emit addr sel cmp family alu w n t p s advice dst h checker
-    processor base gateSource tagBase rest V R A hn hc hp hV hR hA
-  exact ⟨fun a => literalDiagram (word a),
-    hword.trans (signedContraction_literalDiagram word).symm⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PublicCount
 

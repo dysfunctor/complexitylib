@@ -7,11 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Trace.BatcherOutputs
+public import CslibFrontier.Computability.Circuit.Encoding.Combinators
 public import CslibFrontier.Computability.WordRAM.Trace.BitonicCircuit
 import all CslibFrontier.Computability.Circuit.Boolean.Comparison.KeyEncoding
 import all CslibFrontier.Computability.Circuit.Encoding.Combinators
-import all CslibFrontier.Computability.WordRAM.Trace.GraphDescription
 
 /-!
 # Literal gate rows of the Batcher sort checker's equality tail

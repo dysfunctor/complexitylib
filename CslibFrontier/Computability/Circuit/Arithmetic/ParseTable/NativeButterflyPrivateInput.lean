@@ -7,16 +7,12 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeButterflyAllocatedFrames
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeButterflyStartupBounds
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeButterflyIteration
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePrivateWordBounds
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePublicFrames
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeButterflyIteration
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeButterflyStartup
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeButterflyRootEntry
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeAllocatedButterfly
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeButterflyStartupBounds
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeAllocatedShape
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOrderedAssembly
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSelectionWords
 
@@ -91,49 +87,6 @@ theorem restore_inputs (pub priv : InputWords) (b : ℕ) (old mem : ℕ → ℕ)
       omega
     exact (all.outside _ full).trans (priv.outside _ _ out).symm
 
-/-- The frame allocator starts with the same word-size guarantees as physical startup. -/
-theorem frameAllocator_bounded (T : BlockTables K D) (v : T.Valid) (i t : Params)
-    (extra base suffix k port : ℕ) (mem : ℕ → ℕ) {w : ℕ}
-    (room : Fits w (startupBound T i t base (T.inputLanes suffix (k + 1)) port))
-    (fits : ∀ a, Fits w (mem a)) :
-    (FrameAllocator.initial T i t extra base suffix (k + 1) port mem).Bounded w := by
-  let core := Allocator.initial T i t base suffix (k + 1) 0 mem
-  have full := startup_bounded T v i t base suffix k port mem room fits
-  let n := 81 + (rowSize i t T + 3)
-  have reg (a : Fin 19) : Fits w (core.regs a) := by
-    have h := full.1 ((((a.castAdd 3).castAdd 8).castAdd 23).castAdd n)
-    simpa only [Startup.driverInitial, Startup.seed, AllocatedShape.initial, NativeOrdered.banks,
-      Fin.append_left, n, core] using h
-  have portFit : Fits w port := by
-    have h := full.1 ((((7 : Fin 8).natAdd 22).castAdd 23).castAdd n)
-    simpa only [Startup.driverInitial, Startup.seed, NativeOrdered.banks, Fin.append_left,
-      Fin.append_right, Startup.constants, Function.update_self, n] using h
-  have saved : ∀ j, Fits w (FrameAllocator.scalars base suffix (k + 1) port j) := by
-    intro j
-    fin_cases j <;> first | exact reg 0 | exact reg 9 | exact reg 17 | exact portFit
-  exact bankBounds (bankBounds (x := core) ⟨reg, fits⟩ saved) (fun _ => reg 6)
-
-theorem startup_frame_bounds (T : BlockTables K D) (v : T.Valid) (i t : Params)
-    (base suffix k port : ℕ) {w : ℕ} :
-    let a := FrameSeed.fields T i t base suffix (k + 1) port
-    Fits w (startupBound T i t base a.height port) → Fits w (a.height * 2 ^ a.height) ∧
-      Fits w a.widths := by
-  intro a fit
-  constructor
-  · apply fit.of_le
-    dsimp only [startupBound]
-    generalize a.height * 2 ^ a.height = vol
-    generalize 2 ^ tagBits T.degree = tags
-    simp only [Nat.mul_add]
-    omega
-  · apply fit.of_le
-    apply le_trans _ (rootRegisterBound_le T v i t base suffix k port)
-    change a.widths ≤ Startup.registerBound a.height (T.degrees.headD T.port) port a.widths
-    dsimp only [Startup.registerBound, rootBase]
-    generalize 2 ^ tagBits (2 ^ T.degrees.headD T.port) = tags
-    generalize 2 ^ a.height = vol
-    omega
-
 theorem depth_le_inputLanes (T : BlockTables K D) (v : T.Valid) (suffix k : ℕ) :
     k + 1 ≤ T.inputLanes suffix (k + 1) := by
   have bits : 0 < laneBits T.port 0 T.degrees := by
@@ -149,12 +102,5 @@ theorem depth_le_volume (T : BlockTables K D) (v : T.Valid) (suffix k : ℕ) :
     k + 1 ≤ h * 2 ^ h := by
   intro h
   exact (depth_le_inputLanes T v suffix k).trans (Nat.le_mul_of_pos_right h (Nat.two_pow_pos h))
-
-omit [Field K] [DecidableEq D] in
-theorem driverInitial_mem (T : BlockTables K D) (i t : Params) (base suffix depth port : ℕ)
-    (m n : ℕ → ℕ) : Startup.driverInitial T i t base suffix depth port n =
-      ⟨(Startup.driverInitial T i t base suffix depth port m).regs, n⟩ := by
-  dsimp only [Startup.driverInitial, Startup.seed, AllocatedShape.initial, Allocator.initial,
-    Data.set, NativeOrdered.banks]
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ButterflyRoot

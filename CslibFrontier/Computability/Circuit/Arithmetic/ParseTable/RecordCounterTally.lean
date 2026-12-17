@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorTallyCounters
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EntryWordRAM
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordAddresses
 public import CslibFrontier.Computability.WordRAM.RecordTally
 
@@ -35,27 +35,6 @@ def counterScalars (scalar : Param m s n → ℕ) : List ℕ :=
 @[simp] theorem counterScalars_length (scalar : Param m s n → ℕ) :
     (counterScalars scalar).length = counterSpan m s n := by
   exact List.length_ofFn
-
-/-- Reading the dense bank in physical order pairs each scalar with its own parameter count. -/
-theorem counterMonomial_eq_histogram (p base : ℕ) (scalar : Param m s n → ℕ)
-    (xs : List (Param m s n)) (mem : ℕ → ℕ)
-    (h : ∀ a, mem (base + (counterIndex m s n a).val) =
-      Multiset.toFinsupp (xs : Multiset (Param m s n)) a) :
-    compressorCounterMonomial p (counterScalars scalar) base mem =
-      ∏ a : Param m s n,
-        (scalar a : ZMod p) ^ Multiset.toFinsupp (xs : Multiset (Param m s n)) a := by
-  rw [compressorCounterMonomial, List.prod_ofFn]
-  apply Fintype.prod_equiv <| (finCongr (counterScalars_length scalar)).trans
-    (counterIndex m s n).symm
-  intro i
-  have hindex : (counterIndex m s n ((counterIndex m s n).symm (Fin.cast
-      (counterScalars_length scalar) i))).val = i.val := by simp
-  have hread := h ((counterIndex m s n).symm (Fin.cast (counterScalars_length scalar) i))
-  rw [hindex] at hread
-  rw [hread]
-  congr 3
-  simp only [counterScalars, List.getElem_ofFn]
-  rfl
 
 /-- Every packed exponent fits a width that holds the number of decoded records. -/
 theorem histogram_lt_of_length_lt (xs : List (Param m s n)) {width : ℕ}

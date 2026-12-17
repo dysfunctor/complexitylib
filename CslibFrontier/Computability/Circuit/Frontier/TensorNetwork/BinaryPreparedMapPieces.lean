@@ -7,7 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedChildRecord
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryBundleWidths
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedShrinking
 public import CslibFrontier.Computability.WordRAM.Copy
 
 /-!
@@ -75,7 +76,7 @@ end Cslib.Circuits.Frontier.ShrinkPacking.Geometry
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
 
-open WordRAM Geometry SixPartyLayout NativeMotifInput TerminalRecordGather
+open WordRAM Geometry SixPartyLayout NativeMotifInput
 
 variable {K : Type} [Field K] {n j r out : ℕ}
   {A : Level n (2 ^ j) (shrinkBits j r)} {B : Level (n * 2 ^ tagBits (2 ^ j)) out r}
@@ -153,36 +154,5 @@ theorem prepare_mapPieceChild :
     change some (⟨_, bits (B.route.symm ((v.fst, Arc.slot z), v.snd))⟩ : PreparedWord) = _
     rw [eta z (atHere.resolve_left hs), show B.route.symm z = a from B.route.symm_apply_apply a]
     exact congrArg some physical.symm
-
-/-- Copy one actual prepared child piece to its offset in the retained map argument. -/
-theorem mapPiece_copy_exec {w count : ℕ} (order : step.Records v ≃ Fin count)
-    (mem : ℕ → ℕ) (target : ℕ)
-    (childRead : ∀ b : Fin (widths i),
-      mem ((eval).sourceAddress v h bits order (order key) + b.val) =
-        ((eval).sourceMemory v h bits order
-          ((eval).sourceAddress v h bits order (order key) + b.val)))
-    (one : Fits w 1) :
-    let src := (eval).sourceAddress v h bits order (order key)
-    let dst := target + Packing.offset widths id i
-    Fits w (src + widths i) → Fits w (dst + widths i) → src + widths i ≤ dst →
-    ∃ y, ExecWithin w ArrayCopy.exactProgram ⟨![src, dst, widths i, 0, 0, 0, 0], mem⟩ y
-        (7 * widths i + 4) ∧
-      (∀ b : Fin (widths i), y.mem (dst + b.val) =
-        (step.packedArguments term v bits piece b).toNat) ∧
-      ∀ addr, addr < dst ∨ dst + widths i ≤ addr → y.mem addr = mem addr := by
-  intro src dst srcFit dstFit before
-  obtain ⟨_, atPiece⟩ := (eval).sourceMemory_present v h bits order key
-    (step.packedArguments term v bits piece)
-    (step.prepare_mapPieceChild N term S grid v h bits m e i)
-  let x : Data 7 := ⟨![src, dst, widths i, 0, 0, 0, 0], mem⟩
-  obtain ⟨y, run, copied, _⟩ := ArrayCopy.exec_exact_with_registers x one srcFit dstFit
-    (Or.inl before)
-  change y.mem = ArrayCopy.copyPrefix mem src dst (widths i) at copied
-  refine ⟨y, run, ?_, ?_⟩
-  · intro b
-    rw [copied, ArrayCopy.copyPrefix_read b.isLt, childRead b]
-    exact atPiece b
-  · intro addr hAddr
-    rw [copied, ArrayCopy.copyPrefix_outside (by omega)]
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep

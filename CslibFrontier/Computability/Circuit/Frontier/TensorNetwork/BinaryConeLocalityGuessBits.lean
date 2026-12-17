@@ -296,34 +296,6 @@ theorem haloAgree_of_bits {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
       have hc := word _ (Or.inr ⟨(y, a, d), ⟨hy, Set.mem_univ _⟩, rfl⟩)
       rwa [visitOrder_refreshWord, visitOrder_refreshWord] at hc
 
-/-- **Selections on halo-equal guess tapes agree locally.** Two selections of one placement
-history that follow the fixed grid, on the decoded words of two charged guess tapes that agree on
-the halo bits of a terminal position `x`, agree locally at `x`. -/
-theorem agree_of_bits {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
-    {F : Level (T.outputBases k n) T.degree r} {history : VertexIteration T r k L F}
-    {N : L.Network K} {M M' : F.Network K} {Wd : ℕ}
-    {t t' : BitString (guessBitCharge T r k n Wd)}
-    (sel : SelectedBlocks v r history N M ((iterationBits v e r k n Wd).symm t).val)
-    (sel' : SelectedBlocks v r history N M' ((iterationBits v e r k n Wd).symm t').val)
-    (hg : sel.AllFollowGrid) (hg' : sel'.AllFollowGrid) (x : Fin (T.outputBases k n) × BitString r)
-    (h : ∀ i ∈ history.haloBits v e Wd ∅ {x}, t i = t' i) : SelectedBlocks.Agree sel sel' x :=
-  ((haloAgree_of_bits v e sel sel' rfl rfl ∅ {x} h).agree hg hg' fun _ _ => rfl).1 x rfl
-
-/-- **The terminal tensor reads only the halo bits.** Two summands of one placement history,
-matched with fixed-grid certificates to the decoded words of two charged guess tapes that agree on
-the halo bits of a terminal position `x`, have terminal networks that agree at `x`. -/
-theorem agreeAt_of_bits {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
-    {F : Level (T.outputBases k n) T.degree r} {history : VertexIteration T r k L F}
-    {N : L.Network K} {M M' : F.Network K} {Wd : ℕ}
-    {t t' : BitString (guessBitCharge T r k n Wd)}
-    (m : history.MatchesGridWords T v N M ((iterationBits v e r k n Wd).symm t).val)
-    (m' : history.MatchesGridWords T v N M' ((iterationBits v e r k n Wd).symm t').val)
-    (x : Fin (T.outputBases k n) × BitString r)
-    (h : ∀ i ∈ history.haloBits v e Wd ∅ {x}, t i = t' i) : M.AgreeAt M' x := by
-  obtain ⟨sel, hg⟩ := SelectedBlocks.of_gridWords m
-  obtain ⟨sel', hg'⟩ := SelectedBlocks.of_gridWords m'
-  exact (haloAgree_of_bits v e sel sel' rfl rfl ∅ {x} h).agreeAt_of_input hg hg'
-
 /-- **The halo guess bits of a terminal position**, as a finite set of positions of the charged
 binary guess tape of initial word width `Wd`. -/
 noncomputable def haloGuessBits {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
@@ -374,47 +346,6 @@ theorem haloGuessBits_eq_of_layouts {k n : ℕ} {L : Level n T.degree (T.inputLa
   obtain ⟨rfl, same⟩ := eq_of_layouts h₁ h₂ hl
   cases eq_of_heq same
   rfl
-
-/-- **Locality across summands.** Two summands from one input network whose placement
-histories have the same layout bits, matched with fixed-grid certificates to the decoded words of
-two charged guess tapes with the same halo restriction at a terminal position `x`, reach the same
-terminal level, and their terminal networks agree at `x`. -/
-theorem agreeAt_of_haloEmbedding {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
-    {F₁ F₂ : Level (T.outputBases k n) T.degree r} {h₁ : VertexIteration T r k L F₁}
-    {h₂ : VertexIteration T r k L F₂} {N : L.Network K} {M₁ : F₁.Network K}
-    {M₂ : F₂.Network K} {Wd : ℕ} {t₁ t₂ : BitString (guessBitCharge T r k n Wd)}
-    (m₁ : h₁.MatchesGridWords T v N M₁ ((iterationBits v e r k n Wd).symm t₁).val)
-    (m₂ : h₂.MatchesGridWords T v N M₂ ((iterationBits v e r k n Wd).symm t₂).val)
-    (hl : h₁.layouts = h₂.layouts) (x : Fin (T.outputBases k n) × BitString r)
-    (h : t₁ ∘ h₁.haloEmbedding v e Wd x = t₂ ∘ h₁.haloEmbedding v e Wd x) :
-    F₁ = F₂ ∧ ∀ M : F₂.Network K, HEq M M₁ → M.AgreeAt M₂ x := by
-  obtain ⟨rfl, same⟩ := eq_of_layouts h₁ h₂ hl
-  cases eq_of_heq same
-  refine ⟨rfl, fun M hM => ?_⟩
-  cases hM
-  exact agreeAt_of_bits v e m₁ m₂ x ((h₁.comp_haloEmbedding_eq_iff v e Wd x t₁ t₂).mp h)
-
-/-- **Locality of decoded summands.** In a weighted family whose summands carry fixed-grid
-certificates, two charged guess tapes decoding to summands `j` and `j'` with the same layout
-bits and with the same halo restriction at a terminal position `x` give terminal networks that
-agree at `x`. -/
-theorem agreeAt_of_decoded {k n Wd : ℕ} {L : Level n T.degree (T.inputLanes r k)}
-    {N : L.Network K} {I : Type} {F : I → Level (T.outputBases k n) T.degree r}
-    {M : (i : I) → (F i).Network K} {paths : (i : I) → VertexIteration T r k L (F i)}
-    {dec : SelectionDecoder (T.IterationTape r k n) I}
-    (fixed : ∀ i, (paths i).MatchesGridWords T v N (M i) (dec.write i))
-    (bound : ∀ i, TapeFits v e r k n Wd (dec.write i))
-    {t t' : BitString (guessBitCharge T r k n Wd)} {j j' : I}
-    (hj : (chargedDecoder v e dec bound).read t = some j)
-    (hj' : (chargedDecoder v e dec bound).read t' = some j')
-    (hl : (paths j).layouts = (paths j').layouts) (x : Fin (T.outputBases k n) × BitString r)
-    (h : t ∘ (paths j).haloEmbedding v e Wd x = t' ∘ (paths j).haloEmbedding v e Wd x) :
-    F j = F j' ∧ ∀ M₀ : (F j').Network K, HEq M₀ (M j) → M₀.AgreeAt (M j') x := by
-  have m := fixed j
-  have m' := fixed j'
-  rw [dec.write_read _ _ hj] at m
-  rw [dec.write_read _ _ hj'] at m'
-  exact agreeAt_of_haloEmbedding v e m m' hl x h
 
 /-- **The size of the halo guess bits.** A terminal position reads at most
 `k * blockRowFactor * iterationFactor ^ k` words of the guess tape, each in at most

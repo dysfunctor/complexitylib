@@ -181,28 +181,4 @@ private theorem execute {i t : Params} {inside : ℕ → ℕ → Code .exact (In
           exact original.of_frame rfl le_rfl frame
       · exact ⟨ready.routing.of_frame preserve, data.symm ▸ routes⟩
 
-/-- One program per public nonempty degree schedule executes the entire selected shrinking
-history. It produces the actual terminal widths and routes and preserves all earlier records. -/
-theorem exists_program : ∃ (i t : Params) (program : (port j : ℕ) →
-    (js : List ℕ) → Code .exact (registers i t js)),
-    ∀ {K : Type} [Field K] (S : ShrinkGrid K) (w port suffix shapes : ℕ) (js : List ℕ)
-      {n j : ℕ} {A : Level n (2 ^ j) (shrinkBits j (laneBits port suffix js))}
-      {B : Level (n * 2 ^ tagBits (2 ^ j)) (2 ^ js.headD port) (laneBits port suffix js)}
-      {Z : Level (beforeRefresh js (n * 2 ^ tagBits (2 ^ j))) (2 ^ port) (port + suffix)}
-      (c : Cursor) (step : ShrinkVertexStep A B) (after : ShrinkVertexHistory port suffix js B Z)
-      (N : A.Network K) (M : Z.Network K) (mem : ℕ → ℕ),
-      let x : Data (registers i t js) := ⟨arguments S i t port suffix shapes js n j c, mem⟩
-      let a := finalArena S port suffix js n j c
-      Ready S c shapes step after N M mem → GridBounds S w → Room S w port suffix js n j c →
-      x.Bounded w → ∃ z, ExecWithin w (program port j js) x z (time i t port suffix js n j) ∧
-        (∀ e, z.mem (a.widths + (arcNumber _ _ _ e).val) = M.width e) ∧
-        (∀ e, z.mem (a.routes + (arcNumber _ _ _ e).val) = (arcNumber _ _ _ (Z.route e)).val) ∧
-        (∀ addr < c.base, z.mem addr = mem addr) ∧ Retained S (.cons step after) N M c z.mem ∧
-        RoutesRetained S (.cons step after) c z.mem := by
-  obtain ⟨i, inside, interior⟩ := exists_interior
-  obtain ⟨t, finish, terminal⟩ := exists_terminal
-  refine ⟨i, t, fun port j js => code inside finish port js j, ?_⟩
-  intro K inst S w port suffix shapes js n j A B Z c step after N M mem x a ready grid room fit
-  exact execute interior terminal S w port suffix shapes grid js c step after N M mem ready room fit
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock

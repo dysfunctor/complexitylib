@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.AugmentedPublicGraph
-public import CslibFrontier.Computability.WordRAM.Trace.NativeExteriorLink
+public import CslibFrontier.Computability.WordRAM.Trace.PackedExteriorLinks
 import all CslibFrontier.Computability.WordRAM.Trace.PackedExteriorLinks
 import all CslibFrontier.Computability.WordRAM.Trace.AugmentedPublicGraph
 
@@ -84,33 +84,6 @@ theorem finalStreamLink_slots (checker processor : Desc)
         some (.inr (finProdFinEquiv.symm i).2) :=
   exteriorLink_slots c checker processor width base gateSource tagBase hn hh (pins i)
     (finProdFinEquiv.symm i).1.val (finProdFinEquiv.symm i).2
-
-open scoped Nat in
-/-- The fixed native endpoint writer emits a selected stream link in sixteen steps,
-and modifies only its four consecutive output words. -/
-theorem finalStreamLink_native (w : ℕ) (checker processor : Desc)
-    (width base count dst : ℕ) (hn : 4096 ≤ width)
-    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ width)
-    (hprocessor : 16 * (eDesc processor).length + 64 ≤ width)
-    (pins : Fin (count * (width / 8)) → Fin o) (i : Fin (count * (width / 8)))
-    (mem : ℕ → ℕ) (hw : Fits w width)
-    (hv : Fits w ((consumerLayout c base).wireCount + (consumerLayout c base).count))
-    (hworkers : Fits w (((consumerLayout c base).wireCount +
-      (consumerLayout c base).count) ⌈/⌉ (width / 24) + count))
-    (hf : Fits w (dst + 4)) :
-    let V := (consumerLayout c base).wireCount + (consumerLayout c base).count
-    let workers := V ⌈/⌉ (width / 24)
-    let q := finProdFinEquiv.symm i
-    let x := ExteriorWrite.initial width (delimit (eDesc checker)).length
-      (a + c.size + (pins i).val) dst workers q.1.val q.2.val
-      (processorSlotPrefix processor width).length mem
-    let e := finalStreamLink c checker processor width base count (by omega) hh pins i
-    ∃ y, ExecWithin w ExteriorWrite.code x y 16 ∧
-      y.mem dst = e.sourceProcessor ∧ y.mem (dst + 1) = e.sourceSlot ∧
-      y.mem (dst + 2) = e.privateProcessor ∧ y.mem (dst + 3) = e.privateSlot ∧
-      ∀ a, a < dst ∨ dst + 4 ≤ a → y.mem a = mem a :=
-  ExteriorWrite.code_exec w c checker processor width base dst count (pins i)
-    (finProdFinEquiv.symm i).1 (finProdFinEquiv.symm i).2 mem hn hh hprocessor hw hv hworkers hf
 
 /-- The augmented graph's late read pins are pairwise distinct and in flat stream order. -/
 theorem augmentedReadOutputIndex_injective (r w n t : ℕ) :

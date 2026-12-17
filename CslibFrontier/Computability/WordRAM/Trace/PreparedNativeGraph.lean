@@ -12,9 +12,9 @@ public import CslibFrontier.Computability.WordRAM.Trace.NativePublicGraph
 public import CslibFrontier.Computability.WordRAM.Trace.PackedPublicCount
 import all CslibFrontier.Computability.WordRAM.Trace.PackedAddress
 import all CslibFrontier.Computability.WordRAM.Trace.PackedPinRecord
-import all CslibFrontier.Computability.WordRAM.Trace.PackedPinSweep
+import all CslibFrontier.Computability.WordRAM.Trace.ConsumerIngress
+import all CslibFrontier.Computability.WordRAM.Trace.PairSweepInit
 import all CslibFrontier.Computability.WordRAM.Trace.PublicWordBounds
-import all CslibFrontier.Computability.WordRAM.Trace.CanonicalIngress
 import all CslibFrontier.Computability.WordRAM.Trace.PreparedGraphCheckers
 import all CslibFrontier.Computability.WordRAM.Trace.GraphPinTags
 import all CslibFrontier.Computability.WordRAM.Trace.NativePublicGraph
@@ -43,34 +43,6 @@ variable {n o : ℕ} (c : Circuit signature n o)
 def preparedCheckerLayout (headerSource base width : ℕ) : Prepared.Layout :=
   let N := nativeLayout c base
   ⟨headerSource, N.opcodes, N.tags, N.pins, width⟩
-
-/-- Pair emission and full checker initialization use one fixed program. -/
-def preparedGraphCode (program : Desc) : Code .exact 107 :=
-  .seq (ingressPipeline.rename (Fin.castAddEmb 65))
-    ((Prepared.code program).rename (Fin.natAddEmb 42))
-
-/-- Reserve the disjoint register banks for both graph phases. -/
-def preparedGraphInitial (program : Desc) (headerSource base width : ℕ) (m : ℕ → ℕ) : Data 107 :=
-  let N := nativeLayout c base
-  let head := (delimit (eDesc program)).length
-  ⟨Fin.append (ingressInitial c N.rows N.consumers width head m).regs
-    (Prepared.initial c program (preparedCheckerLayout c headerSource base width) m).regs, m⟩
-
-private theorem initial_pairs (program : Desc) (headerSource base width : ℕ) (m : ℕ → ℕ) :
-    let N := nativeLayout c base
-    (preparedGraphInitial c program headerSource base width m).comap (Fin.castAddEmb 65) =
-      ingressInitial c N.rows N.consumers width (delimit (eDesc program)).length m := by
-  dsimp only
-  ext i : 2
-  · simp [preparedGraphInitial, Fin.castAddEmb]
-  · rfl
-
-private theorem initial_prepared (program : Desc) (headerSource base width : ℕ) (m : ℕ → ℕ) :
-    (preparedGraphInitial c program headerSource base width m).comap (Fin.natAddEmb 42) =
-      Prepared.initial c program (preparedCheckerLayout c headerSource base width) m := by
-  ext i : 2
-  · exact Fin.append_right _ _ _
-  · rfl
 
 private theorem prepared_disjoint (i : Fin 42) (j : Fin 65) :
     (Fin.castAddEmb 65) i ≠ (Fin.natAddEmb 42) j := by
@@ -135,29 +107,6 @@ structure WrittenLinks {n o : ℕ} (C : Circuit signature n o) (checker : Desc)
       result (N.pairs + 8 * i.val + 2 * j.val) = p.1.val ∧
         result (N.pairs + 8 * i.val + 2 * j.val + 1) = p.2.val
 
-/-- Adding the checker words leaves the links intact. -/
-structure WrittenGraph {n o : ℕ} (C : Circuit signature n o) (checker : Desc)
-    (hdr base width : ℕ) (hn : 24 ≤ width)
-    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ width)
-    (description result : ℕ → ℕ) : Prop
-    extends WrittenLinks C checker base width hn hh description result where
-  /-- The sweep wrote the correct checker pins. -/
-  pins :
-    let N := nativeLayout C base
-    let S := TagTape.sweepLayout C N.opcodes N.tags N.pins width (delimit (eDesc checker)).length
-    ∀ i : Fin S.count, Sweep.Pinned S result i (TagTape.circuitKind C N.opcodes N.tags i)
-  /-- All checker positions outside a pin retain the empty word. -/
-  padding :
-    let N := nativeLayout C base
-    let P := preparedCheckerLayout C hdr base width
-    let head := (delimit (eDesc checker)).length
-    let S := TagTape.sweepLayout C N.opcodes N.tags N.pins width head
-    ∀ (p : Fin (Prepared.words C P)) (j : Fin width),
-      let a := N.pins + p.val * width + j.val
-      (∀ i : Fin S.count, a < pinAddress N.pins width head i.val 0 ∨
-        pinAddress N.pins width head i.val 0 + 9 ≤ a) →
-        result a = ((vertexWord checker width [])[j.val]?.getD false).toNat
-
 /-- The table and the matched ports occupy cells between the consumer
 address and the start of the tag workspace. -/
 theorem WrittenLinks.congr {C : Circuit signature n o} {checker : Desc}
@@ -206,106 +155,5 @@ private theorem pinAddress_bounds {width head count : ℕ} (hn : 24 ≤ width)
   unfold pinAddress
   dsimp only
   omega
-
-/-- The tag workspace is scratch. Only the links and the checker block have
-to be preserved by later writes. -/
-theorem WrittenGraph.congr {C : Circuit signature n o} {checker : Desc}
-    {hdr base width : ℕ} {hn : 24 ≤ width}
-    {hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ width} {m old new : ℕ → ℕ}
-    (hw : WrittenGraph C checker hdr base width hn hh m old)
-    (hmem : let N := nativeLayout C base
-      let P := preparedCheckerLayout C hdr base width
-      ∀ j, N.consumers ≤ j → j < N.tags ∨ N.pins ≤ j ∧ j < N.pins + Prepared.words C P * width →
-        new j = old j) :
-    WrittenGraph C checker hdr base width hn hh m new := by
-  let N := nativeLayout C base
-  let P := preparedCheckerLayout C hdr base width
-  let head := (delimit (eDesc checker)).length
-  let S := TagTape.sweepLayout C N.opcodes N.tags N.pins width head
-  have hlo : N.consumers ≤ N.pins := by
-    simp only [N, nativeLayout, packedPairBase, consumerLayout]
-    omega
-  have keep (a : ℕ) (h : N.pins ≤ a ∧ a < N.pins + Prepared.words C P * width) :
-      new a = old a := hmem a (hlo.trans h.1) (Or.inr h)
-  refine ⟨hw.toWrittenLinks.congr (fun j hj h => hmem j hj (Or.inl h)), ?_, ?_⟩ <;> dsimp only
-  · intro i
-    have pin (f : ℕ) (hf : f < 9) := keep _ (pinAddress_bounds hn hh N.pins (i : Fin S.count) f hf)
-    obtain ⟨hlive, htable⟩ := hw.pins i
-    exact ⟨(pin 0 (by decide)).trans hlive, fun k =>
-      (pin (1 + k.val) (by have := k.isLt; omega)).trans (htable k)⟩
-  · intro p j h
-    have hp : p.val < Prepared.words C P := p.isLt
-    have hrow := Nat.mul_le_mul_right width (Nat.succ_le_of_lt hp)
-    rw [Nat.succ_mul] at hrow
-    have hj := j.isLt
-    exact (keep (N.pins + p.val * width + j.val) (by omega)).trans (hw.padding p j h)
-
-/-- From the exact literal circuit tapes the combined native program writes the complete
-checker frames, local checks and adjacent matching words in disjoint address spans. -/
-theorem preparedGraphCode_exec_terminal_frame (w hdr base width : ℕ) (m : ℕ → ℕ) (program : Desc)
-    (hn : 24 ≤ width) (hwidth : Fits w width) (hmask : Fits w 255)
-    (hhead : 2 * ((delimit (eDesc program)).length + 1) ≤ width)
-    (hspace : hdr + (delimit (eDesc program)).length ≤ base)
-    (hfit : Fits w (nativeAddressBound c base width))
-    (hsrc : DescriptionImage c (nativeLayout c base).rows (nativeLayout c base).opcodes m) :
-    ∃ result, ExecWithin w (preparedGraphCode program)
-        (preparedGraphInitial c program hdr base width m) result
-        (preparedGraphClock c program hdr base width) ∧
-      WrittenGraph c program hdr base width hn hhead m result.mem ∧
-      ∀ a < hdr, result.mem a = m a := by
-  let N := nativeLayout c base
-  let P := preparedCheckerLayout c hdr base width
-  let head := (delimit (eDesc program)).length
-  let x := preparedGraphInitial c program hdr base width m
-  have hrow : N.rows + 3 * (c.size + o) ≤ N.consumers := by
-    change N.opcodes ≤ N.opcodes + c.size
-    exact Nat.le_add_right ..
-  have hg : N.consumers ≤ N.tags := by
-    simp only [N, nativeLayout, packedPairBase, consumerLayout]
-    omega
-  have hs : hdr + head ≤ N.opcodes := hspace.trans (Nat.le_add_right ..)
-  have ht : N.tags + Prepared.vertices c P ≤ N.pins := le_rfl
-  obtain ⟨pairs, hp, hpf, hterminal, hpwords⟩ :=
-    ingressPipeline_exec_terminal c w N.rows N.consumers m hsrc.padded hrow
-      program width hn hwidth hhead (hfit.of_le (le_max_left ..))
-  let middle := pairs.extend (Fin.castAddEmb 65) x
-  have h₁ : ExecWithin w (ingressPipeline.rename (Fin.castAddEmb 65)) x middle
-      (23 * (c.size + o) + 2 + (6 * (n + c.size + o) + 89 * (2 * c.size + o) + 6)) :=
-    ExecWithin.rename (Fin.castAddEmb 65).injective (by rw [initial_pairs]; exact hp)
-  have hmid : middle.comap (Fin.natAddEmb 42) = Prepared.initial c program P pairs.mem := by
-    ext j : 2
-    · change Function.extend (Fin.castAddEmb 65) pairs.regs x.regs ((Fin.natAddEmb 42) j) = _
-      rw [Function.extend_apply' _ _ _ (fun ⟨i, h⟩ => prepared_disjoint i j h)]
-      exact congrArg (fun a : Data 65 => a.regs j) (initial_prepared c program hdr base width m)
-    · rfl
-  have hgate (g : Fin c.size) :
-      pairs.mem (N.opcodes + g.val) = (Kind.gate (c.program.lines g).op).tag := by
-    have hu : N.opcodes + g.val < N.consumers := Nat.add_lt_add_left g.isLt N.opcodes
-    exact (hpf _ hu).trans (DescriptionImage.gates c hsrc g)
-  obtain ⟨result, hr, hpins, hspaces, hframe⟩ := Prepared.code_exec c w program P pairs.mem
-    hn hwidth hmask hhead hs hg ht (hfit.of_le (le_max_right ..)) hgate
-  have h₂ := ExecWithin.rename (Fin.natAddEmb 42).injective (hmid.symm ▸ hr)
-  have hclock :
-      (23 * (c.size + o) + 2 + (6 * (n + c.size + o) + 89 * (2 * c.size + o) + 6)) +
-        (3 * head + 1 + (13 * (Prepared.words c P * width) + 2) +
-          (136 * Prepared.vertices c P + 4)) ≤ preparedGraphClock c program hdr base width := by
-    unfold preparedGraphClock nativeClock
-    dsimp only
-    have hverts : Prepared.vertices c P = (TagTape.circuitLayout c N.opcodes N.tags).count := rfl
-    dsimp only [P, N, head] at hverts ⊢
-    rw [hverts]
-    omega
-  have links : WrittenLinks c program base width hn hhead m pairs.mem := ⟨hterminal, hpwords⟩
-  refine ⟨result.extend (Fin.natAddEmb 42 : Fin 65 ↪ Fin 107) middle,
-    (h₁.seq h₂).mono hclock, ⟨links.congr ?_, hpins, hspaces⟩, ?_⟩
-  · refine fun j hj hj' => hframe j (.inr ?_) hj'
-    have hc : N.opcodes ≤ N.consumers := Nat.le_add_right ..
-    exact hs.trans (hc.trans hj)
-  · intro a ha
-    have hb : hdr ≤ base := (Nat.le_add_right _ _).trans hspace
-    have hc : base ≤ N.opcodes := Nat.le_add_right ..
-    have hd : N.opcodes ≤ N.consumers := Nat.le_add_right ..
-    have hlow : a < N.consumers := ha.trans_le (hb.trans (hc.trans hd))
-    exact (hframe a (.inl ha) (hlow.trans_le hg)).trans (hpf a hlow)
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PairSweep

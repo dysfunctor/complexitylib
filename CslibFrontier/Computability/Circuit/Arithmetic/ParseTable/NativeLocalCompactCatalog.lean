@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalCompactDecode
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalDecodeOrders
 import Mathlib.Data.List.GetD
 
 /-!

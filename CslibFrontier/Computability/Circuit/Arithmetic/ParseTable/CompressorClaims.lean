@@ -7,7 +7,6 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorTallyCounters
 public import CslibFrontier.Computability.WordRAM.ClaimColumns
 public import CslibFrontier.Computability.WordRAM.Trace.BinaryJobs
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -127,52 +126,5 @@ theorem pack_claims {w raw base k jobs bits limit : ℕ} (g : Fin jobs → Claim
     (fun i hi => (physical ⟨i, hi⟩).trans_le ((totals_le g ⟨i, hi⟩).trans
       (by simpa only [Fintype.card_fin] using hcap)))
   exact ⟨y, hy, hy.bounded hx, fun i => (sums _ i.isLt).trans (physical i), frame⟩
-
-/-- A single native comparison program supplies the public multiplicity for every claim
-table, using its actual packed totals. The private multiplicity is the signed native
-count of the list of job inputs, with independent completions for every occurrence. -/
-theorem exists_completed_claim_count :
-    ∃ (r : ℕ) (program : ℕ → List ℕ → ℕ → ℕ → WordRAM.Program .exact r) (T S : ℕ → ℕ)
-        (overhead : ℕ), PolynomiallyBounded T ∧ PolynomiallyBounded S ∧
-      (∀ p scalars base width, (program p scalars base width).length ≤
-        12 * (compressorTallyCounterPlan p scalars base width).length + 4 * Nat.clog 2 p +
-          overhead) ∧
-      ∀ (p : ℕ) [Fact p.Prime] (scalars : List ℕ) (base width w t n jobs bits : ℕ)
-        (d : Turing.MultiTapeTM.Universal.Desc) {A : Fin jobs → Type} [∀ j, Fintype (A j)]
-        (test : (j : Fin jobs) → A j → Option (Claim scalars.length bits))
-        (input : Fin jobs → Claim scalars.length bits → List Bool)
-        (state : (Fin jobs → Claim scalars.length bits) → Data r),
-        let plan := compressorTallyCounterPlan p scalars base width
-        let budget := plan.length + Nat.clog 2 p
-        Fits w 2 → Fits w width → Fits w (base + scalars.length + plan.length + S budget) →
-        8 * plan.length + 2 + T budget ≤ t → jobs * (2 ^ bits - 1) < 2 ^ width →
-        (∀ g, (state g).Bounded w) → (∀ g i, (state g).mem (base + i.val) = totals g i) →
-        (∀ j e, privateWeight n d [input j e] = (multiplicity (test j) e : ℤ)) →
-        ∏ j, ∑ x, (test j x).elim (0 : ZMod p)
-          (fun e => ∏ i : Fin scalars.length, (scalars.get i : ZMod p) ^ (e i).val) =
-          ∑ g : Fin jobs → Claim scalars.length bits,
-            (privateWeight n d (List.ofFn fun j => input j (g j)) : ZMod p) *
-              (Nat.card (CompletedEntryChoice w t (program p scalars base width) (state g)) :
-                ZMod p) := by
-  obtain ⟨r, program, T, S, overhead, hT, hS, hsize, run⟩ := exists_completed_compressorCounter_path
-  refine ⟨r, program, T, S, overhead, hT, hS, hsize, ?_⟩
-  intro p _ scalars base width w t n jobs bits d A _ test input state plan budget
-    hw₂ hwidth hfit ht hcap hstate hread hlocal
-  rw [product_eq_claim_sum (fun i : Fin scalars.length => (scalars.get i : ZMod p)) test]
-  apply Finset.sum_congr rfl
-  intro g _
-  have hpriv := privateWeight_eq test n d input g (fun j => hlocal j (g j))
-  rw [hpriv, Int.cast_prod]
-  simp only [Int.cast_natCast]
-  congr 1
-  have hcount (i : Fin scalars.length) : (state g).mem (base + i.val) < 2 ^ width := by
-    rw [hread]
-    exact lt_of_le_of_lt (by simpa only [Fintype.card_fin] using totals_le g i) hcap
-  rw [run p scalars base width w t (state g) hw₂ hwidth hfit (hstate g) ht hcount,
-    ZMod.natCast_zmod_val, compressorCounterMonomial, List.prod_ofFn]
-  apply Finset.prod_congr rfl
-  intro i _
-  rw [hread]
-  rfl
 
 end Cslib.Circuits.Arithmetic.ParseTable.CompressorClaims

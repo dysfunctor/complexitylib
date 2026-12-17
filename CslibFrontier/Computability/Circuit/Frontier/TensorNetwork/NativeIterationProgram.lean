@@ -162,22 +162,4 @@ private theorem buildChain (i t : Params) (p : Code .exact (registers i t T.degr
       exact ⟨final, chain, .cons output
         (fun a ha => (images.frame a (ha.trans_le link.frontier_le)).trans (saved a ha)) images⟩
 
-/-- One program, with a fixed bank reused at every depth, emits each selected network and
-its history from a single immutable prefix and the initial labeled network. -/
-theorem exists_iteration (T : BlockTables K D) (v : T.Valid) (e : D ≃ Fin (Fintype.card D)) :
-    ∃ (i t : Params) (program : Code .exact (rowSize i t T + 3)),
-      ∀ (w low base : ℕ) (xs : List (Stage T v)) (mem : ℕ → ℕ),
-      RowsAt i t mem base xs → base + rowSize i t T * xs.length ≤ low → Fits w low →
-      (∀ a, Fits w (mem a)) → (∀ s ∈ xs, s.Prepared i t e w low mem) → Adjacent xs →
-      Begins mem xs → ∃ y, ExecWithin w program (Loop.initial base xs.length mem) y
-        (stageTime i t xs + (2 * rowSize i t T + 5) * xs.length + 2) ∧ Images e xs mem y.mem := by
-  obtain ⟨i, t, p, native⟩ := Stage.exists_code T v e
-  refine ⟨i, t, Loop.code (NativeNextLabels.afterRoute p (T.degrees.headD T.port))
-    (p.rename Stage.coreBank), ?_⟩
-  intro w low base xs mem rows range fit bounded prepared adjacent first
-  obtain ⟨final, chain, images⟩ := buildChain i t p e w (fun s => native s w) mem low xs base mem
-    bounded (fun _ _ => rfl) rows range prepared adjacent first
-  obtain ⟨y, exec, same⟩ := Loop.exec _ _ (by omega) chain (fit.of_le range)
-  exact ⟨y, exec, same.symm ▸ images⟩
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock

@@ -23,7 +23,7 @@ selected scalar coordinates through the same references and record order.
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering
 
 open Cslib.WordRAM PartyTensor PortRefresh RotationMap
-open SixPartyLayout.NativeMotifInput SixPartyLayout.NativeMotifInput.TerminalRecordGather
+open SixPartyLayout.NativeMotifInput
 
 variable {K D : Type} [Field K] {n p r d₀ pad : ℕ}
   {L : Level n (2 ^ p) (p + r)} {N : L.Network K}
@@ -91,20 +91,5 @@ theorem jobFields_labels (exterior : BitString outside) :
   · funext e
     exact (evaluator).read_preparedRef v h bits order exterior
       (.arc e) (args.internal e) rfl
-
-/-- The charged native gather installs a tape whose referenced port arguments decode the
-exact refresh coordinates of the same selected contraction term. -/
-theorem gather_jobFields_labels (exterior : BitString outside) {w : ℕ} (hOne : Fits w 1)
-    (hEnd : Fits w ((evaluator).outputBase v h bits order +
-      ((evaluator).sourceLayout v h bits order).extent)) :
-    let layout := (evaluator).sourceLayout v h bits order
-    let mem := (evaluator).sourceMemory v h bits order
-    let dst := (evaluator).outputBase v h bits order
-    ∃ y, ExecWithin w code (initial 0 count mem) y (7 * layout.extent + 13 * count + 2) ∧
-      JobFields.labels term v (jobFields term v h bits order) exterior (readTape layout dst y.mem) =
-        (evaluator).selectParameters v h bits () ∧
-      ∀ q, q < dst ∨ dst + layout.extent ≤ q → y.mem q = mem q := by
-  obtain ⟨y, run, packed, frame⟩ := (evaluator).preparedGather_exec v h bits order hOne hEnd
-  exact ⟨y, run, by rw [packed]; exact jobFields_labels term v h bits order exterior, frame⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering

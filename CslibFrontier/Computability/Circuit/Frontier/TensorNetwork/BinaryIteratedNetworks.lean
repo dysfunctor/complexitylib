@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryWeightedBlock
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WidthOnlyWeightedBlock
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CompressorEnergyPath
 import Mathlib.Algebra.Order.Chebyshev
 

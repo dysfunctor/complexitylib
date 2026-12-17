@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBitPackingRow
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRegisterHandoff
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOrderedAssembly
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeIterationBitInput
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSelectionWords

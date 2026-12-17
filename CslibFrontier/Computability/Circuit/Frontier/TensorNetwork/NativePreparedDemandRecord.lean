@@ -7,8 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedChildRecord
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedPartyWidths
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedShrinking
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedSourceImage
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRefreshPadding
 
 /-!
@@ -83,56 +83,5 @@ local notation "padded" =>
   copies * targetWidth (fun e => S.power * Fin.val (grid.direction m.motif e)) m.party
 local notation "key" => step.partyKey v m (Sum.inr (Sum.inl ()))
 local notation "eval" => step.preparedTerm N term S grid
-
-/-- Starting from the actual unpadded argument, write its prepared demand field at the
-canonical prepared source address and preserve all other records. -/
-theorem demandRecord_exec_separated {w count : ℕ} (order : step.Records v ≃ Fin count)
-    (raw : ℕ) (mem : ℕ → ℕ)
-    (rawRead : ∀ j : Fin (targetWidth old m.party),
-      mem (raw + j.val) =
-        (step.demandWord v N term (ContractionReads.actual _ _) h.1 m j).toNat)
-    (one : Fits w 1) :
-    let src := (eval).sourceAddress v h bits order (order key)
-    (raw + targetWidth old m.party ≤ src ∨ src + padded ≤ raw) →
-    Fits w (raw + targetWidth old m.party) → Fits w (src + padded) →
-    ∃ y, ExecWithin w RotationMap.NativeRefreshPadding.code
-        (RotationMap.NativeRefreshPadding.initial raw src (targetWidth old m.party) padded mem) y
-        (7 * targetWidth old m.party + 4 * (padded - targetWidth old m.party) + 6) ∧
-      (∀ j : Fin padded, y.mem (src + j.val) = (eval).sourceMemory v h bits order (src + j.val)) ∧
-      ∀ a, a < src ∨ src + padded ≤ a → y.mem a = mem a := by
-  intro src apart sourceFit room
-  let word := step.demandWord v N term (ContractionReads.actual _ _) h.1 m
-  let fits := S.frameTarget_fits old (grid.direction m.motif) m.party (grid.fits m.motif)
-  obtain ⟨y, run, reads, frame⟩ :=
-    RotationMap.NativeRefreshPadding.exec_separated raw src word fits mem
-      (apart.imp_right fun h => Or.inl ((Nat.add_le_add_left fits _).trans h))
-      sourceFit room one rawRead
-  have present := step.prepareWord_demand N term v S grid h bits m
-  have wordAt := (eval).sourceMemory_present v h bits order key
-    (S.frameTarget (u := copies) old (grid.direction m.motif) m.party word) present
-  obtain ⟨_, actual⟩ := wordAt
-  refine ⟨y, run, ?_, frame⟩
-  intro j
-  rw [actual, S.frameTarget_eq_pad]
-  exact reads j
-
-/-- Starting from the actual unpadded argument, write its prepared demand field at the
-canonical prepared source address and preserve all other records. -/
-theorem demandRecord_exec {w count : ℕ} (order : step.Records v ≃ Fin count)
-    (raw : ℕ) (mem : ℕ → ℕ)
-    (rawRead : ∀ j : Fin (targetWidth old m.party),
-      mem (raw + j.val) =
-        (step.demandWord v N term (ContractionReads.actual _ _) h.1 m j).toNat)
-    (one : Fits w 1) :
-    let src := (eval).sourceAddress v h bits order (order key)
-    raw + targetWidth old m.party ≤ src → Fits w (src + padded) →
-    ∃ y, ExecWithin w RotationMap.NativeRefreshPadding.code
-        (RotationMap.NativeRefreshPadding.initial raw src (targetWidth old m.party) padded mem) y
-        (7 * targetWidth old m.party + 4 * (padded - targetWidth old m.party) + 6) ∧
-      (∀ j : Fin padded, y.mem (src + j.val) = (eval).sourceMemory v h bits order (src + j.val)) ∧
-      ∀ a, a < src ∨ src + padded ≤ a → y.mem a = mem a := by
-  intro src before room
-  exact step.demandRecord_exec_separated N term S grid v h bits m order raw mem rawRead
-    one (Or.inl before) (room.of_le (by omega)) room
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep

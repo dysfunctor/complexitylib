@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBlockRefresh
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBlockOutput
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBlockLoop
 
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRefreshPortTableHandoff
@@ -180,22 +180,6 @@ structure Output (edgeNumbers : D ≃ Fin (Fintype.card D)) (before mem : ℕ �
   guessEnd : s.cursor.guesses + guessRows T.port s.suffix
     ((T.degrees.headD T.port) :: T.degrees.tail) s.n * 8 ≤ s.cursor.base
   guesses : s.GuessImage mem
-
-/-- The program and both register budgets work for every stage of the iterated tables. -/
-theorem exists_code (T : BlockTables K D) (v : T.Valid) (edgeNumbers : D ≃ Fin (Fintype.card D)) :
-    ∃ (i t : Params) (p : Code .exact (registers i t T.degrees.tail + 93)),
-      ∀ (s : Stage T v) (w : ℕ) (mem : ℕ → ℕ), s.Input i t edgeNumbers w mem →
-        ∃ y, ExecWithin w p ⟨s.words i t, mem⟩ y (s.cost i t) ∧ s.Output edgeNumbers mem y.mem := by
-  obtain ⟨i, t, p, run⟩ := exists_refresh_program
-  refine ⟨i, t, p T.graph T.slots edgeNumbers (T.degrees.headD T.port) T.degrees.tail, ?_⟩
-  intro s w mem h
-  obtain ⟨y, exec, tmpl, sel, widths, routes, oldW, oldR, frame, records, routing⟩ :=
-    run T.grid w T.port s.suffix s.shapes T.degrees.tail s.cursor s.step s.after s.N s.M mem
-      T.graph v.portOrder v.loopless T.slots edgeNumbers s.term s.indexed
-      h.ready h.grid h.room h.fits h.denominator h.rawEnd h.indices h.widthFit h.envelope
-  exact ⟨y, exec, tmpl, sel, widths, routes, oldW, oldR, frame, records, routing,
-    h.ready.guessesEnd,
-    h.guesses.of_frame s h.ready.guessesEnd frame⟩
 
 end Stage
 

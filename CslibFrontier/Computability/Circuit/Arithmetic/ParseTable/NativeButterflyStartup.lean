@@ -8,10 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeButterflyIteration
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRegisterHandoff
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeButterflyRootEntry
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeButterflyRoot
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeGraphRegisterRow
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeNextBlockLabels
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBaseColors
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBaseOffsets

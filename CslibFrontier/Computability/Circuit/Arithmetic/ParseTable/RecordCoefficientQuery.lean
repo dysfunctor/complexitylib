@@ -468,22 +468,6 @@ theorem exec_zero {w s n rows : ℕ} (L : Layout) (h : L.Valid w s n rows 0)
   have hgood : WiringMatches records words := fun i => Fin.elim0 i
   exact ⟨y, hy, by simpa [hgood, eq_comm] using hv, by simpa using hc hgood⟩
 
-/-- The shared counter bank can be passed directly to the prime-field factor routine. -/
-theorem counterMonomial_eq_globalHistogram {s n rows p : ℕ} (q base : ℕ)
-    (records : Fin p → Fin rows → Param (n * 2) s n) (scalar : Param (n * 2) s n → ℕ)
-    (mem : ℕ → ℕ) (h : ∀ a, mem (base + (counterIndex (n * 2) s n a).val) =
-      (∑ i, Multiset.toFinsupp (List.ofFn (records i) : Multiset _)) a) :
-    compressorCounterMonomial q (counterScalars scalar) base mem =
-      ∏ a : Param (n * 2) s n, (scalar a : ZMod q) ^
-        (∑ i, Multiset.toFinsupp (List.ofFn (records i) : Multiset _)) a := by
-  have hh (a : Param (n * 2) s n) :
-      mem (base + (counterIndex (n * 2) s n a).val) =
-        Multiset.toFinsupp (flattenRecords records : Multiset _) a := by
-    rw [toFinsupp_flattenRecords]
-    exact h a
-  simpa only [toFinsupp_flattenRecords] using
-    counterMonomial_eq_histogram q base scalar (flattenRecords records) mem hh
-
 end Cslib.Circuits.Arithmetic.ParseTable.RecordWords.CoefficientQuery
 
 end

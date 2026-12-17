@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftDecision
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftSelected
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalDecodeOrders
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftStageOrders
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalDecodeIteration
 
 /-!
 # Decoding a terminal position from the head of its lane orbit
@@ -142,33 +143,6 @@ theorem orbitHead_eq {x y : Fin (T.outputBases k n) × BitString r} (h : x.1 = y
     orbitHead base v e fixed bound x = orbitHead base v e fixed bound y := by
   unfold orbitHead
   rw [h]
-
-/-- **The generic decoder on the head of the orbit computes the recipe** of every decoded summand
-at every terminal position, on a lane-invariant input network: at `x` it reads the guess bits of
-the base of the orbit of `x`, translated by the lane of `x`. -/
-theorem extract_eq_decode_orbit (hd : T.IterationDecision v r k L N I F M paths dec)
-    (hN : ∀ s a, N.width (shiftNum (T.iterationLaneEmbed r k s) a) = N.width a)
-    {c : BitString (guessBitCharge T r k n Wd)} {j : I}
-    (hj : (chargedDecoder v e dec bound).read c = some j)
-    (x : Fin (T.outputBases k n) × BitString r)
-    (bank : ((decodedSelection v fixed j).prepared (RecordFamily.original _)).ScalarBank x
-      (ScalarIndex.scalar (K := K))) :
-    ((decodedSelection v fixed j).extract (laneOrders base) x bank).recipe =
-      decodeRecipe (orbitHead base v e fixed bound x) (layoutBits (paths j).layouts)
-        (List.ofFn (c ∘ orbitEmbedding v e L Wd x)) := by
-  obtain ⟨j₀, hj₀, hlay, hrec⟩ := exists_shift_summand base v e fixed bound x.2 hd (hN x.2) hj
-  have hx : shiftNum x.2 (x.1, 0) = x := Prod.ext rfl (zero_add x.2)
-  have key : ∀ (y : Fin (T.outputBases k n) × BitString r) (_ : shiftNum x.2 (x.1, 0) = y)
-      (bank : ((decodedSelection v fixed j).prepared (RecordFamily.original _)).ScalarBank y
-        (ScalarIndex.scalar (K := K))),
-      ((decodedSelection v fixed j).extract (laneOrders base) y bank).recipe =
-        ((decodedSelection v fixed j₀).extract (laneOrders base) (x.1, 0)
-          (decodedBank v fixed j₀ (x.1, 0))).recipe := by
-    intro y hy bank
-    subst hy
-    exact hrec _ _ bank
-  rw [key x hx bank, extract_eq_decode_laneOrders v e fixed bound base hj₀ (x.1, 0), hlay]
-  rfl
 
 end Family
 

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativePaidPadding
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChildSiteTape
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedChoiceInputs
+import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TerminalFieldTape
 
 /-! # The terminal assignment on a received tape of public length
 
@@ -55,15 +55,6 @@ theorem pack_receivedAssignment {size : ℕ}
     (NativeChildSiteTape.tape M).pack (receivedAssignment M fits received) =
       fun i => received (Fin.castLE fits i) :=
   terminalAssignmentEquiv_read M _
-
-/-- A resident received tape holds the packed assignment in its first cells. -/
-theorem receivedAssignment_tape {size base : ℕ} {mem : ℕ → ℕ}
-    (fits : (NativeChildSiteTape.tape M).extent ≤ size) {received : BitString size}
-    (image : ChoiceTapeAt received base mem) :
-    ChoiceTapeAt ((NativeChildSiteTape.tape M).pack (receivedAssignment M fits received))
-      base mem := by
-  rw [pack_receivedAssignment]
-  exact fun i => image (Fin.castLE fits i)
 
 /-- A tape of the exact length carries the assignment it encodes. -/
 theorem receivedAssignment_self (received : BitString (NativeChildSiteTape.tape M).extent) :

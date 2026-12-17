@@ -115,29 +115,4 @@ private theorem dimensions_le_allocated {inputs outputs : ℕ} (c : Circuit sign
     _ ≤ checkers * width := Nat.mul_le_mul_left _ (Nat.div_le_self ..)
     _ ≤ _ := Nat.mul_le_mul_right _ (Nat.le_add_right checkers (processorCount w width t))
 
-/-- The native pair and pin generation clock and address bound are charged to the same live-row
-polynomial allocation. This exposes the exact word-fit inequality for the compiler scratch. -/
-theorem exists_publicCompiler_word (emit : EventOutput.Family) (addr : AddressFamily)
-    (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
-    (alu : ExactArithmetic.Family) :
-    ∃ Q : Polynomial ℕ, ∀ {r : ℕ} (w : ℕ) (p : List (Instruction .exact r)) (t : ℕ)
-      (s : Registers r) (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
-      (description width base : ℕ), 0 < w → 24 ≤ width → r ≤ w → Fits w s.pc → Fits w t →
-      Fits w p.length → Fits w advice.length → p.length + advice.length ≤ description →
-      let c := graphCircuit emit addr sel cmp family alu w p t s advice
-      let charge := (t + description + 1) * Q.eval w + 49 * width
-      packedProcessorCount c w width t * width ≤ charge ∧
-        nativeClock c base ≤ 615 * charge + 12 ∧
-        nativeAddressBound c base width ≤ base + 177 * charge + 47 * width + 2 := by
-  obtain ⟨Q, hQ⟩ := exists_publicAllocation_word emit addr sel cmp family alu
-  refine ⟨Q, fun {r} w p t s advice description width base hpos hn hr hp ht hi ha hdesc => ?_⟩
-  let c := graphCircuit emit addr sel cmp family alu w p t s advice
-  have hbudget := hQ w p t s advice description width hpos hn hr hp ht hi ha hdesc
-  have hd := (dimensions_le_allocated c w width t hn).trans hbudget
-  refine ⟨hbudget, (nativeClock_le c base).trans ?_,
-    (nativeAddressBound_le c base width hn).trans ?_⟩
-  · exact Nat.add_le_add_right (Nat.mul_le_mul_left 615 hd) 12
-  · exact Nat.add_le_add_right (Nat.add_le_add_right
-      (Nat.add_le_add_left (Nat.mul_le_mul_left 177 hd) base) (47 * width)) 2
-
 end Cslib.WordRAM.RegisterTrace.Compiler.PublicCount

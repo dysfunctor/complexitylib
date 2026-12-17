@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeShrinkRegisterGrowth
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeVisitRoomBounds
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeVisitDimensionBounds
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeShrinkRegisterGrowth
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeIterationStage
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeIterationLink
@@ -17,7 +17,6 @@ import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBloc
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeLabeledChild
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeNextShrinkLabels
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePublicFrames
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryWeightedBlock
 
 /-!
 # A common scale for the physical shrinking registers

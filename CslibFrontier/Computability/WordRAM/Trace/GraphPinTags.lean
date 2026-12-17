@@ -7,10 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Trace.PackedPinSweep
+public import CslibFrontier.Computability.WordRAM.Trace.CheckerPins
 public import CslibFrontier.Computability.WordRAM.Trace.CanonicalConsumer
 import all CslibFrontier.Computability.WordRAM.Trace.CheckerPins
-import all CslibFrontier.Computability.WordRAM.Trace.PackedPinSweep
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.CountingLoop
 
@@ -284,104 +283,13 @@ theorem circuit_tag {n o : ℕ} (c : Circuit signature n o) (gateSource target :
     · simp only [hgate, ite_false, dite_false]
       split <;> simp_all
 
-/-- The pins are packed according to the same canonical vertex count as the matching. -/
-@[expose] def sweepLayout {n o : ℕ} (c : Circuit signature n o)
-    (gateSource tagBase wordBase width head : ℕ) : Sweep.Layout :=
-  ⟨tagBase, wordBase, width, head, (circuitLayout c gateSource tagBase).count⟩
-
 private abbrev tagBank : Fin 10 ↪ Fin 49 := Fin.castAddEmb 39
 private abbrev pinBank : Fin 39 ↪ Fin 49 := Fin.natAddEmb 10
-
-/-- The fixed native pin phase generates its own canonical tag tape before writing the
-actual packed checker pins. -/
-def circuitCode : Code .exact 49 :=
-  .seq (code.rename tagBank) (Sweep.code.rename pinBank)
-
-/-- Set up separate registers for the generated tag tape and physical packed pin loop. -/
-def circuitInitial {n o : ℕ} (c : Circuit signature n o)
-    (gateSource tagBase wordBase width head : ℕ) (m : ℕ → ℕ) : Data 49 :=
-  ⟨Fin.append (initial (circuitLayout c gateSource tagBase) m).regs
-    (Sweep.initial (sweepLayout c gateSource tagBase wordBase width head) m).regs, m⟩
-
-private theorem circuitInitial_tag {n o : ℕ} (c : Circuit signature n o)
-    (gateSource tagBase wordBase width head : ℕ) (m : ℕ → ℕ) :
-    (circuitInitial c gateSource tagBase wordBase width head m).comap tagBank =
-      initial (circuitLayout c gateSource tagBase) m := by
-  ext j : 2
-  · simp [circuitInitial, tagBank, Fin.castAddEmb]
-  · rfl
-
-private theorem circuitInitial_pin {n o : ℕ} (c : Circuit signature n o)
-    (gateSource tagBase wordBase width head : ℕ) (m : ℕ → ℕ) :
-    (circuitInitial c gateSource tagBase wordBase width head m).comap pinBank =
-      Sweep.initial (sweepLayout c gateSource tagBase wordBase width head) m := by
-  ext j : 2
-  · change Fin.append (initial (circuitLayout c gateSource tagBase) m).regs
-      (Sweep.initial (sweepLayout c gateSource tagBase wordBase width head) m).regs
-      (Fin.natAdd 10 j) = _
-    rw [Fin.append_right]
-  · rfl
 
 private theorem banks_separated (i : Fin 10) (j : Fin 39) : tagBank i ≠ pinBank j := by
   intro he
   have hv := congrArg Fin.val he
   change i.val = 10 + j.val at hv
   omega
-
-open scoped Nat in
-/-- From the literal gate operation words, the same fixed native program writes every
-canonical graph pin at its actual physical checker-word position, in linear time. -/
-theorem circuitCode_exec (w : ℕ) {n o : ℕ} (c : Circuit signature n o)
-    (gateSource tagBase wordBase width head : ℕ) (m : ℕ → ℕ) (hn : 24 ≤ width)
-    (hhead : 2 * (head + 1) ≤ width) (hwidth : Fits w width) (hmask : Fits w 255)
-    (hgate : ∀ g : Fin c.size, m (gateSource + g.val) = (Kind.gate (c.program.lines g).op).tag)
-    (hsep : gateSource + c.size ≤ tagBase)
-    (hpin : tagBase + (circuitLayout c gateSource tagBase).count ≤ wordBase)
-    (hfit : Fits w (wordBase +
-      ((circuitLayout c gateSource tagBase).count ⌈/⌉ (width / 24)) * width)) :
-    let L := sweepLayout c gateSource tagBase wordBase width head
-    ∃ result, ExecWithin w circuitCode
-      (circuitInitial c gateSource tagBase wordBase width head m) result (136 * L.count + 4) ∧
-      (∀ a, a < tagBase ∨ tagBase + L.count ≤ a →
-        (∀ i : Fin L.count, a < pinAddress wordBase width head i.val 0 ∨
-          pinAddress wordBase width head i.val 0 + 9 ≤ a) → result.mem a = m a) ∧
-      ∀ i : Fin L.count, Sweep.Pinned L result.mem i (circuitKind c gateSource tagBase i) := by
-  let T := circuitLayout c gateSource tagBase
-  let L := sweepLayout c gateSource tagBase wordBase width head
-  let x := circuitInitial c gateSource tagBase wordBase width head m
-  have hb : Fits w (T.target + T.count) := hfit.of_le (by
-    change tagBase + T.count ≤ _
-    exact hpin.trans (Nat.le_add_right ..))
-  have hc : Fits w L.count := hb.of_le (Nat.le_add_left ..)
-  obtain ⟨tags, htags, hvalues, htagFrame⟩ := code_exec w T m (hmask.of_le (by decide)) hb hsep
-  let y := tags.extend tagBank x
-  have h₁ : ExecWithin w (code.rename tagBank) x y (12 * T.count + 2) :=
-    ExecWithin.rename tagBank.injective (by
-      rw [circuitInitial_tag]
-      exact htags)
-  have hy : y.comap pinBank = Sweep.initial L tags.mem := by
-    ext j : 2
-    · change Function.extend tagBank tags.regs x.regs (pinBank j) = _
-      rw [Function.extend_apply' _ _ _ (fun ⟨i, he⟩ => banks_separated i j he)]
-      exact congrArg (fun a : Data 39 => a.regs j)
-        (circuitInitial_pin c gateSource tagBase wordBase width head m)
-    · rfl
-  obtain ⟨pins, hpins, hwords, hpinFrame⟩ := Sweep.code_exec w L (circuitKind c gateSource tagBase)
-    tags.mem hn hhead hwidth hmask hc hfit hpin (fun i =>
-      (hvalues i.val i.isLt).trans (circuit_tag c gateSource tagBase m hgate i))
-  have h₂ : ExecWithin w (Sweep.code.rename pinBank) y (pins.extend pinBank y)
-      (124 * L.count + 2) :=
-    ExecWithin.rename pinBank.injective (by rwa [hy])
-  refine ⟨pins.extend pinBank y, (h₁.seq h₂).mono ?_, ?_, hwords⟩
-  · change (12 * T.count + 2) + (124 * T.count + 2) ≤ 136 * T.count + 4
-    omega
-  · intro a ha hslots
-    change a < tagBase ∨ tagBase + L.count ≤ a at ha
-    change pins.mem a = m a
-    exact (hpinFrame a hslots).trans (htagFrame a (by
-      rintro ⟨hlo, hhi⟩
-      change tagBase ≤ a at hlo
-      change a < tagBase + L.count at hhi
-      rcases ha with h | h <;> omega))
 
 end Cslib.WordRAM.RegisterTrace.Jobs.CheckerPins.TagTape

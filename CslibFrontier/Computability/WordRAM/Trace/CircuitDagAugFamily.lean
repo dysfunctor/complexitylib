@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagPrevSearch
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagRealizes
-public import CslibFrontier.Computability.WordRAM.Trace.BroadcastLinkCode
+public import CslibFrontier.Computability.Circuit.Boolean.CodeTemplate
+public import CslibFrontier.Computability.WordRAM.Trace.BroadcastSourceCode
 import all CslibFrontier.Computability.WordRAM.Trace.RecordGeneration
 import all CslibFrontier.Computability.WordRAM.Trace.BroadcastSourceCode
-import all CslibFrontier.Computability.WordRAM.Trace.BroadcastLinkCode
 import all CslibFrontier.Computability.WordRAM.Trace.AdjacentRowCode
 import all CslibFrontier.Computability.WordRAM.Trace.BatcherEqualityTail
 import all CslibFrontier.Computability.WordRAM.Trace.AdjacentCircuit

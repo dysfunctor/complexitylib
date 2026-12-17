@@ -7,7 +7,6 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRegisterHandoff
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSelectedSlots
 
 /-!

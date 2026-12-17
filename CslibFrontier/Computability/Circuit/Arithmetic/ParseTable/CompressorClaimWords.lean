@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorClaims
 public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame.PackedWords
-public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame.PackedWords.Weighted
 import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
@@ -157,28 +156,6 @@ theorem sum_words {k jobs w bits : ℕ} {R : Type*} [AddCommMonoid R] (hw : bits
   exact Fintype.sum_equiv (claimEquiv k jobs w bits hw) _ _ hgood
 
 open WordRAM.RegisterTrace.BinaryChoice
-
-/-- When the suffix rejects malformed exponents and counts the private completions on
-valid tables, a single native public program sums its multiplicity once per typed
-claim assignment. The clock charges all the unrestricted physical word guesses. -/
-theorem completed_draw_count {k jobs w bits r : ℕ} (hw : bits ≤ w)
-    (verify : Code .exact r) (out : Fin r) (base T clock : ℕ) (x : Data r)
-    (weight : (Fin jobs → Claim k bits) → ℕ) (raw : Words k jobs w → ℕ)
-    (keep : ℕ → Prop) (hs : Fits w (base + k * jobs)) (h1 : Fits w 1) (hx : x.Bounded w)
-    (hsep : ∀ j, keep j → j < base ∨ base + k * jobs ≤ j)
-    (ht : ticks w (k * jobs) + T + 1 ≤ clock)
-    (hgood : ∀ xs, raw xs.val = weight (claimEquiv k jobs w bits hw xs))
-    (hbad : ∀ xs, ¬Admitted bits xs → raw xs = 0)
-    (suffix : ∀ xs, let init : Data r := ⟨x.regs, install x.mem base xs⟩
-      ∃ (d : ℕ) (law : PMF Bool), ExecRandLaw w verify init
-          (fun y => ∀ j, keep j → y.mem j = init.mem j) T d (fun y => decide (y.regs out = 1)) law ∧
-        AtDepth d (codeComp w verify init) ∧ law true = (raw xs : ENNReal) / 2 ^ d) :
-    (∑ slots : Fin clock → Slot w,
-      (replay w ((checked verify).program (checkedOut out)) clock slots
-        (.running ⟨0, checkedInput w base (k * jobs) x⟩)).elim 0 (fun c => c.accepts.toNat)) =
-      ∑ g, weight g :=
-  (weighted_completed_count verify out w base (k * jobs) T clock x raw keep
-    hs h1 hx hsep ht suffix).2.trans (sum_words hw weight raw hgood hbad)
 
 /-- On every accepted packed array, the physical accumulator computes all the
 monomial exponents required by the counter, preserving the rest of memory. -/

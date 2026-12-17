@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeIterationRuntime
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryWeightedBlock
 
 /-!
 # Native stages for the actual weighted expansion

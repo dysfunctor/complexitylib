@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOriginalPortRecords
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPlacementTable
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedChildRecord
 
 /-!
 # Physical order for the immediate prepared records of a shrinking vertex

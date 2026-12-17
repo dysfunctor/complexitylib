@@ -7,7 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeCompleteFrame
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeCursorForms
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePublicFrames
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeTerminalArena
 public import CslibFrontier.Computability.WordRAM.LayoutExpressionAssignments
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBlockClock
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeTerminalArena

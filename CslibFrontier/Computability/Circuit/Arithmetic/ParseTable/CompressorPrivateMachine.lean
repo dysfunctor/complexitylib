@@ -7,7 +7,6 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorRawLocalJob
 public import CslibFrontier.Computability.WordRAM.Turing.Overhead
 public import CslibFrontier.Computability.WordRAM.NativeDegree
 public import CslibFrontier.Computability.WordRAM.Realization.Program
@@ -17,9 +16,7 @@ import CslibFrontier.Computability.WordRAM.Turing.ExactOverhead
 -- Kernel checking reads the instruction bodies of the nested native routines.
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorExponentCheck
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SelectorHeaderCheck
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorLocalEntries
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMapAdmission
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorRawLocalJob
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorScalarKey
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorScalarRows
 import all CslibFrontier.Computability.WordRAM.SelectedFieldColumns
@@ -82,52 +79,6 @@ private abbrev pointer : Fin 379 := 378
 
 private def registerLoads : Code .exact 379 := Realization.inputPrefix frontier pointer bank
 
-private def wordCode : Code .exact 379 := .seq registerLoads (code.rename bank)
-
-private theorem wordCode_allowed :
-    wordCode.UsesOnly (B := .exact) (· ∈ [StandardOp.bin .add, .bin .sub, .bin .mul]) := by
-  decide +kernel
-
-/-- The fixed arithmetic processor reads its own argument prefix and returns the local verdict. -/
-def processor : WordRAM.Program Basis.exactAddSubMul 379 :=
-  (wordCode.restrict wordCode_allowed).program (bank verdict)
-
-/-- Charge the fixed argument prefix and final halt in addition to the raw local job. -/
-theorem processor_exec {w T : ℕ} (words : List ℕ) (x y : Data 377)
-    (hWords : InputFits w words) (hLength : 377 ≤ words.length)
-    (hEnd : Fits w (words.length + 1))
-    (hRegs : ∀ i : Fin 377, x.regs i = words.getD i.val 0)
-    (hMem : x.mem = (Data.init words : Data 377).mem)
-    (hRun : ExecWithin w code x y T) :
-    ∃ t ≤ T + 760, Executes w processor ⟨0, Data.init words⟩ (y.regs verdict) t := by
-  obtain ⟨out, both, view⟩ := hRun.with_inputPrefix words hWords hLength hEnd hRegs hMem
-  have hOut : out.regs (bank verdict) = y.regs verdict := congrFun (congrArg Data.regs view) verdict
-  obtain ⟨j, hj, exec⟩ := (ExecWithin.restrict_iff wordCode_allowed).mpr both
-  exact ⟨j + 1, by omega, hOut ▸ exec.executes (bank verdict)⟩
-
-/-- A fixed multitape machine simulates the fixed exact-arithmetic processor with
-cubic dependence on its memory image and word length per native instruction. -/
-theorem processor_multitape {α : Type} {encIn : α ↪ List Bool}
-    {f width steps Tw Sw Te Se Ts Ss : α → ℕ} {words : α → List ℕ}
-    (hWidth : ComputableInO width encIn encUnary Tw Sw)
-    (hWords : ComputableInO words encIn (encList encNat) Te Se)
-    (hSteps : ComputableInO steps encIn encNat Ts Ss)
-    (hFits : ∀ a, InputFits (width a) (words a))
-    (hRun : ∀ a, ∃ t ≤ steps a, Executes (width a) processor (.init (words a)) (f a) t) :
-    ComputableInO f encIn encNat
-      (fun a => (encIn a).length + Tw a + Te a + Ts a + (steps a + 1) *
-        (((words a).length + steps a + 1) * (width a + 1)) ^ 3)
-      (fun a => (encIn a).length + Sw a + Se a + Ss a +
-        (((words a).length + steps a + 1) * (width a + 1)) ^ 3) := by
-  have h : processor.ComputesInTime (fun _ => words) (fun a _ => steps a)
-      (fun a n => n = width a) f := by
-    intro a n hn _
-    subst n
-    obtain ⟨t, ht, he⟩ := hRun a
-    exact ⟨t, he, ht⟩
-  exact h.computableInO_of_width Basis.exactAddSubMul.cubicPrimitives_hasDegree
-    hWidth (fun _ => rfl) hFits hWords hSteps (fun _ => le_rfl)
-
 /-- Admission preparation up to degree eighteen and private RAM dimensions at most
 quadratic are enough for the prescribed private clock after a fixed threshold. -/
 theorem privateClock_bound {C n cells w steps setup : ℕ}
@@ -180,32 +131,6 @@ private theorem pad_privateClock {α : Type} {enc : α ↪ List Bool} {f space :
   have stop : (tm.runFrom (tm.initCfg (enc a)) path.length).Halted := done ▸ halt
   rw [runFrom_eq_of_halt tm _ (length.trans clock) stop, done]
   exact ⟨halt, out⟩
-
-/-- The one fixed binary multitape machine halts within the private clock on every
-prepared input beyond a common size threshold. Input preparation is charged within
-the stated resource profile. -/
-theorem exists_multitape_privateClock {α : Type} {encIn : α ↪ List Bool}
-    {f width steps Tw Sw Te Se Ts Ss : α → ℕ} {words : α → List ℕ}
-    (ambient : α → ℕ)
-    (hWidth : ComputableInO width encIn encUnary Tw Sw)
-    (hWords : ComputableInO words encIn (encList encNat) Te Se)
-    (hSteps : ComputableInO steps encIn encNat Ts Ss)
-    (hFits : ∀ a, InputFits (width a) (words a))
-    (hRun : ∀ a, ∃ t ≤ steps a, Executes (width a) processor (.init (words a)) (f a) t)
-    (hProfile : ∀ a, 1 ≤ ambient a → (words a).length ≤ ambient a ^ 2 ∧
-      steps a ≤ ambient a ^ 2 ∧ width a + 1 ≤ ambient a ∧
-        (encIn a).length + Tw a + Te a + Ts a ≤ ambient a ^ 18) :
-    ∃ (threshold k : ℕ) (Q : Type) (_ : Finite Q) (tm : Turing.MultiTapeTM k Bool Q),
-      ∀ a, threshold ≤ ambient a →
-        (tm.runFrom (tm.initCfg (encIn a)) (ambient a ^ 20)).Halted ∧
-        (tm.runFrom (tm.initCfg (encIn a)) (ambient a ^ 20)).output = encNat (f a) := by
-  obtain ⟨threshold, k, Q, hf, tm, pos, run⟩ :=
-    pad_privateClock width steps (fun a => (words a).length)
-      (fun a => (encIn a).length + Tw a + Te a + Ts a)
-      (processor_multitape hWidth hWords hSteps hFits hRun)
-  refine ⟨threshold, k, Q, hf, tm, fun a ha => ?_⟩
-  obtain ⟨hc, ht, hw, hs⟩ := hProfile a (pos.trans ha)
-  exact run a (ambient a) ha hc ht hw hs
 
 /-- Simulate an exact private processor whose request contains a unary width, a binary time
 allowance, and a frame. The frame may already be a word list, or need decoding at cost `cost`. -/

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeButterflyRoot
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeInstalledIteration
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeIterationInput
 
 /-!
 # Bootstrap the first shrinking stage on the actual butterfly

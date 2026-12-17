@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Trace.DynamicAdd
+public import CslibFrontier.Computability.WordRAM.Trace.CheckedAdd
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -133,74 +133,11 @@ private theorem eval_alu {w : ℕ} (k : WriteKind) (imm a b : BitString w) :
 private def readFile {r w : ℕ} (x : BitString (r * w)) (i : ℕ) : BitString w :=
   if h : i < r then BitString.block x ⟨i, h⟩ else fun _ => false
 
-private theorem eval_read {r w : ℕ} (x : BitString (r * w)) (i : ℕ) (hi : Fits w i) :
-    (registerRead r w).eval interpretation (Fin.append (word w i) x) = readFile x i := by
-  have hv := val_equivFin_word hi
-  unfold readFile
-  split
-  · exact eval_registerRead _ _ _ hv
-  · apply eval_registerRead_outside; omega
-
-/-- Shared writeback datapath on an entire decoded instruction row followed by the register file. -/
-def registerDispatch (r w : ℕ) : Circuit signature (aluWidth w + r * w) (r * w + 1) :=
-  let regs := Circuit.wiring signature (Fin.natAdd (aluWidth w))
-  let row := Fin.castAdd (r * w)
-  let arg := row ∘ Fin.natAdd 32
-  let mask := (registerMask r w).comp (Circuit.wiring signature (arg ∘ Fin.castAdd (w + w)))
-  let left := Circuit.wiring signature (arg ∘ Fin.natAdd w ∘ Fin.castAdd w)
-  let right := Circuit.wiring signature (arg ∘ Fin.natAdd w ∘ Fin.natAdd w)
-  let get := fun c => (registerRead r w).comp (c.append regs)
-  let ops := (Circuit.wiring signature (row ∘ Fin.castAdd _)).append
-    (left.append ((get left).append (get right)))
-  (registerWrite r w).comp (mask.append (regs.append ((wordALU w).comp ops)))
-
-private theorem eval_dispatch {r w : ℕ} (k : WriteKind) (d : Fin r) (i j : ℕ)
-    (x : BitString (r * w)) (hd : Fits w d.val) (hi : Fits w i) (hj : Fits w j) :
-    (registerDispatch r w).eval interpretation (Fin.append (decoded w ⟨k.tag,d.val,i,j⟩) x) =
-      (registerWrite r w).eval interpretation (Fin.append (fun q : Fin r => decide (d.val = q.val))
-        (Fin.append x (k.result (word w i) (readFile x i) (readFile x j)))) := by
-  simp only [registerDispatch, decoded_eq, Circuit.eval_comp, Circuit.eval_append,
-    Circuit.eval_wiring, Function.comp_def, Fin.append_left, Fin.append_right, eval_registerMask,
-    val_equivFin_word hd, eval_read x i hi, eval_read x j hj, eval_alu]
-
 
 /-- Read a register file and fault flag as the outcome of a sequential writing instruction. -/
 @[expose] def writeOutcome {r w : ℕ} (out : BitString (r * w + 1)) (pc : ℕ)
     (mem : ℕ → ℕ) : Outcome r :=
   if out (Fin.last (r * w)) then .fault else .next ⟨pc + 1, regWords (Fin.init out), mem⟩
-
-private theorem outcome_low {r w : ℕ} (dst : Fin r) (x : BitString (r * w)) (bits : BitString w)
-    (pc : ℕ) (mem : ℕ → ℕ) :
-    writeOutcome ((registerWrite r w).eval interpretation (Fin.append
-      (fun i : Fin r => decide (dst.val = i.val)) (Fin.append x (lowWord bits)))) pc mem =
-      .next ⟨pc + 1, (Data.mk (regWords x) mem).set dst (BitString.equivFin w bits)⟩ := by
-  obtain ⟨hc, hr⟩ := eval_registerWrite dst x (lowWord bits)
-  have hlast : lowWord bits (Fin.last w) = false := Fin.append_right _ _ (0 : Fin 1)
-  have hlow : Fin.init (lowWord bits) = bits := by
-    funext j
-    change Fin.append bits (fun _ : Fin 1 => false) (Fin.castAdd 1 j) = bits j
-    exact Fin.append_left _ _ j
-  simp only [writeOutcome, hc, hlast, Bool.false_eq_true, ↓reduceIte, Data.set]
-  congr 3
-  funext i
-  change (BitString.equivFin _ (BitString.block _ i)).val = _
-  rw [hr, hlow]
-  by_cases hi : i = dst <;> simp [hi, regWords]
-
-private theorem written_add {r w : ℕ} (dst a b : Fin r) (x : BitString (r * w)) :
-    (registerWrite r w).eval interpretation (Fin.append (fun i : Fin r => decide (dst.val = i.val))
-      (Fin.append x ((addWords w).eval interpretation
-        (Fin.append (BitString.block x a) (BitString.block x b))))) =
-      (addRegisters w dst a b).eval interpretation x := by
-  obtain ⟨hl, hrs⟩ := eval_registerWrite dst x
-    ((addWords w).eval interpretation (Fin.append (BitString.block x a) (BitString.block x b)))
-  obtain ⟨hl', hrs'⟩ := eval_registers dst a b x
-  funext j
-  induction j using Fin.lastCases with
-  | last => exact hl.trans hl'.symm
-  | cast j =>
-    obtain ⟨⟨i,k⟩,rfl⟩ := finProdFinEquiv.surjective j
-    exact congrFun ((hrs i).trans (hrs' i).symm) k
 
 private theorem val_bits {w v : ℕ} (x : BitString w) (hv : Fits w v)
     (h : ∀ i : Fin w, v.testBit i.val = x i) : (BitString.equivFin w x).val = v := by
@@ -226,32 +163,6 @@ private theorem val_xor {w : ℕ} (a b : BitString w) :
   apply val_bits _ (Nat.xor_lt_two_pow (BitString.equivFin w a).isLt (BitString.equivFin w b).isLt)
   intro i; simp [BitString.testBit_equivFin]
 
-private theorem step_dispatch {r w : ℕ} (p : Program .exact r) (pc : ℕ)
-    (k : WriteKind) (d a b : Fin r) (v : ℕ) (x : BitString (r * w)) (mem : ℕ → ℕ)
-    (hp : p[pc]? = some (.op (k.native d a b v)))
-    (hd : Fits w d.val) (hi : Fits w (k.second a v)) (hj : Fits w (k.third b)) :
-    step w p ⟨pc, regWords x, mem⟩ = writeOutcome ((registerDispatch r w).eval interpretation
-      (Fin.append (decoded w (fields (some (.native (.op (k.native d a b v)))))) x)) pc mem := by
-  rw [fields_native, eval_dispatch _ _ _ _ _ hd hi hj]
-  have hreg (i : Fin r) : readFile x i = BitString.block x i := by simp [readFile, i.isLt]
-  have hval (n : ℕ) (h : Fits w n) := val_equivFin_word h
-  have hw : Fits w w := Nat.lt_two_pow_self
-  have hand := Nat.and_lt_two_pow (regWords x a) (BitString.equivFin w (BitString.block x b)).isLt
-  have hor := Nat.or_lt_two_pow (BitString.equivFin w (BitString.block x a)).isLt
-    (BitString.equivFin w (BitString.block x b)).isLt
-  have hxor := Nat.xor_lt_two_pow (BitString.equivFin w (BitString.block x a)).isLt
-    (BitString.equivFin w (BitString.block x b)).isLt
-  cases k with
-  | add =>
-    simp only [WriteKind.second, WriteKind.third, WriteKind.result, hreg, written_add]
-    exact step_exactAdd p x d a b pc mem hp
-  | literal | copy | width | bitAnd | bitOr | bitXor =>
-    simp only [WriteKind.second, WriteKind.third, WriteKind.result, hreg, outcome_low]
-    apply step_op hp
-    simp_all [WriteKind.native, WriteKind.second, Op.eval, Op.exactWidth, Op.exactBin,
-      StandardOp.evalExact, Data.put, Fits, val_and, val_or, val_xor, regWords,
-      -BitString.block_apply]
-
 
 private theorem size_alu (w : ℕ) :
     (wordALU w).size ≤ 20 * (w + 1) ^ 2 + 21 * w + 2 := by
@@ -260,18 +171,6 @@ private theorem size_alu (w : ℕ) :
     rw [← Formula.cost_one, selectBit, Formula.cost_rename, Formula.cost_one]
     simp [selectTemplate]
   simp only [wordALU, circuit_simps, hcell, Circuit.id]
-  nlinarith
-
-/-- One dispatcher shares its two reads, word adder and destination write across the seven
-opcode choices. -/
-theorem size_registerDispatch (r w : ℕ) :
-    (registerDispatch r w).size ≤
-      14 * r * w + 3 * r + 23 * w + 20 * (w + 1) ^ 2 + 2 := by
-  have hm := size_registerMask r w
-  have hr := size_registerRead r w
-  have hs := size_alu w
-  simp only [registerDispatch, Circuit.size_comp, Circuit.size_append, Circuit.size_wiring,
-    size_registerWrite]
   nlinarith
 
 /-- Interleave one fetched row and its auxiliary input block at each time slot. -/
@@ -353,34 +252,6 @@ theorem block_batchRegisterRows {r w m : ℕ} (ticks : ℕ) (p : List (Jobs.Inst
     BitString.block ((batchRegisterRows ticks p c).eval interpretation (Fin.append pcs xs)) j =
       c.eval interpretation (Fin.append (decoded w (fields p[pc]?)) (BitString.block xs j)) := by
   exact block_batchRows ticks p c pcs xs j
-
-/-- On each of the supported register-writing instructions the same fetched-opcode circuit
-implements the actual native step, including register aliasing and addition faults. Only the
-three fields used to encode the particular instruction must fit the bus. -/
-theorem step_batchRegisterDispatch {r w : ℕ} (ticks : ℕ) (p : List (Jobs.Instruction .exact r))
-    (pcs : BitString (ticks * pcBits p.length)) (xs : BitString (ticks * (r * w))) (j : Fin ticks)
-    (k : WriteKind) (d a b : Fin r) (v : ℕ) (mem : ℕ → ℕ) :
-    let pc := (BitString.equivFin _ (BitString.block pcs j)).val
-    let instr := Jobs.Instruction.native (.op (k.native d a b v))
-    let f := fields (some instr)
-    Fits w f.first → Fits w f.second → Fits w f.third → p[pc]? = some instr →
-    let batch := batchRegisterRows ticks p (registerDispatch r w)
-    let out := BitString.block (batch.eval interpretation (Fin.append pcs xs)) j
-    step w (Jobs.erase p) ⟨pc, regWords (BitString.block xs j), mem⟩ = writeOutcome out pc mem := by
-  intro pc instr f hd hi hj hp
-  dsimp only
-  rw [block_batchRegisterRows]
-  change step w _ _ = writeOutcome ((registerDispatch r w).eval interpretation
-    (Fin.append (decoded w (fields p[pc]?)) (BitString.block xs j))) pc mem
-  rw [hp]
-  have he : (Jobs.erase p)[pc]? = some (.op (k.native d a b v)) := by
-    rw [Jobs.getElem?_erase, hp]
-    simp [instr]
-  change Fits w (fields (some (.native (.op (k.native d a b v))))).first at hd
-  change Fits w (fields (some (.native (.op (k.native d a b v))))).second at hi
-  change Fits w (fields (some (.native (.op (k.native d a b v))))).third at hj
-  rw [fields_native] at hd hi hj
-  exact step_dispatch _ pc k d a b v _ mem he hd hi hj
 
 
 open Turing.MultiTapeTM ComputableInPolyTime

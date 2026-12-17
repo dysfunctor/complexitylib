@@ -7,7 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeHistoryStep
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryShrinkGuessTape
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeShrinkTransition
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeTerminalTransition
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSelectedSlots
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePieceAssembly

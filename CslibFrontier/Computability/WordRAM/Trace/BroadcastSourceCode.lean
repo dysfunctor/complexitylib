@@ -71,47 +71,6 @@ private theorem sourceTerm_shift {n : ℕ} (tag value : Fin n) (offset : ℕ) :
   simp [Circuit.shiftCode, sourcePair, Circuit.shiftCodeWire, tag.isLt, value.isLt, hh,
     Nat.add_right_comm]
 
-/-- The source bank's exact two-gate groups and output wires after any physical gate prefix. -/
-def sourceCode {n earlier count width : ℕ} (tag : Fin count → Fin n)
-    (values : Fin count → Fin width → Fin n) : GateDescription :=
-  let pair := fun i : Fin (width * count) => finProdFinEquiv.symm i
-  ((List.ofFn fun i =>
-    sourcePair (n + earlier + 2 * i.val) (tag (pair i).2).val
-      (values (pair i).2 (pair i).1).val).flatten,
-    List.ofFn (fun i : Fin (width * count) => n + earlier + 2 * i.val + 1))
-
-/-- The actual broadcast sources write records in the physical order of the value-bit scans. -/
-theorem sourceCode_eq {n count width : ℕ} (tag : Fin count → Fin n)
-    (values : Fin count → Fin width → Fin n) :
-    (sources tag values).code = sourceCode (earlier := 0) tag values := by
-  let pair := fun i : Fin (width * count) => finProdFinEquiv.symm i
-  let component := fun i => (sourceTerm (tag (pair i).2) (values (pair i).2 (pair i).1)).toCircuit
-  have hs (i : Fin (width * count)) : (component i).size = 2 := by
-    rw [← Circuit.length_code_fst]
-    exact congrArg (fun c : GateDescription => c.1.length) (sourceTerm_code _ _)
-  change (Circuit.pi component).code = _
-  rw [Circuit.code_pi_bundle component 2 hs]
-  simp only [Circuit.bundleCode, zipIdx_ofFn, List.flatMap_def, List.map_ofFn,
-    Function.comp_def, sourceCode, Nat.add_zero, Nat.mul_comm 2]
-  let j := fun i : Fin (width * count) => n + i.val * 2 + 1
-  let g := fun i => sourcePair (n + i.val * 2) (tag (pair i).2).val
-    (values (pair i).2 (pair i).1).val
-  have he (i : Fin (width * count)) :
-      Circuit.shiftCode n (i.val * 2) (component i).code = (g i, [j i]) :=
-    sourceTerm_shift (tag (pair i).2) (values (pair i).2 (pair i).1) (i.val * 2)
-  apply Prod.ext
-  · change (List.ofFn (fun i => (Circuit.shiftCode n (i.val * 2) (component i).code).1)).flatten =
-      (List.ofFn g).flatten
-    simp only [he]
-  · change (List.ofFn (fun i => (Circuit.shiftCode n (i.val * 2) (component i).code).2)).flatten =
-      List.ofFn j
-    simp only [he]
-    have hp : List.ofFn (fun i => [j i]) = (List.ofFn j).map (fun a => [a]) := by
-      rw [List.map_ofFn]
-      rfl
-    rw [hp, List.flatten_eq_flatMap, List.flatMap_map]
-    exact List.flatMap_singleton' _
-
 private theorem source_reloc_input {n : ℕ} (global : ℕ)
     (pre : List (Circuits.Boolean.Op × List ℕ)) (live : Fin n → ℕ) (p : Fin n) :
     Circuit.compCodeWire global (pre, List.ofFn live) p.val = live p := by
@@ -123,21 +82,5 @@ private theorem source_reloc_gate {n : ℕ} (global : ℕ)
     Circuit.compCodeWire global (pre, List.ofFn live) (n + k) = global + pre.length + k := by
   simp only [Circuit.compCodeWire, List.length_ofFn,
     ite_eq_right (by omega : ¬ n + k < n), Nat.add_sub_cancel_left]
-
-/-- Seed pairs use the actual sorted tag and payload references, and their AND outputs
-lie at the affine ordinals consumed by the native propagation bank. -/
-theorem sourceCode_reloc {n count width : ℕ} (global : ℕ)
-    (pre : List (Circuits.Boolean.Op × List ℕ)) (live : Fin n → ℕ)
-    (tag : Fin count → Fin n) (values : Fin count → Fin width → Fin n) :
-    Circuit.compCode global (sources tag values).code (pre, List.ofFn live) =
-      let F := global + pre.length
-      let q := fun i : Fin (width * count) => finProdFinEquiv.symm i
-      (pre ++ (List.ofFn fun i =>
-        sourcePair (F + 2 * i.val) (live (tag (q i).2)) (live (values (q i).2 (q i).1))).flatten,
-        List.ofFn fun i : Fin (width * count) => F + 2 * i.val + 1) := by
-  rw [sourceCode_eq]
-  simp only [Circuit.compCode, sourceCode, Nat.add_zero, List.map_flatten,
-    List.map_ofFn, Function.comp_def, sourcePair, List.map_cons, List.map_nil,
-    source_reloc_input, source_reloc_gate, Nat.add_assoc]
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PairSweep.DescriptorRelocation.BroadcastNative

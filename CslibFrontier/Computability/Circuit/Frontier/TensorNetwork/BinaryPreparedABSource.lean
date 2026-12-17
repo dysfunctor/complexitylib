@@ -133,33 +133,9 @@ theorem sourceWord_abHalf (i : Fin wires) :
 /-- The physical concatenation of the thick old words in the selected bundle. -/
 abbrev abTape : FieldTape (Fin wires) wires := ⟨Equiv.refl _, size⟩
 
-/-- Addresses of the already-produced old fields, in the thick concatenation order. -/
-noncomputable def abSourceAddress {count : ℕ} (order : step.Records v ≃ Fin count)
-    (i : Fin wires) : ℕ :=
-  let key := step.abHalfKey v N term m outgoing partyEq i
-  (eval).sourceAddress v h bits order (order key)
-
 local notation "tape" => step.abTape v N term m
 local notation "src[" order "]" =>
   step.abSourceAddress v N term m outgoing S grid h bits partyEq order
-
-/-- Gather the selected bundle from the literal source bits of all its old half records. -/
-theorem abGather_exec {w count rows dst : ℕ} (order : step.Records v ≃ Fin count)
-    (mem : ℕ → ℕ) (image : TerminalRecordGather.RowImage (tape) rows dst mem src[order])
-    (oldReads : ∀ (i : Fin wires) (j : Fin (size i)),
-      mem (src[order] i + j.val) = (eval).sourceMemory v h bits order (src[order] i + j.val))
-    (one : Fits w 1) (fit : Fits w (dst + (tape).extent)) :
-    ∃ y, ExecWithin w TerminalRecordGather.code
-      (TerminalRecordGather.initial rows wires mem) y (7 * (tape).extent + 13 * wires + 2) ∧
-      (∀ j : Fin (tape).extent,
-        y.mem (dst + j.val) = ((tape).pack (oldWords) j).toNat) ∧
-      ∀ a, a < dst ∨ dst + (tape).extent ≤ a → y.mem a = mem a := by
-  refine TerminalRecordGather.gatherPacked_exec (tape) (oldWords) mem src[order] image ?_ one fit
-  intro i bit
-  have value := step.sourceWord_abHalf v N term m outgoing S grid h bits partyEq i
-  obtain ⟨_, oldBit⟩ := (eval).sourceMemory_word v h bits order
-    (step.abHalfKey v N term m outgoing partyEq i) (oldWords i) value
-  exact (oldReads i bit).trans (oldBit bit)
 
 local notation "piece" => Prod.snd (term.order.motifOrder.symm m.motif)
 local notation "chunks" =>
@@ -224,38 +200,5 @@ theorem abDemand_read {w scratch : ℕ} (partyEq : m.party = abParty outgoing) (
     rw [Nat.add_assoc]
     exact (packed _).trans (congrArg Bool.toNat
       (step.abDemand_bit v N term m outgoing h partyEq j).symm)
-
-/-- Gather the authentic old thick halves, then pad precisely the selected balanced slice. -/
-theorem abDemandRecord_exec {w count rows scratch : ℕ} (order : step.Records v ≃ Fin count)
-    (mem : ℕ → ℕ) (image : TerminalRecordGather.RowImage (tape) rows scratch mem src[order])
-    (oldReads : ∀ (i : Fin wires) (j : Fin (size i)),
-      mem (src[order] i + j.val) = (eval).sourceMemory v h bits order (src[order] i + j.val))
-    (one : Fits w 1) (fit : Fits w (scratch + (tape).extent)) :
-    let raw := scratch + Packing.offset (chunks) id piece
-    let dst := (eval).sourceAddress v h bits order (order demand)
-    dst + padded ≤ scratch →
-    ∃ y, ExecWithin w (NativeOrdered.followedBy TerminalRecordGather.code
-        RotationMap.NativeRefreshPadding.code)
-      (NativeOrdered.banks (TerminalRecordGather.initial rows wires mem)
-        (RotationMap.NativeRefreshPadding.initial raw dst (targetWidth old m.party)
-          padded mem).regs) y
-          (7 * (tape).extent + 13 * wires + 2 +
-            (7 * targetWidth old m.party + 4 * (padded - targetWidth old m.party) + 6)) ∧
-      (∀ j : Fin padded, y.mem (dst + j.val) = (eval).sourceMemory v h bits order (dst + j.val)) ∧
-      ∀ a, (a < dst ∨ dst + padded ≤ a) → (a < scratch ∨ scratch + (tape).extent ≤ a) →
-        y.mem a = mem a := by
-  intro raw dst before
-  obtain ⟨g, gather, reads, gatherFrame⟩ :=
-    step.abGather_exec v N term m outgoing S grid h bits partyEq order mem image oldReads one fit
-  obtain ⟨sourceFit, rawRead⟩ := step.abDemand_read v N term m outgoing h partyEq g.mem reads fit
-  obtain ⟨p, pad, value, padFrame⟩ := step.demandRecord_exec_separated N term S grid v h bits m
-    order raw g.mem rawRead one (Or.inr (before.trans (Nat.le_add_right ..))) sourceFit
-    (fit.of_le (before.trans (Nat.le_add_right ..)))
-  obtain ⟨y, run, output⟩ := NativeOrdered.followedBy_exec gather pad
-  refine ⟨y, run, ?_, ?_⟩
-  · rw [output]
-    exact value
-  · intro a oa ob
-    rw [output, padFrame a oa, gatherFrame a ob]
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep

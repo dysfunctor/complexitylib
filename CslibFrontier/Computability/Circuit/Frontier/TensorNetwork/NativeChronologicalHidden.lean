@@ -7,11 +7,17 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePaidHiddenRefresh
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeFiberChoiceTape
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryWeightedBlock
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryIterationOwnerSchedule
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPrivateShrinkVisits
+import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryMotifOrder
+import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryNetworkRefreshNumbering
+import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOwnedShrinking
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinarySelectedFiberCharge
+import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinarySelectedFiberCharge
+import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryVertexPlacement
+import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkLocalEvaluator
+import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkOldWireKernel
+import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkPhysicalExpansion
+import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyLayout
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WidthOnlyWeightedBlock
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedShrinking
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRecordAddresses
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryVertexHistory
@@ -49,64 +55,6 @@ the history expansion. Each head is installed under its fresh record tag. -/
     before.append (prepared later earlier) transfer.embedAt transfer.recover
 termination_by structural selection => selection
 
-open NativeFiberChoiceTape
-
-private def consChoices {final : ℕ} (head : ShrinkVisit S final) (rest : List (ShrinkVisit S final))
-    (terminal : Fin final) :
-    (head.step.FiberChoice head.network head.term (head.after.owns terminal) ×
-      Choices rest terminal) ≃ Choices (head :: rest) terminal where
-  toFun p := Fin.cons p.1 p.2
-  invFun h := ⟨h 0, fun i => h i.succ⟩
-  left_inv _ := rfl
-  right_inv h := by
-    funext i
-    exact Fin.cases rfl (fun _ => rfl) i
-
-/-- Each complete shrinking stack's recursive assignment is exactly one compact chronological
-choice for every actual visit. The suffix carries ownership from later blocks. -/
-noncomputable def paidHiddenEquiv {final : ℕ} :
-    {js : List ℕ} → {n : ℕ} →
-    {A : Level n (2 ^ js.headD port) (laneBits port suffix js)} →
-    {C : Level (beforeRefresh js n) (2 ^ port) (port + suffix)} →
-    {hist : ShrinkVertexHistory port suffix js A C} → {N : A.Network K} →
-    {M : C.Network K} → {words : PayloadTape (guessRows port suffix js n)} →
-    (selection : SelectedShrinks S port suffix hist N M words) →
-    (old : RecordFamily (NumberedPosition n (laneBits port suffix js))) →
-    (rows : ℕ → ℕ) → (offset : ℕ) →
-    (next : NativeOwnerSchedule.Path (beforeRefresh js n * 2 ^ (port + suffix)) final) →
-    (terminal : Fin final) →
-    ((v : {v // next.owns terminal v}) → (selection.prepared old).Hidden v.val) ≃
-      Choices (selection.visits S rows offset next) terminal
-  | [], _, _, _, _, _, _, _, .nil .., _, _, _, next, terminal => by
-    change ((v : {v // next.owns terminal v}) → Unit) ≃
-      Choices ([] : List (ShrinkVisit S final)) terminal
-    refine ⟨fun _ i => i.elim0, fun _ _ => (), ?_, ?_⟩
-    · exact fun h => funext fun v => Subsingleton.elim _ (h v)
-    · exact fun h => funext fun i => i.elim0
-  | j :: js, n, A, _, _, N, _, _, .cons (B := child) (step := step) (rest := rest)
-      term order _ grid _ later, old, rows, offset, next, terminal => by
-    let earlier := step.terminalRecords old
-    let before : PreparedContraction N (step.outputNumbering.network term.network)
-        step.place earlier.Address := (step.preparedTerm N term S grid).rekey
-      (fun _ => Sum.inl) (fun _ => Sum.elim some (fun _ => none))
-    let transfer := rest.recordTransfer earlier
-    let head : ShrinkVisit S final :=
-      ⟨n, j, laneBits port suffix js, 2 ^ js.headD port, A, child, step, N, term, grid,
-        order, rows offset, prependShrinking rest rows (offset + 1) next⟩
-    have owned (u : NumberedPosition (n * 2 ^ tagBits (2 ^ j)) (laneBits port suffix js)) :
-        next.owns terminal (rest.place u) ↔ head.after.owns terminal u := by
-      change next.owner (positionNumber _ _ (rest.place u)) = terminal ↔
-        (prependShrinking rest rows (offset + 1) next).owner (positionNumber _ _ u) = terminal
-      exact Iff.of_eq (congrArg (· = terminal)
-        (prependShrinking_owner rest rows (offset + 1) next u).symm)
-    let firstChoice := Equiv.piCongrLeft (fun u => step.PreparedHidden N term u.val)
-      (Equiv.subtypeEquivRight owned)
-    let laterChoices := paidHiddenEquiv later earlier rows (offset + 1) next terminal
-    exact (((PreparedContraction.ownedAppendEquiv before (prepared later earlier)
-      transfer.embedAt transfer.recover (next.owns terminal)).trans
-      (firstChoice.prodCongr laterChoices)).trans
-      (consChoices head (later.visits S rows (offset + 1) next) terminal))
-termination_by structural selection => selection
 
 end SelectedShrinks
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.NativeOwnerSchedule
@@ -127,13 +75,10 @@ variable {K D : Type} [Field K] [Fintype D] {port d₀ pad suffix n final : ℕ}
   {S : ShrinkGrid K} {words : PayloadTape (guessRows port suffix js n)}
   (selected : SelectedShrinks S port suffix history.shrinking input middle words)
   (rows : ℕ → ℕ) (offset : ℕ)
-  (tail : NativeOwnerSchedule.Path ((beforeRefresh js n * 2 ^ port) * 2 ^ suffix) final)
   (terminal : Fin final)
 
 local notation "Refresh" => history.refreshEvaluator old middle term
 local notation "Transfer" => history.refreshTransfer old
-local notation "Before" =>
-  (NativeOwnerSchedule.Path.cons (Step.refresh history.middle ports hn nl slots) tail)
 
 /-- The selected block evaluator keeps the exact shrinking and refresh record transfers. -/
 @[expose] noncomputable def preparedFromSelection :
@@ -141,32 +86,9 @@ local notation "Before" =>
       history.place (history.terminalRecords old).Address :=
   (selected.prepared old).append Refresh (Transfer).embedAt (Transfer).recover
 
-/-- Every hidden assignment of the checked block gives exactly its chronological shrinking
-choices followed by the real half-wires at its retained refresh. -/
-noncomputable def paidHiddenEquiv :
-    ((v : {v // tail.owns terminal v}) →
-        (history.preparedFromSelection old term selected).Hidden v.val) ≃
-      (NativeFiberChoiceTape.Choices (selected.visits S rows offset Before) terminal ×
-        FiberHalfChoice history.middle middle ports hn nl slots tail terminal) :=
-  history.appendRefreshPaidEquiv old term (selected.prepared old) tail terminal
-    (selected.paidHiddenEquiv old rows offset Before terminal)
-
 variable (vertex : NumberedPosition (beforeRefresh js n * 2 ^ port) suffix)
 
-local notation "LastPath" =>
-  (NativeOwnerSchedule.Path.nil ((beforeRefresh js n * 2 ^ port) * 2 ^ suffix))
 local notation "Ordinal" => positionNumber (beforeRefresh js n * 2 ^ port) suffix vertex
-local notation "LastBefore" =>
-  (NativeOwnerSchedule.Path.cons (Step.refresh history.middle ports hn nl slots) LastPath)
-
-/-- For a terminal block the paid tuple is a direct inverse of its prepared hidden word
-at the selected vertex. -/
-noncomputable def terminalPaidHiddenEquiv :
-    (history.preparedFromSelection old term selected).Hidden vertex ≃
-      (NativeFiberChoiceTape.Choices (selected.visits S rows offset LastBefore) Ordinal ×
-        FiberHalfChoice history.middle middle ports hn nl slots LastPath Ordinal) :=
-  (history.terminalRefreshHiddenEquiv old term (selected.prepared old) vertex).trans
-    ((selected.paidHiddenEquiv old rows offset LastBefore Ordinal).prodCongr (Equiv.refl _))
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.BlockVertexHistory
 
@@ -215,30 +137,5 @@ private def castOutputHiddenEquiv {V E W F K : Type} [Finite V] [CommSemiring K]
     (eq ▸ eval : PreparedContraction N M' place Address).Hidden v ≃ eval.Hidden v := by
   subst M'
   exact Equiv.refl _
-
-variable (rows : ℕ → ℕ) (offset : ℕ)
-  (tail : NativeOwnerSchedule.Path ((B.nextBases n) * 2 ^ suffix) final)
-  (terminal : Fin final)
-
-local notation "Before" =>
-  (NativeOwnerSchedule.Path.cons
-    (Step.refresh history.middle B.graph valid.portOrder valid.loopless B.slots) tail)
-
-/-- The checked block's evaluator exposes its actual paid chronological choices after
-transport to the selected output network. -/
-noncomputable def paidHiddenEquiv :
-    ((v : {v // tail.owns terminal v}) → (choice.prepared shrinking old).Hidden v.val) ≃
-      (NativeFiberChoiceTape.Choices (shrinking.visits B.grid rows offset Before) terminal ×
-        FiberHalfChoice history.middle choice.middle B.graph valid.portOrder valid.loopless
-          B.slots tail terminal) := by
-  cases history with
-  | mk middle shrink restored =>
-    cases restored
-    let eval := BlockVertexHistory.preparedFromSelection _ old choice.term shrinking
-    have outputEq := (eq_of_heq choice.output).symm
-    let transport := Equiv.piCongrRight
-      (fun v : {v // tail.owns terminal v} => castOutputHiddenEquiv eval outputEq v.val)
-    exact transport.trans
-      (BlockVertexHistory.paidHiddenEquiv _ old choice.term shrinking rows offset tail terminal)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.BlockTables.BlockSelection

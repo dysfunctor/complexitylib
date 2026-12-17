@@ -44,17 +44,6 @@ structure Fields (c : ℕ) (α : Type*) where
 /-- Number of bit cells in the caller prefix. -/
 @[expose] def span (c I M A : ℕ) : ℕ := 2 * A + c * (2 * I + M)
 
-/-- The caller prefix is covered by the entry's existing frame-size bound. -/
-theorem span_le_frameBound (p a b c W I M box advice : ℕ) :
-    span c I M (Nat.clog 2 a) ≤ torusEntryFrameBound p a b c W I M box advice := by
-  let C := b * (2 * Nat.clog 2 p + 1)
-  have h := Nat.mul_le_mul_left c
-    (show 2 * I + M ≤ 2 * (box + 4 * I + 2 * M + C + 1) + 1 by omega)
-  change 2 * Nat.clog 2 a + c * (2 * I + M) ≤
-    11 + 3 * Nat.clog 2 p + 2 * W + 2 * (c * (2 * (box + 4 * I + 2 * M + C + 1) + 1)) +
-      2 * C + 4 * (a * (2 * C + 1)) + 4 * Nat.clog 2 a + 2 * advice
-  omega
-
 private def select {c : ℕ} {α β : Type*} (I M A : ℕ) (f : Fields c α)
     (digit : α → ℕ → β) (default : β) (x : ℕ) : β :=
   if x < A then digit f.sourceBasis x

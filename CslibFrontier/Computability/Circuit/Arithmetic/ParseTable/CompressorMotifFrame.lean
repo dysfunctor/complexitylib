@@ -29,7 +29,7 @@ public section
 
 namespace Cslib.Circuits.Frontier.SixPartyLayout.NativeMotifInput
 
-open Turing.MultiTapeTM NativeMotifLayout Cslib.WordRAM
+open Turing.MultiTapeTM Cslib.WordRAM
 
 /-- The compact frame for one local occurrence, before its private guesses. -/
 structure RawFrame where
@@ -207,132 +207,13 @@ theorem frameCost_le {w cap : ℕ} (f : RawFrame) (guess : List Bool)
   simp only [cutCost, RawFrame.cutInput, cutEncoding, length_encProd, encBits_apply]
   omega
 
-variable {S : Sizes} {v : Party} {outside hidden : ℕ}
-
-private def sourceCut (D : Descriptor S v outside hidden) (e : Supply) : RawCut :=
-  if h : supplySrc e = v ∨ supplyTgt e = v then
-    (D.supply ⟨e, h⟩).rawCut (S.stride - (S.copies * S.selectorBits + D.payload e))
-  else ⟨false, 0, 0, S.stride⟩
-
-/-- Issue the compact fields for this actual six-party motif. Only the original
-public tape is included. Private tapes are references until after guessing. -/
-noncomputable def compileFrame (D : Descriptor S v outside hidden) (publicBits : BitString outside)
-    {width : Fin S.selectors → Supply → ℕ} {target : Demand → ℕ}
-    (shape : NativeScalar.Shape width target) (index : EntryIndex width target ≃ Fin S.scalars) :
-    RawFrame where
-  head := args D ++ widthImage width ++ [0, S.targetBits] ++ indexImage shape index
-  cuts := Fin.addCases (m := 8) (n := 1)
-    (fun i => sourceCut D (NativeAdmission.supplyOrder i)) (fun _ => D.target.rawCut 0)
-  scratch := 9 + 11 * S.copies
-  claim := List.ofFn D.claim
-  exterior := List.ofFn publicBits
-
-private theorem sourceCut_eq (D : Descriptor S v outside hidden) (publicBits : BitString outside)
-    (guess : BitString hidden) (e : Supply) :
-    (readCut (sourceCut D e, (List.ofFn publicBits, List.ofFn guess))).map Bool.toNat =
-      List.ofFn (sourceCell D publicBits guess e) := by
-  by_cases h : supplySrc e = v ∨ supplyTgt e = v
-  · let f := D.supply ⟨e, h⟩
-    let L := S.copies * S.selectorBits + D.payload e
-    have hSize : L ≤ S.stride := Nat.add_le_add_left (D.payload_le e) _
-    rw [sourceCut, dite_eq_left h, readCut_rawCut]
-    change ((List.ofFn (FieldRef.read publicBits guess f)) ++
-      List.replicate (S.stride - L) false).map Bool.toNat = _
-    rw [List.map_append, List.map_ofFn, List.map_replicate]
-    apply List.ext_getElem
-    · simp only [List.length_append, List.length_ofFn, List.length_replicate]
-      omega
-    · intro i hi hj
-      have hf : i < S.stride := by simpa only [List.length_ofFn] using hj
-      by_cases inField : i < L
-      · rw [List.getElem_append_left (by rwa [List.length_ofFn]), List.getElem_ofFn,
-          List.getElem_ofFn]
-        have hJ : i < S.copies * S.selectorBits + D.payload e := inField
-        simp only [sourceCell, dite_eq_left h, dite_eq_left hJ, f, Function.comp_def]
-      · have hJ : ¬i < S.copies * S.selectorBits + D.payload e := inField
-        rw [List.getElem_append_right (by
-          rw [List.length_ofFn]
-          change L ≤ i
-          omega), List.getElem_replicate, List.getElem_ofFn]
-        simp only [sourceCell, dite_eq_left h, dite_eq_right hJ, Bool.toNat_false]
-  · rw [sourceCut, dite_eq_right h]
-    simp only [readCut, Bool.false_eq_true, ↓reduceIte, List.drop_zero, List.take_zero,
-      List.nil_append]
-    rw [List.map_replicate, Bool.toNat_false, ← List.ofFn_const]
-    apply congrArg List.ofFn
-    funext j
-    simp only [sourceCell, dite_eq_right h]
+variable {outside hidden : ℕ}
 
 private theorem frameFields_flatMap (a : RawFrame × List Bool) (js : List (Fin 9)) :
     frameFields a js = js.flatMap fun j => (readCut (RawFrame.cutInput a j)).map Bool.toNat := by
   induction js with
   | nil => rfl
   | cons j js ih => rw [frameFields, List.flatMap_cons, ih]
-
-private theorem fields_compile (D : Descriptor S v outside hidden) (publicBits : BitString outside)
-    (guess : BitString hidden) {width : Fin S.selectors → Supply → ℕ} {target : Demand → ℕ}
-    (shape : NativeScalar.Shape width target) (index : EntryIndex width target ≃ Fin S.scalars) :
-    frameFields (compileFrame D publicBits shape index, List.ofFn guess) (List.finRange 9) =
-      sourceImage D publicBits guess ++ targetImage D publicBits guess := by
-  let a := (compileFrame D publicBits shape index, List.ofFn guess)
-  have hs (j : Fin 8) :
-      (readCut (RawFrame.cutInput a (Fin.castAdd 1 j))).map Bool.toNat =
-        List.ofFn (sourceCell D publicBits guess (NativeAdmission.supplyOrder j)) := by
-    simpa only [a, RawFrame.cutInput, compileFrame, Fin.addCases_left] using
-      sourceCut_eq D publicBits guess (NativeAdmission.supplyOrder j)
-  have ht :
-      (readCut (RawFrame.cutInput a (Fin.natAdd 8 (0 : Fin 1)))).map Bool.toNat =
-        targetImage D publicBits guess := by
-    simp only [a, RawFrame.cutInput, compileFrame, Fin.addCases_right, readCut_rawCut,
-      List.replicate_zero, List.append_nil, List.map_ofFn, targetImage, Function.comp_def]
-  rw [frameFields_flatMap, List.finRange_succ_last,
-    List.flatMap_append, List.flatMap_map, List.flatMap_singleton]
-  have hw : Fin.last 8 = Fin.natAdd 8 (0 : Fin 1) := rfl
-  rw [hw, ht]
-  change (List.finRange 8).flatMap
-    (fun j => (readCut (RawFrame.cutInput a (Fin.castAdd 1 j))).map Bool.toNat) ++ _ = _
-  simp only [hs, List.flatMap_ofFn_prod, sourceImage, rectangle]
-
-/-- The physically computed expansion of the compact descriptor is the exact input
-word list already proved to run the native local processor. -/
-theorem frameWords_compile (D : Descriptor S v outside hidden)
-    (publicBits : BitString outside)
-    (guess : BitString hidden) {width : Fin S.selectors → Supply → ℕ} {target : Demand → ℕ}
-    (shape : NativeScalar.Shape width target) (index : EntryIndex width target ≃ Fin S.scalars) :
-    frameWords (compileFrame D publicBits shape index, List.ofFn guess) =
-      words D publicBits guess shape index := by
-  rw [frameWords, fields_compile]
-  simp only [compileFrame, words, List.append_assoc]
-
-/-- Compact producer for the immutable payload of a scheduled occurrence. All references
-are expanded by the existing fixed framed machine. -/
-noncomputable def compilePayload (D : Descriptor S v outside hidden)
-    (publicBits : BitString outside)
-    {width : Fin S.selectors → Supply → ℕ} {target : Demand → ℕ}
-    (shape : NativeScalar.Shape width target) (index : EntryIndex width target ≃ Fin S.scalars) :
-    RawFrame :=
-  { compileFrame D publicBits shape index with
-    head := widthImage width ++ [0, S.targetBits] ++ indexImage shape index
-    scratch := 0
-    claim := [] }
-
-/-- Expanding this actual frame gives exactly the relocatable read-only payload. -/
-theorem frameWords_compilePayload (D : Descriptor S v outside hidden)
-    (publicBits : BitString outside)
-    (guess : BitString hidden) {width : Fin S.selectors → Supply → ℕ} {target : Demand → ℕ}
-    (shape : NativeScalar.Shape width target) (index : EntryIndex width target ≃ Fin S.scalars) :
-    frameWords (compilePayload D publicBits shape index, List.ofFn guess) =
-      payloadWords D publicBits guess shape index := by
-  have frameFields_congr (js : List (Fin 9)) :
-      frameFields (compilePayload D publicBits shape index, List.ofFn guess) js =
-        frameFields (compileFrame D publicBits shape index, List.ofFn guess) js := by
-    induction js with
-    | nil => rfl
-    | cons j js ih =>
-      rw [frameFields, frameFields, ih]
-      rfl
-  rw [frameWords, frameFields_congr, fields_compile]
-  simp only [compilePayload, payloadWords, List.replicate_zero, List.append_nil, List.append_assoc]
 
 end Cslib.Circuits.Frontier.SixPartyLayout.NativeMotifInput
 

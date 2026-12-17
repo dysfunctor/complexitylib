@@ -7,10 +7,11 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Trace.GraphDescription
-import all CslibFrontier.Computability.WordRAM.Trace.CanonicalIngress
+public import CslibFrontier.Computability.WordRAM.Trace.CanonicalConsumer
+import all CslibFrontier.Computability.WordRAM.Trace.CanonicalConsumer
+public import CslibFrontier.Computability.WordRAM.Trace.ConsumerIngress
+public import CslibFrontier.Computability.WordRAM.Trace.GraphPinTags
 import all CslibFrontier.Computability.WordRAM.Trace.GraphPinTags
-import all CslibFrontier.Computability.WordRAM.Trace.PackedPinSweep
 import all CslibFrontier.Computability.WordRAM.Trace.PackedPinRecord
 import all CslibFrontier.Computability.WordRAM.Trace.PairSweepCircuit
 
@@ -116,132 +117,13 @@ private theorem packed_allocation_le (vertices width : ℕ) (h : 24 ≤ width) :
       have hd := Nat.div_mul_le_self vertices cap
       omega
 
-/-- The complete allocation is linear in the circuit dimensions and the checker width. -/
-theorem nativeAddressBound_le (base width : ℕ) (hw : 24 ≤ width) :
-    nativeAddressBound c base width ≤
-      base + 177 * (inputs + c.size + outputs) + 47 * width + 2 := by
-  have hc := ordered_length_le c
-  have hp := packed_allocation_le (inputs + c.size + outputs + (orderedConsumers c).length)
-    width hw
-  simp only [nativeAddressBound, nativeLayout, packedPairBase, consumerLayout,
-    TagTape.circuitLayout, TagTape.Layout.count, TagTape.Layout.firstJunction,
-    TagTape.Layout.firstOutput]
-  exact max_le (max_le (by omega) (by omega)) (by omega)
-
 private abbrev pairBank : Fin 42 ↪ Fin 91 := Fin.castAddEmb 49
 private abbrev pinBank : Fin 49 ↪ Fin 91 := Fin.natAddEmb 42
-
-/-- One fixed native program generates the physical pair words followed by all literal pins. -/
-def nativeGraphCode : Code .exact 91 :=
-  .seq (ingressPipeline.rename pairBank) (TagTape.circuitCode.rename pinBank)
-
-/-- Initialize the separate register banks for the fixed pair and pin phases. -/
-def nativeGraphInitial (base width head : ℕ) (m : ℕ → ℕ) : Data 91 :=
-  let N := nativeLayout c base
-  ⟨Fin.append (ingressInitial c N.rows N.consumers width head m).regs
-    (TagTape.circuitInitial c N.opcodes N.tags N.pins width head m).regs, m⟩
-
-private theorem initial_pair (base width head : ℕ) (m : ℕ → ℕ) :
-    let N := nativeLayout c base
-    (nativeGraphInitial c base width head m).comap pairBank =
-      ingressInitial c N.rows N.consumers width head m := by
-  dsimp only
-  ext i : 2
-  · simp [nativeGraphInitial, Fin.castAddEmb]
-  · rfl
-
-private theorem initial_pin (base width head : ℕ) (m : ℕ → ℕ) :
-    let N := nativeLayout c base
-    (nativeGraphInitial c base width head m).comap pinBank =
-      TagTape.circuitInitial c N.opcodes N.tags N.pins width head m := by
-  let N := nativeLayout c base
-  change (nativeGraphInitial c base width head m).comap pinBank = _
-  ext i : 2
-  · exact Fin.append_right _ _ _
-  · rfl
 
 private theorem banks_disjoint (i : Fin 42) (j : Fin 49) : pairBank i ≠ pinBank j := by
   intro he
   have hv := congrArg Fin.val he
   change i.val = 42 + j.val at hv
   omega
-
-/-- Both native outputs coexist in the final memory, and both literal source tapes remain
-unchanged. Every stored endpoint is the physical packed coordinate of its ordered edge. -/
-theorem nativeGraphCode_exec (w base width : ℕ) (m : ℕ → ℕ) (program : Desc)
-    (hn : 24 ≤ width) (hwidth : Fits w width) (hmask : Fits w 255)
-    (hhead : 2 * ((delimit (eDesc program)).length + 1) ≤ width)
-    (hfit : Fits w (nativeAddressBound c base width))
-    (hsrc : DescriptionImage c (nativeLayout c base).rows (nativeLayout c base).opcodes m) :
-    let N := nativeLayout c base
-    let head := (delimit (eDesc program)).length
-    let L := consumerLayout c N.consumers
-    let after := (afterRows (c.size + outputs)
-      (ConsumerIngress.initial N.rows N.consumers inputs (c.size + outputs) m)).mem
-    let words := circuitConsumerMemory c L (consumerOrder c) after
-    let table := circuitConsumerMemory_valid c L (consumerOrder c) after le_rfl
-    let P := TagTape.sweepLayout c N.opcodes N.tags N.pins width head
-    ∃ result, ExecWithin w nativeGraphCode (nativeGraphInitial c base width head m) result
-      (nativeClock c base) ∧
-      (∀ a < N.consumers, result.mem a = m a) ∧
-      (∀ (i : Fin L.count) (j : Fin 4),
-        let p := matchedPackedPorts L words table program width hn hhead (i, j)
-        result.mem (N.pairs + 8 * i.val + 2 * j.val) = p.1.val ∧
-          result.mem (N.pairs + 8 * i.val + 2 * j.val + 1) = p.2.val) ∧
-      ∀ i : Fin P.count,
-        Sweep.Pinned P result.mem i (TagTape.circuitKind c N.opcodes N.tags i) := by
-  let N := nativeLayout c base
-  let head := (delimit (eDesc program)).length
-  let x := nativeGraphInitial c base width head m
-  have hrow : N.rows + 3 * (c.size + outputs) ≤ N.consumers := by
-    change N.opcodes ≤ N.opcodes + c.size
-    omega
-  have hgate : N.opcodes + c.size ≤ N.tags := by
-    simp only [N, nativeLayout, packedPairBase, consumerLayout]
-    omega
-  have hspace := hfit.of_le (le_max_left ..)
-  obtain ⟨pairs, hpairs, hpairsFrame, hpairWords⟩ := ingressPipeline_exec c w N.rows N.consumers
-    m hsrc.padded hrow program width hn hwidth hhead hspace
-  let y := pairs.extend pairBank x
-  have hpairs' :
-      ExecWithin w (ingressPipeline.rename pairBank) x y
-        (23 * (c.size + outputs) + 2 + (6 * (inputs + c.size + outputs) +
-          89 * (2 * c.size + outputs) + 6)) :=
-    ExecWithin.rename pairBank.injective (by rw [initial_pair]; exact hpairs)
-  have hy : y.comap pinBank =
-      TagTape.circuitInitial c N.opcodes N.tags N.pins width head pairs.mem := by
-    ext j : 2
-    · change Function.extend pairBank pairs.regs x.regs (pinBank j) = _
-      rw [Function.extend_apply' _ _ _ (fun ⟨i, he⟩ => banks_disjoint i j he)]
-      exact congrArg (fun d : Data 49 => d.regs j) (initial_pin c base width head m)
-    · rfl
-  have hg (g : Fin c.size) :
-      pairs.mem (N.opcodes + g.val) = (Kind.gate (c.program.lines g).op).tag := by
-    have hlt : N.opcodes + g.val < N.consumers := Nat.add_lt_add_left g.isLt N.opcodes
-    exact (hpairsFrame _ hlt).trans (DescriptionImage.gates c hsrc g)
-  have hpin : N.tags + (TagTape.circuitLayout c N.opcodes N.tags).count ≤ N.pins := le_rfl
-  obtain ⟨pins, hpins, hpinsFrame, hpinsWords⟩ :=
-    TagTape.circuitCode_exec w c N.opcodes N.tags N.pins width head pairs.mem hn hhead hwidth
-      hmask hg hgate hpin (hfit.of_le (le_max_right ..))
-  have hpins' : ExecWithin w (TagTape.circuitCode.rename pinBank) y (pins.extend pinBank y)
-      (136 * (TagTape.sweepLayout c N.opcodes N.tags N.pins width head).count + 4) :=
-    ExecWithin.rename pinBank.injective (by rwa [hy])
-  have hbefore (a : ℕ) (ha : a < N.tags) : pins.mem a = pairs.mem a := by
-    apply hpinsFrame a (.inl ha)
-    intro i
-    left
-    have ht : N.tags ≤ N.pins := (Nat.le_add_right ..).trans hpin
-    dsimp only [pinAddress]
-    omega
-  refine ⟨pins.extend pinBank y, hpairs'.seq hpins', ?_, ?_, hpinsWords⟩
-  · intro a ha
-    exact (hbefore a (ha.trans_le hgate)).trans (hpairsFrame a ha)
-  · intro i j
-    have hi : i.val < (consumerLayout c N.consumers).count := i.isLt
-    have hj := j.isLt
-    have ht : N.tags = N.pairs + 8 * (consumerLayout c N.consumers).count := rfl
-    have hlt : N.pairs + 8 * i.val + 2 * j.val + 1 < N.tags := by omega
-    obtain ⟨h1, h2⟩ := hpairWords i j
-    exact ⟨(hbefore _ (Nat.lt_of_succ_lt hlt)).trans h1, (hbefore _ hlt).trans h2⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PairSweep

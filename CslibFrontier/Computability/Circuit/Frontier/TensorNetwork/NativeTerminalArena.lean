@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeShrinkingArena
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeShrinkingBlock
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRegisterHandoff
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeShrinkingArena
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBlockLayout
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeLabeledChild

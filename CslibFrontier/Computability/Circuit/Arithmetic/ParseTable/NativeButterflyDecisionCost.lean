@@ -11,7 +11,9 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeButterflyBitDecision
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeGeneratedBitExecution
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeDecisionIterationClock
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeButterflyStartupBounds
+import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeButterflyIteration
+import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeButterflyRootEntry
+import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOrderedAssembly
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBaseColors
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBaseOffsets
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeShapeGrid
@@ -102,46 +104,5 @@ def Runs (e : D ≃ Fin (Fintype.card D)) {i t : Params} {extra : ℕ}
     (binary : SelectionDecoder
       (BitString (guessBitCharge T r (k + 1) (T.inputLanes r (k + 1)) W)) I) : Prop :=
   RunsAt T e prep shrink per r k W (wordSize T i t extra r k W) binary
-
-theorem runsAt_of_decides (v : T.Valid) (enc : T.Encoding) (e : D ≃ Fin (Fintype.card D))
-    {i t : Params} {extra per : ℕ} {prep : Code .exact (24 + regs extra)}
-    (generate : PrepProgram T i t extra per prep)
-    {shrink : (p j : ℕ) → (js : List ℕ) → Code .exact (size i t js)}
-    (r k W : ℕ) (N : (paddedButterflyLevel (T.inputLanes_two_le v r (k + 1)
-      (Nat.zero_lt_succ k)) T.degree).Network K)
-    (widths : ∀ a, N.width a = paddedButterflyWidth W a)
-    {I : Type} (binary : SelectionDecoder
-      (BitString (guessBitCharge T r (k + 1) (T.inputLanes r (k + 1)) W)) I)
-    (check : DecidesBits T e shrink N binary) (w : ℕ) (wide : wordSize T i t extra r k W ≤ w) :
-    RunsAt T e prep shrink per r k W w binary := by
-  intro tape
-  have fit : Fits (Nat.log 2 (bound T i t extra r k W) + 1) (bound T i t extra r k W) :=
-    Nat.lt_pow_succ_log_self Nat.one_lt_two _
-  obtain ⟨y, exec, bit, kept⟩ := run T v enc e generate r k W N widths binary check
-    w ((le_max_left ..).trans wide) (fit.mono ((le_max_right ..).trans wide)) tape
-  let s := state T i t r (k + 1) W
-  let mem := literalMem (source (k + 1)) tape
-  have bounds : Fits w (bound T i t extra r k W) := fit.mono ((le_max_right ..).trans wide)
-  have part := Capacity.entry bounds
-  have two : Fits w 2 := part 0
-  have cells (z) : Fits w (mem z) := two.of_le ((literal_le _ _ z).trans (by decide))
-  have small : (rootState T s k W mem).Bounded w := ⟨Capacity.entry (part 7), cells⟩
-  have packed : (prepareState T extra s W 0 (source (k + 1)) mem).Bounded w :=
-    ⟨Capacity.entry (part 8), cells⟩
-  have body : (bodyState T i t extra s W mem).Bounded w :=
-    bankBounds packed (Capacity.entry (part 9))
-  exact ⟨bankBounds small body.1, y, exec.mono (clock_le T v i t per r k W), bit, kept⟩
-
-theorem runs_of_decides (v : T.Valid) (enc : T.Encoding) (e : D ≃ Fin (Fintype.card D))
-    {i t : Params} {extra per : ℕ} {prep : Code .exact (24 + regs extra)}
-    (generate : PrepProgram T i t extra per prep)
-    {shrink : (p j : ℕ) → (js : List ℕ) → Code .exact (size i t js)}
-    (r k W : ℕ) (N : (paddedButterflyLevel (T.inputLanes_two_le v r (k + 1)
-      (Nat.zero_lt_succ k)) T.degree).Network K)
-    (widths : ∀ a, N.width a = paddedButterflyWidth W a)
-    {I : Type} (binary : SelectionDecoder
-      (BitString (guessBitCharge T r (k + 1) (T.inputLanes r (k + 1)) W)) I)
-    (check : DecidesBits T e shrink N binary) : Runs T e prep shrink per r k W binary :=
-  runsAt_of_decides T v enc e generate r k W N widths binary check _ le_rfl
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ButterflyRoot.DecisionRoot

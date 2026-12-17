@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedRefresh
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOriginalPortRecords
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedNativeTapeFields
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedRefresh
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryNetworkRefresh
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryNetworkNumbering
@@ -171,22 +170,5 @@ variable {n degree lanes : ℕ} {K W E : Type} [CommSemiring K]
   {src dst : E → W} {M : WidthNetwork src dst K}
   {place : NumberedPosition n lanes → W} {records : RecordFamily W}
   {eval : PreparedContraction N M place records.Address}
-
-/-- The actual native tape of either a shrinking or a refresh callback supplies each
-preceding child half-edge at the corresponding lifted prepared key. -/
-theorem gathered_half (ports : OriginalPortRecords eval) (v : W) (h : eval.Hidden v)
-    (args : (e : E) → BitString (M.width e))
-    (u : {u // place u = v}) (slot : Fin degree ⊕ Fin degree) {count : ℕ}
-    (order : records.Address v ≃ Fin count) (mem : ℕ → ℕ)
-    (reads : ∀ (key : records.Address v)
-      (i : Fin ((eval.sourceLayout v h args order).width key)),
-      mem (eval.gatheredAddress v h args order key + i.val) =
-        (eval.sourceWords v h args order key i).toNat) :
-    ∀ i : Fin (N.width (A.halfArc u.val slot)),
-      mem (eval.gatheredAddress v h args order (ports.key v u slot) + i.val) =
-        (eval.oldAssignment v h args u (A.halfArc u.val slot) i).toNat :=
-  eval.gatheredWord_of_prepare v h args order (ports.key v u slot)
-    (eval.oldAssignment v h args u (A.halfArc u.val slot)) (ports.read_at v h args u slot)
-    mem (reads _)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.OriginalPortRecords

@@ -209,24 +209,4 @@ local notation "padded" =>
 local notation "demand" => step.partyKey v m (Sum.inr (Sum.inl ()))
 local notation "half" => step.cdHalfKey v m atC partyEq
 
-/-- The CD field producer copies the actual old-half prefix and clears its padding. -/
-theorem cdDemandRecord_exec {w count : ℕ} (order : step.Records v ≃ Fin count)
-    (mem : ℕ → ℕ) (one : Fits w 1) :
-    let raw := (eval).sourceAddress v h bits order (order half)
-    let dst := (eval).sourceAddress v h bits order (order demand)
-    (∀ j : Fin (targetWidth old m.party),
-      mem (raw + j.val) = (eval).sourceMemory v h bits order (raw + j.val)) →
-    raw + targetWidth old m.party ≤ dst → Fits w (dst + padded) →
-    ∃ y, ExecWithin w RotationMap.NativeRefreshPadding.code
-      (RotationMap.NativeRefreshPadding.initial raw dst (targetWidth old m.party) padded mem) y
-        (7 * targetWidth old m.party + 4 * (padded - targetWidth old m.party) + 6) ∧
-      (∀ j : Fin padded, y.mem (dst + j.val) = (eval).sourceMemory v h bits order (dst + j.val)) ∧
-      ∀ a, a < dst ∨ dst + padded ≤ a → y.mem a = mem a := by
-  intro raw dst oldReads before fit
-  have halfWord := step.sourceWord_cdHalf v m atC N term S grid h bits partyEq
-  let word := step.demandWord v N term (ContractionReads.actual _ _) h.1 m
-  obtain ⟨_, halfBits⟩ := (eval).sourceMemory_word v h bits order half word halfWord
-  exact step.demandRecord_exec N term S grid v h bits m order raw mem
-    (fun j => (oldReads j).trans (halfBits j)) one before fit
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep

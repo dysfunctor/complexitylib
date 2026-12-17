@@ -7,13 +7,14 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Trace.NativeAugmentedStreamTape
+public import CslibFrontier.Computability.WordRAM.Trace.AugmentedExteriorLinks
+import all CslibFrontier.Computability.WordRAM.Trace.ChunkProcessor
+public import CslibFrontier.Computability.WordRAM.Trace.PreparedPublicRectangle
 public import CslibFrontier.Computability.WordRAM.Trace.NativeRectangleBoundary
 import all CslibFrontier.Computability.WordRAM.Trace.AugmentedExteriorLinks
 import all CslibFrontier.Computability.WordRAM.Trace.NativePublicGraph
 import all CslibFrontier.Computability.WordRAM.Trace.NativeRectangleBoundary
 import all CslibFrontier.Computability.WordRAM.Trace.NativeRectangleLinker
-import all CslibFrontier.Computability.WordRAM.Trace.NativeStreamLinks
 import all CslibFrontier.Computability.WordRAM.Trace.PackedExteriorLinks
 import all CslibFrontier.Computability.WordRAM.Trace.PackedPublicCount
 import all CslibFrontier.Computability.WordRAM.Trace.PublicStreamPipeline
@@ -163,144 +164,6 @@ def rectangleDiagram {a o : ℕ} (C : Circuit signature a o)
     have hpos := congrArg (fun s : LinkerWords.Slot R n => s.1.val) he
     change (D.endpoint x).1.val = (E i).privateProcessor at hpos
     exact hrow.not_ge (hpos ▸ hb)
-
-/-- The two physical segments of the emitted pair tape and the full processor rectangle
-are the exact native linker inputs for the combined diagram. -/
-theorem WrittenRectangle.fullTapes {a o : ℕ} {C : Circuit signature a o}
-    {checker processor : Desc} {src n R count : ℕ}
-    (hn : 4096 ≤ n) {hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n}
-    (hp : 16 * (eDesc processor).length + 64 ≤ n)
-    (pins : Fin (count * (n / 8)) → Fin o) (hpin : Function.Injective pins)
-    {description mem : ℕ → ℕ}
-    (hcap : (rectangle C checker processor src n R).checkerCount + count ≤ R)
-    (hw : WrittenRectangle C checker processor src n R (by omega) hh description mem) :
-    let J := rectangle C checker processor src n R
-    let N := nativeLayout C J.circuitBase
-    let links := finalStreamLink C checker processor n N.consumers count (by omega) hh pins
-    let D := rectangleDiagram C checker processor src n R count hn hh hp pins hpin description hcap
-    (∀ (i : Fin (count * (n / 8))) (j : Fin 4),
-      mem (N.tags + 4 * i.val + j.val) = ExteriorWrite.linkWords (links i) j) →
-    LinkerWords.EndpointTape D N.pairs mem ∧ LinkerWords.LiteralTape D J.checkerBase mem := by
-  intro J N links D hTail
-  let ℓ := 2 * (consumerLayout C N.consumers).count
-  let b := count * (n / 8)
-  let A := writtenCheckerDiagram C checker processor src n R (by omega) hh description
-  have hR : J.checkerCount ≤ R := (Nat.le_add_right ..).trans hcap
-  let left := A.endpoint.trans (liftSlots hR)
-  let right := streamEndpoints C checker processor n N.consumers count R hn hh hp pins hpin hcap
-  have htags : N.tags = N.pairs + 4 * ℓ := by
-    change N.pairs + 8 * (consumerLayout C N.consumers).count =
-      N.pairs + 4 * (2 * (consumerLayout C N.consumers).count)
-    omega
-  have hHead : LinkerWords.EndpointTape A N.pairs mem := hw.linkerTapes.1
-  have ht (i : Fin (ℓ + b)) (j : Fin 2) :
-      mem (N.pairs + 4 * i.val + 2 * j.val) = (D.endpoint (i, j)).1.val ∧
-        mem (N.pairs + 4 * i.val + 2 * j.val + 1) = (D.endpoint (i, j)).2.val := by
-    induction i using Fin.addCases with
-    | left i =>
-      have hendpoint : D.endpoint (Fin.castAdd b i, j) = left (i, j) := by
-        dsimp only [D, rectangleDiagram, id_eq]
-        rw [appendEndpoints_left]
-      rw [hendpoint]
-      exact ⟨hHead.processor (i, j), hHead.slot (i, j)⟩
-    | right i =>
-      have hendpoint : D.endpoint (Fin.natAdd ℓ i, j) = right (i, j) := by
-        dsimp only [D, rectangleDiagram, id_eq]
-        rw [appendEndpoints_right]
-      rw [hendpoint]
-      have haddr : N.pairs + 4 * (Fin.natAdd ℓ i).val + 2 * j.val =
-          N.tags + 4 * i.val + 2 * j.val := by
-        change N.pairs + 4 * (ℓ + i.val) + 2 * j.val =
-          N.tags + 4 * i.val + 2 * j.val
-        omega
-      rw [haddr]
-      fin_cases j
-      · exact ⟨hTail i 0, hTail i 1⟩
-      · exact ⟨hTail i 2, hTail i 3⟩
-  refine ⟨⟨fun u => (ht u.1 u.2).1, fun u => (ht u.1 u.2).2⟩, ?_⟩
-  intro s _
-  change mem (J.checkerBase + s.1.val * n + s.2.val) =
-    (rectangleLiteral checker processor J.checkerCount N.opcodes N.tags C s).toNat
-  unfold rectangleLiteral
-  by_cases hs : s.1.val < J.checkerCount
-  · rw [ite_eq_left hs]
-    exact hw.checkerWord (⟨s.1.val, hs⟩ : Fin J.checkerCount) s.2
-  · rw [ite_eq_right hs]
-    let q : Fin J.privateCount := ⟨s.1.val - J.checkerCount, by
-      have h := s.1.isLt
-      change s.1.val - J.checkerCount < R - J.checkerCount
-      omega⟩
-    have hq : J.checkerCount + q.val = s.1.val := by dsimp [q]; omega
-    have ha : J.checkerBase + s.1.val * n + s.2.val = J.privateBase + q.val * n + s.2.val := by
-      change J.checkerBase + s.1.val * n + s.2.val =
-        J.checkerBase + J.checkerCount * n + q.val * n + s.2.val
-      have hm := congrArg (fun i : ℕ => i * n) hq
-      change (J.checkerCount + q.val) * n = s.1.val * n at hm
-      rw [Nat.add_mul] at hm
-      omega
-    rw [ha]
-    exact hw.privateWords q s.2
-
-/-- Append the actual stream tape and then run the single linker on the entire
-physical rectangle. Its observation includes every private and padding row and its
-binary depth is exactly the number of internal and stream links. -/
-theorem augmentedRectangle_fullLinker_exec (emit : EventOutput.Family) (addr : AddressFamily)
-    (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
-    (alu : ExactArithmetic.Family) {r : ℕ} (W start R w n t : ℕ)
-    (p : List (Instruction .exact r)) (s : Registers r)
-    (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1)))) (dst : Fin 23)
-    (h : WriterFits r (w + 1) n t) (checker processor : Desc) (description mem : ℕ → ℕ)
-    (hn : 4096 ≤ n) (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
-    (hp : 16 * (eDesc processor).length + 64 ≤ n) (hwidth : Fits W n) :
-    let u := writerTicks (w + 1) n t
-    let b := StreamPipeline.bitCount (w + 1) n t
-    let C := augmentedGraphCircuit emit addr sel cmp family alu w n t p s advice dst h
-    let J := rectangle C checker processor start n R
-    let N := nativeLayout C J.circuitBase
-    let count := processorCount (w + 1) n t
-    let pins := augmentedReadOutputIndex r (w + 1) n t
-    let firstPin := (t * ((r + 2) * 1) + t * outputWidth (w + 1) + 1) +
-      (u * ((40 + 2) * 1) + u * outputWidth (w + 1))
-    let L := ExteriorWrite.batchLayout C checker processor n N.consumers count N.tags firstPin
-    let links := 2 * (consumerLayout C N.consumers).count + b
-    ∀ hcap : J.checkerCount + count ≤ R,
-    let D := rectangleDiagram C checker processor start n R count hn hh hp pins
-      (augmentedReadOutputIndex_injective r (w + 1) n t) description hcap
-    Fits W (J.checkerBase + R * n) →
-    WrittenRectangle C checker processor start n R (by omega) hh description mem →
-    ∃ y, ExecWithin W ExteriorWrite.batchCode (ExteriorWrite.batchInitial L mem) y (41 * b + 2) ∧
-      LinkerWords.EndpointTape D N.pairs y.mem ∧ LinkerWords.LiteralTape D J.checkerBase y.mem ∧
-      let I := LinkerWords.initial N.pairs links J.checkerBase n y.mem
-      ExecRandLaw W LinkerWords.code I
-        (fun out => ∀ a, a ∉ Set.range (LinkerWords.address J.checkerBase ∘ D.endpoint) →
-          out.mem a = y.mem a)
-        (LinkerWords.ticks links) links
-        (fun out (i : Fin R) (j : Fin n) =>
-          decide (out.mem (LinkerWords.address J.checkerBase (i, j)) = 1))
-        ((PMF.uniformOfFintype (BitString links)).map (LinkerWords.word D)) ∧
-      AtDepth links (codeComp W LinkerWords.code I) := by
-  intro u b C J N count pins firstPin L links hcap D hfit hw
-  obtain ⟨y, hy, hRect, htail⟩ := streamLinksAfterRectangle_exec emit addr sel cmp family alu
-    W start R w n t p s advice dst h checker processor description mem hn hh hp hwidth hcap hfit hw
-  obtain ⟨htape, hlit⟩ := hRect.fullTapes hn hp pins
-    (augmentedReadOutputIndex_injective r (w + 1) n t) hcap htail
-  have hsep : N.pairs + 4 * links ≤ J.checkerBase := by
-    have h := augmentedGraph_streamLinks_fit emit addr sel cmp family alu w n t p s advice dst h
-      J.circuitBase
-    change N.pairs + 8 * (consumerLayout C N.consumers).count + 4 * b ≤ N.pins at h
-    change N.pairs + 4 * (2 * (consumerLayout C N.consumers).count + b) ≤ N.pins
-    omega
-  obtain ⟨he, hd⟩ := LinkerWords.exec D W N.pairs J.checkerBase y.mem hsep hfit htape
-  let read (mem : ℕ → ℕ) (i : Fin R) (j : Fin n) :=
-    decide (mem (LinkerWords.address J.checkerBase (i, j)) = 1)
-  refine ⟨y, hy, htape, hlit, (he.map read).congr_law ?_, hd⟩
-  rw [PMF.map_comp]
-  apply congrArg ((PMF.uniformOfFintype (BitString links)).map)
-  funext bits i j
-  change decide (LinkerWords.install D J.checkerBase y.mem bits
-    (LinkerWords.address J.checkerBase (i, j)) = 1) = LinkerWords.word D bits i j
-  rw [LinkerWords.install_word _ _ _ hlit]
-  cases LinkerWords.word D bits i j <;> rfl
 
 end Cslib.WordRAM.Probe.NativeTraceCheck
 
