@@ -552,47 +552,6 @@ theorem member_adjacentRow_eq (n a w : ℕ) (t : Fin n) :
   · simp [he] at hO; exact congrArg (fun x => [x]) hO.symm
   · simp [he] at hlen
 
-/-- Every member of `AugFamily.broadcastSources` is `CodeBounded`. -/
-theorem codeBounded_broadcastSources (count k width t : ℕ) (ht : t < width * count) :
-    CodeBounded (count * (k + 1 + width))
-      (DagCodeFamily.member (AugFamily.broadcastSources count k width) t) := by
-  rw [member_broadcastSources_eq count k width ⟨t, ht⟩]
-  exact codeBounded_circuit _
-
-/-- Every member of `AugFamily.broadcastLinks` is `CodeBounded`. -/
-theorem codeBounded_broadcastLinks (count k width t : ℕ) (ht : t < count) :
-    CodeBounded (count * (k + 1 + width))
-      (DagCodeFamily.member (AugFamily.broadcastLinks count k width) t) := by
-  rw [member_broadcastLinks_eq count k width ⟨t, ht⟩]
-  exact codeBounded_circuit _
-
-/-- Every member of `AugFamily.adjacentRow` is `CodeBounded`. -/
-theorem codeBounded_adjacentRow (n a w t : ℕ) (ht : t < n) :
-    CodeBounded (n * ((a + (w + w)) + 1))
-      (DagCodeFamily.member (AugFamily.adjacentRow n a w) t) := by
-  rw [member_adjacentRow_eq n a w ⟨t, ht⟩]
-  exact codeBounded_circuit _
-
-/-- Realization of `broadcastCircuit.sources` by a `DagNode.pi` node with `AugFamily`. -/
-theorem realizes_broadcastSources {W S : Type} [DagWireMap W] [DagSubstMap S]
-    {D : Dag W S AugFamily} {i count k width : ℕ}
-    (h : D.nodes[i]? = some (.pi (count * (k + 1 + width)) (width * count)
-      (.broadcastSources count k width))) :
-    D.Realizes i (broadcastCircuit.sources
-      (fun record : Fin count => finProdFinEquiv (record, Fin.castAdd width (Fin.last k)))
-      (fun record (bit : Fin width) => finProdFinEquiv (record, Fin.natAdd (k + 1) bit))) :=
-  Dag.realizes_pi _ h (member_broadcastSources_eq count k width)
-
-/-- Realization of `adjacentEqualityCircuit` by a `DagNode.pi` node with `AugFamily`. -/
-theorem realizes_broadcastLinks {W S : Type} [DagWireMap W] [DagSubstMap S]
-    {D : Dag W S AugFamily} {i count k width : ℕ}
-    (h : D.nodes[i]? = some (.pi (count * (k + 1 + width)) count
-      (.broadcastLinks count k width))) :
-    D.Realizes i (adjacentEqualityCircuit
-      (fun (record : Fin count) (bit : Fin k) =>
-        finProdFinEquiv (record, Fin.castAdd width (Fin.castSucc bit)))) :=
-  Dag.realizes_pi _ h (member_broadcastLinks_eq count k width)
-
 /-- Realization of `(Probe.adjacentCheck n a w).toCircuit` by a `DagNode.balanced` node. -/
 theorem realizes_adjacentCheck {W S : Type} [DagWireMap W] [DagSubstMap S]
     {D : Dag W S AugFamily} {i op unit n a w : ℕ}

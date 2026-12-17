@@ -99,46 +99,4 @@ theorem exists_border_compressor_depth_mul (amplification lanes mult : ℕ) (hMu
         rpow_le_rpow_of_exponent_le (by norm_num) (Nat.le_ceil _)
       _ = _ := rpow_natCast _ _
 
-/-- Choose a fixed reciprocal integer coefficient for the rounded logarithmic
-depth. The accumulated amplification to the fourth power fits in one bucket,
-and the consumed lane bits plus the bucket bits fit in the initial clock. -/
-theorem exists_border_compressor_depth (amplification lanes : ℕ) :
-    ∃ (divisor : ℕ), 0 < divisor ∧ ∀ᶠ n : ℕ in atTop,
-      let low := n.log2 / 20
-      let depth := ⌈logb 2 (n : ℝ) / (divisor : ℝ)⌉₊
-      0 < depth ∧ amplification ^ (4 * depth) ≤ 2 ^ low ∧
-        depth * lanes + low ≤ n.log2 ∧ (n : ℝ) ^ (divisor : ℝ)⁻¹ ≤ (2 : ℝ) ^ depth :=
-  exists_border_compressor_depth_mul amplification lanes 4 (by decide)
-
-/-- The exact rounded depth uses only the integer ceiling logarithm and one division. -/
-theorem border_depth_eq_clog_div (n divisor : ℕ) (positive : 0 < divisor) :
-    ⌈logb 2 (n : ℝ) / (divisor : ℝ)⌉₊ = (Nat.clog 2 n + divisor - 1) / divisor := by
-  let depth := ⌈logb 2 (n : ℝ) / (divisor : ℝ)⌉₊
-  let top := Nat.clog 2 n
-  let round := (top + divisor - 1) / divisor
-  have hTop : ⌈logb 2 (n : ℝ)⌉₊ = top := by
-    exact natCeil_logb_natCast 2 n
-  have hDivisor : (0 : ℝ) < divisor := by exact_mod_cast positive
-  have hFloor : top ≤ round * divisor := by
-    have rem := Nat.mod_lt (top + divisor - 1) positive
-    have decomp := Nat.mod_add_div (top + divisor - 1) divisor
-    change top ≤ ((top + divisor - 1) / divisor) * divisor
-    rw [Nat.mul_comm]
-    omega
-  apply Nat.le_antisymm
-  · apply Nat.ceil_le.mpr
-    apply (div_le_iff₀ hDivisor).mpr
-    have hLog : logb 2 (n : ℝ) ≤ top := hTop ▸ Nat.le_ceil _
-    exact hLog.trans (by exact_mod_cast hFloor)
-  · have hCeil : logb 2 (n : ℝ) ≤ (depth : ℝ) * divisor :=
-      (div_le_iff₀ hDivisor).mp (Nat.le_ceil _)
-    have hBound : top ≤ depth * divisor := by
-      rw [← hTop]
-      exact Nat.ceil_le.mpr (by exact_mod_cast hCeil)
-    apply Nat.le_of_lt_succ
-    apply (Nat.div_lt_iff_lt_mul positive).mpr
-    change top + divisor - 1 < (depth + 1) * divisor
-    rw [Nat.add_mul, Nat.one_mul]
-    omega
-
 end Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked

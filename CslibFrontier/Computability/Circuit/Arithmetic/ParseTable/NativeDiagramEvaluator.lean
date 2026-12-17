@@ -211,11 +211,4 @@ theorem exists_short_volume_evaluator_below {b limit : ℝ} (hb : 0 < b) (hlimit
   · exact_mod_cast hn
   · exact le_trans (min_le_left ..) (min_le_left ..)
 
-/-- A common reservation exponent suffices for the short diagram's processor count and
-the larger-clock coefficient evaluation. -/
-theorem exists_short_volume_evaluator {b : ℝ} (hb : 0 < b) (cost : ℕ → ℕ)
-    (hcost : PolynomiallyBounded cost) (extra : ℕ) :
-    ∃ ρ : ℝ, 0 < ρ ∧ ρ < b ∧ ShortVolumeEvaluator b ρ cost extra := by
-  simpa only [min_self] using exists_short_volume_evaluator_below hb hb cost hcost extra
-
 end Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked

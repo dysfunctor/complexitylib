@@ -69,7 +69,6 @@ abbrev s0 : Fin 34 := 11
 abbrev s1 : Fin 34 := 12
 abbrev s2 : Fin 34 := 13
 abbrev s3 : Fin 34 := 14
-abbrev s4 : Fin 34 := 15
 abbrev wDst : Fin 34 := 32
 abbrev wInp : Fin 34 := 33
 

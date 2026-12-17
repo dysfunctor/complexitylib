@@ -120,32 +120,6 @@ def HaloDart (O : step.geometry.BundleOrder) (x : Fin (n * 2 ^ tagBits (2 ^ j)) 
     ∃ m s, step.geometry.roleSite step.layout m s = step.outputNumbering.nodes.symm x ∧
       O.DemandDart m e
 
-/-- **The local data of a step, from its halo.** Two selected grid terms with the same bundle
-order agree locally at a numbered position when the input widths agree on its halo and the
-numerical payloads agree at the motifs with a site at its physical position. -/
-theorem localAgree_of_halo {N N' : A.Network K}
-    {term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
-    {term' : step.geometry.PackedTerm (step.inputNetwork N') step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
-    (data : S.SelectedGridTerm (step.inputNetwork N) term)
-    (data' : S.SelectedGridTerm (step.inputNetwork N') term')
-    (horder : term.order = term'.order) (x : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
-    (hw : ∀ e, step.HaloDart term.order x e →
-      (step.inputNetwork N).width e = (step.inputNetwork N').width e)
-    (hv : ∀ m s, step.geometry.roleSite step.layout m s = step.outputNumbering.nodes.symm x →
-      ∀ p, ((data.choice m).val p).val = ((data'.choice m).val p).val) :
-    step.LocalAgree S data data' x := by
-  have hd (m) (s) (hm : step.geometry.roleSite step.layout m s =
-      step.outputNumbering.nodes.symm x) :
-      term.order.demandAt (step.inputNetwork N).width m =
-        term.order.demandAt (step.inputNetwork N').width m :=
-    term.order.demandAt_congr m fun e he => hw e (Or.inr ⟨m, s, hm, he⟩)
-  refine ⟨fun e he => hw e (Or.inl he), hd, fun m s hm => ?_⟩
-  exact data.choice_heq S data' m
-    ((hd m s hm).trans
-      (congrArg (fun O : step.geometry.BundleOrder => O.demandAt _ m) horder)) (hv m s hm)
-
 /-- **Output widths of a step are local.** The width of a numbered output dart reads only the
 selected supply widths of the motif owning its slot. Padding slots have width zero. -/
 theorem outputWidth_eq {N N' : A.Network K}
@@ -301,20 +275,6 @@ variable {K D : Type} [Field K] {n p r d₀ pad : ℕ} (L : Level n (2 ^ p) (p +
   {ports : RotationMap (Fin (2 ^ p)) D} (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v)
   (slots : Slot D pad ≃ Fin d₀)
 
-/-- **Restored widths are local.** A restored dart has the width of the external bundle at its
-port or of an expander arc of its region, so it reads only the old widths and the expander
-widths of that region. -/
-theorem termNetwork_width_eq {N N' : L.Network K} (t : (plan L N).PortTerm (G := ports) (K := K))
-    (t' : (plan L N').PortTerm (G := ports) (K := K)) (e : Arc (n * 2 ^ p) d₀ r)
-    (hw : BundlePlan.RegionWidthsAgree (plan L N) (plan L N')
-      ((output L ports hn nl slots).nodes.symm (site e)).1)
-    (hwidth : t.width ((output L ports hn nl slots).nodes.symm (site e)).1 =
-      t'.width ((output L ports hn nl slots).nodes.symm (site e)).1) :
-    (termNetwork L N hn nl slots t).width e = (termNetwork L N' hn nl slots t').width e :=
-  BundlePlan.slotWidth_eq_of_incident (t := t) (t' := t')
-    (y := (output L ports hn nl slots).nodes.symm (site e)) hw hwidth
-    ((output L ports hn nl slots).edges.symm e) (Or.inl rfl)
-
 end RefreshNumbering
 
 namespace BlockTables
@@ -403,113 +363,6 @@ namespace NativeOwnerSchedule.SelectedShrinks
 open Geometry SixPartyLayout ShrinkVertexStep
 
 variable {K : Type} [Field K] {S : ShrinkGrid K} {port suffix : ℕ}
-
-/-- **Agreement on the row halo.** Two selected shrinking summands of one history have equal
-descriptor rows at every motif whose payload is read for the terminal arcs `W` and the
-terminal positions `X`. -/
-inductive RowsAgree : {js : List ℕ} → {n : ℕ} →
-    {A : Level n (2 ^ js.headD port) (laneBits port suffix js)} →
-    {C : Level (beforeRefresh js n) (2 ^ port) (port + suffix)} →
-    {hist : ShrinkVertexHistory port suffix js A C} → {N N' : A.Network K} →
-    {M M' : C.Network K} → {words words' : PayloadTape (guessRows port suffix js n)} →
-    SelectedShrinks S port suffix hist N M words →
-    SelectedShrinks S port suffix hist N' M' words' →
-    Set (Arc (beforeRefresh js n) (2 ^ port) (port + suffix)) →
-    Set (Fin (beforeRefresh js n) × BitString (port + suffix)) → Prop
-  /-- Without shrinking levels there are no rows. -/
-  | nil {n : ℕ} {A : Level n (2 ^ port) (port + suffix)} (N N' : A.Network K)
-      (words words' : PayloadTape 0) (W : Set (Arc n (2 ^ port) (port + suffix)))
-      (X : Set (Fin n × BitString (port + suffix))) :
-      RowsAgree (.nil N words) (.nil N' words') W X
-  /-- The rows of the first level agree on its halo motifs and the remaining levels agree. -/
-  | cons {n j : ℕ} {js : List ℕ}
-      {A : Level n (2 ^ j) (shrinkBits j (laneBits port suffix js))}
-      {B : Level (n * 2 ^ tagBits (2 ^ j)) (2 ^ js.headD port) (laneBits port suffix js)}
-      {C : Level (beforeRefresh js (n * 2 ^ tagBits (2 ^ j))) (2 ^ port) (port + suffix)}
-      {step : ShrinkVertexStep A B} {rest : ShrinkVertexHistory port suffix js B C}
-      {N N' : A.Network K} {M M' : C.Network K}
-      {words words' : PayloadTape (guessRows port suffix (j :: js) n)}
-      {term : step.geometry.PackedTerm (step.inputNetwork N) step.layout (2 ^ js.headD port)
-        (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
-      {term' : step.geometry.PackedTerm (step.inputNetwork N') step.layout (2 ^ js.headD port)
-        (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
-      {order : term.order = ShrinkVertexStep.relativeBundleOrder step.geometry}
-      {order' : term'.order = ShrinkVertexStep.relativeBundleOrder step.geometry}
-      {layout : step.layout = cheaperLayout term.width}
-      {layout' : step.layout = cheaperLayout term'.width}
-      {grid : S.SelectedGridTerm (step.inputNetwork N) term}
-      {grid' : S.SelectedGridTerm (step.inputNetwork N') term'}
-      {stored : ∀ (i : Fin (ShrinkVertexStep.bundleCount n j (laneBits port suffix js) *
-          (3 * quarter (2 ^ j)))) e,
-        ((grid.choice (step.motifAt i)).val e).val =
-          words (Fin.castAdd (guessRows port suffix js _) i) (NativeAdmission.supplyOrder.symm e)}
-      {stored' : ∀ (i : Fin (ShrinkVertexStep.bundleCount n j (laneBits port suffix js) *
-          (3 * quarter (2 ^ j)))) e,
-        ((grid'.choice (step.motifAt i)).val e).val =
-          words' (Fin.castAdd (guessRows port suffix js _) i) (NativeAdmission.supplyOrder.symm e)}
-      {later : SelectedShrinks S port suffix rest (step.outputNumbering.network term.network) M
-        (words ∘ Fin.natAdd (ShrinkVertexStep.bundleCount n j (laneBits port suffix js) *
-          (3 * quarter (2 ^ j))))}
-      {later' : SelectedShrinks S port suffix rest (step.outputNumbering.network term'.network)
-        M' (words' ∘ Fin.natAdd (ShrinkVertexStep.bundleCount n j (laneBits port suffix js) *
-          (3 * quarter (2 ^ j))))}
-      {W : Set (Arc (beforeRefresh js (n * 2 ^ tagBits (2 ^ j))) (2 ^ port) (port + suffix))}
-      {X : Set (Fin (beforeRefresh js (n * 2 ^ tagBits (2 ^ j))) × BitString (port + suffix))}
-      (rows : ∀ m, step.NeedMotif (rest.need W X) {y | rest.place y ∈ X} m →
-        words (Fin.castAdd (guessRows port suffix js _) (step.motifAt.symm m)) =
-          words' (Fin.castAdd (guessRows port suffix js _) (step.motifAt.symm m)))
-      (tail : RowsAgree later later' W X) :
-      RowsAgree (.cons term order layout grid stored later)
-        (.cons term' order' layout' grid' stored' later') W X
-
-/-- **A shrinking summand is local on its halo.** If two selected summands of one history agree
-on the row halo of the terminal arcs `W` and the terminal positions `X`, and their inputs have
-the same widths on the width halo, then they agree locally at every position of `X`, and their
-outputs have the same widths on `W`. -/
-theorem RowsAgree.agree {js : List ℕ} {n : ℕ}
-    {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
-    {C : Level (beforeRefresh js n) (2 ^ port) (port + suffix)}
-    {hist : ShrinkVertexHistory port suffix js A C} {N N' : A.Network K} {M M' : C.Network K}
-    {words words' : PayloadTape (guessRows port suffix js n)}
-    {sh : SelectedShrinks S port suffix hist N M words}
-    {sh' : SelectedShrinks S port suffix hist N' M' words'}
-    {W : Set (Arc (beforeRefresh js n) (2 ^ port) (port + suffix))}
-    {X : Set (Fin (beforeRefresh js n) × BitString (port + suffix))}
-    (h : RowsAgree sh sh' W X) (hN : ∀ a ∈ hist.need W X, N.width a = N'.width a) :
-    (∀ x ∈ X, Agree sh sh' x) ∧ ∀ b ∈ W, M.width b = M'.width b := by
-  induction h with
-  | nil N N' words words' W X => exact ⟨fun x _ => .nil N N' words words' x, hN⟩
-  | @cons n j js A B C step rest N N' M M' words words' term term' order order' layout layout'
-      grid grid' stored stored' later later' W X rows tail ih =>
-    let input := step.inputNumbering
-    have hdart (e) (he : step.NeedDart (rest.need W X) {y | rest.place y ∈ X} e) :
-        (step.inputNetwork N).width e = (step.inputNetwork N').width e := by
-      refine hN (input.edges.symm e) ?_
-      change step.NeedDart _ _ (input.edges (input.edges.symm e))
-      rw [Equiv.apply_symm_apply]
-      exact he
-    have hdem (m) (hm : step.NeedMotif (rest.need W X) {y | rest.place y ∈ X} m) :
-        term.order.demandAt (step.inputNetwork N).width m =
-          term'.order.demandAt (step.inputNetwork N').width m := by
-      rw [order, order']
-      exact (relativeBundleOrder step.geometry).demandAt_congr m fun e he =>
-        hdart e (Or.inr ⟨m, hm, he⟩)
-    have hval (m) (hm : step.NeedMotif (rest.need W X) {y | rest.place y ∈ X} m) :=
-      step.choice_val_eq_of_row S grid grid' (Fin.castAdd _) words words' stored stored' m
-        (rows m hm)
-    obtain ⟨hA, hM⟩ := ih fun b hb => step.outputWidth_eq_of_choice S grid grid' b
-      fun s m i hs => ⟨hdem m (Or.inr ⟨b, hb, s, i, hs⟩), hval m (Or.inr ⟨b, hb, s, i, hs⟩)⟩
-    refine ⟨fun x hx => .cons (fun y hy => ?_) (hA x hx), hM⟩
-    have hyX : y ∈ {y | rest.place y ∈ X} := by
-      change rest.place y ∈ X
-      rw [hy]
-      exact hx
-    refine step.localAgree_of_halo S grid grid' (order.trans order'.symm) y (fun e he => ?_)
-      fun m s hm => hval m (Or.inl ⟨y, hyX, s, hm⟩)
-    rw [order] at he
-    rcases he with he | ⟨m, s, hm, hd⟩
-    · exact hdart e (Or.inl ⟨y, hyX, he⟩)
-    · exact hdart e (Or.inr ⟨m, Or.inl ⟨y, hyX, s, hm⟩, hd⟩)
 
 end NativeOwnerSchedule.SelectedShrinks
 

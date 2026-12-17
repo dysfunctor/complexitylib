@@ -180,15 +180,6 @@ theorem exec_with {m r k w prev cur : ℕ} (dispatch : Fetch.Backend) (x : Data 
       exact Prepare.initial_frame_with dispatch r k w 0 prev 0 (cur + (r + 2) * k) x.mem j hn
   · exact hym.trans (Prepare.initial_mem_with dispatch r k w prev (cur + (r + 2) * k) x.mem).symm
 
-/-- Install the actual addresses in thirteen ticks, including the arithmetic.
-The outgoing view on the reader bank is exactly the physical initialized state. -/
-theorem exec {m r k w prev cur : ℕ} (x : Data 18) (H : Inputs r k w prev cur x)
-    (hPrev : Fits m (prev + k + k)) (hSlot : Fits m (cur + ((r + 2) * k + (w + 1)))) :
-    ∃ y, ExecWithin m code (initial r k w x) y 13 ∧ y.mem = x.mem ∧
-      y.comap (Fin.natAdd 18) = Prepare.initial r k w prev (cur + (r + 2) * k) x.mem :=
-  by simpa only [initialWith_embedded, Prepare.initialWith_embedded] using
-    exec_with (Fetch.Backend.embedded ([] : List (Jobs.Instruction .exact 0))) x H hPrev hSlot
-
 private def arguments (r k w : ℕ) (mem : ℕ → ℕ) : Data 5 :=
   ⟨![k, (r + 2) * k + (w + 1), 0, 0, 0], mem⟩
 
@@ -256,13 +247,6 @@ theorem selectInput_set_offset_with (dispatch : Fetch.Backend) (L : Layout) (old
   simp only [selectInputWith, initialWith, BucketLaunch.pair_set_left, hc]
   rfl
 
-/-- Only the offset register changes when selecting the next physical row. -/
-theorem selectInput_set_offset (L : Layout) (old o r k w : ℕ) (mem : ℕ → ℕ) :
-    (selectInput L old r k w mem).set 0 o = selectInput L o r k w mem :=
-  by simpa only [selectInputWith_embedded] using
-    selectInput_set_offset_with (Fetch.Backend.embedded ([] : List (Jobs.Instruction .exact 0)))
-      L old o r k w mem
-
 private theorem preserves_active : code.Preserves active := by decide
 
 /-- The selected native row addresses initialize the exact active datapath frame.
@@ -322,21 +306,6 @@ theorem select_exec_with {m o r k w : ℕ} (dispatch : Fetch.Backend) (L : Layou
     · rw [hbAct, hb]
       omega
 
-/-- The selected native row addresses initialize the exact active datapath frame.
-Inactive offsets issue no reader call. -/
-theorem select_exec {m o r k w : ℕ} (L : Layout) (mem : ℕ → ℕ)
-    (hAbs : Fits m (L.origin + o)) (hCur : Fits m (L.current o)) (hOne : Fits m 1)
-    (hPrev : Fits m (L.previous o + k + k))
-    (hSlot : Fits m (L.current o + ((r + 2) * k + (w + 1)))) :
-    ∃ y, ExecWithin m select (selectInput L o r k w mem) y 29 ∧ y.mem = mem ∧
-      y.regs active ≤ 1 ∧ (y.regs active = 1 ↔ L.first ≤ L.origin + o ∧ L.origin + o < L.stop) ∧
-      (y.regs active = 1 → y.comap (Fin.natAdd 18) =
-          Prepare.initial r k w (L.previous o) (L.current o + (r + 2) * k) mem ∧
-        y.regs previousAddress = L.previous o ∧ y.regs currentAddress = L.current o) :=
-  by simpa only [selectInputWith_embedded, Prepare.initialWith_embedded] using
-    select_exec_with (Fetch.Backend.embedded ([] : List (Jobs.Instruction .exact 0))) L mem
-      hAbs hCur hOne hPrev hSlot
-
 private abbrev guardZero : Fin 195 := control (cursor (8 : Fin 13))
 
 private theorem select_preserves_guard : select.Preserves guardZero := by decide
@@ -350,15 +319,6 @@ abbrev datapath : Fin 51 → Fin 195 := Fin.natAdd 18 ∘ Fin.natAdd 126
 /-- Select the predecessor row before running the requested instruction backend. -/
 def evaluateWith (lookup : Code .exact 7) : Code .exact 195 :=
   .seq select (.branch (.eq active guardZero) skip ((Prepare.evaluateWith lookup).rename work))
-
-/-- Select the physical row and run the complete datapath only for an active offset. -/
-def evaluate {r : ℕ} (p : List (Jobs.Instruction .exact r)) : Code .exact 195 :=
-  .seq select (.branch (.eq active guardZero) skip ((Prepare.evaluate p).rename work))
-
-/-- Embedded lookup leaves the original active-branch code unchanged. -/
-theorem evaluateWith_embedded {r : ℕ} (p : List (Jobs.Instruction .exact r)) :
-    evaluateWith (Fetch.Backend.embedded p).program = evaluate p := by
-  simp only [evaluateWith, evaluate, Prepare.evaluateWith_embedded]
 
 open Layers Clock in
 /-- A native call uses the layout and the offset to locate its own physical inputs. Its
@@ -442,51 +402,5 @@ theorem evaluate_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
     have runB : ExecWithin m skip a a 1 := ExecWithin.copy_self
     refine ⟨a, (ha.seq (ExecWithin.branch_pos hGuard runB)).mono (by omega), ham, hab, hav, ?_⟩
     exact fun h => False.elim (hActive h)
-open Layers Clock in
-/-- A native call uses the layout and the offset to locate its own physical inputs. Its
-result includes the active flag and the datapath buses of the selected chronological step. -/
-theorem evaluate_exec {h low r k w base m : ℕ}
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    (p : List (Jobs.Instruction .exact r)) (v : Position h) (o : Offset low)
-    (fixedAt pre ticks : ℕ) (start : RowAdjacency.Row r k) (mem : ℕ → ℕ)
-    (out inc : Bool → Clock.Port h low r k w → Bool) :
-    let L := physical v low r k w base fixedAt pre ticks
-    let P := RelayScan.physical v.1 low L.stride base
-    let prev := L.previous o.val
-    let atSlot := L.current o.val + (r + 2) * k
-    let before := predecessorTick v pre start out inc o
-    let now := terminalTick v out o
-    let row := rowPart before
-    let s : Registers r := ⟨(row .value).val, fun i => (row (.reg i)).val⟩
-    let f := Action.boundedFields w (fields p[s.pc]?)
-    let z := RowAdjacency.clockSignals family alu w p (RowAdjacency.readRow row) (slotPart now)
-    Fits m (L.origin + o.val) → Fits m (r + 2) → Fits m (prev + (r + 2) * k) →
-    Fits m (atSlot + (w + 1)) → k ≤ m → w + 1 ≤ m → Fits m (Arithmetic.budget w) →
-    (∀ ins ∈ p, Fetch.FitsFields m (fields (some ins))) →
-    (∀ b a, mem (P.outBase b + SlotDirection.ordinal a) = (out b a).toNat) →
-    (∀ b a, mem (P.incBase b + SlotDirection.ordinal a) = (inc b a).toNat) →
-    (∀ j : Fin ((r + 2) * k), mem (fixedAt + j.val) = (RowAdjacency.packedRow start j).toNat) →
-    ∃ y, ExecWithin m (evaluate p) (selectInput L o.val r k w mem) y
-        (88 * k + 9 * p.length + 11 * (w + 1) + 192) ∧ y.mem = mem ∧
-      y.regs active ≤ 1 ∧
-      (y.regs active = 1 ↔ L.first ≤ L.origin + o.val ∧ L.origin + o.val < L.stop) ∧
-      (y.regs active = 1 →
-        let result := y.comap datapath
-        Datapath.action result = z.action ∧ result.regs Datapath.fault = z.fault.toNat ∧
-        (z.current = if (row .status).val = 0 then s else ⟨0, fun _ => 0⟩) ∧
-        (∀ i, z.arithmetic i = if (row .status).val = 0 then
-          (if i.val = f.first then result.regs Datapath.value else s.regs i % 2 ^ w) else 0) ∧
-        result.regs Datapath.status = (row .status).val ∧
-        result.regs Datapath.pcWord = (row .value).val ∧
-          result.regs Datapath.destination = f.first ∧
-        y.regs previousAddress = prev ∧ y.regs currentAddress = L.current o.val) := by
-  intro L P prev atSlot before now row s f z hAbs hR hPrev hSlot hk hw wide hFits ho hi hf
-  obtain ⟨y, hr, hm, hy, ha, hLive⟩ := evaluate_exec_with (base := base)
-    (Fetch.Backend.embedded p) family alu p v o fixedAt pre ticks start mem out inc
-      hAbs hR hPrev hSlot hk hw wide (Fetch.Backend.embedded_sound p mem hFits) ho hi hf
-  rw [evaluateWith_embedded, selectInputWith_embedded] at hr
-  refine ⟨y, hr.mono ?_, hm, hy, ha, hLive⟩
-  simp only [Fetch.Backend.embedded]
-  omega
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.Geometry

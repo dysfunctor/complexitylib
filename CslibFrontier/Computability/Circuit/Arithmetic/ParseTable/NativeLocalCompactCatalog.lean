@@ -62,11 +62,6 @@ theorem listMax_foldl_eq (acc : ℕ) (xs : List ℕ) :
     listMax (a :: xs) = max a (listMax xs) := by
   simpa [listMax] using listMax_foldl_eq a xs
 
-theorem listMax_append (xs ys : List ℕ) :
-    listMax (xs ++ ys) = max (listMax xs) (listMax ys) := by
-  rw [listMax, List.foldl_append, listMax_foldl_eq]
-  rfl
-
 theorem le_listMax_of_mem {xs : List ℕ} {x : ℕ} (hx : x ∈ xs) : x ≤ listMax xs :=
   List.le_max_of_mem (List.mem_cons_of_mem 0 hx)
 
@@ -131,11 +126,6 @@ theorem getD_runCompactRegs_append_last {bound : ℕ} {input : List Bool}
     List.getElem?_append_right (by simp), length_runCompactRegs, Nat.sub_self]
   simp [hv, min_eq_right hle]
 
-/-- `regVal` agrees with `getD` when the value is at most `bound`. -/
-theorem regVal_eq_of_getD {bound : ℕ} {regs : List ℕ} {r v : ℕ}
-    (hr : regs.getD r 0 = v) (hle : v ≤ bound) : regVal bound regs r = v := by
-  rw [regVal, hr, min_eq_right hle]
-
 theorem getD_runCompactRegs_le (bound : ℕ) (input : List Bool) (prog : List CompactReg) (r : ℕ) :
     (runCompactRegs bound input prog).getD r 0 ≤ bound := by
   by_cases hr : r < prog.length
@@ -159,21 +149,6 @@ theorem regVal_runCompactRegs_of_prefix {bound : ℕ} {input : List Bool}
     regVal bound (runCompactRegs bound input progFull) k = v :=
   (regVal_runCompactRegs ..).trans ((getD_runCompactRegs_of_prefix hp hk).trans hv)
 
-/-- `CompactReg.Bounded` is monotone in `(M, L, B)`. -/
-theorem CompactReg.Bounded.mono {M M' L L' B B' : ℕ} {g : CompactReg}
-    (hg : g.Bounded M L B) (hM : M ≤ M') (hL : L ≤ L') (hB : B ≤ B') :
-    g.Bounded M' L' B' := by
-  cases g with
-  | word pos => exact ⟨hg.1.trans hL, fun i hi => (hg.2 i hi).trans hM⟩
-  | const val => exact hg.trans hB
-  | sum rs => exact ⟨hg.1.trans hL, fun r hr => (hg.2 r hr).trans hM⟩
-  | balanced r p i => exact ⟨hg.1.trans hM, hg.2.1.trans hM, hg.2.2.trans hM⟩
-  | gridCopies rs d => exact ⟨hg.1.trans hL, fun r hr => (hg.2.1 r hr).trans hM, hg.2.2.trans hM⟩
-  | gridDir v c p => exact ⟨hg.1.trans hM, hg.2.1.trans hM, hg.2.2.trans hM⟩
-  | linear m c a => exact ⟨hg.1.trans hM, hg.2.1.trans hM, hg.2.2.trans hM⟩
-  | mul a b => exact ⟨hg.1.trans hM, hg.2.trans hM⟩
-  | sub a b => exact ⟨hg.1.trans hM, hg.2.trans hM⟩
-
 /-- Append one instruction to a compact register program, returning its register index and the
 extended program. -/
 def emitReg (prog : List CompactReg) (g : CompactReg) : ℕ × List CompactReg :=
@@ -187,119 +162,7 @@ theorem emitReg_lt (prog : List CompactReg) (g : CompactReg) :
     (emitReg prog g).1 < (emitReg prog g).2.length := by
   simp [emitReg]
 
-/-- Emit `idx` balanced-part registers and sum them to obtain
-`Packing.offset (Fin.balancedBlockSize total parts) id idx`. -/
-def emitBalancedOffset (prog : List CompactReg) (totalReg parts idx : ℕ) :
-    ℕ × List CompactReg :=
-  let start := prog.length
-  let partRegs := (List.range idx).map fun k => CompactReg.balanced totalReg parts k
-  let prog1 := prog ++ partRegs
-  let sumIdx := prog1.length
-  let idxs := (List.range idx).map (start + ·)
-  (sumIdx, prog1 ++ [.sum idxs])
-
-theorem emitBalancedOffset_prefix (prog : List CompactReg) (totalReg parts idx : ℕ) :
-    prog <+: (emitBalancedOffset prog totalReg parts idx).2 := by
-  unfold emitBalancedOffset
-  exact (List.prefix_append prog _).trans (List.prefix_append _ _)
-
-theorem emitBalancedOffset_lt (prog : List CompactReg) (totalReg parts idx : ℕ) :
-    (emitBalancedOffset prog totalReg parts idx).1 <
-      (emitBalancedOffset prog totalReg parts idx).2.length := by
-  simp [emitBalancedOffset]
-
-theorem emitBalancedOffset_length (prog : List CompactReg) (totalReg parts idx : ℕ) :
-    (emitBalancedOffset prog totalReg parts idx).2.length = prog.length + idx + 1 := by
-  simp [emitBalancedOffset]
-  omega
-
-theorem emitBalancedOffset_val {bound : ℕ} {input : List Bool}
-    {prog : List CompactReg} {totalReg parts idx total : ℕ}
-    (htot : totalReg < prog.length)
-    (htval : (runCompactRegs bound input prog).getD totalReg 0 = total)
-    (hbd : total ≤ bound) (hidx : idx < parts) :
-    (runCompactRegs bound input (emitBalancedOffset prog totalReg parts idx).2).getD
-        (emitBalancedOffset prog totalReg parts idx).1 0 =
-      Packing.offset (Fin.balancedBlockSize total parts) id ⟨idx, hidx⟩ := by
-  let partRegs := (List.range idx).map fun k => CompactReg.balanced totalReg parts k
-  let prog1 := prog ++ partRegs
-  have partition := BinaryLane.ShrinkVertexStep.pieceOffset_add_le total (pieces := parts)
-  have hpart : ∀ k (hk : k < idx),
-      (runCompactRegs bound input prog1).getD (prog.length + k) 0 =
-        Fin.balancedBlockSize total parts ⟨k, hk.trans hidx⟩ := by
-    intro k hk
-    have hle : Fin.balancedBlockSize total parts ⟨k, hk.trans hidx⟩ ≤ total :=
-      (Nat.le_add_left ..).trans (partition ⟨k, hk.trans hidx⟩)
-    refine getD_runCompactRegs_append_at (by simpa [partRegs] using hk) ?_ (hle.trans hbd)
-    intro rs agree
-    simp only [partRegs, List.getElem_map, List.getElem_range, CompactReg.evalRaw]
-    rw [agree _ htot, htval]
-    rfl
-  have indices : (List.range idx).map (prog.length + ·) =
-      List.ofFn (fun k : Fin idx => prog.length + k.val) := by
-    refine List.ext_getElem (by simp) fun _ _ _ => ?_
-    simp
-  have hsumLe : Packing.offset (Fin.balancedBlockSize total parts) id ⟨idx, hidx⟩ ≤ total :=
-    (Nat.le_add_right ..).trans (partition ⟨idx, hidx⟩)
-  unfold emitBalancedOffset
-  refine getD_runCompactRegs_append_last ?_ (hsumLe.trans hbd)
-  rw [indices, Packing.offset_id_eq_sum]
-  exact CompactReg.evalRaw_sum_ofFn fun k => hpart k.val k.isLt
-
 /-! ### Compact postfix flattening of `LocalData` -/
-
-mutual
-
-/-- Build a compact postfix program mirroring the shape of `LocalData`, using `leaf p` at each
-leaf path `p`. -/
-def LocalData.flattenCompact : LocalData → (List ℕ → CompactOp) → List CompactOp
-  | .shrink _, leaf => [leaf []]
-  | .refresh _, leaf => [leaf []]
-  | .identity _ _, leaf => [leaf []]
-  | .rekey data route, leaf =>
-    data.flattenCompact (fun p => leaf (0 :: p)) ++ [.rekey route]
-  | .append upper lower route, leaf =>
-    LocalData.flattenCompactList lower 1 leaf ++ upper.flattenCompact (fun p => leaf (0 :: p)) ++
-      [.append lower.length route]
-
-/-- Concatenated compact postfix programs of a list of `LocalData`. -/
-def LocalData.flattenCompactList : List LocalData → ℕ → (List ℕ → CompactOp) → List CompactOp
-  | [], _, _ => []
-  | data :: rest, i, leaf =>
-    data.flattenCompact (fun p => leaf (i :: p)) ++
-      LocalData.flattenCompactList rest (i + 1) leaf
-
-end
-
-mutual
-
-/-- Materializing a compact flattened program yields `LocalData.flattenWith`. -/
-theorem map_materialize_flattenCompact (cat : CompactCatalog) (bound : ℕ) (regs : List ℕ) :
-    ∀ (d : LocalData) (leaf : List ℕ → CompactOp),
-      (d.flattenCompact leaf).map (CompactOp.materialize cat bound regs) =
-        d.flattenWith fun p => (leaf p).materialize cat bound regs
-  | .shrink _, _ => rfl
-  | .refresh _, _ => rfl
-  | .identity _ _, _ => rfl
-  | .rekey data route, leaf => by
-    simp [LocalData.flattenCompact, LocalData.flattenWith, CompactOp.materialize,
-      map_materialize_flattenCompact cat bound regs data]
-  | .append upper lower route, leaf => by
-    simp [LocalData.flattenCompact, LocalData.flattenWith, CompactOp.materialize,
-      map_materialize_flattenCompactList cat bound regs lower 1 leaf,
-      map_materialize_flattenCompact cat bound regs upper]
-
-theorem map_materialize_flattenCompactList (cat : CompactCatalog) (bound : ℕ) (regs : List ℕ) :
-    ∀ (l : List LocalData) (i : ℕ) (leaf : List ℕ → CompactOp),
-      (LocalData.flattenCompactList l i leaf).map (CompactOp.materialize cat bound regs) =
-        LocalData.flattenWithList l i fun p => (leaf p).materialize cat bound regs
-  | [], _, _ => rfl
-  | data :: rest, i, leaf => by
-    simp [LocalData.flattenCompactList, LocalData.flattenWithList,
-      map_materialize_flattenCompact cat bound regs data,
-      map_materialize_flattenCompactList cat bound regs rest (i + 1) leaf]
-
-end
 
 end Recipe
 
@@ -323,9 +186,6 @@ theorem partyIdx_injective : Function.Injective partyIdx := by
   intro p₁ p₂ h
   cases p₁ <;> cases p₂ <;> simp [partyIdx] at h ⊢
 
-theorem partyIdx_le (p : Party) : partyIdx p ≤ 5 := by
-  cases p <;> decide
-
 /-- Explicit enumeration of all dense ties at port exponent `p`. -/
 def tieEnum (p : ℕ) : List (RefreshTie (Fin (2 ^ p))) :=
   (List.finRange 2).flatMap fun t =>
@@ -335,11 +195,6 @@ def tieEnum (p : ℕ) : List (RefreshTie (Fin (2 ^ p))) :=
 theorem mem_tieEnum (p : ℕ) (a : RefreshTie (Fin (2 ^ p))) : a ∈ tieEnum p := by
   rcases a with ⟨t, j, k⟩
   simp [tieEnum, List.mem_flatMap, List.mem_map, List.mem_finRange]
-
-theorem length_tieEnum (p : ℕ) : (tieEnum p).length = 2 * 2 ^ p * 2 ^ p := by
-  simp only [tieEnum, List.length_flatMap, List.length_map, List.length_finRange,
-    List.map_const', List.sum_replicate, smul_eq_mul]
-  ring
 
 open Classical in
 /-- Canonical incident-supply order for a six-party role, matching `laneOrders canonicalOrders`. -/
@@ -469,13 +324,6 @@ theorem lookup_numberedCatalog_refresh {K D : Type} [Fintype D] (label : K → �
     (j := (portIdx, z)) trivial
 
 /-! ### Agreement between `CompactMapSpec.materialize` and `ShrinkVertexStep.mapSpec` -/
-
-/-- The incident order of `(laneOrders canonicalOrders).shrink step v` is `canonicalInc`. -/
-theorem laneOrders_canonicalOrders_shrink_inc {n j r out : ℕ}
-    {A : Level n (2 ^ j) (shrinkBits j r)} {B : Level (n * 2 ^ tagBits (2 ^ j)) out r}
-    (step : ShrinkVertexStep A B) (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) (p : Party) :
-    ((laneOrders canonicalOrders).shrink step v).inc p = canonicalInc p :=
-  rfl
 
 /-- A compact shrinking map specification materializes to `ShrinkVertexStep.mapSpec` under
 `laneOrders canonicalOrders` and any compatible scalar bank. -/

@@ -33,14 +33,9 @@ field widths of the recipe, not on the hidden choice.
 ## Main definitions
 
 * `Recipe.bucketTemplate`, `Recipe.relayTemplate`: the two template shapes.
-* `Recipe.retainedTemplate`, `Recipe.retainedPlan`: the template of each owner and the plan in a
-  given owner order.
 
 ## Main results
 
-* `Recipe.retainedRequest_eq_template`: each retained request is its template on the local bits.
-* `Recipe.ownerVerdict_iff`: the owner verdict of the plan accepts exactly when every owned old
-  factor is one.
 * `Recipe.tensor_eq_ownerRecipeCounts`: `Recipe.tensor_eq_recipeCounts` with the owner verdict as
   its old factors.
 -/
@@ -57,18 +52,6 @@ open BinaryLane BinaryLane.NativeRetainedOldFactors BinaryLane.ShrinkVertexStep
 open Turing Turing.MultiTapeTM Universal
 
 section Lists
-
-/-- A slice of a tape, read as a list, is a window of the listed tape. -/
-theorem take_drop_ofFn_slice {extent n : ℕ} (s : Slice extent n) (tape : BitString extent) :
-    ((List.ofFn tape).drop s.start).take n = List.ofFn (s.read tape) := by
-  have hlen : ((List.ofFn tape).drop s.start).length ≥ n := by
-    have := s.endpoint
-    simp only [List.length_drop, List.length_ofFn]
-    omega
-  apply List.ext_getElem
-  · simp only [List.length_take, Nat.min_eq_left hlen, List.length_ofFn]
-  · intro i _ _
-    simp only [List.getElem_take, List.getElem_drop, List.getElem_ofFn, Slice.read]
 
 /-- Framed binary words of the bits of a list, as `toNat` numbers, are expanded bit by bit. -/
 theorem encList_map_toNat (bits : List Bool) :
@@ -144,14 +127,6 @@ def relayLead (h low k w : ℕ) (pos : Position h) (privateWidth : ℕ) : List B
   delimit (encUnary privateWidth) ++ delimit (encNat (55 * inputPortSize h low 115 k w + 58)) ++
     encList encNat (List.ofFn (RelayScan.initial L (fun _ => 0)).regs)
 
-/-- The relay template: the literal lead, then the four port windows of the packed tape `tape` at
-`starts`, each bit expanded to the framed binary word of `0` or `1`. -/
-def relayTemplate (h low k w : ℕ) (pos : Position h) (privateWidth : ℕ) (starts : Fin 4 → ℕ)
-    (tape : List Src) : OwnerTemplate :=
-  ⟨true, relayLead h low k w pos privateWidth,
-    (List.finRange 4).flatMap fun i => (tape.drop (starts i)).take (inputPortSize h low 115 k w),
-    delimit (encNat 0), delimit (encNat 1)⟩
-
 /-- A bucket request on port slices at `starts` of a tape read by the sources `tapeSrc` is the
 request of the bucket template. -/
 theorem bucketRequest_eq_template {h low t k w e : ℕ}
@@ -179,41 +154,9 @@ theorem bucketRequest_eq_template {h low t k w e : ℕ}
   simp only [frame, hframe, bucketLead, encProd_apply, framedInput, List.append_assoc]
   rfl
 
-/-- A relay request on port slices at `starts` of a tape read by the sources `tapeSrc` is the
-request of the relay template. -/
-theorem relayRequest_eq_template {h low k w e : ℕ} (pos : Position h) (privateWidth : ℕ)
-    (starts : Fin 4 → ℕ) (tapeSrc : List Src) (env : Env)
-    (cut : Fin 4 → Slice e (inputPortSize h low 115 k w)) (tape : BitString e)
-    (hs : ∀ i, (cut i).start = starts i) (htape : List.ofFn tape = Src.readAll env tapeSrc) :
-    ((true, RelayScan.requestEncoding (privateWidth, 55 * inputPortSize h low 115 k w + 58,
-      relayWords pos (fun j => (cut j).read tape))) : TaggedRequest) =
-      (relayTemplate h low k w pos privateWidth starts tapeSrc).request env := by
-  unfold relayTemplate OwnerTemplate.request OwnerTemplate.expand
-  have ports : Src.readAll env ((List.finRange 4).flatMap fun i =>
-      (tapeSrc.drop (starts i)).take (inputPortSize h low 115 k w)) =
-      (List.finRange 4).flatMap fun i => List.ofFn ((cut i).read tape) := by
-    simp only [Src.readAll, List.map_flatMap]
-    refine List.flatMap_congr fun i _ => ?_
-    rw [List.map_take, List.map_drop, ← Src.readAll, ← htape, ← hs i,
-      take_drop_ofFn_slice]
-  rw [ports]
-  have words : relayWords pos (fun j => (cut j).read tape) =
-      List.ofFn (RelayScan.initial (RelayScan.physical pos.1 low
-        (tickWidth 115 k w + memoryWidth h low w) relayBase) (fun _ => 0)).regs ++
-      ((List.finRange 4).flatMap fun i => List.ofFn ((cut i).read tape)).map Bool.toNat := by
-    simp only [relayWords, List.map_flatMap, List.map_ofFn]
-    rfl
-  rw [words]
-  simp only [RelayScan.requestEncoding, encProd_apply, encList_append, encList_map_toNat,
-    relayLead, List.append_assoc]
-
 end Frames
 
 section Retained
-
-/-- A memory holding the bits of a tape as `0` and `1` from address zero. -/
-def bitMemory {n : ℕ} (tape : BitString n) (a : ℕ) : ℕ :=
-  if h : a < n then (tape ⟨a, h⟩).toNat else 0
 
 variable {h d low t k w : ℕ} {K W E : Type} [Field K]
   (hh : 2 ≤ h) (hd : 2 ≤ d)
@@ -225,10 +168,6 @@ variable {h d low t k w : ℕ} {K W E : Type} [Field K]
   {place : NumberedPosition h h → W} {records : RecordFamily W}
 
 local notation "P" => Memory.ordinary program
-local notation "pre" => Clock.literals h low t advice
-local notation "cap" => Clock.length_literals advice cover
-local notation "haltOne" => (fun a => (BucketTerminal.haltOne a : K))
-local notation "N" => paddedButterflyPhysicalNetwork hh hd pre cap cmp control alu P start haltOne
 
 variable (eval : PreparedContraction (paddedButterflyPhysicalNetwork hh hd
     (Clock.literals h low t advice) (Clock.length_literals advice cover) cmp control alu
@@ -237,31 +176,6 @@ variable (eval : PreparedContraction (paddedButterflyPhysicalNetwork hh hd
   (ports : OriginalPortRecords eval) (v : W) (R : LocalRecipe)
   (order : records.Address v ≃ Fin R.fields.length)
 
-/-- The packed-tape start of each of the four old ports of an owner: the total width of the
-fields of the recipe before the field of its terminal key. -/
-def ownerStarts (u : {u // place u = v}) (i : Fin 4) : ℕ :=
-  Packing.offset (fun j : Fin R.fields.length => R.fields[j].length) id
-    (order (ports.key v u (bucketHalfSlot (butterflyPortSlot hd) (butterflyPortSlot hd) i)))
-
-/-- The template of an owner: the bucket template at cursor zero and the relay template
-elsewhere, both over the packed field tape of the recipe. -/
-noncomputable def retainedTemplate (u : {u // place u = v}) : OwnerTemplate :=
-  if u.val.1.val = 0 then
-    bucketTemplate h low t k w advice start (oldPosition v u)
-      (ownerStarts hh hd cmp control alu advice cover start eval ports v R order u)
-      R.fields.flatten
-  else
-    relayTemplate h low k w (oldPosition v u) (2 * w + 16)
-      (ownerStarts hh hd cmp control alu advice cover start eval ports v R order u)
-      R.fields.flatten
-
-/-- The plan of owner templates in a given owner order. -/
-noncomputable def retainedPlan {owners : ℕ} (ownerOrder : {u // place u = v} ≃ Fin owners) :
-    List OwnerTemplate :=
-  List.ofFn fun i =>
-    retainedTemplate hh hd cmp control alu advice cover start eval ports v R order
-      (ownerOrder.symm i)
-
 variable {scalars : ℕ} {scalar : Fin scalars → K} {bank : eval.ScalarBank v scalar}
   {recOf : ((e : E) → BitString (M.width e)) → List Bool}
   {lowerRec : {u // place u = v} → ((e : Arc h d h) → BitString ((paddedButterflyPhysicalNetwork
@@ -269,49 +183,6 @@ variable {scalars : ℕ} {scalar : Fin scalars → K} {bank : eval.ScalarBank v 
     (Memory.ordinary program) start (fun a => (BucketTerminal.haltOne a : K))).width e)) →
     List Bool}
   {oldOrder : {u // place u = v} ≃ Fin R.oldOut.length}
-
-/-- The widths of the prepared fields are the lengths of the fields of a representing recipe. -/
-theorem sourceLayout_width_of_represents
-    (rep : Represents R eval v bank recOf lowerRec order oldOrder) (z : eval.Hidden v)
-    (bits : (e : E) → BitString (M.width e)) (a : records.Address v) :
-    (eval.sourceLayout v z bits order).width a = R.fields[order a].length := by
-  have same := congrArg List.length (rep.field z bits a)
-  rw [List.length_ofFn, Src.length_readAll] at same
-  exact same
-
-/-- The numbered widths of the prepared fields are the lengths of the fields of the recipe. -/
-theorem sourceLayout_lengths_of_represents
-    (rep : Represents R eval v bank recOf lowerRec order oldOrder) (z : eval.Hidden v)
-    (bits : (e : E) → BitString (M.width e)) :
-    (eval.sourceLayout v z bits order).lengths = fun j => R.fields[j].length := by
-  funext j
-  change (eval.sourceLayout v z bits order).width (order.symm j) = _
-  simp only [sourceLayout_width_of_represents hh hd cmp control alu advice cover start eval v R
-    order rep, Equiv.apply_symm_apply]
-
-/-- The packed field tape is read by the concatenated fields of a representing recipe. -/
-theorem ofFn_sourcePack_of_represents
-    (rep : Represents R eval v bank recOf lowerRec order oldOrder) (z : eval.Hidden v)
-    (bits : (e : E) → BitString (M.width e)) :
-    List.ofFn ((eval.sourceLayout v z bits order).pack (eval.sourceWords v z bits order)) =
-      Src.readAll (List.ofFn (rep.word z), recOf bits) R.fields.flatten := by
-  have field (i : Fin R.fields.length) :
-      List.ofFn (eval.sourceWords v z bits order ((eval.sourceLayout v z bits order).order.symm i))
-        = Src.readAll (List.ofFn (rep.word z), recOf bits) R.fields[i] := by
-    have := rep.field z bits (order.symm i)
-    simp only [Equiv.apply_symm_apply] at this
-    exact this
-  have rows : (List.ofFn fun i => List.ofFn (eval.sourceWords v z bits order
-      ((eval.sourceLayout v z bits order).order.symm i))) =
-      R.fields.map (Src.readAll (List.ofFn (rep.word z), recOf bits)) := by
-    rw [← List.ofFn_getElem_eq_map]
-    exact congrArg List.ofFn (funext field)
-  refine (ofFn_sliceFields_symm (eval.sourceLayout v z bits order).lengths
-    (fun i => eval.sourceWords v z bits order
-      ((eval.sourceLayout v z bits order).order.symm i))).trans
-    ((congrArg List.flatten rows).trans ?_)
-  rw [Src.readAll, List.map_flatten]
-  rfl
 
 end Retained
 

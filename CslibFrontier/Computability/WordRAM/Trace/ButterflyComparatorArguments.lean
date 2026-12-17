@@ -247,19 +247,6 @@ theorem exec_from {m d l : ℕ} (t : Fin (d * d)) (i : Fin (2 ^ d)) (o : Offset 
   · rw [hp]
     by_cases ha : j ≤ s <;> by_cases he : e < l <;> simp [ha, he]
 
-/-- Canonically initialized scalar argument calculation. -/
-theorem exec {m d l : ℕ} (t : Fin (d * d)) (i : Fin (2 ^ d)) (o : Offset l)
-    (hl : l ≤ d) (mem : ℕ → ℕ) (hTime : Fits m (2 ^ d)) (hStage : Fits m (d * d)) :
-    let s := t.val / d
-    let j := t.val % d
-    let e := s - j
-    ∃ y, ExecWithin m code (initial d l i.val t.val o.val mem) y 20 ∧ y.mem = mem ∧
-      y.regs active = (decide (j ≤ s ∧ s < d)).toNat ∧
-      y.regs upper = (i.val.testBit e).toNat ∧
-      y.regs ascending = (dirFn d true (s + 1) (BitonicSort.low e i.val)).toNat ∧
-      y.regs partner = if j ≤ s ∧ e < l then o.val ^^^ (1 <<< e) else o.val :=
-  exec_from t i o hl _ (fun _ _ => rfl) hTime hStage
-
 namespace Address
 
 /-- The outgoing side for any ordinary row depends only on its layer. -/

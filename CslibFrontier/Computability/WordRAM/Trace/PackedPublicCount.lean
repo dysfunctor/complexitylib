@@ -63,15 +63,6 @@ theorem exteriorPath_eq_observed (emit : EventOutput.Family) (addr : AddressFami
         (graphInput s xs y)) = observed emit addr sel cmp family alu w p t s advice xs y := by
   rfl
 
-/-- The private processors' literal inputs are filled from the reserved stream written for the
-accepted public path. A rejected public path contributes zero. -/
-def exteriorPrivateWeight {r : ℕ} (processor : Desc) (w n t : ℕ) (s : Registers r)
-    (y : BitString (t * rowWidth r (busWidth r w s.pc t)))
-    (exterior : BitString (t * ((r + 2) * 1) + t * outputWidth w + 1)) : ℤ :=
-  ((exteriorPath w t s y exterior).bind (JobPath.accepted n.sqrt)).elim 0 fun js =>
-    ((blocks (n / 8) (processorCount w n t) (List.ofFn (writer w n t js))).map
-      (Signed.universalCount ∘ processorWord processor n)).prod
-
 /-- Any processor that counts the reserved chunks correctly recovers the private weight
 of each accepting path. Both public graph encodings use this same stream identity. -/
 theorem sum_observed_chunks (d : Desc) (emit : EventOutput.Family) (addr : AddressFamily)
@@ -112,46 +103,6 @@ theorem sum_observed_chunks (d : Desc) (emit : EventOutput.Family) (addr : Addre
   · congr 1
     exact List.map_congr_left fun o _ => by cases o <;> rfl
 
-/-- The canonical ordered checker words of the actual trace circuit and the fixed private
-processor word counts preserve completed accepting multiplicity. The exterior weight uses the
-checked trace's stream function. -/
-theorem exists_packed_publicCount (d : Desc) :
-    ∃ (checker processor : Desc) (threshold : ℕ), Signed.valid checker ∧ Signed.valid processor ∧
-      ∀ (w n t : ℕ), threshold ≤ n → n.sqrt < 2 ^ w →
-        ∀ (emit : EventOutput.Family) (addr : AddressFamily) (sel : SelectFamily)
-          (cmp : RowAdjacency.Family) (family : PublicControl.Family)
-          (alu : ExactArithmetic.Family) {r : ℕ} (p : List (Instruction .exact r)),
-          (∀ pc : ℕ, let f := fields p[pc]?; Fits w f.first ∧ Fits w f.second ∧ Fits w f.third) →
-          ∀ (s : Registers r), (∀ i, Fits w (s.regs i)) →
-          ∀ (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))),
-            (∀ e ∈ advice, e.1.val < 2 ^ w) →
-          ∀ (base gateSource tagBase : ℕ) (rest : ℕ → ℕ),
-          let c := graphCircuit emit addr sel cmp family alu w p t s advice
-          (∑ xs : Fin t → Slot w, ∑ y : BitString (t * rowWidth r (busWidth r w s.pc t)),
-            packedGraphContraction c checker n base gateSource tagBase rest (graphInput s xs y)
-              (exteriorPrivateWeight processor w n t s y)) =
-          ((OracleComp.interpret (spec := unifSpec) answers
-              (nativeJobs w p t (.running (s.attach (Probe.adviceMemory advice))))).map
-            (fun publicOut => (publicOut.bind (JobPath.accepted n.sqrt)).elim 0
-              (privateWeight n d))).sum := by
-  obtain ⟨checker, hc, hgraph⟩ := exists_packedGraphContraction
-  obtain ⟨processor, P, hp, hprivate⟩ := exists_processorWord_count d
-  let head := (delimit (eDesc checker)).length
-  refine ⟨checker, processor, max 4096 (max (2 * (head + 1)) P), hc, hp, ?_⟩
-  intro w n t hn hw emit addr sel cmp family alu r p hparams s hs advice hadvice
-    base gateSource tagBase rest
-  have hn' : 4096 ≤ n := (le_max_left ..).trans hn
-  have hhead : 2 * (head + 1) ≤ n := (le_max_left ..).trans ((le_max_right ..).trans hn)
-  have hP : P ≤ n := (le_max_right ..).trans ((le_max_right ..).trans hn)
-  let c := graphCircuit emit addr sel cmp family alu w p t s advice
-  refine Eq.trans ?_ (sum_observed_chunks d emit addr sel cmp family alu w p hparams t s hs
-    advice hadvice hn' hw (Signed.universalCount ∘ processorWord processor n)
-    (fun bits hb => (hprivate n hP bits hb).2))
-  refine Finset.sum_congr rfl fun xs _ => Finset.sum_congr rfl fun y _ => ?_
-  rw [hgraph c n base gateSource tagBase rest (graphInput s xs y)
-    (exteriorPrivateWeight processor w n t s y) (by omega) hhead,
-    exteriorPrivateWeight, exteriorPath_eq_observed]
-
 open scoped Nat in
 /-- Number of packed public checker and reserved private chunk words. -/
 def packedProcessorCount {inputs outputs : ℕ} (c : Circuit signature inputs outputs)
@@ -190,15 +141,5 @@ theorem packedProcessorCount_volume {inputs outputs : ℕ}
   unfold packedProcessorCount
   rw [Nat.add_mul]
   omega
-
-/-- A bit-budget allocation into R whole processor words implies the processor-count cap. -/
-theorem packedProcessorCount_le {inputs outputs : ℕ} (c : Circuit signature inputs outputs)
-    (w width t R : ℕ) (hw : 24 ≤ width)
-    (hR : 141 * (inputs + c.size + outputs) + 30 * (w + 1) * t + 49 * width ≤ R * width) :
-    packedProcessorCount c w width t ≤ R := by
-  have h := (packedProcessorCount_volume c w width t hw).trans hR
-  apply Nat.le_of_not_gt
-  intro h'
-  exact (Nat.not_lt_of_ge h) (Nat.mul_lt_mul_of_pos_right h' (by omega))
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PublicCount

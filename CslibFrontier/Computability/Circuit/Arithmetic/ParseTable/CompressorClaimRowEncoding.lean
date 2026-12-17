@@ -35,11 +35,4 @@ def words {k bits : ℕ} (c : Claim k bits) : List ℕ :=
     (words c)[i] = (c ⟨i, (words_length c) ▸ h⟩).val :=
   List.getElem_ofFn ..
 
-/-- The binary list field for the private descriptor's exponent words. -/
-noncomputable def field {k bits : ℕ} (c : Claim k bits) : List Bool :=
-  delimit (encList encNat (words c))
-
-/-- Endpoint of the exact delimited exponent field. -/
-abbrev encodeEnd : Fin 25 := Fin.natAdd 9 (8 : Fin 16)
-
 end Cslib.Circuits.Arithmetic.ParseTable.CompressorClaimRow

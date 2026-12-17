@@ -48,13 +48,6 @@ theorem bundleLane_laneShift
   obtain ⟨a, k, g⟩ := b
   rfl
 
-/-- Translating back by `t` undoes the relative arc number of a translated bundle lane. -/
-theorem relativeArcNumber_neg (lane : BitString r)
-    (e : Dart (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j)) :
-    relativeArcNumber n j r lane (shiftDart (-t) e) = relativeArcNumber n j r (lane + t) e := by
-  have := relativeArcNumber_shift (lane + t) (-t) e
-  rwa [add_neg_cancel_right] at this
-
 /-- Translating one class of wires preserves the sorted positions. The induced map
 of finite indices is strictly increasing, so it fixes every index. -/
 private theorem relativeOrder_laneShift {α : Type}
@@ -135,16 +128,6 @@ theorem abDart_laneShift (m : G.Motif) (outgoing : Bool) (i : Fin (quarter (2 ^ 
   · simp only [Bool.false_eq_true, ↓reduceIte]
     exact G.move_laneShift commutes t _
   · simp only [↓reduceIte]
-
-/-- The demand darts of a translated motif are the translated demand darts. -/
-theorem demandDart_laneShift (m : G.Motif)
-    (e : Dart (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j)) :
-    (relativeBundleOrder G).DemandDart (G.shiftMotif t m) (shiftDart t e) ↔
-      (relativeBundleOrder G).DemandDart m e := by
-  unfold BundleOrder.DemandDart
-  rw [motifOrder_laneShift G commutes]
-  simp only [abArc_laneShift G commutes, cdArc_laneShift G commutes,
-    (shiftDart_injective t).eq_iff]
 
 /-- The demand of a translated motif is its demand in the translated widths. -/
 theorem demandAt_laneShift_comp (w : Dart (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2)

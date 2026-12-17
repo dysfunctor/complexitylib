@@ -50,14 +50,6 @@ theorem dispatchAfter_contains_tail {q : ℕ}
   · simp only [dispatchAfter, columnAt, List.append_assoc, List.cons_append, List.nil_append]
   · simp [entryAt, Nat.add_assoc]
 
-/-- Public address of the job-bearing continuation when no prologue is needed. -/
-abbrev entry (q : ℕ) : ℕ := entryAt q 0
-
-/-- The standalone column branches to a rejecting halt on an invalid guess and
-otherwise executes the supplied public job instructions. -/
-def dispatch {q : ℕ} (tail : List (Jobs.Instruction .exact (61 + q))) :
-    List (Jobs.Instruction .exact (61 + q)) := dispatchAfter [] tail
-
 private theorem dispatch_branch {q : ℕ} (front tail : List (Jobs.Instruction .exact (61 + q))) :
     (dispatchAfter front tail)[front.length + (code q).size]? =
       some (.native (.branch (.eq (accept q) (zero q))
@@ -256,34 +248,6 @@ theorem native_job_column_count {reserved clock U cap : ℕ}
       OracleComp.interpret_pure]
     change (0 : M) + 0 = 0
     exact add_zero _
-
-/-- With no preceding prologue, the packed column count is the actual binary certificate sum. -/
-theorem completed_job_column_count {reserved clock U cap : ℕ}
-    (D : Stored r dw) (param : ι ≃ Fin h) (target : Index ι (Fin b) H)
-    (src base dest : ℕ) (x : Data q)
-    (tail : List (Jobs.Instruction .exact (61 + q)))
-    (privateWeight : List (List Bool) → M)
-    (weight : Index ι (Fin b) H → (ι → Fin (L + 1)) → M)
-    (hH : 2 * H < 2 ^ w) (hb : b ≤ 2 ^ w) (hL : L < 2 ^ w)
-    (valid : (NativeColumnGuessCopy.layout D h src base dest).Valid w reserved)
-    (hx : x.Bounded w)
-    (hOld : src + D.serialize.length + (h + 2) ≤ base)
-    (hDesc : ∀ j < (description D param target).length,
-      x.mem (src + j) = (description D param target)[j]?.getD 0) :
-    let P := NativeColumnGuessCopy.layout D h src base dest
-    let start := initial w h b H L base P x
-    let program := dispatch tail
-    let observe := fun z : JobPath (61 + q) => (z.accepted cap).elim 0 privateWeight
-    PackedWords.ticks w (words h) + NativeColumnGuessCopy.ticks h P + U + 2 ≤ clock →
-    SuffixWeight D param target src base dest x [] tail U cap privateWeight weight hH hb hL →
-    (∑ slots : Fin clock → Slot w,
-      (verifyJobs w program clock slots ⟨0, start.regs⟩ start.mem).elim 0 observe) =
-      ∑ pair : Index ι (Fin b) H × {m : Fin h → Fin (L + 1) // InDegree m},
-        weight pair.1 (fun j => pair.2.val (param j)) := by
-  intro P start program observe hClock hTail
-  rw [sum_verifyJobs _ _ _ _ _ (initial_bounded D target src base dest x hx hH hb hL valid)]
-  exact native_job_column_count D param target src base dest x [] tail privateWeight weight
-    hH hb hL valid hx.2 hOld hDesc hClock hTail
 
 end Dispatch
 

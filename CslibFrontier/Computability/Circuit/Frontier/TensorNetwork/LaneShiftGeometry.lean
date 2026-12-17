@@ -79,24 +79,10 @@ theorem representative_laneShift (t : L) (u : OldPosition X T L d) :
   rfl
 
 omit [AddGroup T] in
-theorem oldPosition_laneShift (t : L) (e : Dart X T L d) :
-    oldPosition (shiftDart t e) = shiftOld t (oldPosition e) := by
-  obtain ⟨⟨x, i⟩, mask, h, k, g⟩ := e
-  rfl
-
-omit [AddGroup T] in
 theorem incidentDart_laneShift (t : L) (u : OldPosition X T L d) (i : Fin d) :
     incidentDart (shiftOld t u) i = shiftDart t (incidentDart u i) := by
   obtain ⟨x, mask, h, k, g⟩ := u
   rfl
-
-omit [AddGroup T] in
-/-- Translation of the remaining lane as a permutation of the old darts. -/
-def dartShift (t : L) : Equiv.Perm (Dart X T L d) where
-  toFun := shiftDart t
-  invFun := shiftDart (-t)
-  left_inv := shiftDart_neg t
-  right_inv e := by simpa using shiftDart_neg (-t) e
 
 omit [AddGroup T] in
 theorem cdIncoming_laneShift (t : L) (m : G.Motif) (atC : Bool) :
@@ -162,15 +148,5 @@ def motifShift (t : L) : Equiv.Perm G.Motif where
   right_inv m := Subtype.ext (by
     change shiftDart t (shiftDart (-t) m.val) = m.val
     simpa using shiftDart_neg (-t) m.val)
-
-omit [AddGroup T] in
-/-- Translation of the remaining lane as a permutation of the thick–thick wires. -/
-def heavyShift (t : L) : Equiv.Perm G.Heavy where
-  toFun := G.shiftHeavy commutes t
-  invFun := G.shiftHeavy commutes (-t)
-  left_inv a := Subtype.ext (shiftDart_neg t a.val)
-  right_inv a := Subtype.ext (by
-    change shiftDart t (shiftDart (-t) a.val) = a.val
-    simpa using shiftDart_neg (-t) a.val)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.Geometry

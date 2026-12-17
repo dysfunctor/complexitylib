@@ -148,18 +148,6 @@ variable (D : StageData)
 @[simp] theorem length_recipe_oldOut : D.recipe.oldOut.length = D.oldOut.length :=
   List.length_map ..
 
-theorem recipe_fields_getElem (i : ℕ) (h : i < D.recipe.fields.length) :
-    D.recipe.fields[i] = fieldSrc D.fields (D.fields[i]'(by simpa using h)) :=
-  List.getElem_map ..
-
-theorem recipe_maps_getElem (i : ℕ) (h : i < D.recipe.maps.length) :
-    D.recipe.maps[i] = (D.maps[i]'(by simpa using h)).toSelectorMap D.fields :=
-  List.getElem_map ..
-
-theorem recipe_oldOut_getElem (i : ℕ) (h : i < D.recipe.oldOut.length) :
-    D.recipe.oldOut[i] = fieldSrc D.fields (D.oldOut[i]'(by simpa using h)) :=
-  List.getElem_map ..
-
 end StageData
 
 section Reads

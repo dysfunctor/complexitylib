@@ -37,13 +37,6 @@ def stateAt (i t : Params) (src r d W : ℕ) : Visit.State :=
   let shapes := raw + indexSize T r d h
   ⟨h, r, d, cursor T.grid h (T.degrees.headD T.port) shapes g W, raw, shapes, base⟩
 
-def state (i t : Params) (r d W : ℕ) : Visit.State :=
-  stateAt T i t (source d) r d W
-
-theorem layout (i t : Params) (r d W : ℕ) :
-    TapeLayout T i t (state T i t r d W) W 0 (source d) :=
-  ⟨(Nat.zero_add _).le, le_rfl, le_rfl, le_rfl⟩
-
 /-- The shape grid precedes the cursor for any placement of the workspace. -/
 theorem shapes_le_cursor (S : ShrinkGrid K) (h j shapes g W : ℕ) :
     shapes ≤ (cursor S h j shapes g W).base := by
@@ -51,11 +44,6 @@ theorem shapes_le_cursor (S : ShrinkGrid K) (h j shapes g W : ℕ) :
     h * 2 ^ j + h * 2 ^ j) + 2 * (h * 2 ^ j) + h + h + ForbiddenRows.length (2 ^ j))
   unfold rootBase widthBase
   omega
-
-theorem shape_le (i t : Params) (r d W : ℕ) :
-    let s := state T i t r d W
-    s.shapes ≤ s.cursor.base :=
-  shapes_le_cursor T.grid _ _ _ _ _
 
 variable [Field K] [DecidableEq D]
 
@@ -70,13 +58,6 @@ theorem limits_of_layout (v : T.Valid) (enc : T.Encoding)
   have guesses := l.guesses.trans ((Nat.le_add_right ..).trans indices)
   exact table_limits T v enc i t _ _ _ _ _ _ _ _ _
     (l.schedule.trans ((Nat.le_add_right ..).trans guesses)) guesses indices allocated fit
-
-theorem limits (v : T.Valid) (enc : T.Encoding) (i t : Params) (r d W w : ℕ) :
-    let s := state T i t r d W
-    Fits w (tableBound T i t r s.shapes d s.n s.cursor s.raw) →
-    TableLimits T i t w s.shapes r s.shapes d s.n s.address s.cursor s.raw := by
-  intro s fit
-  exact limits_of_layout T v enc (layout T i t r d W) le_rfl (shape_le T i t r d W) fit
 
 /-- Initialize a decision root at any workspace offset. Only the order of the guess
 and shape arrays matters for this first pass. -/
@@ -106,23 +87,5 @@ theorem starts_at (v : T.Valid) (r k W w g shapes : ℕ)
       exact exec grid port (T.inputLanes r k) j js (T.inputLanes_two_le v r (k + 1)
         (Nat.zero_lt_succ k)) N W shapes g w mem widths gridFits
         ((Nat.add_le_add_left (Nat.le_add_right ..) g).trans lower) lanes tags room
-
-/-- The same address layout supports the physical network independently of its coefficients. -/
-theorem starts (v : T.Valid) (i t : Params) (r k W w : ℕ)
-    (N : (paddedButterflyLevel (T.inputLanes_two_le v r (k + 1) (Nat.zero_lt_succ k))
-      T.degree).Network K) (mem : ℕ → ℕ)
-    (widths : ∀ a, N.width a = paddedButterflyWidth W a)
-    (gridFits : ∀ z, Fits w (T.grid.shape z).bound)
-    (lanes : Fits w (2 ^ T.inputLanes r (k + 1))) (tags : Fits w (2 ^ tagBits T.degree)) :
-    let s := state T i t r (k + 1) W
-    let j := T.degrees.headD T.port
-    let tail := laneBits T.port (T.inputLanes r k) T.degrees.tail
-    Fits w s.cursor.base →
-    ∃ y, ExecWithin w (code T.grid j) (initial T.grid s.n j tail s.shapes W mem) y
-        (time T.grid s.n j) ∧ Starts T r s.shapes y.mem s.cursor (k + 1) _ N ∧
-      ∀ a < s.shapes, y.mem a = mem a := by
-  intro s _ _
-  exact starts_at T v r k W w s.cursor.guesses s.shapes N mem widths gridFits lanes tags
-    (Nat.le_add_right ..)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ButterflyRoot.DecisionRoot

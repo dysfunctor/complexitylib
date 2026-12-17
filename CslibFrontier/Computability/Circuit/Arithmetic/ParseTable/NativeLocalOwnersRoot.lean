@@ -96,47 +96,6 @@ theorem ownerVerdictRoot_polyTime (bucket relay : Desc) {γ : Type} {encIn : γ 
       encIn encBool :=
   ownerVerdict_polyTime bucket relay (cappedValue_polyTime 40 hroot hclock) hplan henv
 
-/-- **The root-clock owner verdict is polynomial-time** in the binary clock, unary root,
-owner plan and environment. -/
-theorem computableInPolyTime_ownerVerdictRoot (bucket relay : Desc) :
-    ComputableInPolyTime
-      (fun p : ((ℕ × ℕ) × List OwnerTemplate) × Env =>
-        ownerVerdictRoot bucket relay p.1.1.1 p.1.1.2 p.1.2 p.2)
-      (encProd (encProd (encProd encNat encUnary) (encList eOwnerTemplate)) encEnv) encBool := by
-  have h1 := fst (encProd (encProd encNat encUnary) (encList eOwnerTemplate)) encEnv
-  exact ownerVerdictRoot_polyTime bucket relay h1.fst'.fst' h1.fst'.snd' h1.snd' (snd _ _)
-
-/-- **The recipe verdict with root-clock owner checks and binary witness cap is polynomial-time**,
-using a single unary root `root` (of length `O(m ^ (1 / 40))`) for both the clock (`root ^ 40`)
-and the witness cap (`root ^ 10`). -/
-theorem computableInPolyTime_recipeVerdict_ownerRoot (bucket relay : Desc) :
-    ComputableInPolyTime
-      (fun p : ((LocalRecipe × List ℕ × List Bool) × ((ℕ × ℕ × ℕ) × List OwnerTemplate)) ×
-          List Bool =>
-        recipeVerdict p.1.1.1
-          (ownerVerdictRoot bucket relay p.1.2.1.1 p.1.2.1.2.1 p.1.2.2)
-          (cappedValue 10 p.1.2.1.2.1 p.1.2.1.2.2)
-          p.1.1.2.1 p.1.1.2.2 p.2)
-      (encProd
-        (encProd (encProd eLocalRecipe (encProd (encList encNat) encBits))
-          (encProd (encProd encNat (encProd encUnary encNat)) (encList eOwnerTemplate)))
-        encBits) encBool := by
-  let encJob := encProd eLocalRecipe (encProd (encList encNat) encBits)
-  let encOwner := encProd (encProd encNat (encProd encUnary encNat)) (encList eOwnerTemplate)
-  have hpair := fst (encProd encJob encOwner) encBits
-  have hjob := hpair.fst'
-  have howner := hpair.snd'
-  have hword := snd (encProd encJob encOwner) encBits
-  have hR := hjob.fst'
-  have hrec := hjob.snd'.snd'
-  have hclock := howner.fst'.fst'
-  have hroot := howner.fst'.snd'.fst'
-  have hcapBin := howner.fst'.snd'.snd'
-  refine recipeVerdict_polyTime hR (cappedValue_polyTime 10 hroot hcapBin)
-    hjob.snd'.fst' hrec hword ?_
-  exact ownerVerdictRoot_polyTime bucket relay hclock hroot howner.snd'
-    ((bitsTakeWithInput hword (LocalRecipe.hidden_polyTime hR)).prod hrec)
-
 /-- The canonical 40th-root unary fuel for a local clock `m`. -/
 noncomputable def clockRoot (m : ℕ) : ℕ :=
   ⌈(m : ℝ) ^ (1 / 40 : ℝ)⌉₊

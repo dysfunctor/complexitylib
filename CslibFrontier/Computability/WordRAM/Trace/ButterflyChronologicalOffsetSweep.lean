@@ -195,10 +195,6 @@ theorem exec {m r N T : ℕ} (step : Code .exact r) (offset result : Fin r)
 
 open Layers Clock
 
-/-- The chronological event sweep uses a fixed register bank for all dynamic offsets. -/
-def eventCode {r : ℕ} (p : List (Jobs.Instruction .exact r)) : Code .exact (4 + 238 + 238) :=
-  code (EventReplay.Caller.step p) (0 : Fin 238) (EventReplay.Caller.verdict 196)
-
 /-- Start a physical event sweep over every terminal offset in the bucket. -/
 def eventInitial (L : Layout) (low r k w : ℕ) (mem : ℕ → ℕ) (scratch : Data 238) :
     Data (4 + 238 + 238) :=
@@ -212,18 +208,6 @@ def eventCodeWith (lookup : Code .exact 7) : Code .exact (4 + 238 + 238) :=
 def eventInitialWith (dispatch : Fetch.Backend) (L : Layout) (low r k w : ℕ)
     (mem : ℕ → ℕ) (scratch : Data 238) : Data (4 + 238 + 238) :=
   initial (2 ^ low) (EventReplay.Caller.stepInitialWith dispatch L 0 r k w mem) scratch
-
-/-- Embedded dispatch gives the original sweep code. -/
-theorem eventCodeWith_embedded {r : ℕ} (p : List (Jobs.Instruction .exact r)) :
-    eventCodeWith (Fetch.Backend.embedded p).program = eventCode p := by
-  simp only [eventCodeWith, eventCode, EventReplay.Caller.stepWith_embedded]
-
-/-- Embedded dispatch gives the original sweep's register template. -/
-theorem eventInitialWith_embedded {q : ℕ} (p : List (Jobs.Instruction .exact q))
-    (L : Layout) (low r k w : ℕ) (mem : ℕ → ℕ) (scratch : Data 238) :
-    eventInitialWith (Fetch.Backend.embedded p) L low r k w mem scratch =
-      eventInitial L low r k w mem scratch := by
-  simp only [eventInitialWith, eventInitial, EventReplay.Caller.stepInitialWith_embedded]
 
 /-- Check the event clause at every active offset, using one resettable scratch bank and a
 fixed native loop. All packet and fixed-image cells retain their input values. -/
@@ -289,44 +273,5 @@ theorem event_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
     simpa only [eventCodeWith, eventInitialWith, hTime] using hy
   · change (∀ i < 2 ^ low, accept i) ↔ ∀ o, valid o
     exact ⟨fun h o => h o.val o.isLt o.isLt, fun h i _ hi' => h ⟨i, hi'⟩⟩
-/-- Check the event clause at every active offset, using one resettable scratch bank and a
-fixed native loop. All packet and fixed-image cells retain their input values. -/
-theorem event_exec {h low r k w base m : ℕ}
-    (control : PublicControl.Family) (alu : ExactArithmetic.Family)
-    (p : List (Jobs.Instruction .exact r)) (v : Position h) (fixedAt pre ticks : ℕ)
-    (start : RowAdjacency.Row r k) (mem : ℕ → ℕ) (scratch : Data 238)
-    (out inc : Bool → Clock.Port h low r k w → Bool) :
-    let L := physical v low r k w base fixedAt pre ticks
-    let P := RelayScan.physical v.1 low L.stride base
-    let perOffset := 88 * k + 9 * p.length + 11 * (w + 1) + 16 * EventOutput.probeWidth w
-    Fits m (2 ^ low) → Fits m (r + 2) → k ≤ m → w + 1 ≤ m →
-    Fits m (Arithmetic.budget w) → Fits m 13 →
-    (∀ o : Offset low, Fits m (L.origin + o.val) ∧ Fits m (L.previous o.val + (r + 2) * k) ∧
-      Fits m (L.current o.val + tickWidth r k w)) →
-    (∀ b a, mem (P.outBase b + SlotDirection.ordinal a) = (out b a).toNat) →
-    (∀ b a, mem (P.incBase b + SlotDirection.ordinal a) = (inc b a).toNat) →
-    (∀ j : Fin ((r + 2) * k), mem (fixedAt + j.val) = (RowAdjacency.packedRow start j).toNat) →
-    (∀ ins ∈ p, Fetch.FitsFields m (fields (some ins))) →
-    ∃ y, ExecWithin m (eventCode p) (eventInitial L low r k w mem scratch) y
-        (2 ^ low * (perOffset + 515) + 2) ∧
-      y.mem = mem ∧ y.regs (verdict 238) ≤ 1 ∧ (y.regs (verdict 238) = 1 ↔ ∀ o : Offset low,
-        let before := predecessorTick v pre start out inc o
-        let now := terminalTick v out o
-        let row := rowPart before
-        let z := RowAdjacency.clockSignals control alu w p (RowAdjacency.readRow row) (slotPart now)
-        L.first ≤ L.origin + o.val ∧ L.origin + o.val < L.stop →
-          List.ofFn (eventPart now) = EventOutput.format w (row .status).val z.action) := by
-  intro L P perOffset hN hR hk hw hBudget h13 hRoom ho hi hf hFits
-  obtain ⟨y, hr, hm, hb, hv⟩ := event_exec_with (base := base) (Fetch.Backend.embedded p)
-    control alu p v fixedAt pre ticks start mem scratch out inc
-      hN hR hk hw hBudget h13 hRoom ho hi hf
-        (Fetch.Backend.embedded_sound p mem hFits)
-  rw [eventCodeWith_embedded, eventInitialWith_embedded] at hr
-  have hTime : 88 * k + 3 * (3 * p.length + 4) + 11 * (w + 1) +
-      16 * EventOutput.probeWidth w + 503 = perOffset + 515 := by
-    dsimp only [perOffset]
-    omega
-  simp only [Fetch.Backend.embedded, hTime] at hr
-  exact ⟨y, hr, hm, hb, hv⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.OffsetSweep

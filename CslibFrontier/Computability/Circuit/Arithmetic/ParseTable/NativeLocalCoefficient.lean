@@ -205,15 +205,6 @@ private theorem decode_bool_words (bits : List Bool) :
   conv_rhs => rw [← List.map_id bits]
   exact List.map_congr_left fun b _ => by cases b <;> rfl
 
-theorem map_decide_ne_zero_orbitHaloWords {K D : Type} [Field K] [Fintype D] [DecidableEq D]
-    {T : BlockTables K D} (v : T.Valid) (e : D ≃ Fin (Fintype.card D))
-    {r depth Wd : ℕ} (hhigh : 2 ≤ T.inputLanes r depth)
-    (c : BitString (guessBitCharge T r depth (T.inputLanes r depth) Wd))
-    (x : NumberedPosition (T.outputBases depth (T.inputLanes r depth)) r) :
-    (orbitHaloWords v e hhigh c x).map (fun w => decide (w ≠ 0)) =
-      List.ofFn (c ∘ orbitEmbedding v e (paddedButterflyLevel hhigh T.degree) Wd x) := by
-  exact decode_bool_words _
-
 section OrbitLocalJobs
 
 variable {K D : Type} [Field K] [ScalarIndex K] [Fintype D] [DecidableEq D]
@@ -294,60 +285,6 @@ noncomputable def orbitLocalJob
 end OrbitLocalJobs
 
 /-! ### Main `B2` theorem: `freeDiagramCoefficient` equals the local processor tally -/
-
-/-- **Field-valued coefficient bridge (`B2` Step 1)**: over any field of characteristic `q` `K` with
-`Algebra (ZMod q) K` and any `ZMod q`-linear functional `φ : K →ₗ[ZMod q] ZMod q` sending `1 ↦ 1`,
-the wiring-record count of `diagramWords` modulo `q` equals `φ` applied to the value of
-`freeCoefficientClock (R := K)`. -/
-theorem card_wiringRecords_eq_phi_freeCoefficientClock
-    {q : ℕ} [Fact q.Prime] {K : Type} [Field K] [Algebra (ZMod q) K]
-    (φ : K →ₗ[ZMod q] ZMod q) (hφ1 : φ 1 = 1)
-    (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {rV : ℕ} (w n t : ℕ) (p : List (Instruction .exact rV)) (s : Registers rV)
-    (adviceV : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
-    (dst : Fin 23) (ht1 : 1 ≤ t) (h : WriterFits rV (w + 1) n t)
-    (checker processor : Desc) (src R : ℕ)
-    (hn : 4096 ≤ n) (hh : 2 * ((Cslib.Encoding.delimit (eDesc checker)).length + 1) ≤ n)
-    (hp : 16 * (eDesc processor).length + 64 ≤ n) (description : ℕ → ℕ) :
-    let C := augmentedGraphCircuit emit addr sel cmp family alu w n t p s adviceV dst h
-    let spec := augmentedExteriorSpec w n t s
-    let Nl := nativeLayout C (rectangle C checker processor src n R).circuitBase
-    let links := 2 * (PairSweep.consumerLayout C Nl.consumers).count +
-      processorCount (w + 1) n t * (n / 8)
-    let free := augFreeSiteCount rV (w + 1) n t s.pc C.size
-    ∀ (hcap : (rectangle C checker processor src n R).checkerCount +
-        processorCount (w + 1) n t ≤ R)
-      {wc sz high low degree : ℕ} (ν : Param (n * 2) sz n →₀ ℕ)
-      (hhigh : 2 ≤ high) (hdeg : 2 ≤ degree),
-      Fits wc operandBound →
-      Fits wc (NativeVerifier.space sz n (2 * n - 1) R + R * (2 * n - 1) + R +
-        6 * ((2 * n - 1) + 1) + sz + 2 * n + 2) →
-      (∀ a, Fits wc (ν a)) →
-      ∀ (clock : ℕ), pathTicks wc sz n (2 * n - 1) R (links + free) ≤ clock →
-      ∀ (adviceC : List (Fin (2 ^ (wc + 1)) × Fin (2 ^ wc))),
-      (∀ e ∈ adviceC, e.1.val < 2 ^ wc) →
-      ∀ (cap : adviceC.length + clock ≤ 2 ^ (high + low)),
-      let F := augmentedFreeDiagramComputable emit addr sel cmp family alu w n t p s adviceV dst
-        ht1 h checker processor src R hn hh hp description hcap
-      Probe.adviceMemory adviceC =
-        (start wc sz n (2 * n - 1) R (links + free) 0
-          (freeDiagramInput wc (2 * n - 1) F ν)).mem →
-      ∀ (cmpC : RowAdjacency.Family) (controlC : PublicControl.Family)
-        (aluC : ExactArithmetic.Family),
-      let Dg := verifierDiagram spec hn hh hp
-        (augmentedReadOutputIndex rV (w + 1) n t)
-        (augmentedReadOutputIndex_injective rV (w + 1) n t) description hcap
-      ((wiringRecords sz (diagramWords Dg) ν).card : ZMod q) =
-        φ (freeCoefficientClock (R := K) F ν hhigh hdeg clock adviceC cap
-          cmpC controlC aluC).value := by
-  intro C spec Nl links free hcap wc sz high low degree ν hhigh hdeg hop hf hq
-    clock ht adviceC ha cap F hmem cmpC controlC aluC Dg
-  rw [← card_wiringRecords_diagramWords_eq_freeCoefficientClock (R₀ := K)
-    emit addr sel cmp family alu w n t p s adviceV dst ht1 h checker processor src R hn hh hp
-    description hcap ν hhigh hdeg hop hf hq clock ht adviceC ha cap hmem cmpC controlC aluC,
-    linear_one_natCast φ hφ1]
 
 /-- A successful decode already identifies the terminal level. Rejected tapes
 contribute zero, so any level of the same plan suffices for them. -/

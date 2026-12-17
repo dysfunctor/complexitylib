@@ -70,21 +70,6 @@ theorem clock_slot_count (h low r k w : ℕ) :
   rw [Neighbors.card_slot]
   rfl
 
-open Real in
-/-- Eight complete port buffers and the cursor arithmetic fit the actual border hardware width.
-Four buffers suffice for the private routing scan. -/
-theorem border_relay_words {b : ℝ} (hb : 0 ≤ b) (hb' : b ≤ 1)
-    {n R : ℕ} (hn : 2 ^ 115 ≤ n) (hR : 0 < R) (aux : ℕ) :
-    let U := ⌈(R : ℝ) * (n : ℝ) ^ (1 + b)⌉₊
-    let w := ⌈20 * logb 2 ((n : ℝ) * R)⌉₊
-    let low := n.log2 / 20
-    let h := laneBits (2 * U) low
-    let k := RowAdjacency.busWidth 115 w 0 (U - aux)
-    Fits w (8 * Fintype.card (Clock.Port h low 115 k w) + 2 * (h + low)) := by
-  intro U w low h k
-  obtain ⟨hw, _, _, hl, hd⟩ := border_grid_bounds hb hb' hn hR
-  exact buffers_fit hw hl hd (border_physical_dimensions hb hb' hn hR aux).2
-
 private theorem bucket_le_rpow {n : ℕ} (hn : 0 < n) :
     ((2 ^ (n.log2 / 20) : ℕ) : ℝ) ≤ (n : ℝ) ^ (20 : ℝ)⁻¹ := by
   apply (Real.le_rpow_inv_iff_of_pos (by positivity) (by positivity) (by norm_num)).mpr
@@ -93,86 +78,5 @@ private theorem bucket_le_rpow {n : ℕ} (hn : 0 < n) :
     (2 ^ (n.log2 / 20)) ^ 20 = 2 ^ (n.log2 / 20 * 20) := (pow_mul ..).symm
     _ ≤ 2 ^ n.log2 := Nat.pow_le_pow_right (by decide) (by omega)
     _ ≤ n := Nat.log2_self_le hn.ne')
-
-open Real Filter in
-/-- Even charging one full word per tick, per buffer cell and per register, a relay
-uses at most n^(1/8) for small enough reservation exponent. The threshold works for
-every auxiliary clock deduction and every admitted larger-clock exponent. -/
-theorem exists_relay_cost_threshold :
-    ∃ η : ℝ, 0 < η ∧ ∀ ρ : ℝ, 0 < ρ → ρ < η → ∀ᶠ n : ℕ in atTop,
-      let R := 2 ^ ⌈(n : ℝ) ^ ρ⌉₊
-      let w := ⌈20 * logb 2 ((n : ℝ) * (R : ℕ))⌉₊
-      let low := n.log2 / 20
-      ∀ b : ℝ, 0 ≤ b → b ≤ 1 → ∀ aux : ℕ,
-        let U := ⌈(R : ℝ) * (n : ℝ) ^ (1+b)⌉₊
-        let h := laneBits (2 * U) low
-        let k := RowAdjacency.busWidth 115 w 0 (U - aux)
-        let D := Fintype.card (Clock.Port h low 115 k w)
-        (((55 * D + 2 + 4 * D + 25) * (w+1) : ℕ) : ℝ) ≤ (n : ℝ) ^ (8 : ℝ)⁻¹ := by
-  let cost := fun w : ℕ => 16448 * (w+6)^3 * (w+1)
-  obtain ⟨η, hη, H⟩ := exists_word_cost_threshold (b := (3/40 : ℝ)) (by norm_num)
-    (cost := cost) (by dsimp [cost]; fun_prop)
-  refine ⟨η, hη, fun ρ hρ hρη => ?_⟩
-  filter_upwards [H ρ hρ hρη, eventually_ge_atTop (2^115)] with n hw hn
-  intro R w low b hb hb' aux U h k D
-  let S := 2 ^ low
-  let A := S * (w+6)^3
-  have hd : D ≤ 256 * A := by
-    simpa only [A, Nat.mul_assoc] using (border_physical_dimensions hb hb' hn
-      (show 0 < R by dsimp [R]; positivity) aux).2
-  have hA : 0 < A := by dsimp [A, S]; positivity
-  have small : (55 * D + 2 + 4 * D + 25) * (w+1) ≤ S * cost w := calc
-    _ ≤ (16448 * A) * (w+1) := Nat.mul_le_mul_right _ (by omega)
-    _ = _ := by dsimp [cost, A]; ring
-  calc
-    _ ≤ ((S : ℝ) * (cost w : ℝ)) := by exact_mod_cast small
-    _ ≤ (n : ℝ) ^ (20 : ℝ)⁻¹ * (n : ℝ) ^ (3/40 : ℝ) :=
-      mul_le_mul (bucket_le_rpow (by omega)) hw (by positivity) (by positivity)
-    _ = _ := by rw [← Real.rpow_add (by positivity : (0 : ℝ) < n)]; norm_num
-
-open Real in
-/-- The actual coefficient tensor at every nonlaunch cursor is the native acceptance bit.
-Input ports are supplied as four contiguous bit arrays. The code, tick bound and word size
-are uniform over all diagram inputs, arc assignments, and reserved clock deductions. -/
-theorem border_relay_exec {b : ℝ} (hb : 0 ≤ b) (hb' : b ≤ 1)
-    {n R s p links : ℕ} (hn : 2 ^ 115 ≤ n) (hR : 0 < R) (aux : ℕ) (D : Diagram p n links)
-    (ν : Param (n * 2) s n →₀ ℕ) :
-    let U := ⌈(R : ℝ) * (n : ℝ) ^ (1 + b)⌉₊
-    let w := ⌈20 * logb 2 ((n : ℝ) * R)⌉₊
-    let low := n.log2 / 20
-    let h := laneBits (2 * U) low
-    let t := U - aux
-    let k := RowAdjacency.busWidth 115 w 0 t
-    let width := Clock.tickWidth 115 k w + ((w + 1 + (h + low)) + Memory.fields (w + 1) w)
-    ∀ (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (cap : advice.length + t ≤ 2 ^ (h + low))
-      (v : Position h) (_ : v.1.val ≠ 0) (bits : Arc h → Clock.Port h low 115 k w → Bool)
-      (base : ℕ) (mem : ℕ → ℕ),
-      let L := RelayScan.physical v.1 low width base
-      base ≤ 4 * L.slots →
-      (∀ b j, mem (L.outBase b + SlotDirection.ordinal j) = (bits (v, b) j).toNat) →
-      (∀ b j, mem (L.incBase b + SlotDirection.ordinal j) = (bits (incoming v b) j).toNat) →
-      ∃ y, ExecWithin w RelayScan.code (RelayScan.initial L mem) y
-          (55 * Fintype.card (Clock.Port h low 115 k w) + 2) ∧ y.mem = mem ∧
-        (fixedNetwork D ν t advice cap).tensor v bits = (decide (y.regs 19 = 1)).toNat := by
-  intro U w low h t k width advice cap v hv bits base mem L hbase ho hi
-  have card : Fintype.card (Clock.Port h low 115 k w) = L.slots := clock_slot_count ..
-  have all := border_relay_words hb hb' hn hR aux
-  have hf : Fits w (8 * L.slots + 2 * (h + low)) := card ▸ all
-  let key := Memory.sortKey (h + low) (w + 1) w
-  have hw : 0 < width := by dsimp [width, Clock.tickWidth, EventOutput.outputWidth,
-      EventOutput.probeWidth]; omega
-  obtain ⟨y, run, frame, ok⟩ := RelayScan.physical_exec (side := Clock.tickWidth 115 k w)
-    key v mem hw (fun b => bits (v, b)) (fun b => bits (incoming v b))
-    (hf.of_le (by change base + 4 * L.slots + 2 * (h + low) ≤ _; omega)) ho hi
-  refine ⟨y, card ▸ run, frame, ?_⟩
-  classical
-  unfold fixedNetwork Clock.physicalNetwork
-  dsimp only
-  rw [tensor_of_relay _ _ _ v hv bits]
-  split_ifs with yes
-  · have e := ok.mpr yes
-    simp only [e, decide_true, Bool.toNat_true]
-  · have e : y.regs 19 ≠ 1 := fun eqn => yes (ok.mp eqn)
-    simp only [e, decide_false, Bool.toNat_false]
 
 end Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked

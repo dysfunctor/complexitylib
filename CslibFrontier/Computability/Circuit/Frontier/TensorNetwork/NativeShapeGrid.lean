@@ -58,35 +58,6 @@ theorem outside (bound : (Demand → Fin (R + 1)) → ℕ) (base : ℕ) (mem : �
     (a : ℕ) (ha : a < base ∨ base + (R + 1) * (R + 1) ≤ a) :
     install bound base mem a = mem a := ScratchInput.installPrefix_outside ha
 
-/-- Reinstalling the grid after restoring the old suffix recovers the selected memory. -/
-theorem restore (bound : (Demand → Fin (R + 1)) → ℕ) (base : ℕ) (mem old : ℕ → ℕ)
-    (above : ∀ a, base ≤ a → mem a = install bound base old a) :
-    install bound base (fun a => if a < base then mem a else old a) = mem := by
-  funext a
-  by_cases low : a < base
-  · rw [outside _ _ _ _ (.inl low)]
-    simp [low]
-  · rw [above a (Nat.le_of_not_gt low)]
-    simp only [install, ScratchInput.installPrefix]
-    split
-    · rfl
-    · simp
-
-theorem install_fits (bound : (Demand → Fin (R + 1)) → ℕ) (base : ℕ) (mem : ℕ → ℕ)
-    {w : ℕ} (cells : ∀ a, Fits w (mem a)) (values : ∀ z, Fits w (bound z)) :
-    ∀ a, Fits w (install bound base mem a) := by
-  intro a
-  unfold install ScratchInput.installPrefix
-  split
-  · next h =>
-      have lt : a - base < (words bound).length := by
-        rw [show (words bound).length = (R + 1) * (R + 1) from tableWords_length _]
-        omega
-      change Fits w ((words bound).getD (a - base) 0)
-      rw [List.getD_eq_getElem _ _ lt]
-      exact tableWords_fits _ (fun i j => values (direction i j)) _ (List.getElem_mem lt)
-  · exact cells a
-
 theorem exec (bound : (Demand → Fin (R + 1)) → ℕ) (base : ℕ) (mem : ℕ → ℕ)
     {w : ℕ} (room : Fits w (base + (R + 1) * (R + 1))) (values : ∀ z, Fits w (bound z)) :
     ∃ y, ExecWithin w (code bound) (initial base mem) y (3 * ((R + 1) * (R + 1)) + 1) ∧

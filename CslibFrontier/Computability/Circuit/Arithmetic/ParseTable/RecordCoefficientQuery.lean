@@ -128,21 +128,6 @@ private def reject : Code .exact 72 := .op (.copy verdict (resultReg 5))
 def code : Code .exact 72 :=
   .seq (LeafBatch.code.rename (low 37 35)) (.branch wireTest (tailCode.rename (high 37 35)) reject)
 
-/-- The flat program has a static size independent of the arrays and word widths. -/
-theorem code_size : code.size = 136 := by
-  have hcmp : tallyCompare.size = 55 := by
-    change (addressTallyCode.rename (low 23 8)).size +
-      (ArrayCompare.code.rename (high 23 8)).size = 55
-    rw [Code.size_rename, Code.size_rename, addressTallyCode_size, ArrayCompare.code_size]
-  have htail : tailCode.size = 60 := by
-    change (ClearExact.code.rename (low 4 31)).size +
-      (tallyCompare.rename (high 4 31)).size = 60
-    rw [Code.size_rename, Code.size_rename, ClearExact.code_size, hcmp]
-  have hr : reject.size = 1 := rfl
-  change (LeafBatch.code.rename (low 37 35)).size +
-    (reject.size + (tailCode.rename (high 37 35)).size + 2) = 136
-  rw [Code.size_rename, Code.size_rename, LeafBatch.code_size, htail, hr]
-
 private def tallyInput (L : Layout) (s n count : ℕ) (mem : ℕ → ℕ) : Data 31 :=
   join (addressTallyInput (n * 2) s n L.records L.addresses L.parameters count mem)
     (ArrayCompare.initial L.parameters L.query (counterSpan (n * 2) s n) mem)
@@ -453,20 +438,6 @@ theorem exec {w s n rows p : ℕ} (L : Layout) (h : L.Valid w s n rows p)
     · exact fun hg => False.elim (hgood hg)
     · exact fun _ j hj => hframe j hj
     · exact fun j hj _ _ => hframe j hj
-
-/-- Zero processors give the zero exponent and still clear every shared counter. -/
-theorem exec_zero {w s n rows : ℕ} (L : Layout) (h : L.Valid w s n rows 0)
-    (ν : Param (n * 2) s n →₀ ℕ) (mem : ℕ → ℕ)
-    (hquery : ∀ a, mem (L.query + (counterIndex (n * 2) s n a).val) = ν a) :
-    ∃ y, ExecWithin w code (initial L s n rows 0 mem) y (ticks s n rows 0) ∧
-      (y.regs verdict = 1 ↔ ν = 0) ∧
-      ∀ a, y.mem (L.parameters + (counterIndex (n * 2) s n a).val) = 0 := by
-  let records (i : Fin 0) : Fin rows → Param (n * 2) s n := Fin.elim0 i
-  let words (i : Fin 0) : Fin n → Bool := Fin.elim0 i
-  obtain ⟨y, hy, _, hv, hc, _, _⟩ := exec L h records words ν mem
-    (fun i => Fin.elim0 i) (fun i => Fin.elim0 i) hquery
-  have hgood : WiringMatches records words := fun i => Fin.elim0 i
-  exact ⟨y, hy, by simpa [hgood, eq_comm] using hv, by simpa using hc hgood⟩
 
 end Cslib.Circuits.Arithmetic.ParseTable.RecordWords.CoefficientQuery
 

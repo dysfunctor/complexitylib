@@ -72,10 +72,6 @@ variable {V E W F U H K : Type} [Finite V] [Finite W] [CommSemiring K]
   (ub : Bundle b v bank.upper recOf lowerB)
   (lb : ∀ mid, Bundle a mid.val (bank.lower mid) (lowerB mid) (lowerA mid))
 
-theorem Bundle.leafAt_append_zero (p : List ℕ) :
-    (Bundle.append bank ub lb).data.leafAt (0 :: p) = ub.data.leafAt p :=
-  rfl
-
 theorem Bundle.leafAt_append_succ (i : ℕ) (p : List ℕ) :
     (Bundle.append bank ub lb).data.leafAt ((i + 1) :: p) =
       if h : i < ub.data.recipe.oldOut.length then (lb (ub.owners.symm ⟨i, h⟩)).data.leafAt p
@@ -318,20 +314,6 @@ noncomputable def compileShrinksLeafAt {K D : Type} [Field K] [ScalarIndex K] [F
       else
         (.identity 0 0, prog)
 termination_by structural sel => sel
-
-theorem compileShrinksLeafAt_nil {K D : Type} [Field K] [ScalarIndex K] [Fintype D]
-    (T : BlockTables K D) [IndexedGrid T.grid] {port suffix n : ℕ}
-    {A : Level n (2 ^ port) (port + suffix)} {N : A.Network K}
-    {words : PayloadTape (guessRows port suffix [] n)}
-    (old : RecordFamily (NumberedPosition n (port + suffix))) (ord : AddrOrder old)
-    (v : NumberedPosition n (port + suffix)) (wMap : ℕ → ℕ → ℕ)
-    (rMap : Fin (guessRows port suffix [] n) → Fin 8 → ℕ) (p : List ℕ) (prog : List CompactReg) :
-    compileShrinksLeafAt T (SelectedShrinks.nil (S := T.grid) (port := port) (suffix := suffix)
-        N words) old ord v wMap rMap p prog =
-      compileIdentityLeaf (ord.count v)
-        (fun i => wMap 0 (ShrinkVertexStep.arcNumber _ _ _ (A.halfArc v (finSumFinEquiv.symm i))))
-        prog :=
-  rfl
 
 section ShrinkStep
 
@@ -945,21 +927,6 @@ noncomputable def compileBlocksLeafAt {K D : Type} [Field K] [ScalarIndex K] [Fi
           compileBlockLowerLeaf T v e shrinking old ord (ub.owners.symm ⟨i, h⟩).val qMap q prog
         else (.identity 0 0, prog)) (.identity 0 0, prog)
 termination_by structural sel => sel
-
-theorem compileBlocksLeafAt_nil {K D : Type} [Field K] [ScalarIndex K] [Fintype D]
-    [DecidableEq D] (T : BlockTables K D) [IndexedGrid T.grid]
-    (v : T.Valid) (e : D ≃ Fin (Fintype.card D)) {r n : ℕ}
-    {A : Level n T.degree (T.inputLanes r 0)} (input : A.Network K)
-    (tape : T.IterationTape r 0 n)
-    (old : RecordFamily (NumberedPosition n (T.inputLanes r 0))) (ord : AddrOrder old)
-    (x : NumberedPosition (T.outputBases 0 n) r) (qMap : T.HaloQuantity r 0 n → ℕ)
-    (p : List ℕ) (prog : List CompactReg) :
-    compileBlocksLeafAt T v e (SelectedBlocks.nil (valid := v) input tape) old ord x qMap p prog =
-      let rW := emitFinRegs
-        (fun i : Fin (T.degree + T.degree) =>
-          CompactReg.const (input.width (A.halfArc x (finSumFinEquiv.symm i)))) prog
-      compileIdentityLeaf (ord.count x) rW.1 rW.2 :=
-  rfl
 
 section BlockStep
 

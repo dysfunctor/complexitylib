@@ -179,64 +179,6 @@ theorem rectangleTerminalPorts_not_linked {a o : ℕ} (C : Circuit signature a o
     hpin description hcap v).mpr
   exact ⟨w, he, fun z hz => T.injective (hz.trans he.symm)⟩
 
-/-- The native endpoint arithmetic converts each terminal upstream word directly to
-the dangling cell in the original rectangle layout. -/
-theorem rectangleTerminalPorts_coordinates {a o : ℕ} (C : Circuit signature a o)
-    (checker processor : Desc) (src n R : ℕ) (hn : 24 ≤ n)
-    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
-    (description : ℕ → ℕ) (hR : (rectangle C checker processor src n R).checkerCount ≤ R)
-    (w : Fin (a + C.size + o)) :
-    let J := rectangle C checker processor src n R
-    let N := nativeLayout C J.circuitBase
-    let G := consumerLayout C N.consumers
-    let after := (afterRows (C.size + o)
-      (RegisterTrace.Compiler.ConsumerIngress.initial N.rows N.consumers a (C.size + o)
-        description)).mem
-    let m := circuitConsumerMemory C G (consumerOrder C) after
-    let x := rectangleTerminalPorts C checker processor src n R hn hh description hR w
-    PackedAddress.endpoint n (delimit (eDesc checker)).length (upstream G m w.val G.count) =
-      (x.1.val, x.2.val) := by
-  intro J N G after m x
-  let a := terminalFanoutPorts G m w
-  let q := rawCoordinates (G.wireCount + G.count) a
-  have ha : 3 * q.1.val + q.2.val = a.val := rawCoordinates_val _ _
-  have he := PackedAddress.endpoint_eq_packedIncidenceSlot checker n _ hn hh q.1 q.2
-  have hraw : a.val = upstream G m w.val G.count := terminalFanoutPorts_val G m w
-  rw [ha, hraw] at he
-  exact he
-
-/-- Terminal slots carry the input and gate values of the evaluated circuit, with
-a zero in the third port of each designated output vertex. -/
-def terminalCircuitValues {a o : ℕ} (C : Circuit signature a o) (x : BitString a) :
-    BitString (a + C.size + o) :=
-  Fin.append (Fin.append x (fun g => C.program.trace interpretation x (.gate g))) (fun _ => false)
-
-/-- The exact terminal assignment is forced by the original graph checks. This
-also accounts for the unused third ports of the graph's output vertices. -/
-theorem terminalCircuitValues_eq {a o : ℕ} (C : Circuit signature a o) (base : ℕ)
-    (rest : ℕ → ℕ) (x : BitString a) (bits : ℕ → Bool)
-    (h : CompleteChecks (L := consumerLayout C base) C (consumerOrder C) rest x bits)
-    (w : Fin (a + C.size + o)) :
-    let G := consumerLayout C base
-    let m := circuitConsumerMemory C G (consumerOrder C) rest
-    bits (upstream G m w.val G.count) = terminalCircuitValues C x w := by
-  intro G m
-  rw [← terminalFanoutPorts_val G m w,
-    terminalFanoutPorts_bit G m bits h.pairs h.junctions w]
-  induction w using Fin.addCases with
-  | left wire =>
-    rw [terminalCircuitValues, Fin.append_left]
-    induction wire using Fin.addCases with
-    | left i =>
-      rw [Fin.append_left]
-      exact h.toCircuitChecks.wire_eq (.input i)
-    | right g =>
-      rw [Fin.append_right]
-      exact h.toCircuitChecks.wire_eq (.gate g)
-  | right out =>
-    rw [terminalCircuitValues, Fin.append_right]
-    exact h.outputUnused out
-
 end Cslib.WordRAM.Probe.NativeTraceCheck
 
 end

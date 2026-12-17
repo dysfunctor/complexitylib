@@ -54,27 +54,6 @@ inductive Chain (w : ℕ) (link last : Code .exact r) :
       (rest : Chain w link last (base + r) more tail y.mem final) :
       Chain w link last base (more + 1) (cost + tail) mem final
 
-/-- Consecutive segments can be joined whenever every row uses the same body. -/
-theorem Chain.append {body : Code .exact r} {base n m time tail : ℕ}
-    {mem middle final : ℕ → ℕ} (left : Chain w body body base n time mem middle)
-    (right : Chain w body body (base + r * n) m tail middle final) :
-    Chain w body body base (n + m) (time + tail) mem final := by
-  induction left with
-  | nil => simpa only [Nat.mul_zero, Nat.add_zero, Nat.zero_add] using right
-  | @cons base n cost prefixTime mem middle y head rest ih =>
-    have address : base + r * (n + 1) = base + r + r * n := by
-      rw [Nat.mul_succ]
-      omega
-    rw [address] at right
-    have later := ih right
-    have first : ExecWithin w (if n + m = 0 then body else body)
-        ⟨fun i => mem (base + i.val), mem⟩ y cost := by
-      simpa only [ite_self] using head
-    have total : n + m + 1 = n + 1 + m := by omega
-    have full : Chain w body body base (n + m + 1) (cost + (prefixTime + tail)) mem final :=
-      .cons (y := y) first later
-    simpa only [total, ← Nat.add_assoc] using full
-
 private theorem disjoint (i : Fin r) (j : Fin 3) : bank i ≠ Fin.natAdd r j := by
   intro eq
   have h := congrArg Fin.val eq
@@ -154,34 +133,5 @@ theorem exec (link last : Code .exact r) {base count cost : ℕ} {mem final : �
     refine ⟨u, (ExecWithin.loop_iter go run later).mono ?_, um⟩
     rw [Nat.mul_succ]
     omega
-
-/-- Execute all numbered rows, carrying an invariant from one physical job to the next. -/
-theorem exec_numbered (body : Code .exact r) {base count : ℕ} {mem : ℕ → ℕ}
-    (positive : 0 < r) (time : Fin count → ℕ) (ready : ℕ → (ℕ → ℕ) → Prop)
-    (first : ready 0 mem)
-    (step : ∀ (i : Fin count) (current : ℕ → ℕ), ready i.val current →
-      ∃ next, Chain w body body (base + r * i.val) 1 (time i) current next ∧
-        ready (i.val + 1) next)
-    (fit : Fits w (base + r * count)) :
-    ∃ z, ExecWithin w (code body body) (initial base count mem) z
-      ((∑ i, time i) + (2 * r + 5) * count + 2) ∧ ready count z.mem := by
-  let budget (k : ℕ) (bound : k ≤ count) := ∑ i : Fin k, time (Fin.castLE bound i)
-  have prefixRun (k : ℕ) (bound : k ≤ count) :
-      ∃ middle, Chain w body body base k (budget k bound) mem middle ∧ ready k middle := by
-    induction k with
-    | zero =>
-      exact ⟨mem, by simpa only [budget, Fin.sum_univ_zero] using Chain.nil base mem, first⟩
-    | succ k ih =>
-      have smaller : k ≤ count := (Nat.le_succ _).trans bound
-      obtain ⟨middle, prior, initial⟩ := ih smaller
-      let i : Fin count := ⟨k, bound⟩
-      obtain ⟨next, oneRow, later⟩ := step i middle initial
-      have total : budget (k + 1) bound = budget k smaller + time i :=
-        Fin.sum_univ_castSucc (fun j : Fin (k + 1) => time (Fin.castLE bound j))
-      exact ⟨next, total.symm ▸ prior.append oneRow, later⟩
-  obtain ⟨finish, calls, output⟩ := prefixRun count le_rfl
-  simp only [budget, Fin.castLE_rfl, id_eq] at calls
-  obtain ⟨z, run, memory⟩ := exec body body positive calls fit
-  exact ⟨z, run, memory.symm ▸ output⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.Loop

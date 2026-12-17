@@ -186,62 +186,9 @@ theorem card_wiringRecords_freeWord {p n links free s : ℕ} (F : FreeDiagram p 
       simpa only [heq] using ha
     · simp [eProd]
 
-/-- The `FreeDiagram` wiring-polynomial coefficient equals the sum of coefficients over all
-exterior assignments `τ`. -/
-theorem coeff_wiringPolynomial_freeWord {p n links free s : ℕ} (F : FreeDiagram p n links free)
-    (ν : Param (n * 2) s n →₀ ℕ) :
-    (wiringPolynomial s F.word).coeff ν =
-      ∑ τ : BitString free,
-        (wiringPolynomial s
-          (LinkerWords.word (ExteriorChoices.assignedDiagram F.diagram F.site τ))).coeff ν := by
-  classical
-  let e : BitString free × BitString links ≃ BitString (links + free) :=
-    (Equiv.prodComm _ _).trans (Fin.appendEquiv links free)
-  have hpoly : wiringPolynomial s F.word =
-      ∑ τ : BitString free,
-        wiringPolynomial s
-          (LinkerWords.word (ExteriorChoices.assignedDiagram F.diagram F.site τ)) := by
-    unfold wiringPolynomial
-    rw [← Fintype.sum_equiv e (fun ab : BitString free × BitString links =>
-        ∏ i, coord (n * 2) s n (parseExponent
-          (LinkerWords.word (ExteriorChoices.assignedDiagram F.diagram F.site ab.1) ab.2 i)))]
-    · rw [Fintype.sum_prod_type]
-    · intro ab
-      change ∏ i, coord (n * 2) s n
-          (parseExponent (LinkerWords.word (ExteriorChoices.assignedDiagram F.diagram F.site ab.1)
-            ab.2 i)) =
-        ∏ i, coord (n * 2) s n (parseExponent (F.word (Fin.append ab.2 ab.1) i))
-      rw [F.word_append]
-  rw [hpoly, MvPolynomial.coeff_sum]
-
 end Evaluation
 
 section Clock
-
-/-- Adding up to `p * n` links and self-links still stays within the doubled-processor verifier
-budget, so all existing border-clock asymptotics carry over unchanged. -/
-theorem free_pathTicks_le_double {p n links free : ℕ} (F : FreeDiagram p n links free)
-    (w s k : ℕ) :
-    pathTicks w s n k p (links + free) ≤ NativeVerifier.pathTicks w s n k (2 * p) + 2 :=
-  pathTicks_le_double_of_links_le F.links_add_free_le w s k
-
-/-- Border clock and word width theorem for `FreeDiagram`s. -/
-theorem exists_free_linked_large_clock {b : ℝ} (hb : 0 < b) (processors : ℕ → ℕ)
-    (hp : PolynomiallyBounded processors) : ∃ ρ : ℝ, 0 < ρ ∧ ρ < b ∧
-      ∀ σ : ℝ, 0 < σ → σ < ρ → ∀ aux : ℕ → ℕ, PolynomiallyBounded aux →
-        ∀ᶠ n : ℕ in atTop,
-          let R := 2 ^ ⌈(n : ℝ) ^ ρ⌉₊
-          let w := ⌈20 * logb 2 ((n : ℝ) * (R : ℕ))⌉₊
-          let s := ⌊(2 : ℝ) ^ ((n : ℝ) ^ σ)⌋₊
-          let k := 2 * n - 1
-          ∀ p ≤ R * processors w, ∀ {links free : ℕ}, FreeDiagram p n links free →
-            pathTicks w s n k p (links + free) + aux (s + n + w) ≤ ⌈(R : ℝ) * (n : ℝ) ^ (1 + b)⌉₊ ∧
-            Fits w (space s n k p + p * k + p + 6 * (k + 1) + s + 2 * n + 2) := by
-  obtain ⟨ρ, pos, small, H⟩ := exists_large_clock_of_links_le hb processors hp
-  refine ⟨ρ, pos, small, fun σ hs hσ aux haux => ?_⟩
-  filter_upwards [H σ hs hσ aux haux] with n clock
-  intro R w s k p hproc links free F
-  exact clock p hproc (links + free) F.links_add_free_le
 
 end Clock
 
@@ -254,33 +201,6 @@ theorem freeDiagram_start_bounded {w s n p links free : ℕ} (F : FreeDiagram p 
     (start w s n (2 * n - 1) p (links + free) 0
       (freeDiagramInput w (2 * n - 1) F ν)).Bounded w :=
   diagramImage.start_bounded F.endpointSlot F.diagram.literal ν (F.endpoint_tape_le hnpos) hf hq
-
-theorem freeDiagram_zero_after {p n links free s : ℕ} (w : ℕ) (F : FreeDiagram p n links free)
-    (ν : Param (n * 2) s n →₀ ℕ) (hn : 0 < n) {a : ℕ}
-    (ha : adviceLength s n (2 * n - 1) p ≤ a) :
-    (start w s n (2 * n - 1) p (links + free) 0
-      (freeDiagramInput w (2 * n - 1) F ν)).mem a = 0 := by
-  rw [start_mem]
-  exact freeDiagramInput_of_cells_le w (2 * n - 1) F ν (F.endpoint_tape_le hn) a ha
-
-/-- Literal initialization for the unchanged 115-register program on a `FreeDiagram`. -/
-theorem exists_freeDiagram_advice {w s n p links free : ℕ} (F : FreeDiagram p n links free)
-    (ν : Param (n * 2) s n →₀ ℕ) (hn : 0 < n)
-    (hf : Fits w (space s n (2 * n - 1) p + p * (2 * n - 1) + p +
-      6 * ((2 * n - 1) + 1) + s + 2 * n + 2)) (hq : ∀ a, Fits w (ν a))
-    (clock low : ℕ) (ht : pathTicks w s n (2 * n - 1) p (links + free) ≤ clock) :
-    let x := start w s n (2 * n - 1) p (links + free) 0 (freeDiagramInput w (2 * n - 1) F ν)
-    ∃ advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)),
-      advice.length = adviceLength s n (2 * n - 1) p ∧ advice.length ≤ clock ∧
-      (∀ e ∈ advice, e.1.val < 2 ^ w) ∧ Probe.adviceMemory advice = x.mem ∧
-      let high := laneBits (advice.length + clock) low
-      advice.length + clock ≤ 2 ^ (high + low) ∧ 2 ^ (high + low) ≤ 4 * max clock (2 ^ low) := by
-  intro x
-  let m := adviceLength s n (2 * n - 1) p
-  have ⟨hs, hclock⟩ := adviceLength_bounds w s n (2 * n - 1) p (links + free)
-  have hm : m ≤ 2 ^ w := (hf.of_le (by dsimp [m]; omega) : Fits w m).le
-  have hb := (freeDiagram_start_bounded F ν hn hf hq).2
-  exact exists_literalAdvice hm (hclock.trans ht) low hb fun _ => freeDiagram_zero_after w F ν hn
 
 /-- The padded butterfly physical network of the unchanged 115-register program for a
 `FreeDiagram`. -/
@@ -409,64 +329,6 @@ noncomputable def augmentedFreeDiagram (emit : EventOutput.Family) (addr : Addre
     have hnot := augmentedExteriorSites_not_linked emit addr sel cmp family alu w n t p s advice
       dst h checker processor src R hn hh hp description hcap ((Fintype.equivFin _).symm i)
     exact hnot ⟨u, heq.symm⟩
-
-/-- Every wiring-record coefficient of the padded augmented verifier family equals, modulo two,
-the single `freeCoefficientClock` value of `augmentedFreeDiagram` (no `τ` sum needed). -/
-theorem card_wiringRecords_padDiagramFamily_eq_freeCoefficientClock_mod_two
-    (emit : EventOutput.Family) (addr : AddressFamily) (sel : SelectFamily)
-    (cmp : RowAdjacency.Family) (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (s : Registers r)
-    (adviceV : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
-    (dst : Fin 23) (h : WriterFits r (w + 1) n t) (checker processor : Desc)
-    (src R : ℕ) (hn : 4096 ≤ n) (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
-    (hp : 16 * (eDesc processor).length + 64 ≤ n) (description : ℕ → ℕ) :
-    let C := augmentedGraphCircuit emit addr sel cmp family alu w n t p s adviceV dst h
-    let spec := augmentedExteriorSpec w n t s
-    let N := nativeLayout C (rectangle C checker processor src n R).circuitBase
-    let links := 2 * (consumerLayout C N.consumers).count + processorCount (w + 1) n t * (n / 8)
-    let free := Fintype.card (spec.Site (_ + C.size))
-    ∀ (hcap : (rectangle C checker processor src n R).checkerCount +
-        processorCount (w + 1) n t ≤ R)
-      (m : ℕ) (hm : free + links ≤ m) (w0 : Fin R → Fin n → Bool)
-      {wc sz high low degree : ℕ} (ν : Param (n * 2) sz n →₀ ℕ)
-      (hhigh : 2 ≤ high) (hdeg : 2 ≤ degree),
-      Fits wc operandBound →
-      Fits wc (NativeVerifier.space sz n (2 * n - 1) R + R * (2 * n - 1) + R +
-        6 * ((2 * n - 1) + 1) + sz + 2 * n + 2) →
-      (∀ a, Fits wc (ν a)) →
-      ∀ (clock : ℕ), pathTicks wc sz n (2 * n - 1) R (links + free) ≤ clock →
-      ∀ (adviceC : List (Fin (2 ^ (wc + 1)) × Fin (2 ^ wc))),
-      (∀ e ∈ adviceC, e.1.val < 2 ^ wc) →
-      ∀ (cap : adviceC.length + clock ≤ 2 ^ (high + low)),
-      let F := augmentedFreeDiagram emit addr sel cmp family alu w n t p s adviceV dst h
-        checker processor src R hn hh hp description hcap
-      Probe.adviceMemory adviceC =
-        (start wc sz n (2 * n - 1) R (links + free) 0 (freeDiagramInput wc (2 * n - 1) F ν)).mem →
-      ∀ (cmpC : RowAdjacency.Family) (controlC : PublicControl.Family)
-        (aluC : ExactArithmetic.Family),
-      let Dg := verifierDiagram spec hn hh hp
-        (augmentedReadOutputIndex r (w + 1) n t) (augmentedReadOutputIndex_injective r (w + 1) n t)
-        description hcap
-      ((wiringRecords sz (padDiagramFamily Dg hm w0) ν).card : ZMod 2) =
-        (freeCoefficientClock (R := ZMod 2) F ν hhigh hdeg clock adviceC cap
-          cmpC controlC aluC).value := by
-  intro C spec N links free hcap m hm w0 wc sz high low degree ν hhigh hdeg hop hf hq clock ht
-    adviceC ha cap F hmem cmpC controlC aluC Dg
-  have hpos : 0 < n / 8 := Nat.div_pos (by omega) (by decide)
-  have hcount : 0 < processorCount (w + 1) n t := by
-    unfold processorCount
-    exact Nat.div_pos (Nat.le_add_left _ _) hpos
-  have hL : 1 ≤ links := by
-    have := Nat.mul_pos hcount hpos
-    dsimp [links]
-    omega
-  rw [card_wiringRecords_padDiagramFamily_mod_two Dg (le_add_left hL) hm w0 sz ν]
-  have hrec := card_wiringRecords_freeWord F ν
-  rw [← free_coeff_cast_eq_coefficientClock (R := ZMod 2) F ν (by omega) hhigh hdeg hop hf hq
-    clock ht adviceC ha cap hmem cmpC controlC aluC, wiringPolynomial,
-    coeff_contraction_eq_card_records, Int.cast_natCast, hrec]
-  unfold Dg verifierDiagram F augmentedFreeDiagram
-  rfl
 
 end Cslib.WordRAM.Probe.NativeTraceCheck
 

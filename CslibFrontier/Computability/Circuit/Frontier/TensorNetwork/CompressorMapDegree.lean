@@ -43,13 +43,6 @@ theorem isCopyMonomial_prod {I : Type} {u : ℕ} (label : Fin u → I) :
   change Finsupp.degree d = u
   simp [d, map_sum]
 
-/-- A rejected or accepted map entry always has degree at most the copy count. -/
-theorem IsCopyMonomial.degree_le {I : Type} {u : ℕ} {p : MvPolynomial I ℤ}
-    (h : IsCopyMonomial u p) : p.totalDegree ≤ u := by
-  rcases h with rfl | ⟨_, _, h⟩
-  · simp
-  · exact h.le
-
 end Cslib.Circuits.Frontier.Compressor
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.ShrinkGrid
@@ -80,15 +73,6 @@ theorem partyEntryPolynomial_monomial :
   | some labels => exact isCopyMonomial_prod labels
 
 variable [Field K]
-
-/-- Specializing the base parameters gives the original selector-checked shrinking entry. -/
-theorem eval_partyEntryPolynomial :
-    (S.partyEntryPolynomial old z fits payload p x bits).eval₂ (Int.castRingHom K) (S.scalar z) =
-      S.partyEntry old z fits payload p x bits := by
-  change MvPolynomial.eval₂Hom (Int.castRingHom K) (S.scalar z) _ = _
-  unfold partyEntryPolynomial partyEntry evalEntry
-  cases S.partyEntryLabels old z fits payload p x bits <;>
-    simp only [Option.elim, map_zero, map_prod, MvPolynomial.eval₂Hom_X']
 
 end Cslib.Circuits.Frontier.ShrinkPacking.ShrinkGrid
 
@@ -154,18 +138,6 @@ theorem portEntryPolynomial_monomial :
   split
   · exact Or.inl rfl
   · exact isCopyMonomial_prod _
-
-/-- Specializing the base parameters gives the actual local map in the grouped contraction. -/
-theorem eval_portEntryPolynomial [Field K] :
-    (S.portEntryPolynomial i₀ old payload y v bits).eval₂ (Int.castRingHom K)
-      (fun a => S.entry a.term a.port a.demand a.supply) =
-    G.portMap (u := u) (s := s) i₀ S.width payload
-      (fun i k j z => S.entry k j (demandSlice (u := u) tieSrc tieDst old base y i j) z)
-      v bits := by
-  change MvPolynomial.eval₂Hom (Int.castRingHom K) _ _ = _
-  unfold portEntryPolynomial portMap
-  dsimp only
-  split <;> simp only [map_zero, map_prod, MvPolynomial.eval₂Hom_X']
 
 /-- Restrict the parameter expression to the exterior argument at its own port. -/
 noncomputable def portEntryPolynomialAt (exterior : WireEnds tieSrc tieDst old v) :

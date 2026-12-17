@@ -28,20 +28,6 @@ variable {n : ℕ} {D K : Type} {G : RotationMap (Fin n) D}
   {old : RefreshTie (Fin n) → ℕ} {announced : Fin n × D → ℕ}
   (T : G.PortTemplate old announced K)
 
-/-- Number of incident fields of the fixed port graph. -/
-abbrev probes := 2 * @Fintype.card D T.finite
-
-/-- Number of declared width columns of the full graph. -/
-abbrev arcCount := n * @Fintype.card D T.finite
-
-/-- Extra columns beyond the first coordinate of a scalar row. -/
-abbrev extra := (4 * n + T.probes) - 1
-
-/-- Transport the exact gathered internal widths to the template's admission widths. -/
-def inputBits (v : Fin n) (bits : (e : G.PortArcs v) → BitString (announced e.val)) :
-    (e : G.PortArcs v) → BitString (T.copies * T.headerWidth + T.payload e.val) :=
-  fun e => T.width_eq e.val ▸ bits e
-
 end Cslib.RotationMap.PortTemplate
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering

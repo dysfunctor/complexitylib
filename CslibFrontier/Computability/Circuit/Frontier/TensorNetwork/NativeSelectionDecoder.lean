@@ -54,15 +54,4 @@ def selectionTapeEquiv [Field K] [DecidableEq D] (v : T.Valid) (e : D ≃ Fin (F
     (head.prodCongr tail).trans ((Equiv.prodProdProdComm ..).trans
       ((Fin.appendEquiv ..).prodCongr (Fin.appendEquiv ..)))
 
-/-- Decode actual flat input words using the weighted family's own enumeration. -/
-noncomputable def flatDecoder [Field K] [DecidableEq D] (v : T.Valid)
-    (e : D ≃ Fin (Fintype.card D)) {r depth n : ℕ} {I : Type}
-    (a : SelectionDecoder (T.IterationTape r depth n) I) :
-    SelectionDecoder (PrivateTapes T r depth n) I where
-  write i := selectionTapeEquiv T v e r depth n (a.write i)
-  read w := a.read ((selectionTapeEquiv T v e r depth n).symm w)
-  read_write i := by simp [a.read_write]
-  write_read w i ok := (congrArg (selectionTapeEquiv T v e r depth n) (a.write_read _ _ ok)).trans
-    ((selectionTapeEquiv T v e r depth n).apply_symm_apply w)
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock

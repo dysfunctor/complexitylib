@@ -131,12 +131,6 @@ theorem coordEnergy_comp_scale {Dg : Type} [Fintype Dg] (G : RotationMap A Dg)
   unfold coordEnergy
   simp only [Function.comp_apply, hφ, mul_pow, ← Finset.mul_expect]
 
-omit [Fintype A] [DecidableEq A] [Nonempty A] in
-theorem prof_comp_scale (hφ : ∀ a b, dist (φ a) (φ b) = c * dist a b)
-    (f : (Fin p → A) → Z) (i : Fin p) (x : Fin p → A) (a b : A) :
-    prof (φ ∘ f) i x a b = c * prof f i x a b := by
-  simp only [prof, Function.comp_apply, hφ]
-
 end Scale
 
 omit [DecidableEq A] in

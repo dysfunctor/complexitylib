@@ -88,8 +88,6 @@ local notation "Transfer" => history.refreshTransfer old
 
 variable (vertex : NumberedPosition (beforeRefresh js n * 2 ^ port) suffix)
 
-local notation "Ordinal" => positionNumber (beforeRefresh js n * 2 ^ port) suffix vertex
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.BlockVertexHistory
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.BlockTables.BlockSelection
@@ -129,13 +127,5 @@ theorem prepared_heq {middle : Level (beforeRefresh B.degrees n) (2 ^ B.port) (B
   dsimp only [BlockSelection.prepared]
   exact (eqRec_heq (φ := fun M => PreparedContraction input M _ _)
     (eq_of_heq choice.output).symm _).symm
-
-private def castOutputHiddenEquiv {V E W F K : Type} [Finite V] [CommSemiring K]
-    {src dst : E → V} {src' dst' : F → W} {N : WidthNetwork src dst K}
-    {M M' : WidthNetwork src' dst' K} {place : V → W} {Address : W → Type}
-    (eval : PreparedContraction N M place Address) (eq : M = M') (v : W) :
-    (eq ▸ eval : PreparedContraction N M' place Address).Hidden v ≃ eval.Hidden v := by
-  subst M'
-  exact Equiv.refl _
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.BlockTables.BlockSelection

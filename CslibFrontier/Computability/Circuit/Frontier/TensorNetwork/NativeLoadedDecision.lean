@@ -82,25 +82,4 @@ theorem loaded_visit_with_output :
     · intro j hit
       exact ready j ((congrArg decoder.read tape).trans hit)
 
-/-- The loaded row advances to precisely the graph selected by the decoder. -/
-theorem loaded_visit :
-    let f : FrameLayout := ⟨n, T.inputLanes r k, c, raw, shapes⟩
-    let choice := decoder.read (tapeAt T e f initial)
-    RowReady T i t w low base f (nextSuffix T r k) initial →
-    (∀ next, nextSuffix T r k = some next → LinkRoom T w f next) →
-    Starts T r shapes mem c (k + 1) A N → (∀ addr, Fits w (mem addr)) →
-    (∀ addr < low, mem addr = initial addr) →
-    ∃ y, ExecWithin w (if k = 0 then lastCode T e shrink else linkedCode T e shrink)
-        (⟨fun a => mem (base + a.val), mem⟩ : Data (rowSize T i t)) y
-        (fullClock T i t f + (if k = 0 then 0 else nextGraphTime (T.nextBases n)
-          (T.degrees.headD T.port) + 3)) ∧ y.regs (rowFlag T i t) = choice.isSome.toNat ∧
-      (∀ addr < low, y.mem addr = initial addr) ∧ (∀ addr, Fits w (y.mem addr)) ∧
-      ∀ j, choice = some j →
-        Starts T r shapes y.mem (f.nextCursor T (T.nextBases n)) k (F j) (M j) := by
-  intro f choice row space start fit frame
-  obtain ⟨y, run, bit, _, kept, bounded, ready⟩ :=
-    loaded_visit_with_output T v e machine k n r shapes raw base low w c N decision initial mem
-      row space start fit frame
-  exact ⟨y, run, bit, kept, bounded, fun j hit => (ready j hit).1⟩
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeDecidingGraph.Block

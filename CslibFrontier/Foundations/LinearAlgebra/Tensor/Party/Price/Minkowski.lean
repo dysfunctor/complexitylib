@@ -141,17 +141,6 @@ theorem delta_image_add_zero_pair [Infinite K] (he : Isometry e) {A : Finset E}
   have hlo := (hlow n).trans (chain n)
   linarith [(div_lt_iff₀ hx).mp hn]
 
-include hadd in
-/-- On a homogeneous spectral flat, adding an arbitrary segment costs its endpoint distance. -/
-theorem delta_image_add_pair [Infinite K] (he : Isometry e) {A : Finset E}
-    (hA : A.Nonempty) (a b : E) :
-    S.delta ((A + {a, b}).image e) = S.delta (A.image e) + dist a b := by
-  have hset : ({0, b - a} : Finset E) + {a} = {a, b} := by
-    rw [show ({0, b - a} : Finset E) = {0} ∪ {b - a} by simp, union_add, singleton_add_singleton,
-      singleton_add_singleton, zero_add, sub_add_cancel, singleton_union]
-  rw [← hset, ← add_assoc, S.delta_image_add_singleton e hadd (hA.add (insert_nonempty ..)),
-    S.delta_image_add_zero_pair e hadd he hA, dist_eq_norm', sub_eq_add_neg]
-
 /-- The difference body of a triangle has the same finite vertex generators as the sum of
 its three oriented edge segments. The zero vector is retained in both finite sets. -/
 theorem triangle_add_reflection {G : Type*} [AddCommGroup G] [DecidableEq G] (a b c : G) :

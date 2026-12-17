@@ -289,17 +289,6 @@ theorem exists_family : Nonempty Family := by
   simpa only [Complexity.evalCircuitOutputs_code] using he (r,w) (List.ofFn x) (by simp [arity])
 
 
-/-- Each additional slot costs one polynomial-size datapath. All slots share one program
-fetch, so increasing the number of slots does not replicate the program table. -/
-theorem Family.size_batch (family : Family) {r : ℕ} (w ticks : ℕ)
-    (p : List (Jobs.Instruction .exact r)) :
-    (batchRegisterRows ticks p (family.circuitry r w)).size ≤ (fetch w ticks p).size +
-      ticks * family.bound.eval (2 * r + 1 + w) := by
-  rw [size_batchRegisterRows]
-  apply Nat.add_le_add_left
-  apply Nat.mul_le_mul_left
-  simpa [length_encProd, encUnary_apply] using family.size_le r w
-
 private theorem Family.eval_fields (family : Family) {r w : ℕ} (x : BitString (r * w))
     (f : Uniform.Record) (ho : f.opcode < 32) (hd : Fits w f.first) (hi : Fits w f.second)
     (hj : Fits w f.third) :
@@ -382,29 +371,5 @@ theorem Family.step_row (family : Family) {r w : ℕ} (p : Program .exact r) (pc
     have hv : Fits w w := Nat.lt_two_pow_self
     simp [written_outcome, step, hp, result, checked, hv, after, Op.exactWidth, Op.eval,
       StandardOp.evalExact, Data.put, Data.set]
-
-/-- Every fetched register-only instruction uses the same generated datapath and produces
-exactly the native public outcome. All ten binary opcodes are covered at their actual
-addresses, including faults and all alias patterns. -/
-theorem Family.step_batch (family : Family) {r w : ℕ} (ticks : ℕ)
-    (p : List (Jobs.Instruction .exact r)) (pcs : BitString (ticks * pcBits p.length))
-    (xs : BitString (ticks * (r * w))) (j : Fin ticks) (mem : ℕ → ℕ) (o : Op .exact r)
-    (ho : Writes o) :
-    let pc := (BitString.equivFin _ (BitString.block pcs j)).val
-    let instr := Jobs.Instruction.native (.op o)
-    let f := fields (some instr)
-    Fits w f.first → Fits w f.second → Fits w f.third → p[pc]? = some instr →
-    let c := batchRegisterRows ticks p (family.circuitry r w)
-    let out := BitString.block (c.eval interpretation (Fin.append pcs xs)) j
-    step w (Jobs.erase p) ⟨pc,regWords (BitString.block xs j),mem⟩ = writeOutcome out pc mem := by
-  intro pc instr f hd hi hj hp
-  dsimp only
-  rw [block_batchRegisterRows]
-  change step w _ _ = writeOutcome ((family.circuitry r w).eval interpretation
-    (Fin.append (decoded w (fields p[pc]?)) (BitString.block xs j))) pc mem
-  rw [hp]
-  apply family.step_row _ pc _ mem o ho _ hd hi hj
-  rw [Jobs.getElem?_erase, hp]
-  simp [instr]
 
 end Cslib.WordRAM.RegisterTrace.Compiler.ExactArithmetic

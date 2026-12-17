@@ -137,34 +137,6 @@ theorem frameWords_inO :
       ∑ j : Fin 9, cutCost (RawFrame.cutInput a j) + 1)
     omega
 
-/-- Equal-length guess tapes incur equal scan costs, irrespective of their bits. -/
-theorem frameCost_eq_of_length (f : RawFrame) {guess₁ guess₂ : List Bool}
-    (h : guess₁.length = guess₂.length) :
-    frameCost (f, guess₁) = frameCost (f, guess₂) := by
-  simp only [frameCost, framedInput, cutCost, RawFrame.cutInput, cutEncoding, length_encProd,
-    encBits_apply, h]
-
-private theorem frameFields_length (f : RawFrame) {guess₁ guess₂ : List Bool}
-    (h : guess₁.length = guess₂.length) (js : List (Fin 9)) :
-    (frameFields (f, guess₁) js).length = (frameFields (f, guess₂) js).length := by
-  induction js with
-  | nil => rfl
-  | cons j js ih =>
-    have hTape :
-        (if (f.cuts j).hidden then guess₁ else f.exterior).length =
-          (if (f.cuts j).hidden then guess₂ else f.exterior).length := by
-      split <;> simp only [h]
-    simp only [frameFields, List.length_append, List.length_map, readCut, RawFrame.cutInput,
-      List.length_take, List.length_drop, List.length_replicate, ih]
-    exact congrArg (fun n => min (f.cuts j).length (n - (f.cuts j).start) +
-      (f.cuts j).padding + (frameFields (f, guess₂) js).length) hTape
-
-/-- The initialized word count depends only on the lengths of the supplied bit tapes. -/
-theorem frameWords_length_eq_of_length (f : RawFrame) {guess₁ guess₂ : List Bool}
-    (h : guess₁.length = guess₂.length) :
-    (frameWords (f, guess₁)).length = (frameWords (f, guess₂)).length := by
-  simp only [frameWords, List.length_append, frameFields_length f h]
-
 /-- The public encoding charges the actual exterior tape and only word-sized metadata,
 including the nine field records. No expansion of a private field is transmitted. -/
 theorem RawFrame.encoding_length {w : ℕ} (f : RawFrame)
@@ -208,12 +180,6 @@ theorem frameCost_le {w cap : ℕ} (f : RawFrame) (guess : List Bool)
   omega
 
 variable {outside hidden : ℕ}
-
-private theorem frameFields_flatMap (a : RawFrame × List Bool) (js : List (Fin 9)) :
-    frameFields a js = js.flatMap fun j => (readCut (RawFrame.cutInput a j)).map Bool.toNat := by
-  induction js with
-  | nil => rfl
-  | cons j js ih => rw [frameFields, List.flatMap_cons, ih]
 
 end Cslib.Circuits.Frontier.SixPartyLayout.NativeMotifInput
 

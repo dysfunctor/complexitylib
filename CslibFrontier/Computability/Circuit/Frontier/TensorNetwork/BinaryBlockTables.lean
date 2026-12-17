@@ -155,14 +155,6 @@ theorem exists_binary_encoded {q : ℕ} [Fact q.Prime]
       (B : BlockTables (GaloisField q e) D), B.Valid ∧ B.Encoding := by
   exact exists_encoded (TableFields.galois q) h
 
-/-- A fixed finite-field block with the energy and expansion properties used for iteration. -/
-theorem exists_binary {q : ℕ} [Fact q.Prime]
-    (h : HasPorts (AlgebraicClosure (ZMod q))) :
-    ∃ (e : ℕ) (_ : 0 < e) (D : Type) (_ : Fintype D) (_ : DecidableEq D)
-      (B : BlockTables (GaloisField q e) D), B.Valid := by
-  obtain ⟨e, he, D, finite, dec, B, valid, _⟩ := exists_binary_encoded h
-  exact ⟨e, he, D, finite, dec, B, valid⟩
-
 end BlockTables
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane

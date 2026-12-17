@@ -36,116 +36,8 @@ open Probe Circuits Circuits.Boolean
 
 variable {h low : ℕ}
 
-/-- Initialization rows followed by the physical tag, address, and value of every tick. -/
-def adviceEvents {a w t : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w)))
-    (raw : Fin t → BitString ((a + w) + 1)) : List Probe :=
-  advice.map (fun z => write z.1.val z.2.val) ++ List.ofFn (Probe.readProbe a w ∘ raw)
-
-/-- A shared padded clock can check every literal and tick starting from blank memory,
-even when initialization assigns one address more than once. -/
-theorem contraction_events {a w t : ℕ} (R : Type*) [CommSemiring R] (hh : 0 < h)
-    (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) (raw : Fin t → BitString ((a + w) + 1))
-    (cap : advice.length + t ≤ 2 ^ (h + low)) :
-    (network R h low a w (reserved (h + low) (adviceEvents advice raw) (fun _ => 0))
-      (fun _ => 0)).contraction =
-      if (replayMemory (List.ofFn (Probe.readProbe a w ∘ raw)) (adviceMemory advice)).isSome
-      then 1 else 0 := by
-  rw [contraction_reserved R hh a w _ _ (by simpa [adviceEvents] using cap) _
-    (fun _ => Nat.two_pow_pos _)]
-  · simp only [adviceEvents, replayMemory_append, Probe.replay_advice, Option.bind_some]
-    rfl
-  · intro q hq
-    rcases List.mem_append.mp hq with left | right
-    · obtain ⟨e, _, rfl⟩ := List.mem_map.mp left
-      exact ⟨e.1.isLt, e.2.isLt⟩
-    · obtain ⟨i, rfl⟩ := List.mem_ofFn.mp right
-      simp only [Function.comp_apply, Probe.readProbe_address, Probe.readProbe_value]
-      exact ⟨Fin.isLt _, Fin.isLt _⟩
-
-/-- Raw physical probes produced by the event circuit before its Boolean memory check. -/
-def eventBits {n checks t w : ℕ}
-    (out : Circuit signature n (checks + t * EventOutput.outputWidth w)) (x : BitString n)
-    (j : Fin t) : BitString (((w + 1) + w) + 1) :=
-  BitString.block (out.eval interpretation x ∘ Fin.natAdd checks) j ∘ Fin.castAdd 3
-
-/-- For an arbitrary physical event circuit and every input assignment, the actual
-memory-check bit equals the contraction with only literal advice and one row per tick. -/
-theorem contraction_event_output {n checks t w : ℕ} (hh : 0 < h)
-    (out : Circuit signature n (checks + t * EventOutput.outputWidth w)) (x : BitString n)
-    (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (cap : advice.length + t ≤ 2 ^ (h + low)) :
-    (network ℕ h low (w + 1) w
-      (reserved (h + low) (adviceEvents advice (eventBits out x)) (fun _ => 0))
-      (fun _ => 0)).contraction =
-      ((EventOutput.checkMemory advice out).eval interpretation x (Fin.last _)).toNat := by
-  rw [contraction_events ℕ hh advice _ cap]
-  have verdict := EventOutput.eval_checkMemory_verdict advice out x
-  by_cases ok : (EventOutput.checkMemory advice out).eval interpretation x (Fin.last _) = true
-  · exact (ite_eq_left (verdict.mp ok)).trans (by simp [ok])
-  · have hz : (EventOutput.checkMemory advice out).eval interpretation x (Fin.last _) = false := by
-      simpa using ok
-    exact (ite_eq_right (mt verdict.mpr ok)).trans (by simp [hz])
-
 open BinaryChoice Jobs PublicControl RowAdjacency PublicBuses PublicWiring OutputBuses
 open PublicClock EventOutput
-
-/-- Sum the native register witnesses and binary choices using the event circuit's local
-flags, its actual output commands, and the butterfly's memory weight. Both record position
-and padding are fixed in advance, including for rejected public witnesses. -/
-noncomputable def observedWeight {R : Type*} [CommSemiring R] (h low : ℕ)
-    (emit : EventOutput.Family) (addr : AddressFamily) (sel : SelectFamily)
-    (cmp : RowAdjacency.Family) (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w : ℕ) (p : List (Instruction .exact r)) (t : ℕ) (s : Registers r)
-    (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (g : JobPath r → R)
-    (xs : Fin t → BinaryChoice.Slot w) (y : BitString (t * rowWidth r (busWidth r w s.pc t))) : R :=
-  let k := busWidth r w s.pc t
-  let start := initialRow k s
-  let x := Fin.append (Fin.append (packedRow start) y) (slotBits xs)
-  let out := EventOutput.circuitry emit addr sel cmp family alu w k t (word_le_busWidth _ _ _ _) p
-  let bits := out.eval interpretation x
-  let checks := bits ∘ Fin.castAdd (t * outputWidth w)
-  let events := BitString.block (bits ∘ Fin.natAdd (t * ((r + 2) * 1)))
-  let memWeight := (network ℕ h low (w + 1) w
-    (reserved (h + low) (adviceEvents advice (eventBits out x)) (fun _ => 0))
-    (fun _ => 0)).contraction
-  if ∀ j i, BitString.block (BitString.block checks j) i 0 = true then
-    (memWeight : R) * (readRow (terminalRow start (rowBits r k t y))).elim 0
-      (fun result => g ⟨result, (List.ofFn fun j => (readCommand w (events j)).toList).flatten⟩)
-  else 0
-
-/-- This physical witness sum counts the actual native paths, with arbitrary weights of
-their results and emitted command streams. It requires only a literal advice prefix and
-one physical event record per tick at the memory sorter. -/
-theorem sum_observedWeight {R : Type*} [CommSemiring R] (hh : 0 < h)
-    (emit : EventOutput.Family) (addr : AddressFamily) (sel : SelectFamily)
-    (cmp : RowAdjacency.Family) (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w : ℕ) (p : List (Instruction .exact r))
-    (hp : ∀ pc : ℕ, let f := Compiler.fields p[pc]?; Fits w f.first ∧ Fits w f.second ∧
-      Fits w f.third)
-    (t : ℕ) (s : Registers r) (hs : ∀ i, Fits w (s.regs i))
-    (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
-    (ha : ∀ e ∈ advice, e.1.val < 2 ^ w) (cap : advice.length + t ≤ 2 ^ (h + low))
-    (g : JobPath r → R) :
-    (∑ xs : Fin t → BinaryChoice.Slot w, ∑ y : BitString (t * rowWidth r (busWidth r w s.pc t)),
-      observedWeight h low emit addr sel cmp family alu w p t s advice g xs y) =
-      ((OracleComp.interpret (spec := unifSpec) answers
-        (nativeJobs w p t (.running (s.attach (adviceMemory advice))))).map
-          (fun o => o.elim 0 g)).sum := by
-  classical
-  rw [← PublicCount.sum_observed emit addr sel cmp family alu w p hp t s hs advice ha g]
-  apply Finset.sum_congr rfl
-  intro xs _
-  apply Finset.sum_congr rfl
-  intro y _
-  unfold observedWeight PublicCount.observed
-  simp only [eval_checkMemory_outputs, contraction_event_output hh _ _ advice cap]
-  split
-  · split
-    · rename_i ht
-      simp only [ht, Bool.toNat_true, Nat.cast_one, one_mul]
-      cases readRow (terminalRow (initialRow (busWidth r w s.pc t) s)
-        (rowBits r (busWidth r w s.pc t) t y)) <;> rfl
-    · simp_all
-  · rfl
 
 open Layers
 
@@ -192,28 +84,6 @@ private theorem contraction_eventWord {A : Lane h → Type*} {R : Type*} [CommSe
   change (network R h low a w probes (fun _ => 0)).contraction = _
   rw [contraction_replay R hh a w probes _ (fun i => (bounded i).1) (fun i => (bounded i).2)
     (fun _ => Nat.two_pow_pos _)]
-
-open Classical in
-/-- A single fixed closed tensor network counts independent hidden bucket histories
-subject to global chronological replay. Its local sources can fix literals and padding
-or emit an event from a private witness. Repeated event records retain their true
-witness multiplicity. -/
-theorem contraction_guessed_events {A : Lane h → Type*} [∀ l, Fintype (A l)]
-    {R : Type*} [CommSemiring R] {a w : ℕ} (hh : 0 < h)
-    (raw : ∀ l, A l → Offset low → BitString ((a + w) + 1)) (weight : ∀ l, A l → R) :
-    let d := h + low
-    let p := Batcher.schedule (sortKey d a w) h low
-    let finish := fun (_ : Lane h) v e => if bucket d a w v e then (1 : R) else 0
-    (Butterfly.network (Neighbors.mask p) (fun _ _ => true)
-      (FreeInput.localFactor p (eventWord raw) weight finish)).contraction =
-      ∑ z : ∀ l, A l, if (replayMemory (List.ofFn (guessedEvents raw z)) (fun _ => 0)).isSome
-        then ∏ l, weight l (z l) else 0 := by
-  intro d p finish
-  rw [FreeInput.contraction_local hh]
-  apply Finset.sum_congr rfl
-  intro z _
-  rw [contraction_eventWord hh]
-  split <;> simp
 
 open Classical in
 /-- One fixed butterfly simultaneously checks chronological rows and sorted memory

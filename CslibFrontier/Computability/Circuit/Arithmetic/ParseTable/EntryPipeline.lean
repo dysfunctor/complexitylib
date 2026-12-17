@@ -39,22 +39,6 @@ abbrev entryEvalBase (start n decodeSpan rawBudget : ℕ) : ℕ :=
 abbrev entryReservation (n decodeSpan rawBudget evalSpan : ℕ) : ℕ :=
   n + 1 + decodeSpan + rawBudget + 1 + evalSpan
 
-private def setup3 {r : ℕ} (a b c : Fin r) (u v z : ℕ) : Code .exact r :=
-  .seq (.op (.const a u)) (.seq (.op (.const b v)) (.op (.const c z)))
-
-private theorem exec_setup3 {r w : ℕ} (x : Data r) (a b c : Fin r) (u v z : ℕ)
-    (hu : Fits w u) (hv : Fits w v) (hz : Fits w z) :
-    ExecWithin w (setup3 a b c u v z) x (((x.set a u).set b v).set c z) 3 :=
-  (ExecWithin.const hu).seq ((ExecWithin.const hv).seq (ExecWithin.const hz))
-
-private def setup2 {r : ℕ} (a b : Fin r) (u v : ℕ) : Code .exact r :=
-  .seq (.op (.const a u)) (.op (.const b v))
-
-private theorem exec_setup2 {r w : ℕ} (x : Data r) (a b : Fin r) (u v : ℕ)
-    (hu : Fits w u) (hv : Fits w v) :
-    ExecWithin w (setup2 a b u v) x ((x.set a u).set b v) 2 :=
-  (ExecWithin.const hu).seq (ExecWithin.const hv)
-
 /-- The three register banks have a common memory contract. Installation and
 decoding each establish the next bank's precondition and preserve the caller's
 memory outside the reservation, including any configuration table. -/
@@ -149,110 +133,6 @@ theorem exists_publicTorusEntry_stages :
       (fun j hj => by rw [hr]; exact hx.1 j (Nat.lt_succ_of_le hj))
     rw [he] at hframe
     exact ⟨y, hy, hout, fun j hj => (hframe j (by omega)).trans (hx.2 j hj)⟩
-
-/-- From a fully framed public input at the first address of its reservation, one actual
-exact-basis block runs the raw entry calculation. Its cap and its contiguous reservation
-are polynomial in the input dimensions. It preserves every caller word outside that region. -/
-theorem exists_publicTorusEntry_pipeline :
-    ∃ (r : ℕ) (code : ℕ → ℕ → Code .exact r) (out : Fin r) (T S U : ℕ → ℕ),
-      PolynomiallyBounded T ∧ PolynomiallyBounded S ∧ PolynomiallyBounded U ∧
-      (∀ n, n + 1 ≤ S n) ∧ (∀ start n, (code start n).size = (code 0 0).size) ∧
-      ∀ (a : PublicTorusEntry) w start (x : Data r),
-        let n := (encPublicTorusEntry a).length
-        let input := (encPublicTorusEntry a).map Bool.toNat
-        Fits w (start + S n) →
-        (∀ j ≤ n, x.mem (start + j) = (Data.init input : Data r).mem j) →
-        ∃ y, ExecWithin w (code start n) x y (T n) ∧ y.regs out = a.raw.accepts.toNat ∧
-          (encRawTorusEntry a.raw).length ≤ U n ∧
-          ∀ j, j < start ∨ start + S n ≤ j → y.mem j = x.mem j := by
-  obtain ⟨rd, re, decode, evaluate, out, td, sd, te, se, U, htd, hsd, hte, hse, hU, run⟩ :=
-    exists_publicTorusEntry_stages
-  let D := rd + 2 + 9
-  let E := re + 2 + 8
-  let r := 8 + (D + E)
-  let bankI : Fin 8 → Fin r := Fin.castAdd (D + E)
-  let bankD : Fin D → Fin r := fun j => Fin.natAdd 8 (Fin.castAdd E j)
-  let bankE : Fin E → Fin r := fun j => Fin.natAdd 8 (Fin.natAdd D j)
-  let dBase := OutputFrame.tapeBank rd ExactMemoryWindow.base
-  let dDest := OutputFrame.exportBank rd OutputFrame.dst
-  let eSource := torusInstallerBank re ScratchInput.source
-  let eDest := torusInstallerBank re ScratchInput.dest
-  let eSize := torusInstallerBank re ScratchInput.size
-  let S (n : ℕ) := entryReservation n (sd n) (U n) (se (U n))
-  let T (n : ℕ) := (3 + (9 * sd n + 5)) + ((2 + td n) + (3 + (9 * se (U n) + 6 + te (U n))))
-  let code (start n : ℕ) :=
-    let d := entryDecodeBase start n
-    let raw := entryRawBase start n (sd n)
-    let e := entryEvalBase start n (sd n) (U n)
-    ((ScratchInput.fromAddresses start d (sd n)).rename bankI).seq
-      ((((setup2 dBase dDest d raw).seq decode).rename bankD).seq
-        (((setup3 eSource eDest eSize raw e (se (U n))).seq evaluate).rename bankE))
-  refine ⟨r, code, bankE out, T, S, U, ?_, ?_, hU, ?_, ?_, ?_⟩
-  · unfold T
-    fun_prop
-  · unfold S entryReservation
-    fun_prop
-  · intro n
-    dsimp [S, entryReservation]
-    omega
-  · intro start n
-    simp only [code, Code.seq, Program.Code.size, Code.size_rename, ScratchInput.fromAddresses,
-      setup2, setup3, Code.op]
-  · intro a w start x n input hfit hin
-    let d := entryDecodeBase start n
-    let raw := entryRawBase start n (sd n)
-    let e := entryEvalBase start n (sd n) (U n)
-    obtain ⟨hD, hE, hlen, installed, decoded, _, _, install, fill, calcEntry⟩ :=
-      run a w start x.mem hfit hin
-    change Fits w (d + sd n) at hD
-    have hbankI : Function.Injective bankI := Fin.castAdd_injective 8 _
-    have hbankD : Function.Injective bankD :=
-      (Fin.natAdd_injective (D + E) 8).comp (Fin.castAdd_injective D E)
-    have hbankE : Function.Injective bankE :=
-      (Fin.natAdd_injective (D + E) 8).comp (Fin.natAdd_injective E D)
-    let x₀ := x.comap bankI
-    let x₁ := ((x₀.set ScratchInput.source start).set ScratchInput.dest d).set
-      ScratchInput.size (sd n)
-    have hsetup := exec_setup3 x₀ ScratchInput.source ScratchInput.dest ScratchInput.size
-      start d (sd n) (hD.of_le (by unfold d entryDecodeBase; omega))
-      (hD.of_le (Nat.le_add_right ..)) (hD.of_le (Nat.le_add_left ..))
-    obtain ⟨i, hi, hm⟩ := install x₁ rfl rfl rfl rfl
-    obtain ⟨y, hy, hym, _⟩ := ExecWithin.rename_post hbankI
-      (show ∃ y, ExecWithin w (ScratchInput.fromAddresses start d (sd n)) x₀ y
-        (3 + (9 * sd n + 5)) ∧ installed y.mem from ⟨i, hsetup.seq hi, hm⟩)
-    have hdBase : Fits w d := hD.of_le (Nat.le_add_right _ _)
-    have hdDest : Fits w raw := hD
-    let z := (((y.comap bankD).set dBase d).set dDest raw)
-    have hz := exec_setup2 (y.comap bankD) dBase dDest d raw hdBase hdDest
-    have hzBase : z.regs dBase = d := by
-      have hne : dBase ≠ dDest := by
-        intro h
-        have hh : rd = rd + 2 + 1 := congrArg Fin.val h
-        omega
-      simp only [z, Data.set_regs, Function.update_self, Function.update_of_ne hne]
-    have hzDest : z.regs dDest = raw := by simp [z]
-    obtain ⟨i, hi, hm⟩ := fill z hym hzBase hzDest
-    obtain ⟨v, hv, hvm, _⟩ := ExecWithin.rename_post hbankD
-      (show ∃ v, ExecWithin w ((setup2 dBase dDest d raw).seq decode) (y.comap bankD) v
-        (2 + td n) ∧ decoded v.mem from ⟨i, hz.seq hi, hm⟩)
-    have heBase : Fits w e := hE.of_le (Nat.le_add_right _ _)
-    let z' := (((v.comap bankE).set eSource raw).set eDest e).set eSize (se (U n))
-    have hz' := exec_setup3 (v.comap bankE) eSource eDest eSize raw e (se (U n))
-      hdDest heBase (hE.of_le (Nat.le_add_left _ _))
-    have hEbank : Function.Injective (torusInstallerBank re) := Fin.natAdd_injective 8 _
-    have hNE1 : eSource ≠ eSize := hEbank.ne (by decide)
-    have hNE2 : eSource ≠ eDest := hEbank.ne (by decide)
-    have hNE3 : eDest ≠ eSize := hEbank.ne (by decide)
-    have hZs : z'.regs eSource = raw := by simp [z', hNE1, hNE2]
-    have hZd : z'.regs eDest = e := by simp [z', hNE3]
-    have hZn : z'.regs eSize = se (U n) := by simp [z']
-    obtain ⟨i, hi, hout, hm⟩ := calcEntry z' hvm hZs hZd hZn
-    obtain ⟨q, hq, ⟨hout, frame⟩, _⟩ := ExecWithin.rename_post hbankE
-      (show ∃ q, ExecWithin w ((setup3 eSource eDest eSize raw e (se (U n))).seq evaluate)
-        (v.comap bankE) q (3 + (9 * se (U n) + 6 + te (U n))) ∧
-        q.regs out = a.raw.accepts.toNat ∧
-        ∀ j, j < start ∨ start + S n ≤ j → q.mem j = x.mem j from ⟨i, hz'.seq hi, hout, hm⟩)
-    exact ⟨q, hy.seq (hv.seq hq), hout, hlen, frame⟩
 
 end Cslib.Circuits.Arithmetic.ParseTable
 

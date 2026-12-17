@@ -83,19 +83,6 @@ theorem update [DecidableEq ι] {f : α → ι → ℕ} {g : α → ℕ} (i : ι
 
 end Columns
 
-/-- A fixed finite bank of polynomially bounded registers admits one uniform exponent. -/
-theorem Columns.exists_sup_le_pow [Fintype ι] {s : α → ℕ} {f : α → ι → ℕ}
-    (h : Columns (polynomial s) f) :
-    ∃ k : ℕ, ∀ x, Finset.univ.sup (f x) ≤ (s x + 2) ^ k := by
-  have total : PolyBounded s (fun x => ∑ i, f x i) :=
-    PolyBounded.sum Finset.univ (u := fun i x => f x i) fun i _ => h i
-  have bound : PolyBounded s (fun x => Finset.univ.sup (f x)) :=
-    total.mono fun x => Finset.sup_le fun i hi =>
-      Finset.single_le_sum (f := f x) (fun _ _ => Nat.zero_le _) hi
-  have shifted : PolyBounded (fun x => s x + 2) (fun x => Finset.univ.sup (f x)) :=
-    bound.grow fun x => Nat.le_add_right _ _
-  exact shifted.exists_le_pow fun _ => Nat.le_add_left _ _
-
 /-- For a fixed register index, prove representability of the underlying bank. -/
 elab "layout_column" : tactic => Lean.Elab.Tactic.withMainContext do
   let goal ← Lean.Elab.Tactic.getMainGoal

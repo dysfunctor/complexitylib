@@ -179,31 +179,6 @@ theorem encode_iteration_words {t n r : ℕ} {L : Level n T.degree (T.inputLanes
     encode_iteration_annotated_words hist N P (chosen.annotated T) cursor raw shapes
   exact ⟨xs, enc, adjacent, packed, trace, origin⟩
 
-/-- Every selected history admits a tape consisting of its actual block words. -/
-theorem exists_matching_tape {r k m : ℕ} {A : Level m T.degree (T.inputLanes r k)}
-    {F : Level (T.outputBases k m) T.degree r} (h : VertexIteration T r k A F)
-    (N : A.Network K) (P : F.Network K) (sel : h.HasSelections T v N P) :
-    ∃ w, h.MatchesWords T v N P w := by
-  induction h with
-  | nil => exact ⟨(), sel⟩
-  | cons _ _ ih =>
-    obtain ⟨M, ⟨choice⟩, later⟩ := sel
-    obtain ⟨tail, tailMatch⟩ := ih M P later
-    exact ⟨(choice.words T, tail), M, choice, rfl, tailMatch⟩
-
-/-- For any public starting addresses the actual selected summand has a physically linked
-stage list, of exactly the iteration depth. -/
-theorem encode_iteration {t n r : ℕ} {L : Level n T.degree (T.inputLanes r t)}
-    {F : Level (T.outputBases t n) T.degree r} (hist : VertexIteration T r t L F)
-    (N : L.Network K) (P : F.Network K) (chosen : hist.HasSelections T v N P)
-    (cursor : Cursor) (raw shapes : ℕ) :
-    ∃ xs, Encodes v r hist N P xs ∧ Adjacent xs ∧ PackedInputs xs ∧
-      ∀ s ss, xs = s :: ss → s.cursor = cursor ∧ s.raw = raw ∧ s.shapes = shapes := by
-  obtain ⟨w, matchW⟩ := exists_matching_tape hist N P chosen
-  obtain ⟨xs, enc, adj, packed, _, start⟩ :=
-    encode_iteration_words hist N P matchW cursor raw shapes
-  exact ⟨xs, enc, adj, packed, start⟩
-
 omit [Field K] in
 private theorem width_transport {n n' r r' d : ℕ} {A : Level n d r} {A' : Level n' d r'}
     {N : A.Network K} {N' : A'.Network K} (hn : n = n') (hr : r = r')

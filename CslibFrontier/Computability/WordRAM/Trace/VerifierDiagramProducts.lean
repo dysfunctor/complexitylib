@@ -662,44 +662,6 @@ private theorem streamProcessorWeight_eq_prod (processor : Desc) (w n t : ℕ)
   rw [blocks_ofFn, List.map_ofFn, List.prod_ofFn]
   simp only [Function.comp_apply]
 
-open PublicCount RowAdjacency PublicBuses EventOutput PublicClock OutputBuses in
-open RegisterTrace RegisterTrace.Jobs.Writer PublicWiring in
-/-- **Row products of the augmented verifier diagram.** When the blank processor word counts
-one, the signed product over all rows is the summand of `packedGraphContraction` at the port
-labelling `ℓ = verifierPorts … τ β`, without its pair and pin tests. That is, it is the product
-of the checker templates evaluated at `ℓ`, times `streamProcessorWeight` of the stream bits
-that `ℓ` places on the stream outputs, as in `exteriorWeight`. -/
-theorem prod_augmentedVerifierDiagram_rows (emit : EventOutput.Family) (addr : AddressFamily)
-    (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
-    (alu : ExactArithmetic.Family) {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r))
-    (s : Registers r) (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
-    (dst : Fin 23) (h : WriterFits r (w + 1) n t) (checker processor : Desc)
-    (src R : ℕ) (hn : 4096 ≤ n) (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
-    (hp : 16 * (eDesc processor).length + 64 ≤ n) (description : ℕ → ℕ)
-    (hblank : Signed.universalCount
-      (processorWord processor n (List.replicate (n / 8) false)) = 1) :
-    let C := augmentedGraphCircuit emit addr sel cmp family alu w n t p s advice dst h
-    let spec := augmentedExteriorSpec w n t s
-    let pins := augmentedReadOutputIndex r (w + 1) n t
-    let hpin := augmentedReadOutputIndex_injective r (w + 1) n t
-    ∀ (hcap : (rectangle C checker processor src n R).checkerCount +
-        processorCount (w + 1) n t ≤ R)
-      (τ : BitString (Fintype.card (spec.Site (_ + C.size))))
-      (β : BitString (2 * (consumerLayout C (nativeLayout C
-        (rectangle C checker processor src n R).circuitBase).consumers).count +
-          processorCount (w + 1) n t * (n / 8))),
-      let N := nativeLayout C (rectangle C checker processor src n R).circuitBase
-      let ℓ := verifierPorts spec hn hh hp pins hpin description hcap τ β
-      ∏ q : Fin R, Signed.universalCount (List.ofFn
-          (LinkerWords.word (verifierDiagram spec hn hh hp pins hpin description hcap τ) β q)) =
-        ((checkerWords checker n (checkerRecords C N.opcodes N.tags)).map
-            (fun word => Signed.universalCount (word.map (Sum.elim id (ℓ.raw C))))).prod *
-          streamProcessorWeight processor (w + 1) n t (exteriorValues C (ℓ.raw C) ∘ pins) := by
-  intro C spec pins hpin hcap τ β N ℓ
-  rw [prod_verifierDiagram_rows spec hn hh hp pins hpin description hcap τ β, hblank, one_pow,
-    mul_one, streamProcessorWeight_eq_prod]
-  rfl
-
 end Products
 
 end Cslib.WordRAM.Probe.NativeTraceCheck

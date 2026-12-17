@@ -335,23 +335,4 @@ theorem read_initialRow {r : ℕ} (w t : ℕ) (s : Registers r)
   change readRow (initialRow k s) = _
   simp only [readRow, hv, Column.observe]
 
-/-- The compiled action outputs from a single raw Boolean witness coincide with the
-native running step at every row whose physical status is active. -/
-theorem actionClock_running (addr : AddressFamily) (family : PublicControl.Family)
-    (alu : ExactArithmetic.Family) {r w t : ℕ} (p : List (Instruction .exact r)) (s : Registers r)
-    (xs : Fin t → Slot w) (y : BitString (t * ((r + 2) * busWidth r w s.pc t))) (j : Fin t) :
-    let k := busWidth r w s.pc t
-    let start := initialRow k s
-    let prior := previous start (rowBits r k t y) j
-    let bits := Fin.append (Fin.append (packedRow start) y) (slotBits xs)
-    let clk := actionClock addr family alu w k t (word_le_busWidth _ _ _ _) p
-    (prior .status).val = 0 →
-      tap (candidate prior) (BitString.block (clk.eval interpretation bits) j) =
-        signals family alu w p (candidate prior) (xs j) := by
-  intro k start prior bits clk h
-  have he := actionClock_signals addr family alu (word_le_busWidth r w s.pc t) p xs start
-    (rowBits r k t y) j
-  rw [Equiv.symm_apply_apply] at he
-  exact he.trans (actionSignals_running addr family alu p _ xs j h)
-
 end Cslib.WordRAM.RegisterTrace.Compiler.PublicBuses

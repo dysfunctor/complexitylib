@@ -203,30 +203,6 @@ theorem Family.check_word (f : Family) {r : ℕ} (k : ℕ) (e : Packet) (s : Reg
   rw [f.check_iff r k _ hfit]
   simpa [input] using congrArg (fun x => x = guess) (cell_correct e c s alu fault) |> Iff.of_eq
 
-/-- All comparison coordinates determine the entire result uniquely, including halt values. -/
-theorem observe_injective {r : ℕ} :
-    Function.Injective (fun o : Option (Result r) => fun c : Column r => c.observe o) := by
-  intro a b h
-  have ht := congrFun h .status
-  have hp := congrFun h .value
-  cases a with
-  | none => cases b with
-    | none => rfl
-    | some v => cases v <;> simp [Column.observe] at ht
-  | some a =>
-    cases b with
-    | none => cases a <;> simp [Column.observe] at ht
-    | some b =>
-      cases a <;> cases b <;> simp [Column.observe] at ht
-      · rename_i a b
-        obtain ⟨pc,regs⟩ := a
-        obtain ⟨pc',regs'⟩ := b
-        have he : regs = regs' := funext fun i => congrFun h (.reg i)
-        change pc = pc' at hp
-        cases he; cases hp; rfl
-      · exact congrArg (fun v => some (Result.halt v)) hp
-      · rfl
-
 /-- The exact inputs selected from the two physical datapath outputs and the running row. -/
 structure Signals (r : ℕ) where
   /-- Action and its operand wires. -/
@@ -261,40 +237,6 @@ def Signals.successor {r : ℕ} (z : Signals r) : Option (Result r) :=
 theorem signals_current (family : PublicControl.Family) (alu : ExactArithmetic.Family) {r : ℕ}
     (w : ℕ) (p : List (Instruction .exact r)) (s : Registers r) (x : Slot w) :
     (signals family alu w p s x).current = s := by rfl
-
-/-- The one-past-end PC represents every missing instruction in the shared fetch table. -/
-def fetchAddresses {r t : ℕ} (length : ℕ) (states : Fin t → Registers r) :
-    BitString (t * pcBits length) :=
-  BitString.blocksEquiv.symm (fun j => word (pcBits length) (min (states j).pc length))
-
-private theorem fetchAddress_decode {r t : ℕ} (L : ℕ) (states : Fin t → Registers r) (j : Fin t) :
-    (BitString.equivFin _ (BitString.block (fetchAddresses L states) j)).val =
-      min (states j).pc L := by
-  have h := congrFun (BitString.blocksEquiv.apply_symm_apply (fun i =>
-    word (pcBits L) (min (states i).pc L))) j
-  change BitString.block (fetchAddresses L states) j = _ at h
-  simp only [h, word, Equiv.apply_symm_apply, Fin.val_ofNat,
-    Nat.mod_eq_of_lt ((min_le_right _ _).trans_lt (pc_table_bounds L).1)]
-
-/-- A single shared ROM supplies every running comparison's packet and arithmetic wires.
-All missing PCs select the faulting one-past-end row, including large jump destinations. -/
-theorem tap_batch (family : PublicControl.Family) (alu : ExactArithmetic.Family) {r w t : ℕ}
-    (p : List (Instruction .exact r)) (states : Fin t → Registers r) (xs : Fin t → Slot w)
-    (j : Fin t) :
-    let pcs := fetchAddresses p.length states
-    let aux := slotsBus (fun i => stateBus w (states i)) xs
-    let batch := batchRows t p (joint family alu r w)
-    tap (states j) (BitString.block (batch.eval interpretation (Fin.append pcs aux)) j) =
-      signals family alu w p (states j) (xs j) := by
-  dsimp only
-  rw [block_batchRows, block_slotsBus, fetchAddress_decode]
-  have hh : p[min (states j).pc p.length]? = p[(states j).pc]? := by
-    by_cases h : (states j).pc < p.length
-    · rw [min_eq_left h.le]
-    · rw [min_eq_right (by omega), List.getElem?_eq_none (by omega : p.length ≤ (states j).pc)]
-      simp
-  rw [hh]
-  rfl
 
 /-- The tapped packet and arithmetic outputs recover the complete compiled tick event. -/
 theorem signals_event (family : PublicControl.Family) (alu : ExactArithmetic.Family)
@@ -574,20 +516,6 @@ input words for each status, PC/return value, or register coordinate to be check
 def bank (f : Family) (r k copies : ℕ) :
     Circuit signature (copies * (10 * k)) (copies * 1) :=
   (f.circuitry r k).replicate copies
-
-/-- The gate code of the full bank is generated in polynomial time in unary parameters. -/
-theorem bank_uniform (f : Family) :
-    ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => (bank f q.1.1 q.1.2 q.2).code)
-      (encProd (encProd encUnary encUnary) encUnary) encCode := by
-  have hp := fst (encProd encUnary encUnary) encUnary
-  have hw := (snd encUnary encUnary).comp hp
-  apply Circuit.computableInPolyTime_code_replicate
-    (unary_to_binary.comp (unary_mul' (const 10) hw)) (snd _ _) (f.uniform.comp hp)
-
-/-- A batch pays once for each checked column. -/
-theorem size_bank (f : Family) (r k copies : ℕ) :
-    (bank f r k copies).size ≤ copies * f.bound.eval (2 * r + 1 + k) := by
-  simpa [bank] using Nat.mul_le_mul_left copies (f.size_le r k)
 
 /-- The output indexed by a copy is the physical wire tested by the path constraints. -/
 theorem eval_bank (f : Family) (r k copies : ℕ) (v : Fin copies → Fin 10 → ℕ) (j : Fin copies) :

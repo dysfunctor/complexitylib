@@ -81,30 +81,4 @@ namespace Cslib.PartyTensor.SpectralSpace
 
 variable {K Y : Type} [Field K] [Infinite K] [PseudoMetricSpace Y] [DecidableEq Y]
 
-/-- **The Euclidean patch formula on segments.** Whenever two members bracket all the sites
-of a finite configuration in an isometric patch, its diagonal rate equals its mean width. -/
-theorem delta_eq_meanWidth_of_subset_segment (S : SpectralSpace K Y) {k : ℕ}
-    {V : Finset (EuclideanSpace ℝ (Fin k))} {a b : EuclideanSpace ℝ (Fin k)}
-    (ha : a ∈ V) (hb : b ∈ V) (hs : (V : Set _) ⊆ segment ℝ a b)
-    (e : EuclideanSpace ℝ (Fin k) → Y) (he : ∀ x ∈ V, ∀ y ∈ V, dist (e x) (e y) = dist x y) :
-    S.delta (V.image e) = DiagonalRate.meanWidth V := by
-  rw [DiagonalRate.meanWidth_eq_dist_of_subset_segment ha hb hs, ← he a ha b hb, ← S.delta_pair]
-  let P : Finset Y := {e a, e b}
-  have hP : P ⊆ V.image e := insert_subset (mem_image_of_mem e ha)
-    (singleton_subset_iff.mpr (mem_image_of_mem e hb))
-  have hf (F : Finset Y) (hF : F ⊆ V.image e) : S.delta (F ∪ P) = S.delta P := by
-    induction F using Finset.induction_on with
-    | empty => simp
-    | insert y F _ ih =>
-      have hy := hF (mem_insert_self ..)
-      obtain ⟨v, hv, rfl⟩ := mem_image.mp hy
-      have hh : dist (e a) (e v) + dist (e v) (e b) = dist (e a) (e b) := by
-        rw [he a ha v hv, he v hv b hb, he a ha b hb]
-        exact dist_add_dist_of_mem_segment (hs hv)
-      rw [insert_union, S.delta_insert_eq_of_between (V := F ∪ P)
-        (mem_union_right _ (mem_insert_self ..))
-        (mem_union_right _ (mem_insert_of_mem (mem_singleton_self _))) _ hh]
-      exact ih ((subset_insert ..).trans hF)
-  simpa only [Finset.union_eq_left.mpr hP] using hf (V.image e) (Subset.rfl)
-
 end Cslib.PartyTensor.SpectralSpace

@@ -157,12 +157,6 @@ theorem exec_from {w i b : ℕ} (L : Layout) (ready : Ready L i w) (x : Data 14)
     clear args
     simp_all only [expected, ↓reduceIte]
 
-/-- Native execution of one bit of the compact literal row. No memory is written. -/
-theorem exec {w i b : ℕ} (L : Layout) (ready : Ready L i w) (mem : ℕ → ℕ) :
-    ∃ y, ExecWithin w code (initial L i b mem) y 17 ∧ y.mem = mem ∧
-      y.regs result = expected L mem i b :=
-  exec_from L ready (initial L i b mem) (fun _ _ => rfl)
-
 /-- A row's chronological bit directly from its fixed start and dense advice value. -/
 theorem expected_emit {w fixed : ℕ} (start pad first tape i : ℕ) (mem : ℕ → ℕ)
     (fixedWord : BitString fixed) (addr : Fin (2 ^ (w + 1))) (val : Fin (2 ^ w))
@@ -302,70 +296,6 @@ theorem expected_issued {h low t r k w : ℕ}
     have h := expected_emit fixedAt pad (pad + first) tape i mem (fixedWord w start)
       e.1 e.2 (dense ⟨a, ha⟩) (fun bad => (hp bad).elim) fixed (fun _ => hv) b
     simpa only [Clock.pack, fixedWord, hPad, decide_true] using h
-
-/-- The physical clipping bounds suffice for an exact native query of the packed literal row. -/
-theorem issued_exec {h low t r k w m : ℕ}
-    (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
-    (dense : ∀ j : Fin advice.length, (advice[j]).1.val = j.val) (l : Lane h)
-    (start : RowAdjacency.Row r k) (fixedAt tape : ℕ) (mem : ℕ → ℕ)
-    (o : Offset low) (ho : (Batcher.row l o).val < (Clock.literals h low t advice).length)
-    (b : Fin (Clock.tickWidth r k w)) :
-    let pad := 2 ^ (h + low) - (advice.length + t)
-    let base := l.val * 2 ^ low
-    let first := LiteralSlices.cut pad advice.length base
-    let plen := (r + 2) * k + (w + 1)
-    let slice := Clock.bucketAdvice h low t advice l
-    let L : Layout := ⟨fixedAt, plen, pad, plen + 1 + (w + 1), w, pad + first, tape⟩
-    let emit := Clock.issuedLiteral base pad first slice o
-    Fits m (fixedAt + plen) → Fits m (tape + slice.length * w) →
-      Fits m (Clock.tickWidth r k w) → Fits m (2 ^ (h + low)) →
-      (∀ j : Fin plen, mem (fixedAt + j.val) = (fixedWord w start j).toNat) →
-      (∀ i : Fin slice.length, ∀ j : Fin w, mem (tape + i.val * w + j.val) =
-        (BitString.highBits w (slice[i]).2.val j).toNat) →
-      ∃ y, ExecWithin m code (initial L (Batcher.row l o).val b.val mem) y 17 ∧
-        y.mem = mem ∧ y.regs result = (Clock.pack start (false, 0) emit b).toNat := by
-  intro pad base first plen slice L emit fixedEnd tapeEnd widthFits timeFits fixed image
-  let i := (Batcher.row l o).val
-  have hTime : i = base + o.val := by
-    change o.val + 2 ^ low * l.val = l.val * 2 ^ low + o.val
-    rw [Nat.mul_comm (2 ^ low), Nat.add_comm]
-  have hPre : (Clock.literals h low t advice).length = pad + advice.length := by
-    simp only [Clock.literals, List.length_append, List.length_replicate, List.length_map, pad]
-  rw [hPre] at ho
-  have hFirst : ∀ _ : pad ≤ i, first ≤ i - pad := fun _ =>
-    (Nat.min_le_right _ _).trans (Nat.sub_le_sub_right (hTime.symm ▸ Nat.le_add_right base o.val) _)
-  have ready : Ready L i m := by
-    have hWidth : L.commandStart + 3 = Clock.tickWidth r k w := by
-      change plen + 1 + (w + 1) + w + 3 = plen + ((w + 1 + w) + 1 + 3)
-      omega
-    refine ⟨fixedEnd, by rw [hWidth]; exact widthFits,
-      timeFits.of_le (Batcher.row l o).isLt.le, ?_, ?_⟩
-    · intro h
-      change pad ≤ i at h
-      change pad + first ≤ i
-      have := hFirst h
-      omega
-    · intro hPad
-      change pad ≤ i at hPad
-      have hl : base ≤ i := hTime.symm ▸ Nat.le_add_right base o.val
-      have hr : i < base + 2 ^ low := hTime.symm ▸ Nat.add_lt_add_left o.isLt base
-      have ha : pad + (i - pad) = i := Nat.add_sub_of_le hPad
-      have hc : first ≤ i - pad ∧ i - pad < first +
-          LiteralSlices.count pad advice.length base (2 ^ low) :=
-        (LiteralSlices.mem_iff (pad := pad) (length := advice.length)
-          (base := base) (size := 2 ^ low) (i := i - pad)).mpr
-          ⟨by omega, by rw [ha]; exact hl, by rw [ha]; exact hr⟩
-      have hlen : slice.length = LiteralSlices.count pad advice.length base (2 ^ low) :=
-        Clock.bucketAdvice_length h low t advice l
-      apply tapeEnd.of_le
-      change tape + (i - (pad + first) + 1) * w ≤ tape + slice.length * w
-      apply Nat.add_le_add_left
-      apply Nat.mul_le_mul_right
-      omega
-  obtain ⟨y, he, hm, hv⟩ := exec (b := b.val) L ready mem
-  have hLit := expected_issued (t := t) advice dense l start fixedAt tape mem fixed image o
-    (by rw [hPre]; exact ho) b
-  exact ⟨y, he, hm, hv.trans hLit⟩
 
 namespace Scan
 

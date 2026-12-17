@@ -45,16 +45,6 @@ bias of the second line normalized to zero. -/
   ∀ y z : Z, y ≠ z → ∀ b : ℝ, V.val (pairLines K) (pairLabels (y, b) (z, 0)) =
     dist y z * Real.softplus (b / dist y z)
 
-/-- The two-line formula follows when each complementary sector has the price of a
-perfect pairing of its binomial dimension and the supplier value optimizes over copies. -/
-theorem hasPairPrices_of_binomial_sectors
-    (h : ∀ y z : Z, y ≠ z → ∀ t : ℝ,
-      V.val (pairLines K) (pairLabels (y, t) (z, 0)) =
-        ⨆ n : ℕ, Logistic.binomialPrice (dist y z) t (n + 1)) : V.HasPairPrices := by
-  intro y z hyz t
-  rw [h y z hyz t, Logistic.iSup_binomialPrice (dist_pos.mpr hyz)]
-  rfl
-
 /-- The two limits of (10.1) for the biased list of two full lines at distinct sites. -/
 @[expose] def HasPairRecovery : Prop :=
   ∀ y z : Z, y ≠ z → ∀ b : ℝ,

@@ -257,17 +257,6 @@ private theorem realizes_probePins {checks t w : ℕ}
     D.Realizes i (Circuit.wiring signature (probePins checks t w)) :=
   realizes_wiring _ h fun j => eval_probePinsExpr checks t w j
 
-/-- The inputs of the writer's checker in `attachWriter`, for `augmentedGraphCircuit`'s command
-sources `writerSourceIndex`. -/
-private theorem realizes_writerInputs {r t c u w n : ℕ}
-    (h : D.nodes[i]? = some (.wire ((t * ((r + 2) * 1) + t * outputWidth w + 1 +
-        (c + u * outputWidth (w + 1))) + n) (t * 3 + (u * probeWidth (w + 1) + n))
-      (writerInputsExpr (t * 3) (t * ((r + 2) * 1) + t * outputWidth w + 1) c u w
-        (writerSourceExpr r w t)))) :
-    D.Realizes i (Circuit.wiring signature
-      (writerInputs (t * 3) _ c u w n (writerSourceIndex r w t))) :=
-  realizes_wiring _ h fun j => eval_writerInputsExpr _ (eval_writerSourceExpr r w t) j
-
 -- Read and command rows have the same layout. Only their tag, address source
 -- and the location of the input bit differ.
 private theorem eval_claimRow {a w inputs : ℕ} (tag : Bool) (addr : Fin (2 ^ a))
@@ -364,25 +353,5 @@ theorem realizes_commandSubstitution {D : Dag WireExpr SubstExpr F} {a w d u n :
   intro s
   rw [eval_comp, eval_digits_add_mul (by omega)]
   simpa [eval_affine] using hsrc p
-
-/-- The command writes of `augmentedGraphCircuit`: sources `writerSource`. -/
-theorem realizes_commandSubstitution_writerSource {D : Dag WireExpr SubstExpr F}
-    {r W w t u n : ℕ} (hb : Fits W (writerBase r W t))
-    (h : D.nodes[i]? = some (.subst (t * 3 + (u * ((W + 1 + (w + 1)) + 1) + n))
-      ((t * 3 + u) * ((W + 1 + (w + 1)) + 1) + n)
-      (commandExpr (W + 1) w (t * 3) u (writerSourceExpr r W t)))) :
-    D.Realizes i (WriterPins.commandSubstitution (w := w) (u := u) (n := n)
-      (writerSource r W t hb)) :=
-  realizes_commandSubstitution _ (fun j => eval_writerSourceExpr r W t j) h
-
-/-- The final reads of `augmentedGraphCircuit`: addresses `writerReadAddress`. -/
-private theorem realizes_readSubstitution_writerReadAddress {D : Dag WireExpr SubstExpr F}
-    {r W w n t u : ℕ} (hW : WriterFits r W n t)
-    (h : D.nodes[i]? = some (.subst
-      (u * ((W + 1 + (w + 1)) + 1) + Writer.StreamPipeline.bitCount W n t)
-      ((u + Writer.StreamPipeline.bitCount W n t) * ((W + 1 + (w + 1)) + 1))
-      (readTraceExpr (W + 1) w u (writerBase r W t)))) :
-    D.Realizes i (WriterPins.readSubstitution (w := w) (u := u) (writerReadAddress r W n t hW)) :=
-  realizes_readSubstitution _ (fun _ => rfl) h
 
 end Cslib.Circuits.Boolean.Dag

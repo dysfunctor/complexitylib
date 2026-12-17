@@ -325,12 +325,6 @@ theorem listPrevIdx_append (l₁ l₂ : List ℕ) (P : ℕ → Bool) (k : ℕ) :
 theorem listPrevIdx_zero (l : List ℕ) (P : ℕ → Bool) : listPrevIdx l P 0 = none := by
   simp [listPrevIdx]
 
-theorem listPrevIdx_singleton (x : ℕ) (P : ℕ → Bool) (k : ℕ) :
-    listPrevIdx [x] P k = if 0 < k ∧ P x = true then some 0 else none := by
-  cases k with
-  | zero => simp [listPrevIdx]
-  | succ k => cases hP : P x <;> simp [listPrevIdx, hP]
-
 /-- Maximum of two optional indices. -/
 def maxOpt : Option ℕ → Option ℕ → Option ℕ
   | none, b => b
@@ -432,16 +426,6 @@ class DagCodeFamilyPrev (F : Type) [DagCodeFamily F] where
   /-- Soundness of `outputsAllGates`. -/
   outputsAllGates_spec : ∀ (fam : F) (n k : ℕ), outputsAllGates fam n k = true →
     ∀ t < k, ∀ w ∈ (DagCodeFamily.member fam t).2, n ≤ w
-
-/-- List families can scan all `k` members directly. -/
-instance : DagCodeFamilyPrev (List (List (Op × List ℕ) × List ℕ)) where
-  inputMembers _ _ k _ := List.range k
-  mem_inputMembers _ _ _ _ _ _ ht _ := List.mem_range.2 ht
-  outputsAllGates l n k :=
-    (List.range k).all fun t => (l.getD t ([], [])).2.all fun w => decide (n ≤ w)
-  outputsAllGates_spec l n k h t ht w hw := by
-    simp only [List.all_eq_true, List.mem_range, decide_eq_true_eq] at h
-    exact h t ht w hw
 
 /-! ### Cached all-gates table -/
 

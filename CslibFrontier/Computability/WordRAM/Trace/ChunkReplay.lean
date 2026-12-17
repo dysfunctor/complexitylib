@@ -101,40 +101,4 @@ theorem chunkCount_eq_sum_checkReplayJobs (d : Desc) (n : ℕ) (hn : 2 ≤ n) (b
     exact (count_private_machine d js n hn (by omega)).trans
       (sum_checkReplayJobs d js (n ^ 20)).symm
 
-/-- On parsed chunks, the native deterministic batch tester fits the physical processor clock
-for sufficiently large `n`. It receives the framed parsed jobs and their indexed words. -/
-theorem exists_checkReplayJobs_chunk_clock (d : Desc) :
-    ∃ (N k : ℕ) (Q : Type) (_ : Finite Q) (tm : MultiTapeTM k Bool Q),
-      ∀ n ≥ N, ∀ (bits : List Bool) (js : List (List Bool)),
-        readChunk (headerWidth n) n.sqrt (n / 8) bits = some js →
-        ∀ words : Fin js.length → Fin (n ^ 20) → Bool,
-          let input := attachReplayWords js words
-          tm.ComputesInTimeAndSpace (eReplayJobs input) (encBool (checkReplayJobs d input))
-            (n ^ 100) (n ^ 100) := by
-  obtain ⟨C, k, Q, _, tm, htm⟩ := exists_checkReplayJobs_machine d
-  refine ⟨max C 2, k, Q, inferInstance, tm, fun n hn bits js hj words => ?_⟩
-  let input := attachReplayWords js words
-  have h₂ : 2 ≤ n := le_trans (le_max_right ..) hn
-  have hC : C ≤ n := le_trans (le_max_left ..) hn
-  obtain ⟨hlen, hjob⟩ := readChunk_bounds hj
-  have hcount : input.length ≤ n := by
-    simp only [input, attachReplayWords, List.length_ofFn]
-    omega
-  have hrecords (p : List ℕ × List Bool) (hp : p ∈ input) :
-      p.1.length ≤ n.sqrt ∧ (∀ s ∈ p.1, s ≤ 1) ∧ p.2.length = n ^ 20 := by
-    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hp
-    refine ⟨by simpa only [List.length_map] using hjob (js.get i) (List.get_mem ..), ?_,
-      List.length_ofFn⟩
-    intro s hs
-    obtain ⟨b, _, rfl⟩ := List.mem_map.mp hs
-    cases b <;> decide
-  have htime : C * n ^ 81 ≤ n ^ 100 := calc
-    _ ≤ n * n ^ 81 := Nat.mul_le_mul_right _ hC
-    _ = n ^ 82 := (pow_succ' n 81).symm
-    _ ≤ _ := Nat.pow_le_pow_right (by omega) (by decide)
-  obtain ⟨ho, hT, hS⟩ := htm n (by omega) input hcount (fun p hp => by
-    obtain ⟨hl, hb, hw⟩ := hrecords p hp
-    exact ⟨hl.trans (Nat.sqrt_le_self _), hb, hw.le⟩)
-  exact ⟨ho, hT.mono htime, hS.mono htime⟩
-
 end Cslib.WordRAM.RegisterTrace.Jobs

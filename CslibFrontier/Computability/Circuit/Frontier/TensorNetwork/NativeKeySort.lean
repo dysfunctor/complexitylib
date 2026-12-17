@@ -202,24 +202,6 @@ theorem exists_builder_with_keys {R : ℕ} (scan : Code .exact R) (L : ℕ) :
     build owner regular start fits two room scanRun
   exact ⟨y, run, atOut, atEnd, fun z low => frame z (.inl low), keys, sorted⟩
 
-/-- The fixed key sorter frames every cell outside its reserved source and output ranges. -/
-theorem exists_builder_framed {R : ℕ} (scan : Code .exact R) (L : ℕ) :
-    ∃ (k C : ℕ) (code : Code .exact (Registers R k)), ∀ {src dst q w base : ℕ}
-      (owner : Fin src → Fin dst) (regular : ∀ v, Nat.card {u // owner u = v} = q) (start : Data R),
-      start.Bounded w → Fits w 2 → Fits w (base + 2 * src + dst + 2 * src) →
-      (∃ y, ExecWithin w scan start y (L * src + 2) ∧ HoldsRecords 2 base (rows owner) y.mem ∧
-        ∀ z, z < base ∨ base + 2 * src ≤ z → y.mem z = start.mem z) →
-      ∃ y, ExecWithin w code (initial k src dst base start) y (C * (src + dst + 1)) ∧
-        y.regs output = base + 2 * src + dst ∧ y.regs frontier = base + 2 * src + dst + 2 * src ∧
-        (∀ z, z < base ∨ base + 2 * src + dst + 2 * src ≤ z → y.mem z = start.mem z) ∧
-        ∀ (v : Fin dst) (h : Fin q), y.mem (y.regs output + 2 * (v.val * q + h.val) + 1) =
-          (sourceAt owner regular v h).val.val := by
-  obtain ⟨k, C, p, build⟩ := exists_builder_with_keys_framed scan L
-  refine ⟨k, C, p, ?_⟩
-  intro src dst q w base owner regular x bound two room scanRun
-  obtain ⟨y, run, addr, endAddr, frame, _, rows⟩ := build owner regular x bound two room scanRun
-  exact ⟨y, run, addr, endAddr, frame, rows⟩
-
 /-- A fixed sorter extends any fixed scan. Its clock constant and added register count
 are chosen before the key map, graph dimensions, memory and word width. -/
 theorem exists_builder {R : ℕ} (scan : Code .exact R) (L : ℕ) :

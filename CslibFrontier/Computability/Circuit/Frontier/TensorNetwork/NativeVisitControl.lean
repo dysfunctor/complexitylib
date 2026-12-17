@@ -75,14 +75,6 @@ theorem decrement_exec {e w k : ℕ} (s : State) (x : Data (regs e))
     · exact (Function.update_of_ne (apart ((1 : Fin 14).castAdd e) 0).symm ..).trans h.zero
     · exact (Function.update_of_ne (apart ((1 : Fin 14).castAdd e) 1).symm ..).trans h.one
 
-/-- A phase embedded in the shared register file leaves both loop controls untouched. -/
-def Phase (T : BlockTables K D) (i t : Params) (b : Bool) (e ticks : ℕ)
-    (p : Code .exact (regs e)) (bound : State → ℕ) : Prop :=
-  ∀ s x w, Live s x → Fits w (bound s) →
-    ∃ y, ExecWithin w p x y ticks ∧ (row T i t b s).At s.address y.mem ∧
-      (∀ a, a < s.address ∨ s.address + rowSize i t T ≤ a → y.mem a = x.mem a) ∧
-      Live (successor T i t b s) y
-
 /-- Embed any memory-producing compact-state phase in a larger bank with the two loop controls. -/
 theorem embed_phase {need ticks : ℕ} {body : Code .exact (14 + need)} {bound : State → ℕ}
     {next : State → State} {image : State → (ℕ → ℕ) → (ℕ → ℕ) → Prop}

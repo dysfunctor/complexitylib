@@ -52,11 +52,6 @@ depends only on the cursor.
 * `BinaryLane.BlockTables.ownerLeads_eq_orbit`:
   the seeds of the owner table and the shift bits of the terminal lane give the owners of every
   decoded summand, and so the leads `portLead`.
-* `BinaryLane.BlockTables.ofFn_iterationLaneEmbed`: the shift bits are zeros followed by the
-  terminal lane.
-* `Recipe.computableInPolyTime_ownerLeads`, `Recipe.computableInPolyTime_ownerPlan`,
-  `Recipe.computableInPolyTime_ownerVerdict_ownerPlan`: everything is polynomial-time.
-* `Recipe.length_ownerPlan_le`: the encoded plan has polynomial length.
 * `Recipe.tensor_eq_ownerPlanRecipeCounts`: `Recipe.tensor_eq_portRecipeCounts` with the owner plan.
 -/
 
@@ -215,12 +210,6 @@ noncomputable def ownerPlan (c : OwnerConsts) (R : LocalRecipe) (seeds : List (�
     (shift : List Bool) (lits : List (List Bool)) : List OwnerTemplate :=
   portPlan (ownerLeads c seeds shift lits) R
 
-/-- The owner plan has one template per old output. -/
-theorem length_ownerPlan (c : OwnerConsts) (R : LocalRecipe) (seeds : List (ℕ × List Bool))
-    (shift : List Bool) (lits : List (List Bool)) :
-    (ownerPlan c R seeds shift lits).length = R.oldOut.length :=
-  List.length_ofFn
-
 /-- The port plan as a map over the numbered old outputs. -/
 theorem portPlan_eq_map (leads : List (Bool × List Bool)) (R : LocalRecipe) :
     portPlan leads R =
@@ -290,17 +279,6 @@ theorem ownerLeads_polyTime {c : γ → OwnerConsts} {seeds : γ → List (ℕ �
     (ownerLead_polyTime (hc.comp ha) (hshift.comp ha) hp.fst'
       (listGetDWithInput (hlits.comp ha) hp.snd' []))
 
-/-- **The owner leads are polynomial-time** in the constants, the seeds (binary cursors, raw lane
-bases), the raw shift and the raw literal bits of every owner. -/
-theorem computableInPolyTime_ownerLeads :
-    ComputableInPolyTime
-      (fun p : OwnerConsts × List (ℕ × List Bool) × List Bool × List (List Bool) =>
-        ownerLeads p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encProd eOwnerConsts (encProd (encList (encProd encNat encBits))
-        (encProd encBits (encList encBits))))
-      (encList (encProd encBool encBits)) :=
-  ownerLeads_polyTime (fst _ _) (snd _ _).fst' (snd _ _).snd'.fst' (snd _ _).snd'.snd'
-
 /-- The template of a computed tagged lead on computed reads is polynomial-time. -/
 theorem portTemplate_polyTime {lead : γ → Bool × List Bool} {reads : γ → List Src}
     (hlead : ComputableInPolyTime lead encIn (encProd encBool encBits))
@@ -336,63 +314,6 @@ theorem ownerPlan_polyTime {c : γ → OwnerConsts} {R : γ → LocalRecipe}
       (encList eOwnerTemplate) :=
   portPlan_polyTime (ownerLeads_polyTime hc hseeds hshift hlits) hR
 
-/-- The input encoding of the owner plan: the constants, the recipe, the seeds, the shift and the
-literal bits of every owner. -/
-abbrev eOwnerPlanInput :
-    OwnerConsts × LocalRecipe × List (ℕ × List Bool) × List Bool × List (List Bool) ↪
-      List Bool :=
-  encProd eOwnerConsts (encProd eLocalRecipe (encProd (encList (encProd encNat encBits))
-    (encProd encBits (encList encBits))))
-
-/-- **The owner plan is polynomial-time** in the constants, the recipe, the seeds (binary cursors,
-raw lane bases), the raw shift and the raw literal bits of every owner. -/
-theorem computableInPolyTime_ownerPlan :
-    ComputableInPolyTime
-      (fun p : OwnerConsts × LocalRecipe × List (ℕ × List Bool) × List Bool × List (List Bool) =>
-        ownerPlan p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
-      eOwnerPlanInput (encList eOwnerTemplate) :=
-  ownerPlan_polyTime (fst _ _) (snd _ _).fst' (snd _ _).snd'.fst' (snd _ _).snd'.snd'.fst'
-    (snd _ _).snd'.snd'.snd'
-
-/-- **The encoded owner plan has polynomial length** in the encoded input of the plan. -/
-theorem length_ownerPlan_le : ∃ P : Polynomial ℕ, ∀ (c : OwnerConsts) (R : LocalRecipe)
-    (seeds : List (ℕ × List Bool)) (shift : List Bool) (lits : List (List Bool)),
-    (encList eOwnerTemplate (ownerPlan c R seeds shift lits)).length ≤
-      P.eval (eOwnerPlanInput (c, R, seeds, shift, lits)).length := by
-  obtain ⟨P, hP⟩ := computableInPolyTime_ownerPlan.exists_polynomial_eval_length_le
-    Polynomial.X
-  exact ⟨P, fun c R seeds shift lits => by simpa using hP (c, R, seeds, shift, lits)⟩
-
-/-- The owner verdict of the owner plan of computed inputs, with a computed unary clock and a
-computed environment, is polynomial-time. -/
-theorem ownerVerdict_ownerPlan_polyTime (bucket relay : Universal.Desc) {clock : γ → ℕ}
-    {c : γ → OwnerConsts} {R : γ → LocalRecipe} {seeds : γ → List (ℕ × List Bool)}
-    {shift : γ → List Bool} {lits : γ → List (List Bool)} {env : γ → Env}
-    (hclock : ComputableInPolyTime clock encIn encUnary)
-    (hc : ComputableInPolyTime c encIn eOwnerConsts)
-    (hR : ComputableInPolyTime R encIn eLocalRecipe)
-    (hseeds : ComputableInPolyTime seeds encIn (encList (encProd encNat encBits)))
-    (hshift : ComputableInPolyTime shift encIn encBits)
-    (hlits : ComputableInPolyTime lits encIn (encList encBits))
-    (henv : ComputableInPolyTime env encIn encEnv) :
-    ComputableInPolyTime
-      (fun a => ownerVerdict bucket relay (clock a)
-        (ownerPlan (c a) (R a) (seeds a) (shift a) (lits a)) (env a)) encIn encBool :=
-  ownerVerdict_polyTime bucket relay hclock (ownerPlan_polyTime hc hR hseeds hshift hlits) henv
-
-/-- **The owner verdict of the owner plan is polynomial-time** in the unary clock, the input of
-the plan and the environment. -/
-theorem computableInPolyTime_ownerVerdict_ownerPlan (bucket relay : Universal.Desc) :
-    ComputableInPolyTime
-      (fun p : (ℕ × (OwnerConsts × LocalRecipe × List (ℕ × List Bool) × List Bool ×
-          List (List Bool))) × Env =>
-        ownerVerdict bucket relay p.1.1
-          (ownerPlan p.1.2.1 p.1.2.2.1 p.1.2.2.2.1 p.1.2.2.2.2.1 p.1.2.2.2.2.2) p.2)
-      (encProd (encProd encUnary eOwnerPlanInput) encEnv) encBool := by
-  have hq := (fst (encProd encUnary eOwnerPlanInput) encEnv).snd'
-  exact ownerVerdict_ownerPlan_polyTime bucket relay (fst _ _).fst' hq.fst' hq.snd'.fst'
-    hq.snd'.snd'.fst' hq.snd'.snd'.snd'.fst' hq.snd'.snd'.snd'.snd' (snd _ _)
-
 end PolyTime
 
 /-! ### The owner verdict of the owner plan -/
@@ -423,38 +344,6 @@ variable {W E : Type} {src dst : E → W} {M : WidthNetwork src dst K}
   {v : W} {R : LocalRecipe} {scalars : ℕ} {scalar : Fin scalars → K}
   {bank : eval.ScalarBank v scalar} {recOf : ((e : E) → BitString (M.width e)) → List Bool}
   {order : A v ≃ Fin R.fields.length} {owners : {u // place u = v} ≃ Fin R.oldOut.length}
-
-/-- **The owner verdict of the owner plan checks the old factors.**
-`Recipe.ownerVerdict_portPlan_iff` with the owner leads at the original public constants, when the
-seed of every owner has its cursor, the exclusive or of its lane base and the shift is its lane,
-and at cursor zero its literal bits are those of the advice slice of its lane. -/
-theorem ownerVerdict_ownerPlan_iff {bucketTapes relayTapes : ℕ} {BQ RQ : Type}
-    [Fintype BQ] [Fintype RQ] (eBucket : BQ ↪ ℕ) (eRelay : RQ ↪ ℕ)
-    (bucketMachine : MultiTapeTM bucketTapes Bool BQ)
-    (relayMachine : MultiTapeTM relayTapes Bool RQ)
-    {bucketThreshold relayThreshold n size recordCap fieldGain : ℕ}
-    (bucket : VerifiesHistoryBucket bucketThreshold bucketMachine)
-    (relay : VerifiesOldRelay relayThreshold relayMachine)
-    (profile : BorderBucketBounds n size h low t k w recordCap fieldGain)
-    (bucketReady : bucketThreshold ≤ n) (relayReady : relayThreshold ≤ n)
-    (dense : ∀ q : Fin advice.length, (advice[q]).1.val = q.val)
-    (rep : Represents R eval v bank recOf
-      (fun u bits => levelRec (paddedButterflyLevel hh d) u.val bits) order owners)
-    (seeds : List (ℕ × List Bool)) (shift : List Bool) (lits : List (List Bool))
-    (hlen : ∀ u, (owners u : ℕ) < seeds.length)
-    (hcursor : ∀ u, (seeds.getD (owners u) (0, [])).1 = u.val.1.val)
-    (hlane : ∀ u, laneXor (seeds.getD (owners u) (0, [])).2 shift = List.ofFn u.val.2)
-    (hlits : ∀ u, u.val.1.val = 0 → lits.getD (owners u) [] = retainedBucketLiterals
-      (Clock.bucketAdvice h low t advice ((numberedButterflyPosition h).symm u.val).2))
-    (z : eval.Hidden v) (bits : (e : E) → BitString (M.width e)) :
-    ownerVerdict (desc eBucket eBit bucketMachine) (desc eRelay eBit relayMachine) n
-        (ownerPlan (ownerConsts h low t k w advice.length start) R seeds shift lits)
-        (List.ofFn (rep.word z), recOf bits) = true ↔
-      ∀ u : {u // place u = v}, (N).tensor u.val (eval.oldAssignment v z bits u) = 1 :=
-  ownerVerdict_portPlan_iff hh hd cmp control alu advice cover start eBucket eRelay bucketMachine
-    relayMachine bucket relay profile bucketReady relayReady dense rep _
-    (ownerLeads_eq advice start (fun u => (owners u : ℕ)) Subtype.val seeds shift lits hlen
-      hcursor hlane hlits) z bits
 
 open Cslib.Circuits.Arithmetic.ParseTable CompressorClaims in
 /-- **The terminal tensor counts the guesses accepted with the owner plan.**
@@ -505,60 +394,11 @@ open NativeRetainedOldFactors (retainedBucketLiterals)
 
 /-! ### The shift bits of a terminal lane -/
 
-/-- Prefixing zeros lists the zeros before the word. -/
-theorem ofFn_append_zero {a b : ℕ} (s : BitString b) :
-    List.ofFn (Fin.append (0 : BitString a) s) = List.replicate a false ++ List.ofFn s := by
-  rw [List.ofFn_fin_append]
-  exact congrArg (· ++ List.ofFn s) (List.ofFn_const a false)
-
-/-- The input lane of a block history lists zeros before the lane. -/
-theorem ofFn_historyLaneEmbed (port suffix : ℕ) :
-    ∀ (js : List ℕ) (s : BitString (port + suffix)),
-      List.ofFn (historyLaneEmbed port suffix js s) =
-        List.replicate (laneBits port suffix js - (port + suffix)) false ++ List.ofFn s
-  | [], s => by simp [historyLaneEmbed, laneBits]
-  | j :: js, s => by
-    have ih := ofFn_historyLaneEmbed port suffix js s
-    have hlen := congrArg List.length ih
-    simp only [List.length_ofFn, List.length_append, List.length_replicate] at hlen
-    change List.ofFn (Fin.append 0 (Fin.append 0 (Fin.append 0
-      (historyLaneEmbed port suffix js s)))) = _
-    rw [ofFn_append_zero, ofFn_append_zero, ofFn_append_zero, ih]
-    simp only [← List.append_assoc, List.replicate_append_replicate]
-    congr 2
-    simp only [laneBits]
-    omega
-
 namespace BlockTables
 
 section Shift
 
 variable {K D : Type} [Field K] [Fintype D] [DecidableEq D] (T : BlockTables K D)
-
-omit [Field K] [DecidableEq D] in
-/-- **The shift bits of a terminal lane**: the input lane `iterationLaneEmbed s` lists zeros
-followed by the lane `s`. -/
-theorem ofFn_iterationLaneEmbed (r : ℕ) :
-    ∀ (depth : ℕ) (s : BitString r), List.ofFn (T.iterationLaneEmbed r depth s) =
-      List.replicate (T.inputLanes r depth - r) false ++ List.ofFn s
-  | 0, s => by simp [iterationLaneEmbed, inputLanes]
-  | depth + 1, s => by
-    have ih := ofFn_iterationLaneEmbed r depth s
-    have hlen := congrArg List.length ih
-    simp only [List.length_ofFn, List.length_append, List.length_replicate] at hlen
-    have hist := ofFn_historyLaneEmbed T.port (T.inputLanes r depth) T.degrees
-      (RefreshNumbering.refreshLaneEmbed T.port _ (T.iterationLaneEmbed r depth s))
-    have hlen' := congrArg List.length hist
-    simp only [List.length_ofFn, List.length_append, List.length_replicate] at hlen'
-    change List.ofFn (historyLaneEmbed T.port (T.inputLanes r depth) T.degrees
-      (RefreshNumbering.refreshLaneEmbed T.port _ (T.iterationLaneEmbed r depth s))) = _
-    rw [hist]
-    unfold RefreshNumbering.refreshLaneEmbed
-    rw [ofFn_append_zero, ih]
-    simp only [← List.append_assoc, List.replicate_append_replicate]
-    congr 2
-    change _ = laneBits T.port (T.inputLanes r depth) T.degrees - r
-    omega
 
 end Shift
 
@@ -619,33 +459,6 @@ theorem owner_eq_orbitSeedBits (hd : T.IterationDecision v r depth L N I F M pat
   · rw [hget]
     exact h1.symm
   · rw [hget, ← ofFn_add_eq_laneXor, ← h2]
-
-/-- **The owner leads of the seed row are the port leads** of the owners of a decoded summand.
-The leads are computed from the seed row of the base `x.1` at the layout bits of the summand, the
-shift bits of the lane `x.2` and literal bits `lits`. Each owner `u` is identified with a numbered
-butterfly position `pos u` with the same cursor and lane bits; at cursor zero its literal bits are
-those of the advice slice of its lane. This discharges the lead hypothesis of
-`Recipe.ownerVerdict_portPlan_iff` for the bundle of the summand. -/
-theorem ownerLeads_eq_orbit {h low t k w : ℕ} (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
-    (start : RowAdjacency.Row 115 k) (hd : T.IterationDecision v r depth L N I F M paths dec)
-    (hN : ∀ s a, N.width (shiftNum (T.iterationLaneEmbed r depth s) a) = N.width a) (j : I)
-    (x : Fin (T.outputBases depth n) × BitString r) (lits : List (List Bool))
-    (pos : {u // (paths j).place u = x} → NumberedPosition h h)
-    (hpos : ∀ u, ((pos u).1 : ℕ) = u.val.1 ∧ List.ofFn (pos u).2 = List.ofFn u.val.2)
-    (hlits : ∀ u, ((pos u).1 : ℕ) = 0 →
-      lits.getD ((summandBundle base v fixed j x).owners u) [] = retainedBucketLiterals
-        (Clock.bucketAdvice h low t advice ((numberedButterflyPosition h).symm (pos u)).2))
-    (u : {u // (paths j).place u = x}) :
-    (ownerLeads (ownerConsts h low t k w advice.length start)
-        (orbitSeedBits base v fixed x.1 (BitString.lsbValue (layoutBits (paths j).layouts)))
-        (List.ofFn (T.iterationLaneEmbed r depth x.2)) lits).getD
-      ((summandBundle base v fixed j x).owners u) (false, []) =
-      portLead h low t k w advice start (pos u) :=
-  ownerLeads_eq advice start (fun u => ((summandBundle base v fixed j x).owners u : ℕ)) pos _ _
-    lits (fun u => (owner_eq_orbitSeedBits base v fixed hd hN j x u).1)
-    (fun u => (owner_eq_orbitSeedBits base v fixed hd hN j x u).2.1.trans (hpos u).1.symm)
-    (fun u => (owner_eq_orbitSeedBits base v fixed hd hN j x u).2.2.trans (hpos u).2.symm)
-    hlits u
 
 end Family
 

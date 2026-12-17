@@ -41,8 +41,6 @@ union halo. The positions of this register depend only on the word, not on the h
 
 * `BlockTables.lsbValue_wordBits`: the bits of a word give its decoded value.
 * `BlockTables.VertexIteration.haloGuessBits_subset_unionHalo`: every halo lies in the union.
-* `BlockTables.card_unionHalo_le`: the size of the union halo.
-* `BlockTables.VertexIteration.eval_wordPos`: a halo word is the value of its register.
 -/
 
 @[expose] public section
@@ -175,12 +173,6 @@ def haloWords : {k n : ℕ} → {L : Level n T.degree (T.inputLanes r k)} →
         Set (Fin _ ⊕ _)) ∪
       Sum.inr '' haloWords rest W X
 
-/-- **A halo word of a terminal position**: a word read at the terminal position `x`. -/
-abbrev HaloWord {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
-    {F : Level (T.outputBases k n) T.degree r} (history : VertexIteration T r k L F)
-    (x : Fin (T.outputBases k n) × BitString r) : Type :=
-  {q : T.IterationWord r k n // q ∈ history.haloWords v e ∅ {x}}
-
 /-- **The bits of a halo word are halo bits.** -/
 theorem mem_haloBits_of_mem_wordBits : ∀ {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
     {F : Level (T.outputBases k n) T.degree r} (history : VertexIteration T r k L F) (Wd : ℕ)
@@ -197,14 +189,6 @@ theorem mem_haloBits_of_mem_wordBits : ∀ {k n : ℕ} {L : Level n T.degree (T.
     · simp only [wordBits, List.mem_map] at hp
       obtain ⟨p, hp, rfl⟩ := hp
       exact Or.inr ⟨p, mem_haloBits_of_mem_wordBits rest _ W X hq hp, rfl⟩
-
-omit [Field K] [DecidableEq D] in
-/-- A placement history has one list of layout bits per block. -/
-theorem length_layouts : ∀ {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
-    {F : Level (T.outputBases k n) T.degree r} (history : VertexIteration T r k L F),
-    history.layouts.length = k
-  | _, _, _, _, .nil _ => rfl
-  | _ + 1, _, _, _, .cons _ rest => by simp [layouts, length_layouts rest]
 
 omit [Field K] [DecidableEq D] in
 /-- **The layout bits have a fixed shape**: one bit per block and shrinking level. -/
@@ -329,16 +313,6 @@ theorem mem_unionHalo_of_mem_wordBits {k n : ℕ} {L : Level n T.degree (T.input
     ((history.mem_haloGuessBits v e Wd x p).mpr
       (history.mem_haloBits_of_mem_wordBits v e Wd ∅ {x} hq hp))
 
-/-- **The positions of a halo word lie in the union halo.** -/
-theorem lt_of_mem_wordPos {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
-    {F : Level (T.outputBases k n) T.degree r} (history : VertexIteration T r k L F) {Wd : ℕ}
-    {x : Fin (T.outputBases k n) × BitString r} {q : T.IterationWord r k n}
-    (hq : q ∈ history.haloWords v e ∅ {x}) {i : ℕ} (hi : i ∈ wordPos v e L Wd x q) :
-    i < unionLength v e L Wd x := by
-  obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hi
-  rw [unionIndex, dite_eq_left (history.mem_unionHalo_of_mem_wordBits v e hq hp)]
-  exact Fin.isLt _
-
 /-- **A halo word is the value of its register.** On the guess tape restricted to the union
 halo, the register reading the positions of a word read by a placement history at a terminal
 position holds the number of that word in the decoded iteration tape. -/
@@ -354,34 +328,7 @@ theorem eval_wordPos_of_mem {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)
   exact List.map_congr_left fun p hp =>
     getD_unionIndex v e L Wd x t (history.mem_unionHalo_of_mem_wordBits v e hq hp)
 
-/-- **A halo word is the value of its register**, for a halo word of a terminal position. -/
-theorem eval_wordPos {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
-    {F : Level (T.outputBases k n) T.degree r} (history : VertexIteration T r k L F) {Wd : ℕ}
-    {x : Fin (T.outputBases k n) × BitString r} (q : history.HaloWord v e x)
-    (t : BitString (guessBitCharge T r k n Wd)) (rs : List ℕ) :
-    (Recipe.Reg.word (wordPos v e L Wd x q.val)).eval
-        (List.ofFn (t ∘ unionEmbedding v e L Wd x)) rs =
-      tapeWord v e ((iterationBits v e r k n Wd).symm t).val q.val :=
-  history.eval_wordPos_of_mem v e q.property t rs
-
 end VertexIteration
-
-/-- **The size of the union halo.** At most `2 ^ (k * |degrees|)` choices of layout bits, each
-with at most the halo guess bits bounded by `card_haloGuessBits_le`. -/
-theorem card_unionHalo_le {k n : ℕ} (L : Level n T.degree (T.inputLanes r k)) (Wd : ℕ)
-    (x : Fin (T.outputBases k n) × BitString r) :
-    unionLength v e L Wd x ≤ 2 ^ (k * T.degrees.length) *
-      (k * blockRowFactor T.port T.degrees * T.iterationFactor ^ k *
-        (8 + 2 ^ T.port * Fintype.card D) * (stageBits T Wd + k * growthBits T)) := by
-  have hc : Fintype.card (Fin k → Fin T.degrees.length → Bool) =
-      2 ^ (k * T.degrees.length) := by
-    simp [← pow_mul, Nat.mul_comm]
-  rw [← hc, ← Finset.card_univ]
-  refine Finset.card_biUnion_le_card_mul _ _ _ fun f _ => ?_
-  unfold haloOfLayouts
-  split
-  · exact VertexIteration.card_haloGuessBits_le v e _ Wd x
-  · exact Nat.zero_le _
 
 end BlockTables
 

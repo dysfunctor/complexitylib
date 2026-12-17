@@ -23,7 +23,6 @@ translated by `x.2`. So the generic decoder computes the recipe at `x` from the 
 
 ## Main definitions
 
-* `BlockTables.orbitHead`: the head at the base of the orbit of a terminal position.
 * `BlockTables.orbitEmbedding`: the guess bits read at a terminal position: the bits of the union
   halo of the base of its orbit, translated by its lane.
 
@@ -31,9 +30,6 @@ translated by `x.2`. So the generic decoder computes the recipe at `x` from the 
 
 * `BlockTables.exists_shift_summand`: the translated guess tape decodes to a summand with the same
   layout bits, whose recipes are those of the original at translated positions.
-* `BlockTables.extract_eq_decode_orbit`: the generic decoder on the head of the orbit computes the
-  recipe of every decoded summand at every terminal position.
-* `BlockTables.orbitHead_eq`: the head of the orbit depends only on the base of the position.
 -/
 
 @[expose] public section
@@ -125,24 +121,12 @@ theorem exists_shift_summand (s : BitString r)
     (decodedSelection_allFollowGrid v fixed j₀) (decodedSelection_allFollowGrid v fixed j) hN x
     bank bank'⟩
 
-/-- **The head of the orbit of a terminal position**: the head at the position of its base with
-the zero lane. -/
-noncomputable def orbitHead (x : Fin (T.outputBases k n) × BitString r) :
-    List (List Reg × List TOp) :=
-  localHeadOf (laneOrders base) v e fixed bound (x.1, 0)
-
 /-- **The guess bits read at a terminal position**: the bits of the union halo of the base of its
 orbit, translated by its lane. -/
 noncomputable def orbitEmbedding (L : Level n T.degree (T.inputLanes r k)) (Wd : ℕ)
     (x : Fin (T.outputBases k n) × BitString r) :
     Fin (unionLength v e L Wd (x.1, 0)) → Fin (guessBitCharge T r k n Wd) :=
   fun i => bitShift v e x.2 k n Wd (unionEmbedding v e L Wd (x.1, 0) i)
-
-/-- **The head of the orbit depends only on the base of the position.** -/
-theorem orbitHead_eq {x y : Fin (T.outputBases k n) × BitString r} (h : x.1 = y.1) :
-    orbitHead base v e fixed bound x = orbitHead base v e fixed bound y := by
-  unfold orbitHead
-  rw [h]
 
 end Family
 

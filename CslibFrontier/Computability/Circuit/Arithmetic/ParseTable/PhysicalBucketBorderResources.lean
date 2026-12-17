@@ -221,70 +221,6 @@ theorem exists_local_border_bucket_bounds_mul (amplification lanes kernelGain th
     omega
   · omega
 
-/-- **Bucket bounds at a local clock.** Fix `ε > 0`. For every small reservation exponent `ρ`
-and every large `n`, every local clock `m` with `n ^ ε ≤ m + 1` and `m ≤ n` carries the bucket
-profile `BorderBucketBounds m R h low t k w` with `low = m.log2 / 20` and the compressor depth
-`⌈logb 2 m / divisor⌉₊`. The reservation `R`, word width `w` and clock `U` are those of `n`. -/
-theorem exists_local_border_bucket_bounds (amplification lanes kernelGain threshold : ℕ)
-    (hKernel : kernelGain ≤ amplification) {ε : ℝ} (hε : 0 < ε) :
-    ∃ (divisor : ℕ), 0 < divisor ∧ ∃ η : ℝ, 0 < η ∧
-      ∀ ρ : ℝ, 0 < ρ → ρ < η → ∀ᶠ n : ℕ in atTop,
-        let R := 2 ^ ⌈(n : ℝ) ^ ρ⌉₊
-        let w := ⌈20 * logb 2 ((n : ℝ) * (R : ℕ))⌉₊
-        ∀ m : ℕ, (n : ℝ) ^ ε ≤ m + 1 → m ≤ n →
-        let low := m.log2 / 20
-        let depth := ⌈logb 2 (m : ℝ) / (divisor : ℝ)⌉₊
-        ∀ b : ℝ, 0 ≤ b → b ≤ 1 → ∀ aux : ℕ,
-          let U := ⌈(R : ℝ) * (n : ℝ) ^ (1 + b)⌉₊
-          let h := laneBits (2 * U) low
-          let t := U - aux
-          let k := RowAdjacency.busWidth 115 w 0 t
-          let D := inputPortSize h low 115 k w
-          let tape := amplification ^ depth * (kernelGain ^ depth * (D + 1))
-          threshold ≤ m ∧ 0 < depth ∧ depth * lanes ≤ h ∧
-            amplification ^ (4 * depth) ≤ 2 ^ low ∧
-            (m : ℝ) ^ (divisor : ℝ)⁻¹ ≤ (2 : ℝ) ^ depth ∧
-            (tape : ℝ) ≤ (m : ℝ) ^ (7 / 40 : ℝ) ∧
-            BorderBucketBounds m R h low t k w (amplification ^ depth) (kernelGain ^ depth) := by
-  obtain ⟨divisor, hDiv, η, hη, hb⟩ :=
-    exists_local_border_bucket_bounds_mul amplification lanes kernelGain threshold 4 hKernel
-      le_rfl hε
-  refine ⟨divisor, hDiv, η, hη, fun ρ hρ hρη => ?_⟩
-  filter_upwards [hb ρ hρ hρη] with n hn
-  intro R w m hm hmn low depth b hb0 hb1 aux U h t k D tape
-  obtain ⟨h1, h2, _, h3, h4, h5, _, h6, h7⟩ := hn m hm hmn b hb0 hb1 aux
-  exact ⟨h1, h2, h3, h4, h5, h6, h7⟩
-
-/-- A positive reservation threshold suffices for the public dimensions.
-The fixed logarithmic depth fits the initial lane and its complete prepared
-tape fits the native private budget. -/
-theorem exists_border_bucket_bounds (amplification lanes kernelGain threshold : ℕ)
-    (hKernel : kernelGain ≤ amplification) :
-    ∃ (divisor : ℕ), 0 < divisor ∧ ∃ η : ℝ, 0 < η ∧
-      ∀ ρ : ℝ, 0 < ρ → ρ < η → ∀ᶠ n : ℕ in atTop,
-        let R := 2 ^ ⌈(n : ℝ) ^ ρ⌉₊
-        let w := ⌈20 * logb 2 ((n : ℝ) * (R : ℕ))⌉₊
-        let low := n.log2 / 20
-        let depth := ⌈logb 2 (n : ℝ) / (divisor : ℝ)⌉₊
-        ∀ b : ℝ, 0 ≤ b → b ≤ 1 → ∀ aux : ℕ,
-          let U := ⌈(R : ℝ) * (n : ℝ) ^ (1 + b)⌉₊
-          let h := laneBits (2 * U) low
-          let t := U - aux
-          let k := RowAdjacency.busWidth 115 w 0 t
-          let D := inputPortSize h low 115 k w
-          let tape := amplification ^ depth * (kernelGain ^ depth * (D + 1))
-          threshold ≤ n ∧ 0 < depth ∧ depth * lanes ≤ h ∧
-            amplification ^ (4 * depth) ≤ 2 ^ low ∧
-            (n : ℝ) ^ (divisor : ℝ)⁻¹ ≤ (2 : ℝ) ^ depth ∧
-            (tape : ℝ) ≤ (n : ℝ) ^ (7 / 40 : ℝ) ∧
-            BorderBucketBounds n R h low t k w (amplification ^ depth) (kernelGain ^ depth) := by
-  obtain ⟨divisor, hDiv, η, hη, bounds⟩ :=
-    exists_local_border_bucket_bounds amplification lanes kernelGain threshold hKernel
-      (ε := 1) zero_lt_one
-  refine ⟨divisor, hDiv, η, hη, fun ρ hρ hρη => ?_⟩
-  filter_upwards [bounds ρ hρ hρη] with n hn
-  exact hn n (by rw [rpow_one]; exact le_add_of_nonneg_right zero_le_one) le_rfl
-
 end Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
@@ -306,58 +242,11 @@ variable {n R h d low t k w fieldGain recordCap : ℕ} {K W E : Type} [Field K]
   {src dst : E → W} {M : WidthNetwork src dst K} {place : NumberedPosition h h → W}
   {records : RecordFamily W}
 
-local notation "nativeProgram" => Butterfly.Memory.ordinary program
-
-local notation "sourceClock" =>
-  paddedButterflyPhysicalNetwork hh hd (Clock.literals h low t advice)
-    (Clock.length_literals advice cover) cmp control alu nativeProgram start
-    (fun a => (BucketTerminal.haltOne a : K))
-
 end Machine
 
 namespace BlockTables
 
 open Filter Real
-
-/-- The actual selected compressor fits the prescribed initial butterfly and
-all private bucket dimensions at its positive logarithmic depth. The result
-applies over every coefficient field carrying a valid block. -/
-theorem exists_border_bucket_schedule {K D : Type} [Field K] [Fintype D] [DecidableEq D]
-    (B : BlockTables K D) (valid : B.Valid) (threshold : ℕ) :
-    ∃ (divisor : ℕ), 0 < divisor ∧ ∃ η : ℝ, 0 < η ∧
-      ∀ ρ : ℝ, 0 < ρ → ρ < η → ∀ᶠ n : ℕ in atTop,
-        let R := 2 ^ ⌈(n : ℝ) ^ ρ⌉₊
-        let w := ⌈20 * logb 2 ((n : ℝ) * (R : ℕ))⌉₊
-        let low := n.log2 / 20
-        let depth := ⌈logb 2 (n : ℝ) / (divisor : ℝ)⌉₊
-        ∀ b : ℝ, 0 ≤ b → b ≤ 1 → ∀ aux : ℕ,
-          let U := ⌈(R : ℝ) * (n : ℝ) ^ (1 + b)⌉₊
-          let h :=
-            Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked.laneBits (2 * U) low
-          let t := U - aux
-          let k := RowAdjacency.busWidth 115 w 0 t
-          let D := inputPortSize h low 115 k w
-          let tape := B.contractionGrowth ^ depth * (B.kernelGrowth ^ depth * (D + 1))
-          threshold ≤ n ∧ 0 < depth ∧ 2 ≤ h ∧ 2 ≤ B.degree ∧
-            (∃ suffix, B.inputLanes suffix depth = h) ∧
-            B.contractionGrowth ^ (4 * depth) ≤ 2 ^ low ∧
-            (n : ℝ) ^ (divisor : ℝ)⁻¹ ≤ (2 : ℝ) ^ depth ∧
-            (tape : ℝ) ≤ (n : ℝ) ^ (7 / 40 : ℝ) ∧
-            BorderBucketBounds n R h low t k w (B.contractionGrowth ^ depth)
-              (B.kernelGrowth ^ depth) := by
-  obtain ⟨divisor, positiveDivisor, η, positiveη, bounds⟩ :=
-    exists_border_bucket_bounds B.contractionGrowth
-      (BinaryLane.laneBits B.port 0 B.degrees) B.kernelGrowth threshold (le_max_right ..)
-  refine ⟨divisor, positiveDivisor, η, positiveη, fun ρ hρ hη => ?_⟩
-  filter_upwards [bounds ρ hρ hη] with n budget
-  intro R w low depth b hb hb' aux U h t k portWidth tape
-  obtain ⟨hThreshold, positive, hLanes, amplification, saving, hTape, profile⟩ :=
-    budget b hb hb' aux
-  obtain ⟨_, _, suffix, _, _, hSuffix, _, hh⟩ :=
-    B.exists_butterfly_lane_suffix valid positive hLanes
-  let : Nonempty D := ⟨B.slot₀⟩
-  exact ⟨hThreshold, positive, hh, B.butterfly_input_degree valid, ⟨suffix, hSuffix⟩,
-    amplification, saving, hTape, profile⟩
 
 end BlockTables
 

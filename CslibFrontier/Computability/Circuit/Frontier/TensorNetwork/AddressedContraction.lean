@@ -60,11 +60,6 @@ variable {V E W F U H K : Type} {src dst : E → V} {src' dst' : F → W} {src''
   {T : WidthNetwork src'' dst'' K} {first : V → W} {last : W → U}
   {A : W → Type} {B C : U → Type}
 
-/-- Evaluating with the actual reads recovers the previous ownership interface. -/
-def toOwned (a : AddressedEvaluation N M first A) : OwnedEvaluation N M first where
-  read v old := a.read v old (ContractionReads.actual _ _)
-  correct := a.correct
-
 /-- A record embedding changes only the addresses, preserving the evaluated coefficient. -/
 def rekey (a : AddressedEvaluation N M first A) {A' : W → Type}
     (key : ∀ v, A v → A' v) : AddressedEvaluation N M first A' where

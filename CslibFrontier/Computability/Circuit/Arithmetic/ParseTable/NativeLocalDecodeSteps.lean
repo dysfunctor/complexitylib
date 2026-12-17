@@ -41,7 +41,6 @@ a leaf and the keys and entries of a register table.
 * `Recipe.LocalRecipe.rekey_polyTime`, `Recipe.LocalRecipe.identity_polyTime`,
   `Recipe.LocalRecipe.compose_polyTime`: the inner operations.
 * `Recipe.computableInPolyTime_step`: one step of a postfix recipe program.
-* `Recipe.computableInPolyTime_runRegs`: a register program.
 
 ## Implementation notes
 
@@ -109,9 +108,6 @@ def eStageData : StageData ↪ List Bool :=
     obtain ⟨rfl, rfl, rfl, rfl⟩ := this
     rfl⟩
 
-theorem eStageData_apply (D : StageData) : eStageData D = eStageDataFields D.tuple :=
-  rfl
-
 /-- The tuple of the fields of copy stage data. -/
 abbrev CopyStageData.tuple (D : CopyStageData) :
     ℕ × List (List Piece) × List CopyMapSpec × List (List Piece) :=
@@ -133,10 +129,6 @@ def eCopyStageData : CopyStageData ↪ List Bool :=
     simp only [CopyStageData.tuple, Prod.mk.injEq] at this
     obtain ⟨rfl, rfl, rfl, rfl⟩ := this
     rfl⟩
-
-theorem eCopyStageData_apply (D : CopyStageData) :
-    eCopyStageData D = eCopyStageDataFields D.tuple :=
-  rfl
 
 /-- The tuple of the fields of a route. -/
 abbrev LocalRecipe.Route.tuple (r : LocalRecipe.Route) :
@@ -164,15 +156,6 @@ def eRoute : LocalRecipe.Route ↪ List Bool :=
 theorem eRoute_apply (r : LocalRecipe.Route) : eRoute r = eRouteFields r.tuple :=
   rfl
 
-/-- Encoding of a register: a constructor tag, then the input positions in unary, or the
-register indices of the key in unary followed by the table, whose keys and entries are register
-values in binary. -/
-enc_inductive eReg : Reg where
-  | word : (encList encUnary)
-  | look : (encList encUnary), (encList (encProd (encList encNat) encNat))
-
-attribute [nolint defsWithUnderscore] eReg_toSum eReg_elim
-
 /-- Encoding of an operation of a postfix recipe program: a constructor tag, then its register
 indices in unary, its alternatives with binary keys, and its unary data (identity field count
 and widths, rekey route, number of lower recipes, composition route). -/
@@ -188,11 +171,6 @@ attribute [nolint defsWithUnderscore] eTOp_toSum eTOp_elim
 /-- Encoding of a stack of recipes, top first. -/
 abbrev eStack : List LocalRecipe ↪ List Bool :=
   encList eLocalRecipe
-
-/-- Encoding of a decoder head: a framed list of entries, each a register program and a postfix
-recipe program. -/
-abbrev eHead : List (List Reg × List TOp) ↪ List Bool :=
-  encList (encProd (encList eReg) (encList eTOp))
 
 /-! ### Field reads of hand-written tuple encodings -/
 
@@ -286,12 +264,6 @@ end Reads
 section Primitives
 
 variable {γ : Type} {encIn : γ ↪ List Bool}
-
-/-- A framed list of bits as a raw word. -/
-private theorem bitsOfList {w : γ → List Bool}
-    (hw : ComputableInPolyTime w encIn (encList encBool)) :
-    ComputableInPolyTime w encIn encBits :=
-  (bits_encList_polyTime encBool).2.comp hw
 
 /-- The key of computed registers at computed register indices. -/
 @[fun_prop]
@@ -684,25 +656,6 @@ theorem computableInPolyTime_step :
   obtain ⟨⟨regs, stack⟩, o⟩ := p
   cases o <;> rfl
 
-/-- **One register is polynomial-time**, jointly in the input bits, the earlier registers and
-the register. -/
-theorem computableInPolyTime_regEval :
-    ComputableInPolyTime (fun p : (List Bool × List ℕ) × Reg => p.2.eval p.1.1 p.1.2)
-      (encProd (encProd encBits (encList encNat)) eReg) encNat := by
-  have h := eReg_elim_polyTime (encP := encProd encBits (encList encNat)) (encE := encNat)
-    (g0 := fun q : (List Bool × List ℕ) × List ℕ =>
-      BitString.lsbValue (q.2.map (q.1.1.getD · false)))
-    (g1 := fun q : (List Bool × List ℕ) × (List ℕ × List (List ℕ × ℕ)) =>
-      (q.2.2.lookup (keyOfRegs q.1.2 q.2.1)).getD 0)
-    (lsbValue_polyTime (bitsOfList (mapWithInput (snd _ _)
-      (bitsGetDWithInput ((fst _ _).fst'.fst') (snd _ _) false))))
-    (optionGetDWithInput (lookup_polyTime (keyOfRegs_polyTime (fst _ _).snd' (by fun_prop))
-      (by fun_prop)) (const 0))
-  convert h using 1
-  funext p
-  obtain ⟨⟨input, regs⟩, g⟩ := p
-  cases g <;> rfl
-
 /-! ### Register programs -/
 
 /-- An element of a framed list is no longer than the list. -/
@@ -730,50 +683,5 @@ theorem length_le_of_lookup {κ β : Type} [BEq κ] (encK : κ ↪ List Bool) (e
     (encV v).length ≤ (encList (encProd encK encV) t).length := by
   obtain ⟨k', hm⟩ := exists_mem_of_lookup h
   exact (length_le_encProd_right encK encV (k', v)).trans (length_le_encList_of_mem _ hm)
-
-/-- A register value is no longer, in binary, than the register. -/
-theorem length_encNat_eval_le (input : List Bool) (regs : List ℕ) (g : Reg) :
-    (encNat (g.eval input regs)).length ≤ (eReg g).length := by
-  cases g with
-  | word pos =>
-    have h := length_encNat_ofBits_le (pos.map (input.getD · false))
-    rw [ofBits_eq_lsbValue, List.length_map] at h
-    rw [Reg.eval_word]
-    refine h.trans ?_
-    simp [eReg_apply, eReg_toSum]
-    omega
-  | look keys table =>
-    simp only [Reg.eval]
-    rcases hl : table.lookup (keyOfRegs regs keys) with _ | v
-    · simp [encNat_apply]
-    · have h := length_le_of_lookup (encList encNat) encNat hl
-      simp only [Option.getD_some]
-      refine h.trans ?_
-      simp [eReg_apply, eReg_toSum]
-      omega
-
-/-- **A register program is polynomial-time**, on the input bits and the program. -/
-theorem computableInPolyTime_runRegs :
-    ComputableInPolyTime (fun p : List Bool × List Reg => runRegs p.1 p.2)
-      (encProd encBits (encList eReg)) (encList encNat) := by
-  unfold runRegs
-  have hstep : ComputableInPolyTime
-      (fun q : (List Bool × List ℕ) × Reg => q.1.2 ++ [q.2.eval q.1.1 q.1.2])
-      (encProd (encProd encBits (encList encNat)) eReg) (encList encNat) :=
-    (listAppend encNat).comp ((fst _ _).snd'.prod
-      ((cons encNat).comp (computableInPolyTime_regEval.prod (const []))))
-  refine foldlWith_of_bounded_growth (par := fun p : List Bool × List Reg => p.1)
-    (list := fun p => p.2) (init := fun _ => [])
-    (step := fun (input : List Bool) (rs : List ℕ) (g : Reg) => rs ++ [g.eval input rs])
-    (fst _ _) (snd _ _) (const []) hstep
-    (growth := fun p => 2 * (encList eReg p.2).length + 1)
-    (((PolyBounded.const 2).mul (snd encBits (encList eReg)).polyBounded_length).add
-      (.const 1)) ?_
-  intro p rs g hg
-  have h1 := length_encNat_eval_le p.1 rs g
-  have h2 := length_le_encList_of_mem eReg hg
-  simp only [encList_append, List.length_append, encList_cons, encList_nil, length_delimit,
-    List.length_nil]
-  omega
 
 end Cslib.Circuits.Frontier.ShrinkPacking.Recipe

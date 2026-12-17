@@ -27,58 +27,6 @@ open Geometry SixPartyLayout
 variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
   {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B)
 
-local notation "Positions" => (n * 2 ^ tagBits (2 ^ j)) * 2 ^ r
-local notation "Fiber" => 2 ^ (2 * 2 ^ j + 1) * 2 ^ j
-
-/-- The suffix of the immediate record order consists of all local party records. -/
-abbrev PartyRecordsAt (v : NumberedPosition (n * 2 ^ tagBits (2 ^ j)) r) :=
-  {a : (p : Party) × step.geometry.Motif × PartyRecord step.layout p //
-    step.geometry.recordSite step.layout (SixPartyLayout.site step.layout) a =
-      step.outputNumbering.nodes.symm v}
-
-/-- Actual old half-wire keys in the native sorted owner order and local slot order. -/
-def oldHalfRows (v : Fin Positions) :
-    ({u // step.place u = (positionNumber _ _).symm v} × (Fin (2 ^ j) ⊕ Fin (2 ^ j))) ≃
-      Fin (Fiber * (2 ^ j + 2 ^ j)) :=
-  (((step.sourceNumber v).symm).prodCongr finSumFinEquiv).trans finProdFinEquiv
-
-/-- The oriented cut of the old half-wire bank has a fixed record stride. -/
-theorem oldHalfRows_val (v : Fin Positions) (i : Fin Fiber) (s : Fin (2 ^ j) ⊕ Fin (2 ^ j)) :
-    (step.oldHalfRows v (step.sourceNumber v i, s)).val =
-      i.val * (2 ^ j + 2 ^ j) + (finSumFinEquiv s).val := by
-  change (finSumFinEquiv s).val + (2 ^ j + 2 ^ j) *
-    ((step.sourceNumber v).symm (step.sourceNumber v i)).val = _
-  rw [Equiv.symm_apply_apply]
-  ac_rfl
-
-/-- Order all typed immediate records, extending the two physical wire banks. -/
-def preparedRecordOrder {maps : ℕ} (v : Fin Positions)
-    (partyOrder : step.PartyRecordsAt ((positionNumber _ _).symm v) ≃ Fin maps) :
-    step.Records ((positionNumber _ _).symm v) ≃
-      Fin ((out + out) + (Fiber * (2 ^ j + 2 ^ j) + maps)) :=
-  (finSumFinEquiv.sumCongr
-    (((step.oldHalfRows v).sumCongr partyOrder).trans finSumFinEquiv)).trans finSumFinEquiv
-
-/-- A physical child departure is numbered by its actual source slot. -/
-theorem preparedRecordOrder_departure {maps : ℕ} (v : Fin Positions)
-    (partyOrder : step.PartyRecordsAt ((positionNumber _ _).symm v) ≃ Fin maps) (s : Fin out) :
-    (step.preparedRecordOrder v partyOrder (.inl (.inl s))).val = s.val := rfl
-
-/-- A physical child arrival is numbered by its actual arrival slot. -/
-theorem preparedRecordOrder_arrival {maps : ℕ} (v : Fin Positions)
-    (partyOrder : step.PartyRecordsAt ((positionNumber _ _).symm v) ≃ Fin maps) (s : Fin out) :
-    (step.preparedRecordOrder v partyOrder (.inl (.inr s))).val = out + s.val := rfl
-
-/-- Read the exact old half-wire ordinal without enumerating the entire address type. -/
-theorem preparedRecordOrder_half {maps : ℕ} (v : Fin Positions)
-    (partyOrder : step.PartyRecordsAt ((positionNumber _ _).symm v) ≃ Fin maps)
-    (i : Fin Fiber) (s : Fin (2 ^ j) ⊕ Fin (2 ^ j)) :
-    (step.preparedRecordOrder v partyOrder
-      (step.halfKey ((positionNumber _ _).symm v) (step.sourceNumber v i) s)).val =
-      out + out + (i.val * (2 ^ j + 2 ^ j) + (finSumFinEquiv s).val) := by
-  change out + out + (step.oldHalfRows v (step.sourceNumber v i, s)).val = _
-  rw [oldHalfRows_val]
-
 variable {K : Type} [Field K] (N : A.Network K)
   (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
     (cyclicTag (tagNumbers (tagBits (2 ^ j)))))

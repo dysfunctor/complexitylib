@@ -352,41 +352,4 @@ theorem exec_from {m o : ℕ} {L : Layout} (x : Data 13) (H : Ready L o x)
       · omega
       · omega
 
-/-- At a physical bucket, the packet bound and the clock capacity supply every
-arithmetic bound for selecting a chronological transition. -/
-theorem physical_exec {h low r k w base m : ℕ} (v : Position h) (o : Offset low)
-    (fixedAt pre ticks : ℕ) (mem : ℕ → ℕ) :
-    let L := physical v low r k w base fixedAt pre ticks
-    let P := RelayScan.physical v.1 low L.stride base
-    Fits m (2 ^ (h + low)) → Fits m (base + 4 * P.slots) →
-      ∃ y, ExecWithin m code (initial L o.val mem) y 14 ∧
-        y.mem = mem ∧ y.regs active ≤ 1 ∧
-        (y.regs active = 1 ↔ pre ≤ (Batcher.row v.2 o).val ∧
-          (Batcher.row v.2 o).val < pre + ticks) ∧
-        (y.regs active = 1 → y.regs current = L.current o.val ∧
-          y.regs previous = L.previous o.val) := by
-  intro L P time room
-  have hEq : L.origin + o.val = (Batcher.row v.2 o).val := Nat.add_comm ..
-  have hAbs : Fits m (L.origin + o.val) := hEq ▸ time.of_le (Batcher.row v.2 o).isLt.le
-  have hCells : (h + low) * (h + low) * 2 ^ low + o.val < SlotDirection.cells h low := by
-    simp only [SlotDirection.cells, Nat.add_mul, Nat.one_mul]
-    have := o.isLt
-    omega
-  have hCurrent : Fits m (L.current o.val) := room.of_le (by
-    have hWord := Nat.mul_le_mul_right L.stride hCells.le
-    change base + 0 * P.slots + ((h + low) * (h + low) * 2 ^ low) * L.stride +
-      o.val * L.stride ≤ base + 4 * P.slots
-    simp only [Nat.zero_mul, Nat.add_zero, Nat.add_assoc, ← Nat.add_mul]
-    refine Nat.add_le_add_left (hWord.trans ?_) _
-    have hOrd : SlotDirection.cells h low * L.stride ≤ P.slots := by
-      change _ ≤ (SlotDirection.cells h low + h) * L.stride
-      exact Nat.mul_le_mul_right _ (Nat.le_add_right ..)
-    omega)
-  obtain ⟨y, hy, hm, hbit, hv, ha⟩ :=
-    exec_from (initial L o.val mem) (fun _ _ => rfl) hAbs hCurrent
-      (time.of_le (Nat.two_pow_pos _))
-  refine ⟨y, hy, hm, hbit, hv.trans ?_, ha⟩
-  change (pre ≤ _ ∧ _ < pre + ticks) ↔ _
-  rw [hEq]
-
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological

@@ -387,19 +387,6 @@ private theorem exec_from {m left right keyWidth own other : ℕ} (mem : ℕ →
   obtain ⟨y, hy, hym, hv⟩ := hSelect
   exact ⟨y, (ra.seq hy).mono (by omega), hym, hv⟩
 
-open Classical in
-/-- Executing the comparator chooses its actual source, including equal keys and idle stages. -/
-theorem exec {m left right keyWidth own other : ℕ} (mem : ℕ → ℕ) (run up : Bool)
-    (upper lower : BitString keyWidth)
-    (hleft : Fits m (left + keyWidth)) (hright : Fits m (right + keyWidth))
-    (hu : ∀ j : Fin keyWidth, mem (left + j.val) = (upper j).toNat)
-    (hl : ∀ j : Fin keyWidth, mem (right + j.val) = (lower j).toNat) :
-    ∃ y, ExecWithin m code (initial left right keyWidth own other run up mem) y
-        (14 * keyWidth + 8) ∧ y.mem = mem ∧
-      y.regs source = if run && (up == decide (toLex upper < toLex lower)) then other else own := by
-  obtain ⟨a, ha, ham, hbit, hval⟩ := BucketCompare.exec mem upper lower hleft hright hu hl
-  exact exec_from mem run up _ a ha ham (verdict_eq hbit hval)
-
 /-- The paper's comparison routine selects the same word as its single addressed
 source computation. Idle layers keep the current suffix. -/
 theorem choose_eq {α κ : Type*} [LinearOrder κ] (key : α → κ)

@@ -215,31 +215,4 @@ theorem exists_packedAugmented_with_processor (d : Desc) :
       (writer_fields_fit dst hwfields) (writer_initial_fit hn' hw h) xs y f hn' hw]
   cases observed emit addr sel cmp family alu W p t s advice xs y <;> rfl
 
-/-- The packed augmented graph and the real signed private processor words give the original
-native accepting multiplicity. The processor inputs are the graph's fixed late stream pins. -/
-theorem exists_packedAugmented_publicCount (d : Desc) :
-    ∃ (checker processor : Desc) (threshold : ℕ),
-      Signed.valid checker ∧ Signed.valid processor ∧
-      ∀ (emit : EventOutput.Family) (addr : AddressFamily) (sel : SelectFamily)
-        (cmp : RowAdjacency.Family) (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-        {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (s : Registers r)
-        (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
-        (dst : Fin 23) (h : WriterFits r (w + 1) n t),
-        threshold ≤ n → Fits (w + 1) n.sqrt → Fits (w + 1) writerOperandBound →
-        (∀ pc : ℕ, let f := fields p[pc]?
-          Fits (w + 1) f.first ∧ Fits (w + 1) f.second ∧ Fits (w + 1) f.third) →
-        (∀ i, Fits (w + 1) (s.regs i)) → (∀ e ∈ advice, e.1.val < 2 ^ (w + 1)) →
-        ∀ (base gateSource tagBase : ℕ) (rest : ℕ → ℕ),
-        (∑ xs : Fin t → Slot (w + 1),
-          ∑ y : BitString (t * rowWidth r (busWidth r (w + 1) s.pc t)),
-            packedAugmentedOutputCount emit addr sel cmp family alu w n t p s advice dst h
-              checker n base gateSource tagBase rest xs y
-              (streamProcessorWeight processor (w + 1) n t)) =
-          ((OracleComp.interpret (spec := unifSpec) answers
-              (nativeJobs (w + 1) p t (.running (s.attach (Probe.adviceMemory advice))))).map
-            (fun out => (out.bind (JobPath.accepted n.sqrt)).elim 0 (privateWeight n d))).sum := by
-  obtain ⟨checker, processor, threshold, hc, hp, _, count⟩ :=
-    exists_packedAugmented_with_processor d
-  exact ⟨checker, processor, threshold, hc, hp, count⟩
-
 end Cslib.WordRAM.RegisterTrace.Compiler.PublicCount

@@ -46,10 +46,4 @@ def bucketHalfSlot {degree : ℕ} (departure arrival : Bool → Fin degree) :
     Fin 4 → Fin degree ⊕ Fin degree :=
   ![.inl (departure false), .inl (departure true), .inr (arrival false), .inr (arrival true)]
 
-private theorem castSlice_read {extent a b : ℕ} (slice : Slice extent a) (h : a = b)
-    (history : BitString extent) :
-    (h ▸ slice : Slice extent b).read history = (h ▸ slice.read history : BitString b) := by
-  cases h
-  rfl
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep

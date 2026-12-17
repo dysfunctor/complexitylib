@@ -36,13 +36,6 @@ def counterScalars (scalar : Param m s n → ℕ) : List ℕ :=
     (counterScalars scalar).length = counterSpan m s n := by
   exact List.length_ofFn
 
-/-- Every packed exponent fits a width that holds the number of decoded records. -/
-theorem histogram_lt_of_length_lt (xs : List (Param m s n)) {width : ℕ}
-    (h : xs.length < 2 ^ width) (a : Param m s n) :
-    Multiset.toFinsupp (xs : Multiset (Param m s n)) a < 2 ^ width := by
-  rw [Multiset.toFinsupp_apply]
-  exact (Multiset.count_le_card a _).trans_lt (by rwa [Multiset.coe_card])
-
 /-- Index the native tally by the physical mixed-radix counter order. -/
 theorem packed_histogram_exec {w : ℕ} (xs : List (Param m s n)) (src base : ℕ)
     (mem : ℕ → ℕ) (hsep : src + xs.length ≤ base) (hcur : Fits w (src + xs.length))

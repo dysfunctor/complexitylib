@@ -88,12 +88,4 @@ open WordRAM Geometry ShrinkVertexStep LayoutExpression
 
 variable {α : Type} {d : ℕ} {env : α → Fin d → ℕ}
 
-theorem dartBank (k j out : ℕ) (flag : Bool) {G : α → Tables}
-    {n r positions arcs slots desc base : α → ℕ} (hg : Graph (env := env) G)
-    (hn : Scalar env n) (hr : Scalar env r) (hp : Scalar env positions) (ha : Scalar env arcs)
-    (hs : Scalar env slots) (hd : Scalar env desc) (hb : Scalar env base) :
-    Bank env (fun x => (NativeChildDartTable.initial k (n x) j (r x) out (positions x) (arcs x)
-      (slots x) (desc x) (base x) (G x) flag (fun _ => 0)).regs) :=
-  RegisterForms.dartBank (A := scalars env) k j out flag hg hn (Scalar.dimension hr) hp ha hs hd hb
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.LayoutForms

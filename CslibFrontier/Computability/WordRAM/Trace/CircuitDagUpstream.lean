@@ -137,10 +137,6 @@ def terminalPortWith (D : Dag WireExpr SubstExpr F) (K : DagCache) (AG : List Bo
     (budget rem i wireCount w : ℕ) : Option ℕ × ℕ :=
   D.upstreamWith K AG budget rem i wireCount w (K.arity i + K.outputCount i)
 
-/-- Compute the terminal port of wire `w` after all consumers of node `i`. -/
-def terminalPort (D : Dag WireExpr SubstExpr F) (budget rem i wireCount w : ℕ) : Option ℕ × ℕ :=
-  D.terminalPortWith D.cache D.allGates budget rem i wireCount w
-
 /-- Compute the four words of `PairSweep.pairWords` at consumer `k`, given `n` inputs and
 `wireCount` wires, using precomputed `K` and `AG`. -/
 def pairWordsWith (D : Dag WireExpr SubstExpr F) (K : DagCache) (AG : List Bool)
@@ -164,11 +160,6 @@ def pairWordsWith (D : Dag WireExpr SubstExpr F) (K : DagCache) (AG : List Bool)
       | some u =>
         let vertex := wireCount + k
         (some ![u, 3 * vertex, 3 * vertex + 1, owner], up.2)
-
-/-- Compute the four words of `PairSweep.pairWords` at consumer `k`. -/
-def pairWords (D : Dag WireExpr SubstExpr F) (budget rem n i wireCount k : ℕ) :
-    Option (Fin 4 → ℕ) × ℕ :=
-  D.pairWordsWith D.cache D.allGates budget rem n i wireCount k
 
 /-- Soundness of `Dag.upstreamWith`: any `some u` agrees with `PairSweep.upstream` on
 `circuitConsumerMemory C`. -/
@@ -198,17 +189,6 @@ theorem upstreamWith_eq {D : Dag WireExpr SubstExpr F}
     rw [hsound]
     exact (Option.some.inj hu).symm
 
-/-- Soundness of `Dag.upstream`. -/
-theorem upstream_eq {D : Dag WireExpr SubstExpr F}
-    (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
-    {i n m : ℕ} {C : Circuit signature n m} (hC : D.Realizes i C)
-    {L : Layout} (hcount : L.count = (orderedConsumers C).length)
-    (rest : ℕ → ℕ) {budget rem w k u : ℕ} (hk : k ≤ L.count)
-    (hu : (D.upstream budget rem i L.wireCount w k).1 = some u) :
-    u = Cslib.WordRAM.RegisterTrace.Compiler.PairSweep.upstream L (circuitConsumerMemory C L
-      ((finCongr hcount).trans (consumerOrder C)) rest) w k :=
-  upstreamWith_eq hD hB D.cache_valid hC hcount rest hk hu
-
 /-- Soundness of `Dag.terminalPortWith`: any `some u` agrees with `PairSweep.upstream` at
 `L.count`. -/
 theorem terminalPortWith_eq {D : Dag WireExpr SubstExpr F}
@@ -224,17 +204,6 @@ theorem terminalPortWith_eq {D : Dag WireExpr SubstExpr F}
       Circuit.length_argSlots, dagArity]
   rw [terminalPortWith, htot] at hu
   exact upstreamWith_eq hD hB hK hC hcount rest le_rfl hu
-
-/-- Soundness of `Dag.terminalPort`. -/
-theorem terminalPort_eq {D : Dag WireExpr SubstExpr F}
-    (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
-    {i n m : ℕ} {C : Circuit signature n m} (hC : D.Realizes i C)
-    {L : Layout} (hcount : L.count = (orderedConsumers C).length)
-    (rest : ℕ → ℕ) {budget rem w u : ℕ}
-    (hu : (D.terminalPort budget rem i L.wireCount w).1 = some u) :
-    u = Cslib.WordRAM.RegisterTrace.Compiler.PairSweep.upstream L (circuitConsumerMemory C L
-      ((finCongr hcount).trans (consumerOrder C)) rest) w L.count :=
-  terminalPortWith_eq hD hB D.cache_valid hC hcount rest hu
 
 /-- Decode the word vector directly from the canonical consumer and its wire.
 Only the predecessor query depends on the remaining search budget. -/
@@ -300,16 +269,5 @@ theorem pairWordsWith_eq {D : Dag WireExpr SubstExpr F}
     rw [circuitOwner_eq_dagConsumerOwner, (hK i).1, hC.code, Circuit.length_code_fst]
   unfold Cslib.WordRAM.RegisterTrace.Compiler.PairSweep.pairWords
   rw [hpair.1, hpair.2, hord, ← huEq, ← hown]
-
-/-- Soundness of `Dag.pairWords`. -/
-theorem pairWords_eq {D : Dag WireExpr SubstExpr F}
-    (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
-    {i n m : ℕ} {C : Circuit signature n m} (hC : D.Realizes i C) (hi : i < D.nodes.length)
-    {L : Layout} (hcount : L.count = (orderedConsumers C).length)
-    (rest : ℕ → ℕ) {budget rem k : ℕ} (hk : k < L.count) {vec : Fin 4 → ℕ}
-    (hvec : (D.pairWords budget rem n i L.wireCount k).1 = some vec) :
-    vec = Cslib.WordRAM.RegisterTrace.Compiler.PairSweep.pairWords L (circuitConsumerMemory C L
-      ((finCongr hcount).trans (consumerOrder C)) rest) k :=
-  pairWordsWith_eq hD hB D.cache_valid hC hi hcount rest hk hvec
 
 end Cslib.Circuits.Boolean.Dag

@@ -329,46 +329,6 @@ theorem initial_replace_mem (h b H L base : ℕ) (before after : ℕ → ℕ) :
     exact congrFun (hs _) _
   · rfl
 
-/-- The fixed native path guesses a word array then runs all four validity scans. -/
-def program : WordRAM.Program .exact 40 :=
-  (PackedWords.checked code).program (PackedWords.checkedOut verdict)
-
-/-- Count complete native traces with an accepting verifier. -/
-noncomputable def traceCount (w h b H L base clock : ℕ) (mem : ℕ → ℕ) : ℕ :=
-  ∑ slots : Fin clock → Cslib.WordRAM.RegisterTrace.BinaryChoice.Slot w,
-    (Cslib.WordRAM.RegisterTrace.BinaryChoice.replay w program clock slots
-      (.running ⟨0, PackedWords.checkedInput w base (words h) (initial h b H L base mem)⟩)).elim
-        0 (fun c => c.accepts.toNat)
-
-/-- At every sufficient clock the physical guessing program contributes one accepted path
-per canonical index and degree-bounded exponent. -/
-theorem traceCount_eq {ι : Type*} [Fintype ι] [DecidableEq ι] {w h b H L base clock : ℕ}
-    (param : ι ≃ Fin h) (mem : ℕ → ℕ) (hH : 2 * H < 2 ^ w) (hb : b ≤ 2 ^ w)
-    (hbpos : 0 < b) (hL : L < 2 ^ w) (hfit : Fits w (base + words h))
-    (hmem : ∀ j, Fits w (mem j))
-    (hclock : PackedWords.ticks w (words h) + ticks h + 1 ≤ clock) :
-    traceCount w h b H L base clock mem =
-      Nat.card (Index ι (Fin b) H × {m : Fin h → Fin (L + 1) // InDegree m}) := by
-  let accept : Raw w h → Bool := fun raw => decide (RawValid b H L raw)
-  have h1 : Fits w 1 := hfit.of_le (by unfold words; omega)
-  have hx := initial_bounded mem hfit hH hb hbpos hL hmem
-  have ha := PackedWords.checked_completed_count code verdict w base (words h) (ticks h) clock
-    (initial h b H L base mem) accept hfit h1 hx hclock (fun bits => by
-      let loaded := PackedWords.install mem base bits
-      obtain ⟨y, hy, _, hv⟩ := exec (h := h) (b := b) (H := H) loaded hfit hbpos hL h1 hH hb
-        (PackedWords.install_fits le_rfl mem base bits hmem)
-      refine ⟨y, ?_, ?_⟩
-      · change ExecWithin w code
-          ⟨(initial h b H L base mem).regs, loaded⟩ y (ticks h)
-        rw [initial_replace_mem]
-        exact hy
-      · rw [hv, valid_install]
-        by_cases hRaw : RawValid b H L bits <;> simp [accept, hRaw]) true
-  unfold traceCount program
-  refine ha.trans (Nat.card_congr ?_)
-  apply Equiv.trans (e₂ := choicesEquiv param hH hb hL)
-  exact Equiv.subtypeEquivRight (fun raw => decide_eq_true_iff)
-
 end Cslib.Circuits.Arithmetic.ParseTable.NativeColumnGuess
 
 end

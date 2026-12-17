@@ -123,23 +123,4 @@ theorem checkerWords_incidence (program : Desc) (width gateSource tagBase : ℕ)
         decide_eq_true_eq] at he
       rw [he]
 
-/-- Each coordinate on the emitted packed pair tape reads precisely its raw endpoint
-from the canonical checker word. -/
-theorem checkerWords_matchedPorts (program : Desc) (width base gateSource tagBase : ℕ)
-    (m : ℕ → ℕ) (tab : ConsumerTable (consumerLayout c base) m)
-    (hn : 24 ≤ width) (hh : 2 * ((delimit (eDesc program)).length + 1) ≤ width)
-    (i : Fin (consumerLayout c base).count) (j : Fin 4) :
-    let L := consumerLayout c base
-    let coords := matchedPackedPorts L m tab program width hn hh (i, j)
-    ((checkerWords program width (checkerRecords c gateSource tagBase))[coords.1.val]?).bind
-      (fun word => word[coords.2.val]?) =
-        some (.inr (matchedPorts L m tab (i, j)).val) := by
-  let L := consumerLayout c base
-  let raw := matchedPorts L m tab (i, j)
-  let endpoint := rawCoordinates (L.wireCount + L.count) raw
-  have h := checkerWords_incidence c program width gateSource tagBase hn hh endpoint.1 endpoint.2
-  have hr : 3 * endpoint.1.val + endpoint.2.val = raw.val := rawCoordinates_val _ _
-  rw [hr] at h
-  exact h
-
 end Cslib.WordRAM.RegisterTrace.Compiler.PairSweep

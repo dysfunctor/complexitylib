@@ -245,54 +245,6 @@ theorem exec (F : FreeDiagram p n links free) (w src base : ℕ) (mem : ℕ → 
     AtDepth (links + free) (codeComp w code (initial src (links + free) base n mem)) := by
   exact exec_slots F.endpointSlot F.slot_fst w src base mem hsep hfit htape.processor htape.slot
 
-/-- Continuation of the unchanged native linker with a fixed suffix, sampling both links and
-free exterior sites uniformly. -/
-theorem linked_exec {r : ℕ} (F : FreeDiagram p n links free)
-    (tail : Code .exact r) (out : Fin r) (w src base T R depth : ℕ) (x : Data r)
-    (ν : BitString (links + free) → PMF Bool) (protect : ℕ → Prop)
-    (hsep : src + 4 * (links + free) ≤ base) (hfit : Fits w (base + p * n))
-    (htape : F.EndpointTape src x.mem)
-    (hprotect : ∀ j, protect j → j ∉ Set.range (address base ∘ F.endpointSlot))
-    (htail : ∀ bits : BitString (links + free),
-      let a : Data r := ⟨x.regs, F.install base x.mem bits⟩
-      ExecRandLaw w tail a
-        (fun y => y.regs out ≤ 1 ∧ ∀ j, protect j → y.mem j = a.mem j)
-        T R (fun y => decide (y.regs out = 1)) (ν bits) ∧
-      AtDepth depth (codeComp w tail a)) :
-    ExecRandLaw w (linked tail) (linkedInput src (links + free) base n x)
-      (fun y => y.regs (linkedOut out) ≤ 1 ∧ ∀ j, protect j → y.mem j = x.mem j)
-      (ticks (links + free) + T) (links + free + R) (fun y => decide (y.regs (linkedOut out) = 1))
-      ((PMF.uniformOfFintype (BitString (links + free))).bind ν) ∧
-    AtDepth (links + free + depth)
-      (codeComp w (linked tail) (linkedInput src (links + free) base n x)) :=
-  linked_exec_of_install tail out w src base T R depth x ν protect
-    (F.install base x.mem) (F.install_injective base x.mem)
-    (F.exec w src base x.mem hsep hfit htape)
-    (fun bits j hj => F.install_unlinked base x.mem bits (hprotect j hj)) htail
-
-/-- Completed public-path count for the unchanged linked program on a `FreeDiagram`. -/
-theorem linked_completed_count {α : Type} [Fintype α] [Nonempty α] {r : ℕ}
-    (F : FreeDiagram p n links free) (tail : Code .exact r) (out : Fin r)
-    (w src base T R depth clock : ℕ) (x : Data r)
-    (accept : BitString (links + free) → α → Bool) (hcard : Fintype.card α = 2 ^ depth)
-    (hsep : src + 4 * (links + free) ≤ base) (hfit : Fits w (base + p * n)) (hn : Fits w n)
-    (h₁ : Fits w 1) (hx : x.Bounded w) (htape : F.EndpointTape src x.mem)
-    (hclock : ticks (links + free) + T + 1 ≤ clock)
-    (htail : ∀ bits : BitString (links + free),
-      let a : Data r := ⟨x.regs, F.install base x.mem bits⟩
-      ExecRandLaw w tail a (fun y => y.regs out ≤ 1) T R (fun y => decide (y.regs out = 1))
-        ((PMF.uniformOfFintype α).map (accept bits)) ∧ AtDepth depth (codeComp w tail a))
-    (wanted : Bool) :
-    (∑ slots : Fin clock → BinaryChoice.Slot w,
-      (replay w ((linked tail).program (linkedOut out)) clock slots
-        (.running ⟨0, linkedInput src (links + free) base n x⟩)).elim 0
-        fun c => if c.accepts = wanted then 1 else 0) =
-      Nat.card {ab : BitString (links + free) × α // accept ab.1 ab.2 = wanted} :=
-  count_of_install tail out w src base T R depth clock x accept hcard
-    (F.install base x.mem) (F.install_injective base x.mem)
-    (F.exec w src base x.mem hsep hfit htape)
-    (linkedInput_bounded src base x hsep hfit hn h₁ hx) hclock htail wanted
-
 end FreeDiagram
 
 end Cslib.WordRAM.RegisterTrace.Compiler.LinkerWords

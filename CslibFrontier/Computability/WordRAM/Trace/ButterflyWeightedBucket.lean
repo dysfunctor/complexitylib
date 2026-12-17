@@ -39,20 +39,6 @@ def recoverTicks (pre : ℕ) (cap : pre + t ≤ 2 ^ (h + low)) (l : Lane h)
   let v := emit o ∘ Fin.castAdd (memoryWidth h low w)
   (slotPart v, rowPart v, eventPart v)
 
-/-- The active guesses in one bucket occupy distinct low row offsets. -/
-theorem activeTicks_le (pre : ℕ) (cap : pre + t ≤ 2 ^ (h + low)) (l : Lane h) :
-    Fintype.card {j : Fin t // lane pre cap j = l} ≤ 2 ^ low := by
-  let f (j : {j : Fin t // lane pre cap j = l}) : Offset low :=
-    (Batcher.coordinates h low (position pre cap j.val)).2
-  have hinj : Function.Injective f := by
-    intro i j hij
-    have hp := (Batcher.coordinates h low).injective
-      (Prod.ext (i.property.trans j.property.symm) hij)
-    have he := congrArg Fin.val hp
-    change pre + i.val.val = pre + j.val.val at he
-    exact Subtype.ext (Fin.ext (Nat.add_left_cancel he))
-  simpa only [Fintype.card_fin] using Fintype.card_le_of_injective f hinj
-
 /-- Reading packed active ticks returns the unique local hidden assignment. -/
 theorem recoverTicks_localRows (pre : ℕ) (cap : pre + t = 2 ^ (h + low)) (start : Row r k)
     (l : Lane h) (literal : Offset low → BitString (EventOutput.outputWidth w))

@@ -42,11 +42,6 @@ def original (V : Type) : RecordFamily V := ⟨fun _ => Unit, fun _ => inferInst
 noncomputable def card {V : Type} (records : RecordFamily V) (v : V) : ℕ :=
   Nat.card (records.Address v)
 
-/-- Each original factor is recorded once. -/
-theorem card_original {V : Type} : (original V).card = fun _ => 1 := by
-  funext v
-  simp [card, original]
-
 end RecordFamily
 
 namespace ShrinkVertexStep

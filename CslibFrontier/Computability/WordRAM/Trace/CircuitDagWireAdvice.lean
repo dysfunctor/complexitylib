@@ -94,10 +94,6 @@ def adviceSubstExpr {a w : ℕ} (n : ℕ) (advice : List (Fin (2 ^ a) × Fin (2 
     (advicePrefixExpr a w (2 ^ d - (advice.length + n)) (advice.map (·.1.val))
       (advice.map (·.2.val)))
 
-theorem nondeg_adviceSubstExpr {a w : ℕ} (n : ℕ) (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) :
-    (adviceSubstExpr n advice).Nondeg := by
-  simp [adviceSubstExpr, recordExpr, advicePrefixExpr, SubstExpr.Nondeg, Nondeg]
-
 private theorem eval_recordExpr (d a w : ℕ) (j : Fin (BitonicSort.arity d *
     ((a + d) + ((a + (w + w)) + 1)))) :
     (recordExpr d a w).eval j = (Probe.recordSources d a w j).map Fin.val id := by
@@ -259,20 +255,5 @@ namespace Cslib.Circuits.Boolean.Dag
 open WireExpr Cslib.WordRAM RegisterTrace.Compiler.DagWires
 
 variable {F : Type} [DagCodeFamily F] {D : Dag WireExpr SubstExpr F} {i : ℕ}
-
-/-- **The advice memory checker.** A composition node of `traceCheck` after a substitution node
-storing `adviceSubstExpr n advice` realizes `adviceTraceCheck a w n advice`. -/
-theorem realizes_adviceTraceCheck (hD : D.ChildrenEarlier) {a w n : ℕ}
-    (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) {tc s : ℕ}
-    (Htc : D.Realizes tc (Probe.traceCheck (Nat.clog 2 (advice.length + n)) a w))
-    (hs : D.nodes[s]? = some (.subst (n * ((a + w) + 1))
-      (BitonicSort.arity (Nat.clog 2 (advice.length + n)) *
-        ((a + Nat.clog 2 (advice.length + n)) + ((a + (w + w)) + 1)))
-      (adviceSubstExpr n advice)))
-    (h : D.nodes[i]? = some (.comp (n * ((a + w) + 1)) tc s)) :
-    D.Realizes i (Probe.adviceTraceCheck a w n advice) :=
-  realizes_comp h (hD.lt h (by simp [DagNode.children]))
-    (hD.lt h (by simp [DagNode.children])) Htc
-    (realizes_subst _ hs fun j => eval_adviceSubstExpr advice n j)
 
 end Cslib.Circuits.Boolean.Dag

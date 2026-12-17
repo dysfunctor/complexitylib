@@ -85,11 +85,6 @@ theorem time_scale (i t : Params) (port suffix u : ℕ) (hu : 0 < u) (js : List 
     (NativeIndexedPayload.time nodes port suffix edges +
       ((5 * 2 ^ port + 56) * (nodes * 2 ^ port * restored * 2 ^ suffix) + 4)))
 
-/-- Exact sum of the clocks in the combined shrinking and refresh execution. -/
-@[expose] def blockTime (i t : Params) (port restored edges suffix : ℕ) (js : List ℕ)
-    (n j : ℕ) : ℕ :=
-  time i t port suffix js n j + refreshTime port restored edges (beforeRefresh (j :: js) n) suffix
-
 private theorem refresh_scale (port restored edges nodes u suffix : ℕ) (hu : 0 < u) :
     refreshTime port restored edges (u * nodes) suffix ≤
       u * 2 ^ suffix * refreshTime port restored edges nodes 0 := by
@@ -104,19 +99,5 @@ private theorem refresh_scale (port restored edges nodes u suffix : ℕ) (hu : 0
   change overhead ≤ m * overhead at fixed
   change _ ≤ m * _
   omega
-
-/-- For a fixed schedule the runtime of the complete shrinking and refresh program is linear
-in the number of starting vertex and free-suffix pairs. Its coefficient is a public clock. -/
-theorem blockTime_le (i t : Params) (port restored edges suffix : ℕ) (js : List ℕ) (n j : ℕ)
-    (hn : 0 < n) : blockTime i t port restored edges suffix js n j ≤
-      n * 2 ^ suffix * blockTime i t port restored edges 0 js 1 j := by
-  unfold blockTime
-  rw [Nat.mul_add]
-  apply Nat.add_le_add
-  · simpa only [Nat.mul_one] using time_scale i t port suffix n hn js 1 j
-  · have factor := beforeRefresh_scale (j :: js) n 1
-    rw [Nat.mul_one] at factor
-    rw [factor]
-    exact refresh_scale port restored edges _ n suffix hn
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock

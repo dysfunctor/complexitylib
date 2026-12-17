@@ -93,10 +93,6 @@ theorem order_symm (h : ShiftMatch b b' τ ρ) (i : ℕ) (hi : i < b.data.recipe
     b'.order.symm ⟨i, hi'⟩ = τ (b.order.symm ⟨i, hi⟩) :=
   b'.order.injective (Fin.ext (by rw [h.order, Equiv.apply_symm_apply, Equiv.apply_symm_apply]))
 
-/-- The recipes of shift-matching bundles agree. -/
-theorem recipe_eq (h : ShiftMatch b b' τ ρ) : b'.data.recipe = b.data.recipe := by
-  rw [h.data]
-
 end Bundle.ShiftMatch
 
 /-- Identity bundles with corresponding address orders and equal received widths shift-match. -/

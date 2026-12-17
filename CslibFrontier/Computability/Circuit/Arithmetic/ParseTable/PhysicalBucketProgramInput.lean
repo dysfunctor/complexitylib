@@ -63,18 +63,6 @@ theorem programRawFrame_words {h low r k w : ℕ} (head : Fin 1936 → ℕ)
   rw [programRawFrame, rawFrame_words_suffix, inputWords, rawFrame_words]
 
 
-/-- Preparing the serialized weighted frame costs a linear scan of its input. -/
-theorem programRawFrame_cost_le {h low r k w : ℕ} (head : Fin 1936 → ℕ)
-    (v : Position h) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
-    (start : RowAdjacency.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
-    (p : List (Jobs.Instruction .exact r)) (bits : Arc h → Port h low r k w → Bool) :
-    let frame := (programRawFrame (low := low) head v arcs covers start slice p,
-      List.ofFn (arcTape arcs bits))
-    frameCost frame ≤ 120 * ((framedInput frame).length + 1) :=
-  rawFrame_cost_le (List.ofFn head) (ProgramTape.words p)
-    (packetRefs (ports := inputPortSize h low r k w) v arcs covers)
-    (publicTape start slice) (arcTape arcs bits)
-
 /-- The packed input ends exactly after the last serialized opcode record. -/
 theorem programRawFrame_length {h low r k w : ℕ} (head : Fin 1936 → ℕ)
     (v : Position h) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)

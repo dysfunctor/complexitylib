@@ -323,53 +323,6 @@ theorem length_entryCoordinateOfIndices_le (q S N H M : ℕ)
     length_encProd, entryCoordinateOfIndices]
   omega
 
-/-- Charge all framed raw data for a fixed-width query, including both basis tables
-and the binary compiled circuit. `Q` bounds the length of one signed-box record. -/
-theorem length_rawTorusEntryOfGuesses_le {c : ℕ} (e : Option ι ≃ Fin c)
-    (B : Module.Basis (Fin a) (ZMod p) k) (u S H W Q : ℕ)
-    (V : Module.Basis (Fin b) (ZMod p) (EvaluationField k p ((p ^ u - 1) * S)))
-    (i j : Index ι (Fin a) H) (μ : Option ι → ℕ)
-    (words : Option ι → Fin b → BitString (Nat.clog 2 p))
-    (code : List (ArithOp ℕ × List ℕ) × List ℕ) (guess : BitString (Nat.clog 2 p))
-    (hQ : ∀ l, (encEntryCoordinateQuery (entryCoordinateOfIndices (p ^ u) S
-      (Nat.card (EvaluationField k p ((p ^ u - 1) * S))ˣ) H i j μ l)).length ≤ Q) :
-    let P := Nat.clog 2 p
-    let C := b * (2 * P + 1)
-    let A := c * (2 * (2 * Q + 1 + C) + 1)
-    (encRawTorusEntry (rawTorusEntryOfGuesses e B u S H W V i j μ words code guess)).length ≤
-      11 + 3 * P + 2 * W + 2 * A + 2 * C + 4 * (a * (2 * C + 1)) + 4 * Nat.clog 2 a +
-        2 * (Circuit.encCode (ArithOp.encoding encNat) code).length := by
-  intro P C A
-  let raw := rawTorusEntryOfGuesses e B u S H W V i j μ words code guess
-  have hp : (encNat raw.modulus).length ≤ P + 1 :=
-    length_encNat_le_of_le_two_pow (Nat.le_pow_clog Nat.one_lt_two p)
-  have hw : (encUnary raw.digits).length = W := by
-    change (encUnary W).length = W
-    simp [encUnary_apply]
-  have hg : (encNat raw.guess).length ≤ P :=
-    length_encNat_le_of_lt_two_pow (equivFin _ guess).isLt
-  have hi : (encNat raw.source).length ≤ Nat.clog 2 a :=
-    length_encNat_le_of_lt_two_pow (i.2.isLt.trans_le (Nat.le_pow_clog Nat.one_lt_two a))
-  have hj : (encNat raw.target).length ≤ Nat.clog 2 a :=
-    length_encNat_le_of_lt_two_pow (j.2.isLt.trans_le (Nat.le_pow_clog Nat.one_lt_two a))
-  have hOne : (encList encNat raw.one).length ≤ C := length_torusRow_le _
-  have hSrc : (encList (encList encNat) raw.sourceRows).length ≤ a * (2 * C + 1) :=
-    length_encList_ofFn_le fun _ => length_torusRow_le _
-  have hDst : (encList (encList encNat) raw.targetRows).length ≤ a * (2 * C + 1) :=
-    length_encList_ofFn_le fun _ => length_torusRow_le _
-  have ha : (encList encRawTorusAxis raw.axes).length ≤ A := by
-    apply length_encList_ofFn_le
-    intro l
-    rw [length_encProd]
-    exact Nat.add_le_add (Nat.add_le_add_right (Nat.mul_le_mul_left _ (hQ (e.symm l))) _)
-      (length_encList_ofFn_le fun k =>
-        length_encNat_le_of_lt_two_pow (equivFin _ (words (e.symm l) k)).isLt)
-  change (encRawTorusEntry raw).length ≤ _
-  simp only [encRawTorusEntry_apply, encRawTorusEntryFields, length_encProd]
-  have hcode : raw.code = code := rfl
-  rw [hcode]
-  omega
-
 variable {m n s : ℕ} [Fintype (DegreeIndex m n)]
 
 /-- Compile one circuit code used by all canonical raw graph queries. On any query, including

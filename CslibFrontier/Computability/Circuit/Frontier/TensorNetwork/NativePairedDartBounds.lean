@@ -62,13 +62,6 @@ structure WordBounds (w n j r out base : ℕ) : Prop where
   lanes : Fits w (2 ^ r)
   key : Fits w (9 * arcCount n j r * out)
 
-/-- The beginning of the paired dart workspace fits whenever its end does. -/
-theorem WordBounds.base {w n j r out addr : ℕ} (h : WordBounds w n j r out addr) :
-    Fits w addr := by
-  have room := h.arena
-  rw [endAddress_eq] at room
-  fits
-
 /-- A single envelope implies the individual public word bounds. -/
 theorem wordBounds {w n j r out base : ℕ}
     (fit : Fits w (wordEnvelope n j r out base)) : WordBounds w n j r out base := by

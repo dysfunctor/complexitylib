@@ -497,32 +497,6 @@ theorem outPreBound_comp {D : AugDag} (hD : D.ChildrenEarlier) {K : DagCache} {i
       exact (List.dedup_sublist _).length_le.trans
         (hlY.trans ((Nat.mul_le_mul_right Bd hlC).trans (le_max_right _ _)))
 
-theorem outPreBound_pi_one_output {D : AugDag} {K : DagCache} {i n k B : ℕ} {fam : AugFamily}
-    (hx : D.nodes[i]? = some (.pi n k fam))
-    (hout : ∀ t, (DagCodeFamily.member fam t).2.length = 1)
-    (hin : ∀ w < n, (DagCodeFamilyPrev.inputMembers fam n k w).length ≤ B) :
-    OutPreBound D K i (max 1 B) := by
-  intro fuel w hf _
-  cases fuel with
-  | zero => omega
-  | succ f =>
-    unfold outPreimagesDesc
-    rw [hx]; dsimp only
-    split_ifs with h1 h2
-    · refine ⟨_, rfl, ?_⟩
-      simp only [List.length_map]
-      exact (List.length_filter_le _ _).trans
-        (by rw [List.length_range, hout]; exact le_max_left _ _)
-    · exact ⟨[], rfl, Nat.zero_le _⟩
-    · refine ⟨_, rfl, ?_⟩
-      refine (List.dedup_sublist _).length_le.trans ?_
-      refine le_trans (List.length_flatMap_le (k := 1) ?_) ?_
-      · intro t _
-        rw [List.length_map]
-        exact (List.length_filter_le _ _).trans (by rw [List.length_range, hout])
-      · rw [Nat.mul_one]
-        exact (List.length_filter_le _ _).trans ((hin w (by omega)).trans (le_max_right _ _))
-
 theorem outPreBound_pi_allGates_one {D : AugDag} {K : DagCache} {i n k : ℕ} {fam : AugFamily}
     (hx : D.nodes[i]? = some (.pi n k fam))
     (hAG : DagCodeFamilyPrev.outputsAllGates fam n k = true)
@@ -755,29 +729,6 @@ theorem argPrevOk_replicate {D : AugDag}
         · exact ⟨by simp, by omega⟩
         · obtain ⟨hne, hge⟩ := hc fl r (n + (w - m * n) % K.size c) _ hclt hfn' (by omega)
           exact ⟨prevResult_shift_ne_unknown _ hne, by omega⟩
-
-theorem inputArgPrevOk_replicate {D : AugDag}
-    (hD : D.ChildrenEarlier) {K : DagCache} {budget i n m c Cc : ℕ}
-    (hx : D.nodes[i]? = some (.replicate n m c)) (hcIn : D.inputs c = n)
-    (hc : InputArgPrevOk D K budget c Cc) :
-    InputArgPrevOk D K budget i (1 + Cc) :=
-  fun fuel rem w k hi hlen hw hcost =>
-    argPrevDesc_of_pos (by omega) hi hlen hcost fun fl r hf hfn hfn' hrem hk0 => by
-      rw [D.inputs_of_getElem? hx, DagNode.inputs] at hw
-      have hclt : c < fl := (hD.lt hx (j := c) (by simp [DagNode.children])).trans_le hf
-      · simp only [argPrevDesc, hk0, ↓reduceIte, hx]
-        by_cases h0 : K.arity c = 0 ∨ m = 0
-        · rw [ite_eq_left h0]; exact ⟨by simp, by omega⟩
-        · rw [ite_eq_right h0, ite_eq_left hw]
-          by_cases hn0 : n = 0
-          · rw [ite_eq_left hn0]; exact ⟨by simp, by omega⟩
-          · rw [ite_eq_right hn0]
-            by_cases hkq : k ≤ w / n * K.arity c
-            · rw [ite_eq_left hkq]; exact ⟨by simp, by omega⟩
-            · rw [ite_eq_right hkq]
-              have hmod : w % n < D.inputs c := hcIn ▸ Nat.mod_lt w (by omega)
-              obtain ⟨hne, hge⟩ := hc fl r (w % n) _ hclt hfn' hmod (by omega)
-              exact ⟨prevResult_shift_ne_unknown _ hne, by omega⟩
 
 -- The search step only needs to be correct on the wires it visits.
 private theorem argPrevList_ok_of_mem {step : ℕ → ℕ → PrevResult × ℕ} {C : ℕ}
@@ -3040,31 +2991,6 @@ private theorem buildSortTrace_spec {D : AugDag} (hD : D.ChildrenEarlier) (hB : 
     refine ⟨fun _ => ⟨hAG, fun hr => ?_⟩, hPre, hArg.mono (by omega), hInp⟩
     exact (buildSortTraceAux_argPrevPred hD hB hK hr hcmpT hcmpF d' s2 hIn true).2.2.2
 
-theorem buildSortTrace_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
-    {K : DagCache} (hK : K.Valid D) {budget k r : ℕ} {key : Fin k → Fin r} {d : ℕ} {st : DagState}
-    (hIn : (st.buildSortTrace key d).1.InDag D) :
-    let idx := (st.buildSortTrace key d).2
-    (1 ≤ d → AllGatesTrue D idx) ∧ OutPreBound D K idx 1 ∧
-      ArgPrevOk D K budget idx (max 1 (25 * d)) ∧
-      InputArgPrevOk D K budget idx (18 + 4 * d) := by
-  have h := buildSortTrace_spec hD hB hK (budget := budget) hIn
-  exact ⟨fun hd => (h.1 hd).gates, h.2⟩
-
-theorem buildSortTrace_argPrevPred {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
-    {K : DagCache} (hK : K.Valid D) {k r : ℕ} {key : Fin k → Fin r} {d : ℕ} {st : DagState}
-    (hr : 0 < r) (hd : 1 ≤ d)
-    (hIn : (st.buildSortTrace key d).1.InDag D) :
-    let idx := (st.buildSortTrace key d).2
-    ∀ fl bg stps tgt lo hi lim qHitLo qHitHi, idx < fl → fl ≤ D.nodes.length →
-      qHitLo < qHitHi → qHitHi ≤ 2 ^ (d - 1) →
-      (∀ q, qHitLo ≤ q → q < qHitHi →
-        ∃ u, 2 * q * r ≤ u ∧ u < (2 * q + 2) * r ∧ lo ≤ u ∧ u < hi ∧
-          D.evalPred K D.nodes.length stps tgt u = true) →
-      max 1 (max (leafOverlapCount r lo hi 0 qHitLo)
-        (leafOverlapCount r lo hi qHitHi (2 ^ (d - 1)))) ≤ bg →
-      D.argPrevPredDesc K D.allGates D.nodes.length fl bg idx stps tgt lo hi lim ≠ .unknown := by
-  exact ((buildSortTrace_spec hD hB hK (budget := 0) hIn).1 hd).complete hr
-
 theorem buildBitonicSort_extends (s : DagState) {k r : ℕ} (key : Fin k → Fin r) (d : ℕ) :
     s.Extends (s.buildBitonicSort key d).1 := by
   dsimp only [DagState.buildBitonicSort]
@@ -3094,30 +3020,6 @@ private theorem buildBitonicSort_spec {D : AugDag} (hD : D.ChildrenEarlier) (hB 
   refine ⟨fun hd => (search hd).comp_right hD h3x, ?_, ?_⟩
   · simpa using outPreBound_comp hD h3x hPres hPreW
   · exact (argPrevOk_comp_outPre hD hB hK h3x hPres hArgs hArgW hArgW.toInput).mono (by omega)
-
-theorem buildBitonicSort_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
-    {K : DagCache} (hK : K.Valid D) {budget k r : ℕ} {key : Fin k → Fin r} {d : ℕ} {st : DagState}
-    (hIn : (st.buildBitonicSort key d).1.InDag D) :
-    let idx := (st.buildBitonicSort key d).2
-    (1 ≤ d → AllGatesTrue D idx) ∧ OutPreBound D K idx 1 ∧
-      ArgPrevOk D K budget idx (3 + max 1 (25 * d)) := by
-  have h := buildBitonicSort_spec hD hB hK (budget := budget) hIn
-  exact ⟨fun hd => (h.1 hd).gates, h.2⟩
-
-theorem buildBitonicSort_argPrevPred {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
-    {K : DagCache} (hK : K.Valid D) {k r : ℕ} {key : Fin k → Fin r} {d : ℕ} {st : DagState}
-    (hr : 0 < r) (hd : 1 ≤ d)
-    (hIn : (st.buildBitonicSort key d).1.InDag D) :
-    let idx := (st.buildBitonicSort key d).2
-    ∀ fl bg stps tgt lo hi lim qHitLo qHitHi, idx < fl → fl ≤ D.nodes.length →
-      qHitLo < qHitHi → qHitHi ≤ 2 ^ (d - 1) →
-      (∀ q, qHitLo ≤ q → q < qHitHi →
-        ∃ u, 2 * q * r ≤ u ∧ u < (2 * q + 2) * r ∧ lo ≤ u ∧ u < hi ∧
-          D.evalPred K D.nodes.length stps tgt u = true) →
-      max 1 (max (leafOverlapCount r lo hi 0 qHitLo)
-        (leafOverlapCount r lo hi qHitHi (2 ^ (d - 1)))) ≤ bg →
-      D.argPrevPredDesc K D.allGates D.nodes.length fl bg idx stps tgt lo hi lim ≠ .unknown := by
-  exact ((buildBitonicSort_spec hD hB hK (budget := 0) hIn).1 hd).complete hr
 
 /-! ### Predecessor search on disjoint images -/
 

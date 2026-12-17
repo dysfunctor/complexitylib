@@ -110,12 +110,6 @@ private theorem expect_le_second_moment (F : Flag K J) {g : ℝ → ℝ} {v : �
   rw [Flag.expect, Flag.expect, sum_div]
   exact sum_congr rfl fun k _ => by ring
 
-theorem expect_neg_part_le (F : Flag K J) {v : ℝ} (hv : 0 < v) :
-    F.expect D (fun x => max (-x - v) 0) ≤ F.pairing F D / (4 * v) := by
-  rw [← Flag.expect_sq]
-  exact expect_le_second_moment D F fun x => by
-    simpa [neg_sq] using Real.max_sub_zero_le_sq_div (-x) hv
-
 variable {N b : ℕ}
 
 /-- **The rank loss of one order is at most one plus the excess of its insertion sum.** -/
@@ -188,17 +182,6 @@ theorem expect_pos_part_avg_le (hD : D.dim (PPExpr.top : PPExpr K J Unit) = 1)
           (Flag.prefixFlag H' π c N le_rfl).expect D (fun x => x ^ 2)) / (4 * v) := by
         rw [Finset.expect_div]
     _ ≤ (√(5 * N) + ε * N) ^ 2 / (4 * v) := div_le_div_of_nonneg_right h (by positivity)
-
-/-- For universally nested events, the rank loss and the missing dimension are antitone. -/
-theorem antitoneOn_rankLoss_of_mono {N b : ℕ} (H : Fin N → ℝ → PPExpr K J Unit)
-    (hmono : ∀ i s s', s ≤ s' → (H i s').Le (H i s)) (t : Fin N → K) :
-    AntitoneOn (fun s => ∑ i, D.dim (H i s) - vandRank D b H t s) (Ici 0) ∧
-      AntitoneOn (fun u => (b : ℝ) - vandRank D b H t (-u)) (Ici 0) := by
-  refine ⟨fun x _ y _ hxy => rankLoss_anti D (e := Fin b) (fun k => hmono k x y hxy) _,
-    fun x _ y _ hxy => ?_⟩
-  simp only [vandRank]
-  exact sub_le_sub_left (dim_addImg_mono D (e := Fin b)
-    (fun k => hmono k (-y) (-x) (neg_le_neg hxy)) fun k => vand b (t k)) _
 
 /-- A positive threshold measures rank loss and a negative one measures missing dimension.
 Both errors are positive parts at distance `b / 2 ^ j` from the centered insertion sum. -/

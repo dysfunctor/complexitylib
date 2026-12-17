@@ -42,21 +42,8 @@ variable [Fintype K]
 noncomputable def fieldScalar : Fin (Fintype.card K) → K :=
   (Fintype.equivFin K).symm
 
-theorem fieldScalar_injective : Function.Injective (fieldScalar (K := K)) :=
-  (Fintype.equivFin K).symm.injective
-
 theorem covers_fieldScalar : CoversGrid S (fieldScalar (K := K)) :=
   fun z e => (Fintype.equivFin K).symm.surjective (S.scalar z e)
-
-/-- The same finite-field enumeration numbers every local shrinking and refresh scalar. -/
-noncomputable def fieldScalarBank [CommSemiring K]
-    {V E W F : Type} [Finite V] {A : W → Type}
-    {src dst : E → V} {src' dst' : F → W} {place : V → W}
-    {N : WidthNetwork src dst K} {M : WidthNetwork src' dst' K}
-    (eval : PreparedContraction N M place A) (v : W) :
-    eval.ScalarBank v (fieldScalar (K := K)) where
-  number m a := Fintype.equivFin K ((eval.mapParameters v m).scalar a)
-  value_eq m a := (Fintype.equivFin K).symm_apply_apply ((eval.mapParameters v m).scalar a)
 
 end FiniteField
 

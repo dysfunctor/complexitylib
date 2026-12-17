@@ -58,20 +58,10 @@ private theorem maxStageDeg_cons (port j : ℕ) (js : List ℕ) :
     maxStageDeg port (j :: js) = max (quarter (2 ^ j) + 2 ^ j) (maxStageDeg port js) := by
   rw [maxStageDeg_eq, maxStageDeg_eq, List.map_cons, listMax_cons, max_left_comm]
 
-theorem pow_port_le_maxStageDeg (port : ℕ) (js : List ℕ) :
-    2 ^ port ≤ maxStageDeg port js := by
-  rw [maxStageDeg_eq]
-  exact (Nat.le_add_left _ _).trans (le_max_left ..)
-
 theorem quarter_head_le_maxStageDeg (port j : ℕ) (js : List ℕ) :
     quarter (2 ^ j) ≤ maxStageDeg port (j :: js) := by
   rw [maxStageDeg_cons]
   exact (Nat.le_add_right _ _).trans (le_max_left ..)
-
-theorem pow_head_le_maxStageDeg (port j : ℕ) (js : List ℕ) :
-    2 ^ j ≤ maxStageDeg port (j :: js) := by
-  rw [maxStageDeg_cons]
-  exact (Nat.le_add_left _ _).trans (le_max_left ..)
 
 theorem maxStageDeg_tail_le (port j : ℕ) (js : List ℕ) :
     maxStageDeg port js ≤ maxStageDeg port (j :: js) := by
@@ -571,16 +561,6 @@ theorem regionCopies_le {K : Type} {n p r Wmax : ℕ} (L : Level n (2 ^ p) (p + 
   rw [blockWidth_eq_planTieArc]
   exact hw a
 
-theorem planTieArc_mem_regionArcs {D : Type} {port d₀ pad suffix n : ℕ}
-    {ports : RotationMap (Fin (2 ^ port)) D} {hn : 2 ≤ 2 ^ port}
-    {nl : ∀ v i, ports.neighbor v i ≠ v} {slots : Slot D pad ≃ Fin d₀} {js : List ℕ}
-    {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
-    {F : Level (beforeRefresh js n * 2 ^ port) d₀ suffix}
-    (block : BlockVertexHistory ports hn nl slots js A F)
-    (y : Fin (beforeRefresh js n) × BitString suffix) (a : RefreshTie (Fin (2 ^ port))) :
-    planTieArc block.middle y a ∈ block.regionArcs y := by
-  exact planTieArc_incident block.middle y a
-
 /-- Emit the copy count of refresh region `y` in 1 register (`gridCopies`). -/
 def emitRegionCopies {n p r : ℕ} (L : Level n (2 ^ p) (p + r)) (res power : ℕ)
     (y : Fin n × BitString r) (midReg : Arc n (2 ^ p) (p + r) → ℕ)
@@ -844,19 +824,6 @@ variable {port suffix : ℕ} {js : List ℕ} {n : ℕ}
   (wReg : ℕ → ℕ → ℕ) (rowReg : Fin (guessRows port suffix js n) → Fin 8 → ℕ)
   (prog : List CompactReg)
 
-theorem emitShrinkHistoryWidth_prefix :
-    prog <+: (emitShrinkHistoryWidth hist res power s a wReg rowReg prog).2 :=
-  (emitShrinkHistoryWidth_spec hist res power s a wReg rowReg prog).isPrefix
-
-theorem emitShrinkHistoryWidth_lt :
-    (emitShrinkHistoryWidth hist res power s a wReg rowReg prog).1 <
-      (emitShrinkHistoryWidth hist res power s a wReg rowReg prog).2.length :=
-  (emitShrinkHistoryWidth_spec hist res power s a wReg rowReg prog).index_lt
-
-theorem emitShrinkHistoryWidth_length_le :
-    (emitShrinkHistoryWidth hist res power s a wReg rowReg prog).2.length ≤ prog.length + 5 :=
-  (emitShrinkHistoryWidth_spec hist res power s a wReg rowReg prog).length_le
-
 end ShrinkWidth
 
 theorem emitShrinkHistoryWidth_sound {S : ShrinkGrid K} {port suffix : ℕ} :
@@ -1005,19 +972,6 @@ section PosWidth
 variable {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
   {F : Level (T.outputBases k n) T.degree r} (history : VertexIteration T r k L F)
   (b s a : ℕ) (qMap : T.HaloQuantity r k n → ℕ) (prog : List CompactReg)
-
-theorem VertexIteration.emitPosWidth_prefix :
-    prog <+: (history.emitPosWidth v e b s a qMap prog).2 :=
-  (history.emitPosWidth_spec v e b s a qMap prog).isPrefix
-
-theorem VertexIteration.emitPosWidth_lt :
-    (history.emitPosWidth v e b s a qMap prog).1 <
-      (history.emitPosWidth v e b s a qMap prog).2.length :=
-  (history.emitPosWidth_spec v e b s a qMap prog).index_lt
-
-theorem VertexIteration.emitPosWidth_length_le :
-    (history.emitPosWidth v e b s a qMap prog).2.length ≤ prog.length + 5 :=
-  (history.emitPosWidth_spec v e b s a qMap prog).length_le
 
 end PosWidth
 

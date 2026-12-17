@@ -34,29 +34,6 @@ variable {W V I : Type}
 theorem read_eq_some (a : SelectionDecoder W I) (w : W) (i : I) :
     a.read w = some i ↔ a.write i = w := ⟨a.write_read _ _, fun h => h ▸ a.read_write i⟩
 
-/-- Accepted tapes, including the empty tape, are in bijection with the original indices. -/
-def acceptedEquiv (a : SelectionDecoder W I) : {w // (a.read w).isSome} ≃ I where
-  toFun w := (a.read w.val).get w.property
-  invFun i := ⟨a.write i, by simp [a.read_write]⟩
-  left_inv w := by
-    apply Subtype.ext
-    apply a.write_read
-    exact (Option.some_get w.property).symm
-  right_inv i := by
-    apply Option.some.inj
-    exact (Option.some_get _).trans (a.read_write i)
-
-/-- Sum once over each accepted tape, with its decoded contribution. -/
-noncomputable def acceptedSum {K : Type} [AddCommMonoid K] [Fintype I]
-    (a : SelectionDecoder W I) (f : I → K) : K :=
-  letI := Fintype.ofEquiv I a.acceptedEquiv.symm
-  ∑ t : {w // (a.read w).isSome}, f (a.acceptedEquiv t)
-
-theorem acceptedSum_eq {K : Type} [AddCommMonoid K] [Fintype I]
-    (a : SelectionDecoder W I) (f : I → K) : a.acceptedSum f = ∑ i, f i := by
-  let := Fintype.ofEquiv I a.acceptedEquiv.symm
-  exact Fintype.sum_equiv a.acceptedEquiv _ _ fun _ => rfl
-
 /-- Summing over all candidate tapes counts each index once when rejected tapes contribute zero. -/
 theorem sum_read {K : Type} [AddCommMonoid K] [Fintype I] [Fintype W]
     (a : SelectionDecoder W I) (f : I → K) : ∑ i, f i = ∑ w, (a.read w).elim 0 f := by

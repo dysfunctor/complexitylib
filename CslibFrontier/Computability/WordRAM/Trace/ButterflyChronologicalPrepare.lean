@@ -93,10 +93,6 @@ private def gatherWith (lookup : Code .exact 7) : Code .exact 126 :=
     (pairCode (Operand.Fetched.codeWith lookup 1)
       (pairCode (Operand.Fetched.codeWith lookup 2) Operand.Slot.code)))
 
-private def gather {r : ℕ} (p : List (Jobs.Instruction .exact r)) : Code .exact 126 :=
-  pairCode Header.code (pairCode (Operand.Fetched.code p 0)
-    (pairCode (Operand.Fetched.code p 1) (pairCode (Operand.Fetched.code p 2) Operand.Slot.code)))
-
 private def gathered (header : Data 16) (a b c : Data 33) (slot : Data 11) : Data 126 :=
   BucketLaunch.pair header (BucketLaunch.pair a (BucketLaunch.pair b (BucketLaunch.pair c slot)))
 
@@ -130,10 +126,6 @@ def initialWith (dispatch : Fetch.Backend) (r k w prev atSlot : ℕ) (mem : ℕ 
   BucketLaunch.pair (gatherInputWith dispatch r k w prev atSlot mem)
     (Datapath.Install.template w mem)
 
-/-- Read the physical inputs to the datapath, then install them in its working bank. -/
-def code {r : ℕ} (p : List (Jobs.Instruction .exact r)) : Code .exact 177 :=
-  .seq ((gather p).rename (Fin.castAdd 51)) (Datapath.Install.code source)
-
 /-- Only the two physical addresses, register arity, and word widths are needed initially. -/
 def initial (r k w prev atSlot : ℕ) (mem : ℕ → ℕ) : Data 177 :=
   BucketLaunch.pair (gatherInput r k w prev atSlot mem) (Datapath.Install.template w mem)
@@ -153,11 +145,6 @@ theorem initialWith_embedded {q : ℕ} (p : List (Jobs.Instruction .exact q))
 @[expose] def pointerValue (k w prev atSlot : ℕ) : Fin 9 → ℕ :=
   ![prev + k, prev + k + k, prev + k + k, prev, prev + k + k, prev,
     prev + k + k, prev, atSlot + (w + 1)]
-
-/-- The nine physical reader arguments are the only address-dependent initial words. -/
-theorem pointer_regs (r k w prev atSlot : ℕ) (mem : ℕ → ℕ) (i : Fin 9) :
-    (initial r k w prev atSlot mem).regs (pointer i) = pointerValue k w prev atSlot i := by
-  fin_cases i <;> rfl
 
 /-- The physical row-address coordinates are independent of the instruction lookup. -/
 theorem pointer_regs_with (dispatch : Fetch.Backend) (r k w prev atSlot : ℕ) (mem : ℕ → ℕ)
@@ -270,14 +257,6 @@ theorem initial_frame_with (dispatch : Fetch.Backend) (r k w a b s t : ℕ) (mem
       gather_frame dispatch r k w a b s t mem j h
   · simp only [initialWith, BucketLaunch.pair, Fin.addCases_right]
 
-/-- Address changes leave all other registers of the initialized datapath intact. -/
-theorem initial_frame (r k w a b s t : ℕ) (mem : ℕ → ℕ)
-    (i : Fin 177)
-    (away : ∀ j, pointer j ≠ i) :
-    (initial r k w a s mem).regs i = (initial r k w b t mem).regs i :=
-  initial_frame_with (Fetch.Backend.embedded ([] : List (Jobs.Instruction .exact 0)))
-    r k w a b s t mem i away
-
 /-- The initialized reader bank retains the original memory. -/
 @[simp] theorem initial_mem (r k w prev atSlot : ℕ) (mem : ℕ → ℕ) :
     (initial r k w prev atSlot mem).mem = mem := by
@@ -376,53 +355,9 @@ theorem physical_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
   · exact (congrArg Data.mem hyLeft).trans hdm
   · simpa only [show g.mem = mem from hdm] using hyRight
 
-/-- The actual physical predecessor and current slot determine every live input of the
-installed datapath. The memory of the whole bucket is preserved. -/
-theorem physical_exec {h low r k w base m : ℕ} (p : List (Jobs.Instruction .exact r))
-    (v : Position h) (o : Offset low) (fixedAt pre ticks : ℕ)
-    (start : RowAdjacency.Row r k) (mem : ℕ → ℕ)
-    (out inc : Bool → Clock.Port h low r k w → Bool) :
-    let L := physical v low r k w base fixedAt pre ticks
-    let P := RelayScan.physical v.1 low L.stride base
-    let prev := L.previous o.val
-    let atSlot := L.current o.val + (r + 2) * k
-    let row := rowPart (predecessorTick v pre start out inc o)
-    let pred : Registers r := ⟨(row .value).val, fun j => (row (.reg j)).val % 2 ^ w⟩
-    let f := Action.boundedFields w (fields p[pred.pc]?)
-    let slot := slotPart (terminalTick v out o)
-    Fits m (r + 2) → Fits m (prev + (r + 2) * k) → Fits m (atSlot + (w + 1)) →
-    k ≤ m → w + 1 ≤ m → Fits m (2 ^ w) →
-    (∀ ins ∈ p, Fetch.FitsFields m (fields (some ins))) →
-    (∀ b s, mem (P.outBase b + SlotDirection.ordinal s) = (out b s).toNat) →
-    (∀ b s, mem (P.incBase b + SlotDirection.ordinal s) = (inc b s).toNat) →
-    (∀ j : Fin ((r + 2) * k), mem (fixedAt + j.val) = (RowAdjacency.packedRow start j).toNat) →
-    ∃ y, ExecWithin m (code p) (initial r k w prev atSlot mem) y
-        (88 * k + 9 * p.length + 11 * (w + 1) + 98) ∧ y.mem = mem ∧
-      y.comap (Fin.natAdd 126) =
-        Datapath.initial w (row .status).val (row .value).val f
-          (PublicControl.register pred f.first) (PublicControl.register pred f.second)
-          (PublicControl.register pred f.third) slot mem := by
-  intro L P prev atSlot row pred f slot hR hPrev hSlot hk hw span hFits ho hi hf
-  obtain ⟨y, hr, hm, hv⟩ := physical_exec_with (Fetch.Backend.embedded p) p v o
-    fixedAt pre ticks start mem out inc hR hPrev hSlot hk hw span
-      (Fetch.Backend.embedded_sound p mem hFits) ho hi hf
-  refine ⟨y, hr.mono ?_, hm, hv⟩
-  simp only [Fetch.Backend.embedded]
-  omega
-
 /-- Prepare and evaluate with instruction fetch supplied by the backend. -/
 def evaluateWith (lookup : Code .exact 7) : Code .exact 177 :=
   .seq (codeWith lookup) (Datapath.code.rename (Fin.natAdd 126))
-
-/-- Prepare the actual native inputs and run the action and writeback. -/
-def evaluate {r : ℕ} (p : List (Jobs.Instruction .exact r)) : Code .exact 177 :=
-  .seq (code p) (Datapath.code.rename (Fin.natAdd 126))
-
-/-- Embedded dispatch gives the original datapath code. -/
-theorem evaluateWith_embedded {r : ℕ} (p : List (Jobs.Instruction .exact r)) :
-    evaluateWith (Fetch.Backend.embedded p).program = evaluate p := by
-  rw [evaluateWith, evaluate]
-  rfl
 
 /-- The complete datapath reads the physical predecessor and slot and returns the actual
 chronological action, arithmetic word, and overflow flag. -/
@@ -477,47 +412,5 @@ theorem evaluate_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
   change Datapath.action (y.comap bank) = _ ∧ _
   rw [Data.comap_extend hinj b a]
   exact ⟨hba, hbf, hbc, hbv, hbr⟩
-/-- The complete datapath reads the physical predecessor and slot and returns the actual
-chronological action, arithmetic word, and overflow flag. -/
-theorem evaluate_exec {h low r k w base m : ℕ}
-    (control : PublicControl.Family) (alu : ExactArithmetic.Family)
-    (p : List (Jobs.Instruction .exact r)) (v : Position h) (o : Offset low)
-    (fixedAt pre ticks : ℕ) (start : RowAdjacency.Row r k) (mem : ℕ → ℕ)
-    (out inc : Bool → Clock.Port h low r k w → Bool) :
-    let L := physical v low r k w base fixedAt pre ticks
-    let P := RelayScan.physical v.1 low L.stride base
-    let prev := L.previous o.val
-    let atSlot := L.current o.val + (r + 2) * k
-    let before := predecessorTick v pre start out inc o
-    let now := terminalTick v out o
-    let row := rowPart before
-    let s : Registers r := ⟨(row .value).val, fun i => (row (.reg i)).val⟩
-    let pred : Registers r := ⟨s.pc, fun i => s.regs i % 2 ^ w⟩
-    let f := Action.boundedFields w (fields p[s.pc]?)
-    let slot := slotPart now
-    let z := RowAdjacency.clockSignals control alu w p (RowAdjacency.readRow row) slot
-    Fits m (r + 2) → Fits m (prev + (r + 2) * k) → Fits m (atSlot + (w + 1)) →
-    k ≤ m → w + 1 ≤ m → Fits m (Arithmetic.budget w) →
-    (∀ ins ∈ p, Fetch.FitsFields m (fields (some ins))) →
-    (∀ b s, mem (P.outBase b + SlotDirection.ordinal s) = (out b s).toNat) →
-    (∀ b s, mem (P.incBase b + SlotDirection.ordinal s) = (inc b s).toNat) →
-    (∀ j : Fin ((r + 2) * k), mem (fixedAt + j.val) = (RowAdjacency.packedRow start j).toNat) →
-    ∃ y, ExecWithin m (evaluate p) (initial r k w prev atSlot mem) y
-        (88 * k + 9 * p.length + 11 * (w + 1) + 161) ∧ y.mem = mem ∧
-      let result := y.comap (Fin.natAdd 126)
-      Datapath.action result = z.action ∧ result.regs Datapath.fault = z.fault.toNat ∧
-      (z.current = if (row .status).val = 0 then s else ⟨0, fun _ => 0⟩) ∧
-      (∀ i, z.arithmetic i = if (row .status).val = 0 then
-        (if i.val = f.first then result.regs Datapath.value else pred.regs i) else 0) ∧
-      result.regs Datapath.status = (row .status).val ∧
-      result.regs Datapath.pcWord = (row .value).val ∧
-        result.regs Datapath.destination = f.first := by
-  intro L P prev atSlot before now row s pred f slot z hR hPrev hSlot hk hw wide hFits ho hi hf
-  obtain ⟨y, hr, hm, hv⟩ := evaluate_exec_with (Fetch.Backend.embedded p) control alu p v o
-    fixedAt pre ticks start mem out inc hR hPrev hSlot hk hw wide
-      (Fetch.Backend.embedded_sound p mem hFits) ho hi hf
-  refine ⟨y, hr.mono ?_, hm, hv⟩
-  simp only [Fetch.Backend.embedded]
-  omega
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.Prepare

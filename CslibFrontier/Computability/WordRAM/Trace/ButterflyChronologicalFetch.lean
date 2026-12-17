@@ -61,10 +61,6 @@ def code {r : ℕ} : List (Jobs.Instruction .exact r) → Code .exact 7
 @[expose] def initial (pc : ℕ) (mem : ℕ → ℕ) : Data 7 :=
   ⟨![pc, 0, 1, 0, 0, 0, 0], mem⟩
 
-/-- Scratch can be arbitrary before fetching. -/
-@[expose] def Ready (pc : ℕ) (x : Data 7) : Prop :=
-  x.regs 0 = pc ∧ x.regs 1 = 0 ∧ x.regs 2 = 1
-
 /-- The fetched numeric words, with opcode in the five-bit selector. -/
 @[expose] def output (x : Data 7) : Uniform.Record :=
   ⟨x.regs opcode, x.regs first, x.regs second, x.regs third⟩
@@ -72,60 +68,6 @@ def code {r : ℕ} : List (Jobs.Instruction .exact r) → Code .exact 7
 /-- The instruction fields fit the private word width. -/
 def FitsFields (w : ℕ) (f : Uniform.Record) : Prop :=
   Fits w f.opcode ∧ Fits w f.first ∧ Fits w f.second ∧ Fits w f.third
-
-private theorem emit_exec {m : ℕ} (f : Uniform.Record) (x : Data 7) (fits : FitsFields m f) :
-    ∃ y, ExecWithin m (emit f) x y 4 ∧ y.mem = x.mem ∧
-      y.regs opcode = f.opcode ∧ output y = f := by
-  obtain ⟨ho, ha, hb, hc⟩ := fits
-  apply WP.exists_execWithin
-  wram_exec [emit, ho, ha, hb, hc]
-  wram_simp [output]
-
-/-- Exact dispatch through the fixed program with a clock independent of the PC.
-There is no initialized instruction memory to supply. -/
-theorem exec_from {r m : ℕ} (p : List (Jobs.Instruction .exact r)) (pc : ℕ)
-    (x : Data 7) (H : Ready pc x) (hPC : Fits m pc)
-    (hFits : ∀ i ∈ p, FitsFields m (fields (some i))) :
-    ∃ y, ExecWithin m (code p) x y (3 * p.length + 4) ∧ y.mem = x.mem ∧
-      y.regs opcode = (fields p[pc]?).opcode ∧ output y = fields p[pc]? := by
-  induction p generalizing pc x with
-  | nil =>
-    have hz := fits_zero m
-    simpa only [code, List.length_nil, Nat.mul_zero, Nat.zero_add, List.getElem?_nil]
-      using emit_exec (fields (none : Option (Jobs.Instruction .exact r))) x ⟨hz, hz, hz, hz⟩
-  | cons i p ih =>
-    obtain ⟨hpos, hzero, hone⟩ := H
-    let cond := Cond.eq position zero
-    let tail := Code.op (.exactBin .sub position position one)
-    by_cases he : pc = 0
-    · have hCond : cond.Holds x := by
-        change x.regs position = x.regs zero
-        rw [hpos, hzero, he]
-      obtain ⟨y, hy, hm, ht, hv⟩ := emit_exec (fields (some i)) x
-        (hFits i (List.mem_cons_self ..))
-      have hrun : ExecWithin m (code (i :: p)) x y 5 := ExecWithin.branch_pos hCond hy
-      refine ⟨y, hrun.mono (by simp only [List.length_cons]; omega), hm, ?_, ?_⟩
-      · simpa only [he, List.getElem?_cons_zero] using ht
-      · simpa only [he, List.getElem?_cons_zero] using hv
-    · have hCond : ¬ cond.Holds x := by simpa only [cond, Cond.Holds, hpos, hzero] using he
-      let a := x.set position (pc - 1)
-      have hSub : 1 ≤ pc := Nat.pos_of_ne_zero he
-      have hFit := hPC.of_le (Nat.sub_le pc 1)
-      have runA : ExecWithin m tail x a 1 := by
-        apply WP.execWithin
-        wram_exec [tail, hpos, hone, hSub, hFit]
-        rfl
-      have ha : Ready (pc - 1) a := by wram_simp [Ready, a, hzero, hone]
-      obtain ⟨y, hy, hm, ht, hv⟩ := ih (pc - 1) a ha hFit
-        (fun j hj => hFits j (List.mem_cons_of_mem _ hj))
-      have hrun : ExecWithin m (code (i :: p)) x y (1 + (3 * p.length + 4) + 2) :=
-        ExecWithin.branch_neg hCond (runA.seq hy)
-      have hLookup : (i :: p)[pc]? = p[pc - 1]? := by
-        cases pc with
-        | zero => contradiction
-        | succ pc => rfl
-      exact ⟨y, hrun.mono (by simp only [List.length_cons]; omega), hm, hLookup ▸ ht,
-        hLookup ▸ hv⟩
 
 /-- Executable fetch and its two persistent input registers. -/
 structure Backend where
@@ -154,14 +96,6 @@ structure Backend where
 @[expose] def Backend.embedded {r : ℕ} (p : List (Jobs.Instruction .exact r)) : Backend :=
   ⟨Fetch.code p, 0, 1, 3 * p.length + 4⟩
 
-/-- Correctness of lookup in an instruction list embedded in the native code. -/
-theorem Backend.embedded_sound {r m : ℕ} (p : List (Jobs.Instruction .exact r))
-    (mem : ℕ → ℕ) (fit : ∀ ins ∈ p, FitsFields m (fields (some ins))) :
-    (embedded p).Sound m p mem := by
-  intro pc x hx hpc ha hb hfit
-  obtain ⟨y, hr, hm, ht, hf⟩ := exec_from p pc x ⟨hpc, ha, hb⟩ hfit fit
-  exact ⟨y, hr, hm.trans hx, ht, hf⟩
-
 namespace FromRow
 
 open Layers Clock
@@ -179,10 +113,6 @@ def codeWith (lookup : Code .exact 7) : Code .exact 15 :=
 /-- Initial image with the selected lookup's persistent arguments. -/
 def initialWith (b : Backend) (atPc k : ℕ) (mem : ℕ → ℕ) : Data 15 :=
   BucketLaunch.pair (PackedFieldScan.initial atPc k mem) (b.initial 0 mem)
-
-/-- Pack the PC's actual little-endian bits and use it to address the fixed instruction code. -/
-def code {r : ℕ} (p : List (Jobs.Instruction .exact r)) : Code .exact 15 :=
-  .seq (PackedFieldScan.code.rename readBank) (.seq move ((Fetch.code p).rename fetchBank))
 
 /-- The two banks start with just the address and width of the physical PC field. -/
 def initial (atPc k : ℕ) (mem : ℕ → ℕ) : Data 15 :=
@@ -253,73 +183,6 @@ theorem exec_readback_with {r m k : ℕ} (b : Backend) (p : List (Jobs.Instructi
   · change Fetch.output (y.comap fetchBank) = _
     rw [Data.comap_extend hj d c, hval]
   · exact (Data.extend_regs_of_eq hj d c _ _ rfl).trans htag
-
-/-- Read and fetch in one execution. The physical bit region and all dirty memory are unchanged. -/
-theorem exec_readback {r m k : ℕ} (p : List (Jobs.Instruction .exact r)) (atPc : ℕ) (mem : ℕ → ℕ)
-    (wide : k ≤ m) (room : Fits m (atPc + k))
-    (hFits : ∀ i ∈ p, FitsFields m (fields (some i))) :
-    let pc := (BitString.equivFin k (PackedFieldScan.bits mem atPc k)).val
-    ∃ y, ExecWithin m (code p) (initial atPc k mem) y (11 * k + 3 * p.length + 7) ∧
-      y.mem = mem ∧ output y = fields p[pc]? ∧
-        y.regs opcode = (fields p[pc]?).opcode := by
-  obtain ⟨y, hr, hm, ht, hf⟩ := exec_readback_with (Backend.embedded p) p atPc mem wide room
-    (Backend.embedded_sound p mem hFits)
-  refine ⟨y, hr.mono ?_, hm, ht, hf⟩
-  simp only [Backend.embedded]
-  omega
-
-/-- Read and fetch in one execution, with the complete decoded instruction. -/
-theorem exec {r m k : ℕ} (p : List (Jobs.Instruction .exact r)) (atPc : ℕ) (mem : ℕ → ℕ)
-    (wide : k ≤ m) (room : Fits m (atPc + k))
-    (hFits : ∀ i ∈ p, FitsFields m (fields (some i))) :
-    let pc := (BitString.equivFin k (PackedFieldScan.bits mem atPc k)).val
-    ∃ y, ExecWithin m (code p) (initial atPc k mem) y (11 * k + 3 * p.length + 7) ∧
-      y.mem = mem ∧ output y = fields p[pc]? := by
-  obtain ⟨y, hy, hm, ho, _⟩ := exec_readback p atPc mem wide room hFits
-  exact ⟨y, hy, hm, ho⟩
-
-/-- The lookup uses the actual predecessor PC selected by the chronological
-predicate on occupied ports. Only the fixed starting row and local port buffers
-supply data to this routine. -/
-theorem physical_exec {h low r k w base m : ℕ} (p : List (Jobs.Instruction .exact r))
-    (v : Position h) (o : Offset low) (fixedAt pre ticks : ℕ)
-    (start : RowAdjacency.Row r k) (mem : ℕ → ℕ)
-    (out inc : Bool → Clock.Port h low r k w → Bool) :
-    let L := physical v low r k w base fixedAt pre ticks
-    let P := RelayScan.physical v.1 low L.stride base
-    let mask := Neighbors.mask (physicalSchedule h low r k w)
-    let exit := Butterfly.selected mask v.1 out
-    let enter := Butterfly.selected mask ((finRotate _).symm v.1) inc
-    let word : Offset low → BitString (tickWidth r k w) := fun j b =>
-      exit (.inl (Fin.last ((h + low) * (h + low)), j, Fin.castAdd (memoryWidth h low w) b))
-    let carried := (Neighbors.predecessor v.2 enter).map (· ∘ Fin.castAdd (memoryWidth h low w))
-    let seed := pack start ((false, 0) : BinaryChoice.Slot w) (fun _ => false)
-    let before := if (Batcher.row v.2 o).val = pre then seed
-      else (Memory.nearby word carried o).getD seed
-    k ≤ m → Fits m (L.previous o.val + k + k) →
-    (∀ i ∈ p, FitsFields m (fields (some i))) →
-    (∀ b s, mem (P.outBase b + SlotDirection.ordinal s) = (out b s).toNat) →
-    (∀ b s, mem (P.incBase b + SlotDirection.ordinal s) = (inc b s).toNat) →
-    (∀ j : Fin ((r + 2) * k), mem (fixedAt + j.val) = (RowAdjacency.packedRow start j).toNat) →
-    ∃ y, ExecWithin m (code p) (initial (L.previous o.val + k) k mem) y
-        (11 * k + 3 * p.length + 7) ∧
-      y.mem = mem ∧ output y = fields p[(rowPart before .value).val]? := by
-  intro L P mask exit enter word carried seed before wk room hFits ho hi hf
-  obtain ⟨_, readPrev⟩ :=
-    fields_read (base := base) v fixedAt pre ticks start mem out inc ho hi hf o
-  have hBlock : PackedFieldScan.bits mem (L.previous o.val + k) k =
-      BitString.block (before ∘ Fin.castAdd (EventOutput.outputWidth w) ∘ Fin.castAdd (w + 1))
-        ((0 : Fin (r + 1)).succ) := by
-    funext j
-    let b := finProdFinEquiv ((0 : Fin (r + 1)).succ, j)
-    have read := congrFun readPrev b
-    change PackedFieldScan.bits mem (L.previous o.val + k) k j = _
-    simpa only [PackedFieldScan.bits, BitString.block_apply, b, before, L, word, carried, mask,
-      exit, enter, seed, finProdFinEquiv_apply_val, Fin.val_succ, Fin.val_zero, Nat.zero_add,
-      Nat.mul_one, Nat.add_comm j.val k, Nat.add_assoc] using read
-  obtain ⟨y, hy, hm, hv⟩ := exec p (L.previous o.val + k) mem wk room hFits
-  refine ⟨y, hy, hm, ?_⟩
-  simpa only [hBlock, rowPart] using hv
 
 end FromRow
 

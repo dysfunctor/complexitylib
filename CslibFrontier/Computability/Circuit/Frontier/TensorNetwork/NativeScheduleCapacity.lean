@@ -91,20 +91,6 @@ theorem stage_fits [Field K] [DecidableEq D] (T : BlockTables K D) (enc : T.Enco
     fun j => entry (f := s.shrinkWords T i t) (entry h 3) j,
     Nat.ne_of_gt (Nat.mul_pos enc.power enc.resolution), entry h 4, entry h 5, entry h 6, entry h 7⟩
 
-def visits (T : BlockTables K D) (i t : Params) (xs : List FrameLayout) :=
-  xs.foldr (fun s v => max (largest (stage T i t s)) v) 0
-
-theorem visits_fits [Field K] [DecidableEq D] (T : BlockTables K D) (enc : T.Encoding)
-    (i t : Params) {xs : List FrameLayout} {w : ℕ} (fit : Fits w (visits T i t xs)) :
-    ∀ s ∈ xs, s.WordLimits T i t w := by
-  induction xs with
-  | nil => simp
-  | cons x xs ih =>
-    intro s hs
-    rcases List.mem_cons.mp hs with rfl | tail
-    · exact stage_fits T enc i t _ (fit.of_le (le_max_left ..))
-    · exact ih (fit.of_le (le_max_right ..)) s tail
-
 def width (T : BlockTables K D) (depth initial : ℕ) :=
   (T.fieldGrowth + 1) ^ depth * (initial + 1)
 
@@ -128,16 +114,5 @@ theorem widths_le (T : BlockTables K D) (suffix shapes depth n : ℕ) (c : Curso
       apply Nat.mul_le_mul_left
       rw [Nat.add_mul, Nat.one_mul]
       omega
-
-/-- An explicit number of bits sufficient for the width bound at every depth. -/
-theorem width_fits (T : BlockTables K D) (depth initial : ℕ) :
-    Fits (depth * (Nat.log 2 (T.fieldGrowth + 1) + 1) + (Nat.log 2 (initial + 1) + 1))
-      (width T depth initial) := by
-  change _ < 2 ^ (_ + _)
-  rw [pow_add, Nat.mul_comm depth, pow_mul]
-  exact (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left
-    (Nat.lt_pow_succ_log_self Nat.one_lt_two (T.fieldGrowth + 1)).le _)).trans_lt
-    (Nat.mul_lt_mul_of_pos_left (Nat.lt_pow_succ_log_self Nat.one_lt_two (initial + 1))
-      (by positivity))
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.Capacity

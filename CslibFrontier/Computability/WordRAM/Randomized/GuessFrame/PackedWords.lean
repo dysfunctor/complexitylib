@@ -135,11 +135,6 @@ def code : Code .exact 8 := .loop (.lt zero remaining) wordBody
 @[expose] def initial (w base words : ℕ) (mem : ℕ → ℕ) : Data 8 :=
   ⟨![base, words, w, 0, 1, 0, 0, 0], mem⟩
 
-/-- The fixed writer has sixteen flat instructions. -/
-theorem code_size : code.size = 16 := by
-  unfold code
-  rfl
-
 private structure State where
   cursor : ℕ
   remaining : ℕ

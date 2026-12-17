@@ -56,22 +56,6 @@ theorem signedContraction_sigma (W : (τ : T) → B τ → P → Fin n → Bool)
   unfold signedContraction
   exact Fintype.sum_sigma _
 
-/-- The wiring polynomial over a dependent sum is the sum of the wiring polynomials of its
-fibres. -/
-theorem wiringPolynomial_sigma (s : ℕ) (W : (τ : T) → B τ → P → Fin n → Bool) :
-    wiringPolynomial s (fun a : (Σ τ, B τ) => W a.1 a.2) =
-      ∑ τ, wiringPolynomial s (W τ) := by
-  unfold wiringPolynomial
-  exact Fintype.sum_sigma _
-
-/-- Each coefficient of the wiring polynomial over a dependent sum is the sum of the
-coefficients of its fibres. -/
-theorem coeff_sigma_wiring (s : ℕ) (W : (τ : T) → B τ → P → Fin n → Bool)
-    (ν : Cslib.Circuits.Arithmetic.ParseTable.Param (n * 2) s n →₀ ℕ) :
-    (wiringPolynomial s (fun a : (Σ τ, B τ) => W a.1 a.2)).coeff ν =
-      ∑ τ, (wiringPolynomial s (W τ)).coeff ν := by
-  rw [wiringPolynomial_sigma, MvPolynomial.coeff_sum]
-
 end Sigma
 
 section Diagrams
@@ -83,55 +67,6 @@ theorem signedContraction_diagramFamily (Dg : (τ : T) → LinkerWords.Diagram p
     signedContraction (fun a : (Σ τ, BitString (links τ)) => LinkerWords.word (Dg a.1) a.2) =
       ∑ τ, signedContraction (LinkerWords.word (Dg τ)) :=
   signedContraction_sigma fun τ => LinkerWords.word (Dg τ)
-
-/-- Each wiring coefficient of a diagram family is the sum of the single-diagram
-coefficients. -/
-theorem coeff_diagramFamily_wiring (s : ℕ) (Dg : (τ : T) → LinkerWords.Diagram p n (links τ))
-    (ν : Cslib.Circuits.Arithmetic.ParseTable.Param (n * 2) s n →₀ ℕ) :
-    (wiringPolynomial s
-        (fun a : (Σ τ, BitString (links τ)) => LinkerWords.word (Dg a.1) a.2)).coeff ν =
-      ∑ τ, (wiringPolynomial s (LinkerWords.word (Dg τ))).coeff ν :=
-  coeff_sigma_wiring s (fun τ => LinkerWords.word (Dg τ)) ν
-
-/-- A sum of products of signed counts, restricted to the summands satisfying `good`, is the
-contraction of a diagram family when the surviving summands correspond bijectively to the
-link assignments of the family with the same processor words. -/
-theorem sum_ite_eq_signedContraction_of_equiv {X : Type*} [Fintype X] (good : X → Prop)
-    [DecidablePred good] (rows : X → Fin p → Fin n → Bool)
-    (Dg : (τ : T) → LinkerWords.Diagram p n (links τ))
-    (e : {x // good x} ≃ Σ τ, BitString (links τ))
-    (he : ∀ x : {x // good x}, rows x = LinkerWords.word (Dg (e x).1) (e x).2) :
-    (∑ x, if good x then ∏ i, Signed.universalCount (List.ofFn (rows x i)) else 0) =
-      signedContraction
-        (fun a : (Σ τ, BitString (links τ)) => LinkerWords.word (Dg a.1) a.2) := by
-  rw [← Finset.sum_filter]
-  refine (Finset.sum_subtype (F := inferInstance) (Finset.univ.filter good) (p := good)
-    (fun x => by simp only [Finset.mem_filter, Finset.mem_univ, true_and]) _).trans ?_
-  unfold signedContraction
-  exact Fintype.sum_equiv e _ _ fun x => by rw [he x]
-
-/-- The diagram without links whose words are a fixed rectangle. -/
-def literalDiagram (rows : Fin p → Fin n → Bool) : LinkerWords.Diagram p n 0 where
-  endpoint := ⟨fun u : Fin 0 × Fin 2 => u.1.elim0, fun u _ _ => u.1.elim0⟩
-  literal s := rows s.1 s.2
-
-/-- A linkless diagram has its literal rectangle as its only processor word. -/
-theorem word_literalDiagram (rows : Fin p → Fin n → Bool) (bits : BitString 0) :
-    LinkerWords.word (literalDiagram rows) bits = rows := by
-  funext i j
-  exact Function.extend_apply' _ _ _ fun ⟨u, _⟩ => u.1.elim0
-
-/-- Every word family is the family of its linkless diagrams. -/
-theorem signedContraction_literalDiagram {A : Type*} [Fintype A]
-    (word : A → Fin p → Fin n → Bool) :
-    signedContraction
-        (fun a : (Σ _ : A, BitString 0) => LinkerWords.word (literalDiagram (word a.1)) a.2) =
-      signedContraction word := by
-  rw [signedContraction_sigma (fun a b => LinkerWords.word (literalDiagram (word a)) b)]
-  unfold signedContraction
-  refine Finset.sum_congr rfl fun a _ => ?_
-  rw [Fintype.sum_unique]
-  simp only [word_literalDiagram]
 
 end Diagrams
 

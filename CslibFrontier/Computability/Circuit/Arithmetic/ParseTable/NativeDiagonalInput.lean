@@ -28,19 +28,6 @@ open CartierRow
     Stored r v :=
   ⟨D.program, D.advice, D.fixed ++ graphColumnAdviceWords B a⟩
 
-/-- The graph advice immediately follows the original program, advice, and fixed
-data in the physical description. -/
-theorem Stored.appendColumnAdvice_read {r v p b : ℕ} {I F : Type} [Fintype I] [Field F]
-    [Fact p.Prime] [Algebra (ZMod p) F]
-    (D : Stored r v) (B : Module.Basis (Fin b) (ZMod p) F) (a : GraphEvaluatorAdvice I F)
-    (j : ℕ) :
-    (D.appendColumnAdvice B a).serialize[3 + 4 * D.program.length + 2 * D.advice.length +
-      D.fixed.length + j]? = (graphColumnAdviceWords B a)[j]? := by
-  obtain ⟨front, size, split⟩ := (D.appendColumnAdvice B a).serialize_split
-  simp only [Stored.appendColumnAdvice] at size split ⊢
-  rw [split, ← size, Nat.add_assoc, ← List.getElem?_drop, List.drop_left,
-    ← List.getElem?_drop, List.drop_left]
-
 /-- One typed chronological advice write per word of the supplied normalized input.
 The lower address bound leaves the special blank-read address available. -/
 def contiguousAdvice (v start : ℕ) (input : List ℕ)

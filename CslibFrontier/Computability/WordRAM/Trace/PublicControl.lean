@@ -426,18 +426,6 @@ theorem joint_uniform (family : Family) (alu : ExactArithmetic.Family) :
   let regs := fun i => out (Fin.natAdd _ i)
   ctrl.event s (forget (writeOutcome regs s.pc (fun _ => q.val)))
 
-/-- All clock slots share one ROM fetch. The only per-tick gate charge is the two
-uniformly generated opcode circuits. -/
-theorem size_joint_batch (family : Family) (alu : ExactArithmetic.Family) {r : ℕ} (w t : ℕ)
-    (p : List (Instruction .exact r)) :
-    (batchRows t p (joint family alu r w)).size ≤ (fetch w t p).size +
-      t * (family.bound.eval (2 * r + 1 + w) + alu.bound.eval (2 * r + 1 + w)) := by
-  rw [size_batchRows]
-  apply Nat.add_le_add_left
-  apply Nat.mul_le_mul_left
-  simpa [joint, length_encProd, encUnary_apply] using
-    Nat.add_le_add (family.size_le r w) (alu.size_le r w)
-
 /-- The control circuit sees the full input. The arithmetic circuit receives
 just the instruction and registers, independently of the slot bits. -/
 theorem eval_joint (family : Family) (alu : ExactArithmetic.Family) {r w : ℕ}
@@ -477,25 +465,6 @@ theorem block_slotsBus {r w t : ℕ} (regs : Fin t → BitString (r * w)) (xs : 
       (Fin.append ((BitString.equivFin w).symm (xs j).2) (fun _ => (xs j).1)) :=
   congrFun (BitString.blocksEquiv.apply_symm_apply (fun i => Fin.append (regs i)
     (Fin.append ((BitString.equivFin w).symm (xs i).2) (fun _ : Fin 1 => (xs i).1)))) j
-
-/-- One row of the shared-fetch circuit gives the native event at that slot's PC,
-register file and binary/load inputs. -/
-theorem event_batch (family : Family) (alu : ExactArithmetic.Family) {r w : ℕ} (t : ℕ)
-    (p : List (Instruction .exact r)) (pcs : BitString (t * pcBits p.length))
-    (regs : Fin t → BitString (r * w)) (xs : Fin t → Slot w) (j : Fin t) :
-    let pc := (BitString.equivFin _ (BitString.block pcs j)).val
-    let s : Registers r := ⟨pc,regWords (regs j)⟩
-    let f := fields p[pc]?
-    Fits w f.first → Fits w f.second → Fits w f.third →
-    let c := batchRows t p (joint family alu r w)
-    outputEvent s (xs j).2
-      (BitString.block (c.eval interpretation (Fin.append pcs (slotsBus regs xs))) j) =
-      nativeEvent w p s (xs j) := by
-  intro pc s f ha hb hc
-  dsimp only
-  rw [block_batchRows]
-  rw [block_slotsBus]
-  exact event_joint family alu p pc (regs j) (xs j).1 (xs j).2 ha hb hc
 
 /-- Pack a complete native register file into the input wires of one tick. -/
 def stateBus (w : ℕ) (s : Registers r) : BitString (r * w) :=

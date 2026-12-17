@@ -2122,42 +2122,6 @@ theorem pairWordsWith_isSome {D : AugDag} (hD : D.ChildrenEarlier) {K : DagCache
     (k := k))
   simp [hu]
 
-/-- Exact agreement of `upstreamWith` on `augmentedDag` with `PairSweep.upstream` at `budget = 4`
-and polynomial `rem = augRemBound`. -/
-theorem augmentedDag_upstream_eq (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
-    (alu : ExactArithmetic.Family) {r : ℕ} (w n t : ℕ)
-    (p : List (Instruction .exact r)) (s : Registers r)
-    (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
-    (dst : Fin 23) (hr : 1 ≤ r) (ht : 2 ≤ t) (hfit : WriterFits r (w + 1) n t)
-    {L : PairSweep.Layout}
-    (hcount : L.count = (PairSweep.orderedConsumers
-      (augmentedGraphCircuit emit addr sel cmp family alu w n t p s advice dst hfit)).length)
-    (rest : ℕ → ℕ) {rem wire k : ℕ} (hk : k ≤ L.count)
-    (hrem : augRemBound
-      (ClockLeaves.ofFamilies emit addr sel cmp family alu (w + 1)
-        (RowAdjacency.busWidth r (w + 1) s.pc t) p)
-      (ClockLeaves.ofFamilies emit addr sel cmp family alu (w + 1)
-        (RowAdjacency.busWidth 40 (w + 1) 0 (writerTicks (w + 1) n t)) (writerInstructions dst))
-      r w n t s.pc advice.length ≤ rem) :
-    let D := augmentedDag emit addr sel cmp family alu w n t p s advice dst
-    (D.upstreamWith D.cache D.allGates 4 rem D.root L.wireCount wire k).1 =
-      some (PairSweep.upstream L (PairSweep.circuitConsumerMemory
-        (augmentedGraphCircuit emit addr sel cmp family alu w n t p s advice dst hfit) L
-        ((finCongr hcount).trans (PairSweep.consumerOrder _)) rest) wire k) := by
-  dsimp only
-  set D := augmentedDag emit addr sel cmp family alu w n t p s advice dst
-  have hV := augmentedDagSlice_valid emit addr sel cmp family alu w n t p s.pc dst hfit
-    advice.length 0 (advice.map (·.1.val)) (advice.map (·.2.val))
-  change D.ChildrenEarlier ∧ D.WiresBounded ∧ D.root < D.nodes.length ∧ _ at hV
-  have hR := augmentedDag_realizes emit addr sel cmp family alu w n t p s advice dst hfit
-  have hK := D.cache_valid
-  have hInv := buildAugmentedGraphRaw_invariants hr ht hfit hV.1 hV.2.1 hK (D := D) rfl
-  have his := upstreamWith_isSome hV.2.2.1 hInv.1 hInv.2 hrem (wireCount := L.wireCount)
-    (w := wire) (k := k)
-  rcases Option.isSome_iff_exists.1 his with ⟨u, hu⟩
-  rw [hu, upstreamWith_eq hV.1 hV.2.1 hK hR hcount rest hk hu]
-
 /-- Exact agreement of `terminalPortWith` on `augmentedDag` with `PairSweep.upstream` at `L.count`,
 at `budget = 4` and polynomial `rem = augRemBound`. -/
 theorem augmentedDag_terminalPort_eq (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)

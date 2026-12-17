@@ -39,15 +39,6 @@ theorem adviceLength_bounds (w s n k p links : ℕ) :
   unfold adviceLength
   constructor <;> grind -ring
 
-/-- Above the literal image the entire start memory of the actual 115-register
-coefficient program is zero. -/
-theorem start_zero_after {p n links s : ℕ} (w : ℕ) (D : Diagram p n links)
-    (ν : Param (n * 2) s n →₀ ℕ) (hn : 0 < n) {a : ℕ}
-    (ha : adviceLength s n (2 * n - 1) p ≤ a) :
-    (start w s n (2 * n - 1) p links 0 (diagramInput w (2 * n - 1) D ν)).mem a = 0 := by
-  rw [start_mem]
-  exact diagramImage.zero w (2 * n - 1) D.endpoint D.literal ν (endpoint_tape_le D hn) a ha
-
 /-- Load the first m words by ascending literal addresses, starting with blank memory. -/
 def literalAdvice {w : ℕ} (m : ℕ) (hm : m ≤ 2 ^ w) (v : ℕ → ℕ) (hb : ∀ a, Fits w (v a)) :
     List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)) :=
@@ -94,42 +85,5 @@ theorem literalAdvice_spec {w m : ℕ} (hm : m ≤ 2 ^ w) {mem : ℕ → ℕ}
     exact ite_eq_left_iff.mpr fun h => (zero a (Nat.le_of_not_gt h)).symm
   · intro i
     simp only [advice, literalAdvice, List.getElem_ofFn]
-
-/-- A zero-padded memory image fits the butterfly when its literal prefix fits the clock. -/
-theorem exists_literalAdvice {w m clock : ℕ} (hm : m ≤ 2 ^ w) (short : m ≤ clock)
-    (low : ℕ) {mem : ℕ → ℕ} (hb : ∀ a, Fits w (mem a)) (zero : ∀ a, m ≤ a → mem a = 0) :
-    ∃ advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)),
-      advice.length = m ∧ advice.length ≤ clock ∧
-      (∀ e ∈ advice, e.1.val < 2 ^ w) ∧ Probe.adviceMemory advice = mem ∧
-      let high := laneBits (advice.length + clock) low
-      advice.length + clock ≤ 2 ^ (high + low) ∧ 2 ^ (high + low) ≤ 4 * max clock (2 ^ low) := by
-  have len : (literalAdvice m hm mem hb).length = m := List.length_ofFn
-  obtain ⟨bounded, image, _⟩ := literalAdvice_spec hm hb zero
-  refine ⟨_, len, len.le.trans short, bounded, image, ?_⟩
-  rw [len]
-  obtain ⟨lo, hi⟩ := capacity_laneBits (m + clock) low
-  exact ⟨lo, hi.trans (by omega)⟩
-
-/-- A literal initialization for the exact larger native coefficient program. Its length
-is charged to the clock, every written address fits an ordinary word, and its blank-RAM
-replay recovers the entire initial memory. With power-of-two rounding the clock plus
-initialization still uses at most four times the larger of the clock and one bucket. -/
-theorem exists_diagram_advice {w s n p links : ℕ} (D : Diagram p n links)
-    (ν : Param (n * 2) s n →₀ ℕ) (hn : 0 < n)
-    (hf : Fits w (space s n (2 * n - 1) p + p * (2 * n - 1) + p +
-      6 * ((2 * n - 1) + 1) + s + 2 * n + 2)) (hq : ∀ a, Fits w (ν a))
-    (clock low : ℕ) (ht : pathTicks w s n (2 * n - 1) p links ≤ clock) :
-    let x := start w s n (2 * n - 1) p links 0 (diagramInput w (2 * n - 1) D ν)
-    ∃ advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)),
-      advice.length = adviceLength s n (2 * n - 1) p ∧ advice.length ≤ clock ∧
-      (∀ e ∈ advice, e.1.val < 2 ^ w) ∧ Probe.adviceMemory advice = x.mem ∧
-      let high := laneBits (advice.length + clock) low
-      advice.length + clock ≤ 2 ^ (high + low) ∧ 2 ^ (high + low) ≤ 4 * max clock (2 ^ low) := by
-  intro x
-  let m := adviceLength s n (2 * n - 1) p
-  have ⟨hs, hclock⟩ := adviceLength_bounds w s n (2 * n - 1) p links
-  have hm : m ≤ 2 ^ w := (hf.of_le (by dsimp [m]; omega) : Fits w m).le
-  have hb := (diagram_start_bounded D ν hn hf hq).2
-  exact exists_literalAdvice hm (hclock.trans ht) low hb fun _ => start_zero_after w D ν hn
 
 end Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked

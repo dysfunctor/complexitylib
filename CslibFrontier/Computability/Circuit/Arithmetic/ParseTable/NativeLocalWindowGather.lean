@@ -137,7 +137,6 @@ abbrev baseR : Fin 12 := 7
 abbrev xRow : Fin 12 := 8
 abbrev strideR : Fin 12 := 9
 abbrev tmp : Fin 12 := 10
-abbrev unused : Fin 12 := 11
 
 private def init : Code .exact 12 :=
   ram_exact[zero ← #0; one ← #1]
@@ -287,7 +286,6 @@ abbrev cpSrc : Fin 16 := 10
 abbrev cpDst : Fin 16 := 11
 abbrev cpRem : Fin 16 := 12
 abbrev cpOne : Fin 16 := 13
-abbrev cpZero : Fin 16 := 14
 abbrev cpTmp : Fin 16 := 15
 
 private def embCopy : Fin 6 → Fin 16 := Fin.natAdd 10
@@ -640,8 +638,6 @@ abbrev zero : Fin 10 := 4
 abbrev one : Fin 10 := 5
 abbrev two : Fin 10 := 6
 abbrev bit : Fin 10 := 7
-abbrev unused1 : Fin 10 := 8
-abbrev unused2 : Fin 10 := 9
 
 private def init : Code .exact 10 :=
   ram_exact[zero ← #0; one ← #1; two ← #2]
@@ -1566,8 +1562,6 @@ abbrev dst : Fin 19 := 2
 abbrev inputBase : Fin 19 := 3
 abbrev tmp : Fin 19 := 4
 abbrev tmp2 : Fin 19 := 5
-abbrev unused1 : Fin 19 := 6
-abbrev unused2 : Fin 19 := 7
 abbrev sub0 : Fin 19 := 8
 abbrev subDst : Fin 19 := 9
 abbrev sub2 : Fin 19 := 10

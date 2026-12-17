@@ -32,8 +32,6 @@ received bits of the local check.
 
 * `Recipe.computableInPolyTime_ownerVerdict`: the owner verdict is polynomial-time in the unary
   clock, the plan and the environment.
-* `Recipe.computableInPolyTime_recipeVerdict_owner`: the recipe verdict with the owner verdict as
-  its old factors is polynomial-time.
 -/
 
 @[expose] public section
@@ -146,28 +144,5 @@ theorem ownerVerdict_polyTime (bucket relay : Desc) {clock : γ → ℕ}
   exact h
 
 end PolyTime
-
-/-- **The recipe verdict with owner checks is polynomial-time** at a fixed padded width `cap`:
-on a recipe with its claim words (binary) and received bits, the unary clock and the plan of owner
-templates, paired with the guess. -/
-theorem computableInPolyTime_recipeVerdict_owner (bucket relay : Desc) (cap : ℕ) :
-    ComputableInPolyTime
-      (fun p : ((LocalRecipe × List ℕ × List Bool) × (ℕ × List OwnerTemplate)) ×
-          List Bool =>
-        recipeVerdict p.1.1.1 (ownerVerdict bucket relay p.1.2.1 p.1.2.2) cap p.1.1.2.1
-          p.1.1.2.2 p.2)
-      (encProd (encProd (encProd eLocalRecipe (encProd (encList encNat) encBits))
-        (encProd encUnary (encList eOwnerTemplate))) encBits) encBool := by
-  let encJob := encProd eLocalRecipe (encProd (encList encNat) encBits)
-  let encOwner := encProd encUnary (encList eOwnerTemplate)
-  have hpair := fst (encProd encJob encOwner) encBits
-  have hjob := hpair.fst'
-  have howner := hpair.snd'
-  have hword := snd (encProd encJob encOwner) encBits
-  have hR := hjob.fst'
-  have hrec := hjob.snd'.snd'
-  refine recipeVerdict_polyTime hR (const cap) hjob.snd'.fst' hrec hword ?_
-  exact ownerVerdict_polyTime bucket relay howner.fst' howner.snd'
-    ((bitsTakeWithInput hword (LocalRecipe.hidden_polyTime hR)).prod hrec)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.Recipe

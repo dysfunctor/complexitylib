@@ -62,17 +62,6 @@ theorem endpoint_tape_le {p n links : ℕ} (D : Diagram p n links) (hn : 0 < n) 
   rw [show p * (2 * n) = 2 * (p * n) by ring] at hh
   omega
 
-/-- The complete process remains linear in the processor positions, with a fixed
-polynomial in word width and a separate dense parameter cost. -/
-theorem pathTicks_parse_le {p n links : ℕ} (D : Diagram p n links) (w s : ℕ) (hn : 0 < n) :
-    pathTicks w s n (2 * n - 1) p links ≤
-      p * n * (84 * w + 408) + 14 * counterSpan (n * 2) s n + 21 := by
-  have hr := NativeVerifier.pathTicks_parse_le w s n p hn
-  have hlink := Nat.mul_le_mul_left 10 (links_le D)
-  rw [show p * n * (84 * w + 408) = p * n * (84 * w + 398) + 10 * (p * n) by ring]
-  unfold pathTicks LinkerWords.ticks
-  omega
-
 /-- The unweighted count of one native program on canonical public slots. -/
 @[expose] noncomputable def traceCount (w s n k p links src clock : ℕ) (mem : ℕ → ℕ)
     (wanted : Bool) : ℕ :=
@@ -186,33 +175,6 @@ private theorem suffix_exec {w s n k p : ℕ} {ι : Type}
   rw [tailInput_replace_mem w s n k p mem before]
   exact ⟨hlaw, hd⟩
 
-open Classical in
-/-- The combined native code draws exactly one bit per link and per certificate bit. It
-preserves the dense query words and all memory above the packed reservation. -/
-theorem exec {w s n k p links : ℕ} (D : Diagram p n links)
-    (ν : Param (n * 2) s n →₀ ℕ) (mem : ℕ → ℕ) (src : ℕ)
-    (hn : Fits w n) (hs : Fits w s) (hp : Fits w p) (hc : Fits w (space s n k p))
-    (htape : EndpointTape D src mem) (hsep : src + 4 * links ≤ (packedLayout s n k p).wires)
-    (hlit : LiteralTape D (packedLayout s n k p).wires mem)
-    (hquery : ∀ a, mem ((packedLayout s n k p).query + (counterIndex (n * 2) s n a).val) = ν a) :
-    let code := linked (PackedWords.checked NativeVerifier.code)
-    let out := linkedOut (PackedWords.checkedOut (13 : Fin 97))
-    let init := start w s n k p links src mem
-    ExecRandLaw w code init
-      (fun y => y.regs out ≤ 1 ∧ ∀ a, framed s n k p a → y.mem a = mem a)
-      (LinkerWords.ticks links + (PackedWords.ticks w (p * k * 6) + NativeVerifier.ticks s n k p))
-      (links + w * (p * k * 6)) (fun y => decide (y.regs out = 1))
-      ((PMF.uniformOfFintype (BitString links)).bind fun bits =>
-        (PMF.uniformOfFintype (Fin (p * k * 6) → BitString w)).map fun z =>
-          decide (Matches (rawWords (certificateEquiv p k w z)) (word D bits) ν)) ∧
-    AtDepth (links + w * (p * k * 6)) (codeComp w code init) := by
-  refine linked_exec D tailCode tailOut w src (packedLayout s n k p).wires _ _ _
-    (tailInput w s n k p mem) _ _ hsep (wire_end_fit hc) htape ?_ ?_
-  · rintro a ha ⟨u, rfl⟩
-    exact (address_lt _ (D.endpoint u)).not_ge ha.query_le
-  · exact fun bits => suffix_exec ν mem (word D bits) D.endpoint hn hs hp hc
-      (install_word D _ mem hlit bits) (install_unlinked D _ mem bits) hquery
-
 /-- A linker that installs one distinct memory image for each bit assignment contributes one
 completed path per assignment and raw certificate. Only the resulting wires and the preservation
 of non-endpoint cells are used by the suffix. -/
@@ -291,36 +253,6 @@ theorem coeff_eq_completed {w s n p links : ℕ} (D : Diagram p n links)
   rw [traceCount_eq D ν mem src clock hp hc hstride hs hn hq hmem htape hsep hlit hquery ht true,
     coeff_eq_card_matches w hm hs]
   simp only [iff_true]
-
-open PairSweep Turing.MultiTapeTM Turing.MultiTapeTM.Universal in
-/-- The coefficient of the compiler's packed processor family is the count of the joint native
-program, on the endpoint words emitted by the matching sweep and the corresponding literal
-processor image. -/
-theorem packed_coeff_eq_completed (L : PairSweep.Layout) (m : ℕ → ℕ) (table : ConsumerTable L m)
-    (desc : Desc) (n : ℕ) (hn : 24 ≤ n)
-    (hhead : 2 * ((delimit (eDesc desc)).length + 1) ≤ n)
-    (literal : LinkerWords.Slot ((L.wireCount + L.count) ⌈/⌉ (n / 24)) n → Bool)
-    (w s : ℕ) (ν : Param (n * 2) s n →₀ ℕ) (src clock : ℕ) (mem : ℕ → ℕ)
-    (hpair : ∀ (i : Fin L.count) (j : Fin 4),
-      let a := matchedPackedPorts L m table desc n hn hhead (i, j)
-      mem (src + 8 * i.val + 2 * j.val) = a.1.val ∧
-        mem (src + 8 * i.val + 2 * j.val + 1) = a.2.val) :
-    let p := (L.wireCount + L.count) ⌈/⌉ (n / 24)
-    let k := 2 * n - 1
-    let I := packedLayout s n k p
-    let D := packedDiagram L m table desc n hn hhead literal
-    n * 2 ≤ 2 ^ w → 1 < 2 ^ w → Fits w p → Fits w (space s n k p) →
-    Fits w (6 * (k + 1)) → Fits w s → Fits w n → (∀ a, Fits w (ν a)) →
-    (∀ j, Fits w (mem j)) → src + 8 * L.count ≤ I.wires → LiteralTape D I.wires mem →
-    (∀ a, mem (I.query + (counterIndex (n * 2) s n a).val) = ν a) →
-    pathTicks w s n k p (2 * L.count) ≤ clock →
-    (wiringPolynomial s (word D)).coeff ν =
-      (traceCount w s n k p (2 * L.count) src clock mem true : ℤ) := by
-  dsimp only
-  intro hm hw hp hc hstride hs hword hq hmem hsep hlit hquery ht
-  have htape := packedDiagram_tape L m table desc n hn hhead literal src mem hpair
-  exact coeff_eq_completed _ _ _ _ _ hm hw hp hc hstride hs hword hq hmem htape
-    (by omega) hlit hquery ht
 
 end Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked
 

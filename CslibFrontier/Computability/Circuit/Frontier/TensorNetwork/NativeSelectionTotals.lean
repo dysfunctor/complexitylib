@@ -65,33 +65,4 @@ theorem PackingRow.counts (suffix n : ℕ) :
   obtain ⟨g, i⟩ := BitInput.counts_eq T suffix n
   exact ⟨g.symm, i.symm⟩
 
-/-- Combined scale for the two input tapes, evaluated from the current volume. -/
-def tapeScale (width divisor : ℕ) : ℕ → ℕ → ℕ
-  | 0, _ => 0
-  | k + 1, volume => volume / width + tapeScale width divisor k (volume / divisor)
-
-/-- For a valid block, computing one total determines both exact source lengths. -/
-theorem selection_totals (v : T.Valid) (suffix depth n : ℕ) :
-    let mass := tapeScale (2 ^ laneBits T.port 0 T.degrees) (divisor T.degrees) depth
-      (n * 2 ^ T.inputLanes suffix depth)
-    guessSize T suffix depth n = mass * guessUnit T ∧
-      indexSize T suffix depth n = mass * indexUnit T := by
-  induction depth generalizing n with
-  | zero => simp [guessSize, indexSize, tapeScale]
-  | succ k ih =>
-    let r := T.inputLanes suffix k
-    let volume := n * 2 ^ T.inputLanes suffix (k + 1)
-    let lanes := laneBits T.port 0 T.degrees
-    let d := divisor T.degrees
-    have child : volume / d = T.nextBases n * 2 ^ r := by
-      rw [show volume = T.nextBases n * 2 ^ r * d from T.positions_eq n r]
-      exact Nat.mul_div_cancel _ (Nat.zero_lt_two.trans v.positions)
-    obtain ⟨g, i⟩ := PackingRow.counts T r n
-    obtain ⟨guess, index⟩ := ih (T.nextBases n)
-    dsimp only [guessSize, indexSize, tapeScale]
-    change _ = (volume / 2 ^ lanes + tapeScale (2 ^ lanes) d k (volume / d)) * guessUnit T ∧
-      _ = (volume / 2 ^ lanes + tapeScale (2 ^ lanes) d k (volume / d)) * indexUnit T
-    rw [child, Nat.add_mul, Nat.add_mul]
-    exact ⟨congrArg₂ Nat.add g.symm guess, congrArg₂ Nat.add i.symm index⟩
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock

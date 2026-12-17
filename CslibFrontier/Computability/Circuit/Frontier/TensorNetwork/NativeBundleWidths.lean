@@ -155,48 +155,4 @@ theorem piece_exec {w list wb q arcs total : ℕ} (i : Fin (3 * q)) (x : Data 16
     · change a = a + if i.val < r then 1 else 0
       rw [ite_eq_right lt, Nat.add_zero]
 
-/-- Read one physical demand pair from the numbered input network and the ordered arc list.
-The bit offset is measured in the concatenated AB tape of the very same weighted term. -/
-theorem physical_exec {K : Type} {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
-    {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B) (N : A.Network K)
-    {w table wb : ℕ} (b : Geometry.Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2)
-      (BitString r) (2 ^ j)) (i : Fin (3 * Geometry.quarter (2 ^ j))) (x : Data 16) :
-    let q := Geometry.quarter (2 ^ j)
-    let start := table + (bundleNumber n j r b).val * bundleStride j
-    let O := relativeBundleOrder step.geometry
-    let demand (h : Fin (3 * q)) := O.demandAt (step.inputNetwork N).width (O.motifOrder (b, h))
-    x.regs 0 = start → x.regs 1 = wb → x.regs 2 = q → x.regs 3 = i.val →
-    (∀ a : Fin (bundleStride j),
-      x.mem (table + ((bundleNumber n j r b).val * bundleStride j + a.val)) =
-        (step.orderedAt (bundleNumber n j r b) a).val.val) →
-    (∀ u : Fin (arcCount n j r),
-      x.mem (wb + u.val) = N.width ((arcNumber n _ _).symm u)) →
-    Fits w (start + 4 * q) → Fits w (wb + arcCount n j r) → Fits w 3 →
-    Fits w (heavyWidth x.mem wb start q) →
-    ∃ y, ExecWithin w (.seq sumCode piece) x y (8 * q + 19) ∧ y.mem = x.mem ∧
-      y.regs offset = ∑ t : Fin i.val, demand ⟨t.val, t.isLt.trans i.isLt⟩ .ab ∧
-      y.regs abWidth = demand i .ab ∧ y.regs cdWidth = demand i .cd ∧
-      y.regs ordinal = x.mem (start + (q + i.val)) := by
-  intro q start O demand ls ws nr idx stored inputs room space three fits
-  have bound (k : ℕ) (hk : k < 4 * q) : x.mem (start + k) < arcCount n j r := by
-    let a : Fin (bundleStride j) := ⟨k, hk⟩
-    rw [show start + k = table + ((bundleNumber n j r b).val * bundleStride j + a.val) by
-      dsimp only [start, a]; omega, stored a]
-    exact Fin.isLt _
-  obtain ⟨z, sumRun, zm, oneAt, actual⟩ := sum_exec x ls ws nr
-    (fun k hk => bound k (by omega)) (room.of_le (by omega)) space fits (three.of_le (by decide))
-  have keep (k : Fin 16) (small : k.val < 4 := by decide) :=
-    sumRun.regs_eq (Code.preserves_of_writeStart (by decide : 4 ≤ sumCode.writeStart) small)
-  obtain ⟨y, calcRun, mem, atOff, ab, raw, cd⟩ := piece_exec i z
-    ((keep 0).trans ls) ((keep 1).trans ws) ((keep 2).trans nr) ((keep 3).trans idx)
-    actual oneAt (by rw [zm]; apply bound; have := i.isLt; change i.val < 3 * q at this; omega)
-    three room space fits
-  have physical := step.demandWidths_read N b x.mem table wb stored inputs
-  refine ⟨y, (sumRun.seq calcRun).mono (by omega), mem.trans zm, ?_, ab.trans (physical i).1.symm,
-    ?_, raw.trans (congrFun zm _)⟩
-  · apply atOff.trans ((pieceStart_eq_sum _ _ i).trans ?_)
-    exact Finset.sum_congr rfl (fun t _ => (physical ⟨t.val, t.isLt.trans i.isLt⟩).1.symm)
-  · rw [cd, zm]
-    exact (physical i).2.symm
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeWidths

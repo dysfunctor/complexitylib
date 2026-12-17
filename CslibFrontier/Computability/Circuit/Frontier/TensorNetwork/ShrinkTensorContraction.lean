@@ -81,59 +81,11 @@ theorem sum_packedTensor (bits : (a : G.PaddedSlot first out) → BitString (G.p
   subst v
   exact congrArg (F m p) (fieldsAt_extend O first m p x)
 
-open scoped Classical in
-/-- Move the original vertex tensors into the actual packed graph for one joint
-term. Every old half-wire is summed within the unique vertex that now owns it. -/
-theorem contract_packedTensor :
-    (∑ x : (u : OldPosition X T L d) → G.OldArgs w u,
-      (∏ u, original u (x u)) * ∏ m, contract (width m) (partyMaps O w width F x m)) =
-    ∑ bits : (a : G.PaddedSlot first out) → BitString (G.paddedWidth width a),
-      ∏ v, packedTensor O w width pos next original F v (fun a => bits a.val) := by
-  classical
-  simp_rw [G.contract_localTable width pos next, mul_sum]
-  rw [sum_comm]
-  apply sum_congr rfl
-  intro bits _
-  exact sum_packedTensor O w width pos next original F bits
-
 /-- The old tensor network with a separate half-wire at each incident slot and the
 original directed equality tensor between the outgoing and incoming ends. -/
 def oldNetwork : R :=
   ∑ x : (u : OldPosition X T L d) → G.OldArgs w u,
     (∏ u, original u (x u)) *
       ∏ e, PortRefresh.tie (srcField x e) (G.move.symm_apply_apply e ▸ dstField x (G.move e))
-
-open scoped Classical in
-/-- A sum of single-motif conversions gives an exact sum of regularized tensor networks
-with original tensors inside the packed vertices and a term-dependent cheaper layout. -/
-theorem expand_oldNetwork (out : ℕ)
-    (positive : ∀ e, 0 < slotCount (2 ^ (2 * d + 1) * d) d out e)
-    (I : G.Motif → Type) [∀ m, Fintype (I m)] (widths : (m : G.Motif) → I m → Supply → ℕ)
-    (maps : (m : G.Motif) → (k : I m) → (p : Party) →
-      BitString (targetWidth (O.demandAt w m) p) → SourceFields (widths m k) p → R)
-    (one : ∀ m (x : TargetFields (O.demandAt w m)), demandKernel (O.demandAt w m) x =
-      ∑ k, contract (widths m k) (fun p => maps m k p (x p))) :
-    oldNetwork w original = ∑ k : (m : G.Motif) → I m,
-      let width m := widths m (k m)
-      let first := cheaperLayout width
-      let h : ∀ e : Shared first, 0 < keptCount d out first e := fun e => by
-        simpa [keptCount, e.property] using positive e.val
-      ∑ bits : (a : G.PaddedSlot first out) → BitString (G.paddedWidth width a),
-        ∏ v, packedTensor O w width h next original (fun m => maps m (k m)) v
-          (fun a => bits a.val) := by
-  classical
-  unfold oldNetwork
-  have expand (x : (u : OldPosition X T L d) → G.OldArgs w u) :
-      (∏ e, PortRefresh.tie (R := R) (srcField x e)
-          (G.move.symm_apply_apply e ▸ dstField x (G.move e))) =
-      ∑ k : (m : G.Motif) → I m, ∏ m,
-        contract (widths m (k m)) (fun p => maps m (k m) p
-          (O.fieldsAt w (srcField x) (dstField x) m p)) := by
-    rw [← O.demand_kernel_at w (srcField x) (dstField x)]
-    simp_rw [one]
-    exact Fintype.prod_sum _
-  simp_rw [expand, mul_sum]
-  rw [sum_comm]
-  exact sum_congr rfl fun k _ => contract_packedTensor O w _ _ next original _
 
 end Cslib.Circuits.Frontier.ShrinkPacking.Geometry

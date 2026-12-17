@@ -70,28 +70,6 @@ theorem continuousOn_delta_radial {C : Set E} (e : E → Y)
   have hh := (mul_le_mul_iff_left₀ (Real.log_pos one_lt_two)).mp ht
   simpa [Real.dist_eq, L, mul_comm] using hh
 
-omit [Infinite K] in
-/-- Simultaneous geodesic convexity of tensor prices implies convexity of the radial
-diagonal price when the patch sends radial segments to the specified geodesics. -/
-theorem convexOn_delta_radial_of_geo (C : SubspaceExpr.SiteCone Y) (hc : S.HasConvexPrice C)
-    (e : E → Y) {V : Finset E} (hV : V.Nonempty)
-    (hgeo : ∀ a ∈ Set.Icc (0 : ℝ) 1, ∀ b ∈ Set.Icc (0 : ℝ) 1, ∀ v ∈ V, ∀ r ∈ Set.Icc (0 : ℝ) 1,
-      C.geo (e (a • v)) (e (b • v)) r = e (((1 - r) * a + r * b) • v)) :
-    ConvexOn ℝ (Set.Icc 0 1) (fun t : ℝ => S.delta (V.image (fun v => e (t • v)))) := by
-  have : Nonempty V := hV.to_subtype
-  refine ⟨convex_Icc .., ?_⟩
-  intro a ha b hb x y hx hy hxy
-  let z (t : ℝ) (v : V) := e (t • (v : E))
-  have hy1 : y ≤ 1 := (le_add_of_nonneg_left hx).trans_eq hxy
-  have hxy' : 1 - y = x := sub_eq_iff_eq_add.mpr hxy.symm
-  have h := hc (z a) (z b) (unit K V 2) (fun _ => (0 : Fin 2)) (by simp [unit_entry]) y hy hy1
-  have hh : (fun i : V => C.geo (z a i) (z b i) y) = z (x * a + y * b) := by
-    funext i
-    simpa only [z, hxy'] using hgeo a ha b hb i i.property y ⟨hy, hy1⟩
-  rw [hh, S.price_radial V e _, S.price_radial V e a, S.price_radial V e b, hxy',
-    ← mul_assoc, ← mul_assoc, ← add_mul] at h
-  exact (mul_le_mul_iff_left₀ (Real.log_pos one_lt_two)).mp h
-
 /-- A radial configuration has width equal to its diagonal rate when all the tangent
 prices on the rays from the origin have the Euclidean mean-width limit. Directions are
 required only in the linear span of the finite configuration. -/

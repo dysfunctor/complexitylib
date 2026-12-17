@@ -44,21 +44,6 @@ theorem rootTime_le (h j : ℕ) (pos : 0 < h) :
         (h * 2 ^ h) * nextGraphTime 1 j := Nat.add_le_add (Nat.add_le_add_left two _) graph
     _ = _ := by ring
 
-/-- Numeric visits for the actual padded root, including all public workspace addresses. -/
-@[expose] def rootLayouts (T : BlockTables K D) (i t : Params)
-    (suffix depth h port base shapes wb : ℕ) : List FrameLayout :=
-  let g := base + rowSize i t T * depth
-  let c := entryCursor h (T.degrees.headD T.port) (rootBase h T.degree wb) wb g port
-  publicLayouts T suffix shapes depth h c (g + guessSize T suffix depth h)
-
-/-- Input image for the physical driver. All register rows depend only on the public input,
-and the two trailing intervals contain the selected shrinking guesses and raw indices. -/
-@[expose] def rootInput (T : BlockTables K D) {v : T.Valid} (i t : Params)
-    (e : D ≃ Fin (Fintype.card D)) (suffix depth h port base shapes wb : ℕ)
-    (xs : List (Stage T v)) : InputWords :=
-  (layoutFrames T i t (rootLayouts T i t suffix depth h port base shapes wb)).append
-    ((stageWords Stage.guesses xs).append (stageWords (fun s => s.indices e) xs))
-
 -- The register banks are transported from the writer and graph passes into the iteration.
 
 -- The register banks are transported from the writer and graph passes into the iteration.

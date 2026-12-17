@@ -50,13 +50,4 @@ def vertices (L : Layout) : ℕ := (TagTape.circuitLayout c L.gateSource L.tagBa
 /-- Number of physical checker words reserved for all live records. -/
 def words (L : Layout) : ℕ := vertices c L ⌈/⌉ (L.width / 24)
 
-private abbrev framesBank : Fin 16 ↪ Fin 65 := Fin.castAddEmb 49
-private abbrev pinBank : Fin 49 ↪ Fin 65 := Fin.natAddEmb 16
-
-private theorem disjoint (i : Fin 16) (j : Fin 49) : framesBank i ≠ pinBank j := by
-  intro he
-  have hv := congrArg Fin.val he
-  change i.val = 16 + j.val at hv
-  omega
-
 end Cslib.WordRAM.RegisterTrace.Jobs.CheckerPins.Prepared

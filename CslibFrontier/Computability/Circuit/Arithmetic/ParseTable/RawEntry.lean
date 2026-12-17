@@ -186,17 +186,6 @@ theorem computableInPolyTime_RawTorusEntry_accepts :
       (((hp.prod (hinit.prod hc)).prod hweights).prod hg)))
 
 
-/-- One exact WordRAM checks and evaluates the raw query, including invalid branches.
-The work addresses and executed ticks are polynomial in the whole encoded input length. -/
-theorem exists_rawTorusEntry_wordRAM :
-    ∃ (r : ℕ) (proc : Cslib.WordRAM.Program .exact r) (T D : ℕ → ℕ),
-      PolynomiallyBounded T ∧ PolynomiallyBounded D ∧
-      ∀ (a : RawTorusEntry) (w : ℕ), D (encRawTorusEntry a).length < 2 ^ w →
-        ∃ ticks ≤ T (encRawTorusEntry a).length,
-          Cslib.WordRAM.Executes w proc (.init ((encRawTorusEntry a).map Bool.toNat))
-            a.accepts.toNat ticks :=
-  computableInPolyTime_RawTorusEntry_accepts.exists_exactWordRAM_bool
-
 /-- A uniform input length bound gives a fixed scratch reservation and clock.
 The window program initializes its own registers and preserves all outside memory. -/
 theorem exists_rawTorusEntry_scratch_call :

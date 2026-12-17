@@ -242,11 +242,6 @@ def fiberShift (hist : ShrinkVertexHistory port suffix js A C)
       rw [hist.place_shiftNum]
       exact (shiftNum_injective s).eq_iff.symm
 
-theorem fiberShift_val (hist : ShrinkVertexHistory port suffix js A C)
-    (v : NumberedPosition (beforeRefresh js n) (port + suffix)) (u : {u // hist.place u = v}) :
-    (hist.fiberShift s v u).val = shiftNum (historyLaneEmbed port suffix js s) u.val :=
-  rfl
-
 /-- The addresses at the end of a shrinking history at a position and at its translate, stage
 after stage, from a correspondence of the old addresses. -/
 def addrShift : {js : List ℕ} → {n : ℕ} →

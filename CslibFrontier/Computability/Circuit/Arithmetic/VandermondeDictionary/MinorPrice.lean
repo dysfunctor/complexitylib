@@ -55,14 +55,6 @@ theorem matrixExteriorValue_le_minorWeightedPrice (S : SpectralSpace K X) [NeZer
         ((d * Real.log 2 : ℝ) : EReal) :=
   exteriorValue_le_weightedPrice_add S.toPricedSpace C u o hu θ
 
-/-- In characteristic two all exterior signs vanish from the price comparison, for any
-placement of the columns. -/
-theorem matrixExteriorValue_le_minorWeightedPrice_of_charTwo [CharP K 2] (S : SpectralSpace K X)
-    (C : Matrix (Fin k) (Fin n) K) (y : Fin n → X) (θ : Fin n → ℝ) :
-    exteriorValue S.toPricedSpace C y θ ≤
-      S.toPricedSpace.weightedPrice y (minorTensor C) (binaryWeights θ) :=
-  exteriorValue_le_weightedPrice_of_charTwo S.toPricedSpace C y θ
-
 omit [DecidableEq X] in
 /-- Supplying every binary leg from a common point at distance one costs the sum of the
 softplus functions of the biases. -/

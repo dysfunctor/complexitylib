@@ -32,7 +32,6 @@ local notation "k" => tagBits (2 ^ j)
 local notation "G" => ShrinkVertexStep.geometry step
 local notation "pad" => cyclicTag (tagNumbers k)
 local notation "Id" => Geometry.PaddedSlot G (ShrinkVertexStep.layout step) out
-local notation "count" => (n * 2 ^ k) * 2 ^ r
 
 /-- The order on this term's actual physical identifiers. -/
 @[instance_reducible] def slotOrder : LinearOrder Id :=
@@ -79,42 +78,6 @@ theorem rankedEndpoint_lt (outgoing : Bool) (a b : Id)
   unfold childSlotKey slotReference
   rw [← same]
 
-/-- The scan's dense physical order is endpoint storage order followed by the actual slot rank. -/
-def slotScanOrder (outgoing : Bool) : Id ≃ Fin (count * out) :=
-  ((step.rankedEndpoint outgoing).trans
-    (step.slotPositionNumber.prodCongr (Equiv.refl (Fin out)))).trans finProdFinEquiv
-
-/-- The dense ordinal explicitly exposes the two parts of a grouped row. -/
-theorem slotScanOrder_val (outgoing : Bool) (a : Id) :
-    (step.slotScanOrder outgoing a).val =
-      (step.slotGroup outgoing a).val * out + (step.rankedEndpoint outgoing a).2.val := by
-  change (step.rankedEndpoint outgoing a).2.val + out * (step.slotGroup outgoing a).val = _
-  ac_rfl
-
-/-- Any correct sort of the physical rows by endpoint and normalized key gives the exact ranks. -/
-theorem slotScanOrder_sorted (outgoing : Bool) (rows : Fin (count * out) ≃ Id)
-    (sorted : ∀ ⦃i j⦄, i < j →
-      step.slotGroup outgoing (rows i) < step.slotGroup outgoing (rows j) ∨
-      (step.slotGroup outgoing (rows i) = step.slotGroup outgoing (rows j) ∧
-        step.childSlotKey outgoing (rows i) < step.childSlotKey outgoing (rows j)))
-    (i : Fin (count * out)) :
-    step.slotScanOrder outgoing (rows i) = i := by
-  have mono : StrictMono (fun i => step.slotScanOrder outgoing (rows i)) := by
-    intro i j ij
-    change (step.slotScanOrder outgoing (rows i)).val <
-      (step.slotScanOrder outgoing (rows j)).val
-    rw [step.slotScanOrder_val, step.slotScanOrder_val]
-    rcases sorted ij with earlier | ⟨same, key⟩
-    · have limit := (step.rankedEndpoint outgoing (rows i)).2.isLt
-      have sep := Nat.mul_le_mul_right out (Nat.succ_le_of_lt earlier)
-      rw [Nat.succ_mul] at sep
-      omega
-    · have ends := step.slotPositionNumber.injective same
-      have rank := (step.rankedEndpoint_lt outgoing (rows i) (rows j) ends).mpr key
-      rw [same]
-      exact Nat.add_lt_add_left rank _
-  exact congrFun mono.eq_id i
-
 /-- The actual outgoing or incoming numbered child dart for this physical arc. -/
 def slotDart (outgoing : Bool) (a : Id) : Arc (n * 2 ^ k) out r :=
   letI := step.slotOrder
@@ -134,22 +97,5 @@ theorem slotDart_route (a : Id) : B.route (step.slotDart true a) = step.slotDart
   have route : B.route (GeometryNumbering.darts (packedNumbers n k) z) =
       GeometryNumbering.darts (packedNumbers n k) b := step.outputRoute z
   exact route.trans (congrArg (GeometryNumbering.darts (packedNumbers n k)) arrived)
-
-/-- The scan's residue is the precise numbered child slot, in either direction. -/
-theorem sorted_slotDart_rank (outgoing : Bool) (rows : Fin (count * out) ≃ Id)
-    (sorted : ∀ ⦃i j⦄, i < j →
-      step.slotGroup outgoing (rows i) < step.slotGroup outgoing (rows j) ∨
-      (step.slotGroup outgoing (rows i) = step.slotGroup outgoing (rows j) ∧
-        step.childSlotKey outgoing (rows i) < step.childSlotKey outgoing (rows j)))
-    (i : Fin (count * out)) :
-    let ((_, port), _) := step.slotDart outgoing (rows i)
-    port.val = i.val % out := by
-  have key := congrArg Fin.val (step.slotScanOrder_sorted outgoing rows sorted i)
-  rw [step.slotScanOrder_val] at key
-  rw [← key, Nat.mul_comm (step.slotGroup outgoing (rows i)).val, Nat.add_comm]
-  change (step.rankedEndpoint outgoing (rows i)).2.val =
-    ((step.rankedEndpoint outgoing (rows i)).2.val +
-      out * (step.slotGroup outgoing (rows i)).val) % out
-  simp only [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (Fin.isLt _)]
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep

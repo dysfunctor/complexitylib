@@ -76,29 +76,4 @@ theorem inputLanes_two_le (valid : B.Valid) (suffix depth : ℕ) (positive : 0 <
 open Cslib.WordRAM Cslib.WordRAM.RegisterTrace Cslib.WordRAM.RegisterTrace.Compiler
 open Butterfly.Layers Butterfly.NativeWeightedBucket
 
-/-- The actual clock is an admissible initial network for the weighted
-iteration. Every numbered arc has at most the physical port width. -/
-theorem exists_paddedButterflyIterationInput [Nonempty D] (valid : B.Valid)
-    {h depth low t r k w : ℕ} (positive : 0 < depth)
-    (budget : depth * laneBits B.port 0 B.degrees ≤ h)
-    (pre : List (BitString (EventOutput.outputWidth w))) (cap : pre.length + t = 2 ^ (h + low))
-    (cmp : RowAdjacency.Family) (control : PublicControl.Family) (alu : ExactArithmetic.Family)
-    (p : List (Jobs.Instruction .exact r)) (start : RowAdjacency.Row r k) (g : Result r → K) :
-    ∃ (suffix : ℕ) (L : Level h B.degree (B.inputLanes suffix depth)) (N : L.Network K),
-      N.value = (Butterfly.Clock.physicalNetwork pre cap cmp control alu p start g).contraction ∧
-      ∀ a, N.width a ≤ inputPortSize h low r k w := by
-  obtain ⟨_, _, suffix, _, _, lanes, _, hh⟩ := exists_butterfly_lane_suffix valid positive budget
-  have hd := butterfly_input_degree valid
-  refine ⟨suffix, ?_⟩
-  have transport (size : ℕ) (eq : size = h) :
-      ∃ (L : Level h B.degree size) (N : L.Network K),
-        N.value = (Butterfly.Clock.physicalNetwork pre cap cmp control alu p start g).contraction ∧
-        ∀ a, N.width a ≤ inputPortSize h low r k w := by
-    subst size
-    refine ⟨paddedButterflyLevel hh B.degree,
-      paddedButterflyPhysicalNetwork hh hd pre cap cmp control alu p start g,
-      paddedButterflyPhysicalNetwork_value hh hd pre cap cmp control alu p start g, ?_⟩
-    exact paddedButterflyWidth_le _
-  exact transport _ lanes
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.BlockTables

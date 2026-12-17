@@ -75,44 +75,4 @@ theorem sizeWidth_le_word (r w pc ticks instructions advice : ℕ) (hr : r ≤ w
   dsimp only [sizeWidth]
   omega
 
-/-- With all actual description and clock indices fitting one native word, the Section 14
-canonical allocation has a fixed polynomial charge per live row in that word width alone. -/
-theorem exists_publicAllocation_word (emit : EventOutput.Family) (addr : AddressFamily)
-    (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
-    (alu : ExactArithmetic.Family) :
-    ∃ Q : Polynomial ℕ, ∀ {r : ℕ} (w : ℕ) (p : List (Instruction .exact r)) (t : ℕ)
-      (s : Registers r) (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
-      (description width : ℕ), 0 < w → 24 ≤ width → r ≤ w → Fits w s.pc → Fits w t →
-      Fits w p.length → Fits w advice.length → p.length + advice.length ≤ description →
-      packedProcessorCount (graphCircuit emit addr sel cmp family alu w p t s advice)
-        w width t * width ≤ (t + description + 1) * Q.eval w + 49 * width := by
-  obtain ⟨P, hP⟩ := exists_publicAllocation_poly emit addr sel cmp family alu
-  refine ⟨P.comp (C 960 * X), fun {r} w p t s advice desc width hpos hn hr hp ht hi ha hdesc => ?_⟩
-  let k := busWidth r w s.pc t
-  have hb := sizeWidth_le_word r w s.pc t p.length advice.length hr hp ht hi ha
-  have hz : sizeWidth r w k t p.length advice.length ≤ 960 * w := by
-    apply hb.trans
-    omega
-  have he := P.monotone_eval hz
-  have hrows : t + p.length + advice.length + 1 ≤ t + desc + 1 := by omega
-  have hf := hP w p t s advice width hn
-  rw [eval_comp, eval_mul, eval_C, eval_X]
-  exact hf.trans (Nat.add_le_add_right (Nat.mul_le_mul hrows he) _)
-
-open scoped Nat in
-private theorem dimensions_le_allocated {inputs outputs : ℕ} (c : Circuit signature inputs outputs)
-    (w width t : ℕ) (hw : 24 ≤ width) :
-    inputs + c.size + outputs ≤ packedProcessorCount c w width t * width := by
-  let V := inputs + c.size + outputs + (orderedConsumers c).length
-  let cap := width / 24
-  let checkers := V ⌈/⌉ cap
-  have hcap : 0 < cap := by dsimp only [cap]; omega
-  have h := le_smul_ceilDiv hcap (b := V)
-  have hv : V ≤ checkers * cap := by simpa only [Nat.nsmul_eq_mul, Nat.mul_comm] using h
-  calc
-    _ ≤ V := Nat.le_add_right ..
-    _ ≤ checkers * cap := hv
-    _ ≤ checkers * width := Nat.mul_le_mul_left _ (Nat.div_le_self ..)
-    _ ≤ _ := Nat.mul_le_mul_right _ (Nat.le_add_right checkers (processorCount w width t))
-
 end Cslib.WordRAM.RegisterTrace.Compiler.PublicCount

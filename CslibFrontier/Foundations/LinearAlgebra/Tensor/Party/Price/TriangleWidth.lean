@@ -176,42 +176,4 @@ theorem delta_image_le_of_subset_convexHull (S : SpectralSpace K Y) {E : Type*}
     (S.delta_image_union_eq_of_subset_hull (C := Set.univ) convex_univ e
       (fun _ _ _ _ => he.dist_eq ..) hB (Set.subset_univ _) A h)
 
-/-- On a homogeneous spectral flat, a finite configuration with a triangular hull has
-diagonal rate equal to its Gaussian mean width. -/
-theorem delta_eq_meanWidth_of_triangle_hull (S : SpectralSpace K Y) {k : ℕ}
-    (e : EuclideanSpace ℝ (Fin k) → Y) (he : Isometry e)
-    (C : SiteCone Y) (hhom : S.HasHomogeneousPrice C) (hconv : S.HasConvexPrice C)
-    (hdouble : ∀ x, C.dil 2 (e x) = e ((2 : ℝ) • x))
-    (hmid : ∀ x y, C.geo (e x) (e y) (1 / 2) = e ((1 / 2 : ℝ) • (x + y)))
-    {a b c : EuclideanSpace ℝ (Fin k)} {V : Finset (EuclideanSpace ℝ (Fin k))}
-    (hTV : {a, b, c} ⊆ V) (hVT : (V : Set _) ⊆ convexHull ℝ ({a, b, c} : Set _)) :
-    S.delta (V.image e) = meanWidth V := by
-  classical
-  let T : Finset (EuclideanSpace ℝ (Fin k)) := {a, b, c}
-  have hT : T.Nonempty := insert_nonempty ..
-  have hV : V.Nonempty := hT.mono hTV
-  have hadd {A B : Finset (EuclideanSpace ℝ (Fin k))} :=
-    S.delta_image_add_le e C hhom hconv hdouble hmid (A := A) (B := B)
-  have htri := S.delta_image_add_triple e hadd he
-    (singleton_nonempty (0 : EuclideanSpace ℝ (Fin k))) a b c
-  have hw : S.delta (T.image e) = meanWidth T := by
-    rw [show ({0} : Finset (EuclideanSpace ℝ (Fin k))) + {a, b, c} = {a, b, c} from zero_add _,
-      image_singleton, S.delta_singleton, zero_add] at htri
-    exact htri.trans (meanWidth_triple a b c).symm
-  have hprice : S.delta (V.image e) = S.delta (T.image e) :=
-    le_antisymm (S.delta_image_le_of_subset_convexHull e he hT (by simpa [T] using hVT))
-      (S.delta_mono (image_subset_image hTV))
-  rw [hprice, hw, meanWidth, dite_eq_left hT, meanWidth, dite_eq_left hV]
-  congr 1
-  congr 1
-  funext g
-  apply le_antisymm (sup'_le _ _ fun x hx => le_sup' _ (hTV hx)) (sup'_le _ _ fun x hx => ?_)
-  let m := T.sup' hT (fun v => ⟪v, g⟫)
-  have hbound : convexHull ℝ (T : Set _) ⊆ {x | ⟪g, x⟫ ≤ m} :=
-    convexHull_min (fun x hx => by simpa [real_inner_comm x g] using le_sup' (fun v => ⟪v, g⟫) hx)
-      (convex_halfSpace_le (innerSL ℝ g).toLinearMap.isLinear m)
-  rw [← real_inner_comm x g]
-  apply hbound
-  simpa [T] using hVT hx
-
 end Cslib.PartyTensor.SpectralSpace

@@ -60,37 +60,6 @@ private theorem computableInPolyTime_batchAccepts (bucket relay : Desc) :
   ComputableInPolyTime.allWith (computableInPolyTime_requestAccepts bucket relay)
     (ComputableInPolyTime.fst ..) (ComputableInPolyTime.snd ..)
 
-/-- A single fixed machine runs every batch. Its clock and workspace depend on the
-public bound on the input length. -/
-theorem exists_batchMachine (bucket relay : Desc) :
-    ∃ (c d tapes : ℕ) (Q : Type) (_ : Finite Q) (tm : MultiTapeTM tapes Bool Q),
-      ∀ (batch : ℕ × List TaggedRequest) limit, (batchEncoding batch).length ≤ limit →
-        tm.ComputesInTimeAndSpace (batchEncoding batch) (encBool (batchAccepts bucket relay batch))
-          (c * (limit + 1) ^ d) (c * (limit + 1) ^ d) := by
-  obtain ⟨time, space, htime, hspace, tapes, Q, finite, tm, computes⟩ :=
-    computableInPolyTime_batchAccepts bucket relay
-  obtain ⟨c, d, hbound⟩ := Cslib.Circuits.Arithmetic.exists_timeSpace_bound htime hspace
-  refine ⟨c, d, tapes, Q, finite, tm, fun batch limit bound => ?_⟩
-  obtain ⟨out, ticks, room⟩ := computes batch
-  obtain ⟨ht, hs⟩ := hbound bound
-  exact ⟨out, ticks.mono ht, room.mono hs⟩
-
-/-- The framed requests and one unary timeout fit a bound in public batch dimensions. -/
-theorem batchEncoding_length_le (clock owners cap : ℕ) (requests : List TaggedRequest)
-    (count : requests.length ≤ owners) (bound : ∀ p ∈ requests, p.2.length ≤ cap) :
-    (batchEncoding (clock, requests)).length ≤ 2 * clock + 1 + owners * (2 * cap + 7) := by
-  unfold batchEncoding
-  rw [length_encProd]
-  apply Nat.add_le_add
-  · change 2 * (List.replicate clock true).length + 1 ≤ 2 * clock + 1
-    simp
-  · apply (length_encList_le _ _ (b := cap + 3) ?_).trans
-    · exact Nat.mul_le_mul count (by omega)
-    · intro p hp
-      have h := bound p hp
-      simp only [length_encProd, encBool_apply, List.length_singleton, encBits_apply]
-      omega
-
 /-- The dispatcher compares the result of the actual halted original machine. -/
 theorem requestAccepts_eq {tapes : ℕ} {Q : Type} [Fintype Q] (e : Q ↪ ℕ)
     (tm : MultiTapeTM tapes Bool Q) (bucket relay : Desc) (clock : ℕ) (request : TaggedRequest)
@@ -118,12 +87,6 @@ variable {h d low t k w : ℕ} {K W E : Type} [Field K]
   {src dst : E → W} {M : WidthNetwork src dst K}
   {place : NumberedPosition h h → W} {records : RecordFamily W}
 
-local notation "P" => Memory.ordinary program
-local notation "pre" => Clock.literals h low t advice
-local notation "cap" => Clock.length_literals advice cover
-local notation "haltOne" => (fun a => (BucketTerminal.haltOne a : K))
-local notation "N" => paddedButterflyPhysicalNetwork hh hd pre cap cmp control alu P start haltOne
-
 variable (eval : PreparedContraction (paddedButterflyPhysicalNetwork hh hd
     (Clock.literals h low t advice) (Clock.length_literals advice cover) cmp control alu
     (Memory.ordinary program) start (fun a => (BucketTerminal.haltOne a : K)))
@@ -131,13 +94,6 @@ variable (eval : PreparedContraction (paddedButterflyPhysicalNetwork hh hd
   (ports : OriginalPortRecords eval) (v : W) (hidden : eval.Hidden v)
   (edgeBits : (e : E) → BitString (M.width e))
   {count : ℕ} (order : records.Address v ≃ Fin count)
-
-local notation "Layout" => eval.sourceLayout v hidden edgeBits order
-local notation "Packed" => FieldTape.pack Layout (eval.sourceWords v hidden edgeBits order)
-local notation "OldBits" =>
-  (fun (u : {u // place u = v}) =>
-    readPaddedButterflyBits (h := h) (low := low) (r := 115) (k := k) (w := w)
-      hd (eval.oldAssignment v hidden edgeBits u))
 
 end Prepared
 

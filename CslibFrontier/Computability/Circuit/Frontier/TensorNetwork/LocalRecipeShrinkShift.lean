@@ -148,10 +148,6 @@ variable {step t} (O : step.ShrinkOrders v)
     (O.shift step t).mapOrder (step.localMapShift t v m) = O.mapOrder m :=
   congrArg O.mapOrder ((step.localMapShift t v).symm_apply_apply m)
 
-theorem shift_order_symm (i : Fin (O.shift step t).count) :
-    (O.shift step t).order.symm i = step.recordsShift t v (O.order.symm i) :=
-  rfl
-
 theorem shift_owners_symm (o : Fin (O.shift step t).ownerCount) :
     (O.shift step t).owners.symm o = step.fiberShift t v (O.owners.symm o) :=
   rfl
@@ -159,15 +155,6 @@ theorem shift_owners_symm (o : Fin (O.shift step t).ownerCount) :
 theorem shift_mapOrder_symm (i : Fin (O.shift step t).mapCount) :
     (O.shift step t).mapOrder.symm i = step.localMapShift t v (O.mapOrder.symm i) :=
   rfl
-
-variable (step t) in
-/-- The transported orders are compatible. -/
-theorem compatible_shift : O.Compatible step t (O.shift step t) where
-  order k := by rw [shift_order]
-  owners u := by rw [shift_owners]
-  priv x := by rw [shift_privOrder]
-  maps m := by rw [shift_mapOrder]
-  inc _ _ := rfl
 
 /-- **Compatible orders are the transported orders.** -/
 theorem Compatible.eq_shift {O' : step.ShrinkOrders (shiftNum t v)} (h : O.Compatible step t O') :

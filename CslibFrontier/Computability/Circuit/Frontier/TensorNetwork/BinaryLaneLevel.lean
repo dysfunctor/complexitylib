@@ -139,26 +139,6 @@ theorem Level.canonical_shrink {n j r : ℕ} (supply : Fin 8 ≃ Supply)
     exact @nextLevel n d k r G commute first out
       (G.compactIdentifierOrder supply first out (Nat.two_pow_pos j)) size real
 
-/-- Read the old rotation in the four segments of its lane and construct both possible
-next levels. The dimensions of the new base and lane were fixed before the graph. -/
-theorem Level.shrink {n j r : ℕ} (supply : Fin 8 ≃ Supply)
-    (A : Level n (2 ^ j) ((2 * 2 ^ j + 1) + (j + (tagBits (2 ^ j) + r)))) :
-    let d := 2 ^ j
-    let k := tagBits d
-    let read := split (2 * d + 1) j k r
-    ∃ (G : Geometry (Fin n) (Fin k → ZMod 2) (BitString r) d)
-      (commute : ∀ a g t, G.rest a (g + t) = G.rest a g + t),
-      (∀ a g, G.move (a, read g) = (A.base a, read (g + A.shift a))) ∧
-      ∀ first out,
-        letI := G.compactIdentifierOrder supply first out (Nat.two_pow_pos j)
-        let ids := ((packedNumbers n k).prodCongr (Equiv.refl (Fin out))).prodCongr
-          (Equiv.refl (BitString r))
-        ∃ next : Level (n * 2 ^ k) out r, ∀ dart,
-          next.route (ids dart) =
-            ids (G.inBaseCoordinates commute first (cyclicTag (tagNumbers k))
-              dart) := by
-  exact ⟨A.shrinkGeometry, A.canonical_shrink supply⟩
-
 open PortRefresh RotationMap
 
 /-- Absorb the port bits into the numbered base. The external slot keeps the suffix

@@ -69,16 +69,6 @@ theorem word_of_not_linked (D : Diagram p n links) (bits : BitString links) (s :
     (hs : s ∉ Set.range D.endpoint) : word D bits s.1 s.2 = D.literal s :=
   Function.extend_apply' _ _ _ hs
 
-/-- Pinning only changes the words at unlinked cells. -/
-theorem word_pinnedDiagram (D : Diagram p n links) (pin : Slot p n → Option Bool)
-    (bits : BitString links) (s : Slot p n) :
-    word (pinnedDiagram D pin) bits s.1 s.2 =
-      if s ∈ Set.range D.endpoint then word D bits s.1 s.2 else (pin s).getD (D.literal s) := by
-  split_ifs with hs
-  · obtain ⟨u, rfl⟩ := hs
-    exact (word_endpoint (pinnedDiagram D pin) bits u).trans (word_endpoint D bits u).symm
-  · exact word_of_not_linked (pinnedDiagram D pin) bits s hs
-
 /-- An assigned site reads its assigned bit as a literal. -/
 @[simp]
 theorem assignedDiagram_literal_site {k : ℕ} (D : Diagram p n links) (sites : Fin k ↪ Slot p n)
@@ -120,18 +110,6 @@ theorem assignedDiagram_reindex {k k' : ℕ} (D : Diagram p n links) (sites : Fi
     rw [h, sites.injective.extend_apply]
   · rw [Function.extend_apply' _ _ _ hs, Function.extend_apply' _ _ _ fun h => hs (hrange ▸ h)]
 
-/-- Summing over the assignments is invariant under renumbering the sites. -/
-theorem sum_assignedDiagram_reindex {k k' : ℕ} {M : Type*} [AddCommMonoid M]
-    (D : Diagram p n links) (sites : Fin k ↪ Slot p n) (σ : Fin k' ≃ Fin k)
-    (f : Diagram p n links → M) :
-    ∑ bits : BitString k', f (assignedDiagram D (σ.toEmbedding.trans sites) bits) =
-      ∑ bits : BitString k, f (assignedDiagram D sites bits) := by
-  refine Fintype.sum_equiv (σ.arrowCongr (Equiv.refl Bool)) _ _ fun bits => ?_
-  rw [← assignedDiagram_reindex D sites σ]
-  congr 2
-  funext i
-  simp [Equiv.arrowCongr_apply]
-
 /-- The two-stage word: links first, then assigned sites, then pins, then the template. -/
 theorem word_assigned_pinnedDiagram {k : ℕ} (D : Diagram p n links)
     (pin : Slot p n → Option Bool) (sites : Fin k ↪ Slot p n) (τ : BitString k)
@@ -156,60 +134,7 @@ theorem padFamily_apply_embedding (e : B ↪ A) (word : B → X) (w0 : X) (b : B
     padFamily e word w0 (e b) = word b :=
   e.injective.extend_apply _ _ b
 
-theorem padFamily_apply_of_not_mem (e : B ↪ A) (word : B → X) (w0 : X) (a : A)
-    (ha : a ∉ Set.range e) : padFamily e word w0 a = w0 :=
-  Function.extend_apply' _ _ _ ha
-
-/-- A sum over a padded family is the sum over the original family plus one copy of the
-padding term for each index outside the image. -/
-theorem sum_padFamily [Fintype A] [Fintype B] {M : Type*} [AddCommMonoid M] (e : B ↪ A)
-    (word : B → X) (w0 : X) (f : X → M) :
-    ∑ a, f (padFamily e word w0 a) =
-      ∑ b, f (word b) + (Fintype.card A - Fintype.card B) • f w0 := by
-  classical
-  rw [← Finset.sum_add_sum_compl (Finset.univ.map e), Finset.sum_map]
-  congr 1
-  · simp
-  · rw [Finset.sum_congr rfl (g := fun _ => f w0), Finset.sum_const, Finset.card_compl,
-      Finset.card_map, Finset.card_univ]
-    intro a ha
-    rw [padFamily_apply_of_not_mem]
-    rintro ⟨b, rfl⟩
-    exact Finset.mem_compl.mp ha (Finset.mem_map_of_mem e (Finset.mem_univ b))
-
-/-- An even number of padding terms vanishes modulo two. -/
-theorem sum_padFamily_mod_two [Fintype A] [Fintype B] (e : B ↪ A) (word : B → X) (w0 : X)
-    (f : X → ℤ) (h : Even (Fintype.card A - Fintype.card B)) :
-    ((∑ a, f (padFamily e word w0 a) : ℤ) : ZMod 2) = ((∑ b, f (word b) : ℤ) : ZMod 2) := by
-  rw [sum_padFamily, Int.cast_add, nsmul_eq_mul, Int.cast_mul, Int.cast_natCast,
-    ZMod.natCast_eq_zero_iff_even.mpr h, zero_mul, add_zero]
-
 variable [Fintype A] [Fintype B] {P : Type*} [Fintype P] {n : ℕ}
-
-/-- Padding by an even number of copies of one word preserves the signed contraction
-modulo two. -/
-theorem signedContraction_padFamily_mod_two (e : B ↪ A) (word : B → P → Fin n → Bool)
-    (w0 : P → Fin n → Bool) (h : Even (Fintype.card A - Fintype.card B)) :
-    (signedContraction (padFamily e word w0) : ZMod 2) = signedContraction word := by
-  unfold signedContraction
-  exact sum_padFamily_mod_two e word w0
-    (fun w => ∏ i, Turing.MultiTapeTM.Universal.Signed.universalCount (List.ofFn (w i))) h
-
-/-- Padding by an even number of copies of one word preserves every coefficient count of the
-wiring polynomial modulo two. -/
-theorem card_wiringRecords_padFamily_mod_two (s : ℕ) (e : B ↪ A)
-    (word : B → P → Fin n → Bool) (w0 : P → Fin n → Bool)
-    (h : Even (Fintype.card A - Fintype.card B)) (ν : Param (n * 2) s n →₀ ℕ) :
-    ((checkedRecords (fun a i => parseExponent (padFamily e word w0 a i)) ν).card : ZMod 2) =
-      (checkedRecords (fun a i => parseExponent (word a i)) ν).card := by
-  let f (w : P → Fin n → Bool) : ℤ := (∏ i, coord (n * 2) s n (parseExponent (w i))).coeff ν
-  have hpad : ((checkedRecords (fun a i => parseExponent (padFamily e word w0 a i)) ν).card :
-      ℤ) = ∑ a, f (padFamily e word w0 a) := by
-    rw [← coeff_contraction_eq_card_records, MvPolynomial.coeff_sum]
-  have hword : ((checkedRecords (fun a i => parseExponent (word a i)) ν).card : ℤ) =
-      ∑ b, f (word b) := by
-    rw [← coeff_contraction_eq_card_records, MvPolynomial.coeff_sum]
-  rw [← Int.cast_natCast, hpad, sum_padFamily_mod_two e word w0 f h, ← hword, Int.cast_natCast]
 
 end Padding
 
@@ -290,16 +215,6 @@ theorem sites_output (j : spec.FreeOutput) :
     spec.sites terminal inCell outCell hti hto hio (.inr (.inr j)) = outCell j.val := rfl
 
 end Sites
-
-/-- A free boundary site carries no pin. -/
-theorem pin_sites {m : ℕ} (terminal : Fin m ↪ Slot p n) (inCell : Fin a ↪ Slot p n)
-    (outCell : Fin o ↪ Slot p n) (hti : ∀ w i, terminal w ≠ inCell i)
-    (hto : ∀ w j, terminal w ≠ outCell j) (hio : ∀ i j, inCell i ≠ outCell j)
-    (x : spec.FreeInput ⊕ spec.FreeOutput) :
-    spec.pin inCell outCell (spec.sites terminal inCell outCell hti hto hio (.inr x)) = none := by
-  rcases x with i | j
-  · exact (spec.pin_input outCell inCell.injective i.val).trans i.property
-  · exact (spec.pin_output outCell.injective hio j.val).trans j.property
 
 end ExteriorSpec
 

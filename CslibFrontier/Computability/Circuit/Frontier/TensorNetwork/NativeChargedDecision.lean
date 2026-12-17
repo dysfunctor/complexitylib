@@ -108,20 +108,4 @@ theorem charged_exec_retained :
   intro a ha h
   exact (congrFun sameMem a).trans ((kept a ha).trans (outside a h))
 
-/-- The charged decision also supplies the verdict and memory frame without reading back rows. -/
-theorem charged_exec :
-    let regs := (DecisionLoop.initial (r := rowSize T i t) base depth mem).regs
-    let candidate := ((iterationBits v e r depth n W).symm tape).val
-    ∃ z, ExecWithin w (chargedCode T e shrink)
-        (NativeOrdered.banks (Loop.initial cfg depth mem) regs) z
-        ((BitInput.cost T r depth n W + 61 * depth + 2) +
-          (iterationClock T i t r shapes depth n c raw + (2 * rowSize T i t + 8) * depth + 2)) ∧
-      z.regs (Fin.natAdd 31 (Loop.bank (rowFlag T i t))) = (decoder.read candidate).isSome.toNat ∧
-      ∀ addr < low, Outside c.guesses (guessSize T r depth n) raw (indexSize T r depth n) addr →
-        z.mem addr = mem addr := by
-  obtain ⟨z, run, flag, kept, _⟩ :=
-    charged_exec_retained T v e machine decision c shapes w low raw base cfg src tape mem fit
-      packing bits two width cfgEnd srcEnd gEnd room schedule rowsEnd start tables
-  exact ⟨z, run, flag, kept⟩
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeDecidingGraph.Block

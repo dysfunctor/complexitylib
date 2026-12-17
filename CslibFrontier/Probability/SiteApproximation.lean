@@ -309,18 +309,6 @@ theorem dist_siteLimit_sq (y : Y) (μ : Measure ℝ) [IsProbabilityMeasure μ]
   rw [siteApprox, Completion.dist_eq, FlagSpace.dist_def, Real.sq_sqrt (Flag.sqDist_nonneg _ _)]
   exact (V.sqDist_siteFlag_eq_integral y μ hlaw ha (monotone_siteMesh n) _ _ v).symm
 
-/-- The positive-scale perfect-pairing price determines a continuum site flag, with convergence
-of the explicit approximants. -/
-theorem tendsto_siteLimit_of_root_price (y : Y) {r : ℝ} (hr : 0 < r)
-    (hprice : ∀ t s, V.rootVal (fun _ : Unit => (⊤ : Submodule K (Unit → K)))
-      (fun _ => (y, t)) s = s + r * Real.log (1 + Real.exp ((t - s) / r))) :
-    Tendsto (V.siteApprox y) atTop (𝓝 (V.siteLimit y)) := by
-  apply tendsto_nhds_limUnder
-  apply V.exists_siteFlag_limit y (Logistic.scaledMeasure r) _ (Logistic.memLp_scaled_id r)
-  intro t
-  simp only [V.dim_atom_of_root_price y (-t) hr (hprice (-t)), neg_div,
-    Logistic.scaledMeasure_real_Ioi hr]
-
 /-- At the cone tip the grid flags converge to the zero flag, including the case where zero
 is itself a grid point and the strict threshold at zero has dimension zero. -/
 theorem tendsto_siteApprox_tip :

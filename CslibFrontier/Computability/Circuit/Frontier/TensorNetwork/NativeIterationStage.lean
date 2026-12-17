@@ -105,10 +105,6 @@ def refreshWords : Fin 93 → ℕ :=
   (NativePortTables.handoffInitial w.arrays w.maxima w.inputs (x.nodes T) T.port x.suffix
     T.degree (Fintype.card D) T.resolution T.power (T.slots (.inl ())).val (fun _ => 0)).regs
 
-/-- Register words shared by every selection having these public dimensions and cursor. -/
-def words (i t : Params) : Fin (registers i t T.degrees.tail + 93) → ℕ :=
-  Fin.append (x.shrinkWords T i t) (x.refreshWords T)
-
 end FrameLayout
 
 namespace Stage
@@ -119,67 +115,11 @@ def layoutArgs : FrameLayout := ⟨s.n, s.suffix, s.cursor, s.raw, s.shapes⟩
 
 def nodes := s.layoutArgs.nodes T
 
-def arena := s.layoutArgs.arena T
-
 def work := s.layoutArgs.work T
-
-def words (i t : Params) := s.layoutArgs.words T i t
-
-def cost (i t : Params) := blockTime i t T.port T.degree (Fintype.card D) s.suffix
-  T.degrees.tail s.n (T.degrees.headD T.port)
 
 def graph := s.Z.refresh T.graph v.portOrder v.loopless T.slots
 
 noncomputable def network := termNetwork s.Z s.M v.portOrder v.loopless T.slots s.term
-
-/-- The actual shrinking tape occupies its eight-column physical input interval. -/
-def GuessImage (mem : ℕ → ℕ) : Prop :=
-  ∀ i col, mem (s.cursor.guesses + i.val * 8 + col.val) = s.tape i col
-
-theorem GuessImage.of_frame {mem next : ℕ → ℕ} (image : s.GuessImage mem)
-    {endAt : ℕ} (cap : s.cursor.guesses + guessRows T.port s.suffix
-      ((T.degrees.headD T.port) :: T.degrees.tail) s.n * 8 ≤ endAt)
-    (keep : ∀ addr < endAt, next addr = mem addr) : s.GuessImage next := by
-  intro i col
-  have hi := i.isLt
-  have hc := col.isLt
-  exact (keep _ (by omega)).trans (image i col)
-
-/-- Conditions on the actual words read by a selected block and its public word-size bounds. -/
-structure Input (i t : Params) (edgeNumbers : D ≃ Fin (Fintype.card D)) (w : ℕ)
-    (mem : ℕ → ℕ) : Prop where
-  guesses : s.GuessImage mem
-  ready : Ready T.grid s.cursor s.shapes s.step s.after s.N s.M mem
-  grid : GridBounds T.grid w
-  room : Room T.grid w T.port s.suffix T.degrees.tail s.n (T.degrees.headD T.port) s.cursor
-  fits : (⟨arguments T.grid i t T.port s.suffix s.shapes T.degrees.tail s.n
-    (T.degrees.headD T.port) s.cursor, mem⟩ : Data _).Bounded w
-  denominator : T.power * T.resolution ≠ 0
-  rawEnd : s.raw + s.nodes * 2 ^ s.suffix * (2 ^ T.port * Fintype.card D) ≤ s.cursor.base
-  indices : ∀ v g (a : Fin (2 ^ T.port)) (e : D),
-    mem (s.raw + (NativeIndexedPayload.regionNumber v g * (2 ^ T.port * Fintype.card D) +
-      (a.val * Fintype.card D + (edgeNumbers e).val))) = ((s.indexed.indices (v, g)).val (a, e)).val
-  widthFit : ∀ a, Fits w (s.network.width a)
-  envelope : Fits w (NativeShape.wordEnvelope s.work.arrays s.nodes T.port s.suffix T.degree
-    (Fintype.card D) T.resolution T.power ((T.grid.fieldFactor + 1) ^ (T.degrees.tail.length + 1) *
-      (s.cursor.widthBound + 1)))
-
-/-- Complete selected output of the native shrinking and refresh pass. -/
-structure Output (edgeNumbers : D ≃ Fin (Fintype.card D)) (before mem : ℕ → ℕ) : Prop where
-  templates : NativePortTables.Stored T.graph T.slots edgeNumbers s.work.arrays mem
-  selected : NativeWidths.Selected s.term edgeNumbers s.work.arrays.widths mem
-  widths : ∀ a, mem (s.work.arrays.widths.width + (arcNumber _ _ _ a).val) = s.network.width a
-  routes : ∀ a, mem (s.work.arrays.routes.route + (arcNumber _ _ _ a).val) =
-    (arcNumber _ _ _ (s.graph.route a)).val
-  terminalWidths : ∀ a, mem (s.arena.widths + (arcNumber _ _ _ a).val) = s.M.width a
-  terminalRoutes : ∀ a, mem (s.arena.routes + (arcNumber _ _ _ a).val) =
-    (arcNumber _ _ _ (s.Z.route a)).val
-  frame : ∀ a < s.cursor.base, mem a = before a
-  history : Retained T.grid (.cons s.step s.after) s.N s.M s.cursor mem
-  routing : RoutesRetained T.grid (.cons s.step s.after) s.cursor mem
-  guessEnd : s.cursor.guesses + guessRows T.port s.suffix
-    ((T.degrees.headD T.port) :: T.degrees.tail) s.n * 8 ≤ s.cursor.base
-  guesses : s.GuessImage mem
 
 end Stage
 

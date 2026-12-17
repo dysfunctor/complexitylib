@@ -136,12 +136,6 @@ theorem substExpr_bind_polyTime {s t : γ → SubstExpr}
   exact of_substToFlat_polyTime
     (cons' (eSubstTok_bind_polyTime hlen) (append' h1 h2))
 
-theorem substExpr_comp_polyTime {t : γ → SubstExpr} {g : γ → WireExpr}
-    (ht : ComputableInPolyTime t encIn eSubstExpr)
-    (hg : ComputableInPolyTime g encIn eWireExpr) :
-    ComputableInPolyTime (fun x => SubstExpr.comp (t x) (g x)) encIn eSubstExpr :=
-  substExpr_bind_polyTime (substExpr_inp_polyTime hg) ht
-
 end SubstExprCtors
 
 /-! ### Section 2: `SubstTok` size measure and stack evaluators -/
@@ -743,16 +737,6 @@ theorem sRangeRun_eq (toks : List SubstTok) (pos : ℕ) (s : SubstExpr)
   obtain ⟨steps, hsteps, hrun⟩ := sRangeStep_run toks pos s hsub n [] []
   have hfin := iterate_add_of_fixed (sRangeStep toks) hrun rfl (by omega : steps ≤ 3 * toks.length)
   simp [sRangeRun, hfin]
-
-theorem substExpr_rangeBound_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {s : γ → SubstExpr} {n : γ → ℕ}
-    (hs : ComputableInPolyTime s encIn eSubstExpr)
-    (hn : ComputableInPolyTime n encIn encNat) :
-    ComputableInPolyTime (fun x => (s x).rangeBound (n x)) encIn encNat := by
-  have h := sRangeRun_polyTime.comp (((substToFlat_polyTime hs).prod (const 0)).prod hn)
-  refine h.of_enc_eq fun x => ?_
-  congr 1
-  exact (sRangeRun_eq (substToFlat (s x)) 0 (s x) (fun k _ => by simp) le_rfl (n x)).symm
 
 /-! #### `SubstExpr.constSupport` stack evaluator -/
 

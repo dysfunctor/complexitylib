@@ -132,21 +132,4 @@ theorem card_arcGroup (v : Fin (n * 2 ^ j * 2 ^ tagBits (2 ^ j) * 2 ^ r)) :
   change quarter (2 ^ j) + 3 * quarter (2 ^ j) = 4 * quarter (2 ^ j)
   omega
 
-/-- Gather all actual arc numbers at their physical bundle in a single stable sort. -/
-theorem sortArcGroups {w base : ℕ} {s : Memory.State} (hwf : Memory.WellFormed w s)
-    (input : HoldsRecords 2 base (PlacementTable.rows step.arcGroup) s.mem)
-    (allocated : base + 2 * arcCount n j r ≤ s.frontier)
-    (fits : Fits w (s.frontier + bundleCount n j r + 2 * arcCount n j r)) :
-    let arcs := arcCount n j r
-    let bundles := bundleCount n j r
-    let size := 4 * quarter (2 ^ j)
-    Memory.FramedTriple w s (countingSortProg ⟨bundles, arcs, 2, 0, base⟩)
-      (10 * arcs + 3 * bundles + 2) ∅ fun table t =>
-        table.base = s.frontier + bundles ∧ table.Allocated t ∧
-        t.frontier = s.frontier + bundles + 2 * arcs ∧ Memory.WellFormed w t ∧
-        ∀ (v : Fin bundles) (k : Fin size),
-          t.mem (table.base + 2 * (v.val * size + k.val) + 1) =
-            (PlacementTable.sourceAt step.arcGroup step.card_arcGroup v k).val.val :=
-  PlacementTable.sort_spec step.arcGroup hwf step.card_arcGroup input allocated fits
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep

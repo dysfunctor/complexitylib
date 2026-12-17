@@ -81,27 +81,6 @@ private theorem rawFrame_request_length_le {ports f c ext hidden m T : ℕ} (hea
   simp only [requestEncoding, length_encProd, encUnary_apply, List.length_replicate]
   omega
 
-/-- The binary request uses the actual clipped exterior bits and the supplied ordered
-hidden arc words. Its numerical header and appended table contribute a separate
-term. -/
-theorem programRawFrame_request_length_le {h low r k w m T : ℕ} (head : Fin 1936 → ℕ)
-    (v : Position h) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
-    (start : RowAdjacency.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
-    (p : List (Jobs.Instruction .exact r)) (bits : Arc h → Port h low r k w → Bool)
-    (hHead : InputFits m (List.ofFn head)) (hClaim : InputFits m (ProgramTape.words p)) :
-    let frame := (programRawFrame (low := low) head v arcs covers start slice p,
-      List.ofFn (arcTape arcs bits))
-    let pub := (r + 2) * k + (w + 1) + slice.length * w
-    let hidden := arcs.length * inputPortSize h low r k w
-    let cap := m + pub + hidden
-    (requestEncoding (m, T, frame)).length ≤
-      2 * (m + T + pub) + hidden + 2 * ((1936 + 4 * p.length) * (4 * cap + 2)) +
-        364 * cap + 407 := by
-  simpa only [programRawFrame, List.length_ofFn, ProgramTape.words_length] using
-    rawFrame_request_length_le (T := T) (List.ofFn head) (ProgramTape.words p)
-      (packetRefs (ports := inputPortSize h low r k w) v arcs covers)
-      (publicTape start slice) (arcTape arcs bits) hHead hClaim
-
 /-- Packing bounds the metadata and public bits independently of the source of the four ports.
 A separate bound on the hidden tape is only needed when it exceeds four port widths. -/
 theorem packet_preparation_of_footprint {ports f c hidden r m n T : ℕ}
@@ -145,28 +124,6 @@ theorem packet_preparation_of_footprint {ports f c hidden r m n T : ℕ}
       Nat.mul_le_mul_right _ ((by decide : 2000 ≤ 16 ^ 12).trans (Nat.pow_le_pow_left hn _))
     _ = _ := by rw [← Nat.pow_add]
 
-/-- The honest request meets the preparation budget when its packed words, clock, and
-hidden tape are quadratic. With four incident arc words the hidden-tape bound follows
-from the packed-word bound itself. -/
-theorem programRawFrame_preparation_of_footprint {h low r k w m n T : ℕ}
-    (head : Fin 1936 → ℕ) (v : Position h) (arcs : List (Arc h))
-    (covers : ∀ i, packetArc v i ∈ arcs) (start : RowAdjacency.Row r k)
-    (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
-    (p : List (Jobs.Instruction .exact r)) (bits : Arc h → Port h low r k w → Bool) :
-    let frame := (programRawFrame (low := low) head v arcs covers start slice p,
-      List.ofFn (arcTape arcs bits))
-    16 ≤ n → m + 1 ≤ n → T ≤ n ^ 2 → (frameWords frame).length + 1 ≤ n ^ 2 →
-    Fits m ((frameWords frame).length + 1) → (∀ i, Fits m (head i)) →
-    (∀ ins ∈ p, FitsFields m (fields (some ins))) →
-    (arcs.length * inputPortSize h low r k w ≤ n ^ 2 ∨ arcs.length ≤ 4) →
-    4 * (requestEncoding (m, T, frame)).length + frameCost frame ≤ n ^ 18 := by
-  intro frame hn hm hT hCells hEnd hRegs hFields hArcs
-  exact packet_preparation_of_footprint head p
-    (packetRefs (ports := inputPortSize h low r k w) v arcs covers)
-    (publicTape start slice) (arcTape arcs bits)
-    (programRawFrame_length head v arcs covers start slice p bits)
-    hn hm hT hCells hEnd hRegs hFields (hArcs.imp_right fun h => Nat.mul_le_mul_right _ h)
-
 /-- Twice the simulated word width and sixteen extra bits support the
 exact arithmetic datapath, including all flagged overflow computations. -/
 theorem arithmetic_budget_fits_privateWidth (w : ℕ) :
@@ -205,92 +162,5 @@ theorem fixedInstructionFields_fit {m : ℕ} (hOp : 5 ≤ m) (hWords : Fits m op
   have tag : Fits m (fields (some (Memory.ordinary program)[i])).opcode :=
     (fields_opcode_lt _).trans_le (Nat.pow_le_pow_right (by decide : 0 < 2) hOp)
   exact ⟨tag, bounds⟩
-
-/-- On the rounded border grid, a port plus one bit is at most the eighth
-root of the ambient order. This also bounds the universal native time and
-frame estimates for the fixed 115-register coefficient processor. -/
-theorem exists_weighted_native_dimension_profile (programLength : ℕ) :
-    ∃ η : ℝ, 0 < η ∧ ∀ ρ : ℝ, 0 < ρ → ρ < η → ∀ᶠ n : ℕ in atTop,
-      let R := 2 ^ ⌈(n : ℝ) ^ ρ⌉₊
-      let w := ⌈20 * logb 2 ((n : ℝ) * (R : ℕ))⌉₊
-      let low := n.log2 / 20
-      ∀ b : ℝ, 0 ≤ b → b ≤ 1 → ∀ aux : ℕ,
-        let U := ⌈(R : ℝ) * (n : ℝ) ^ (1 + b)⌉₊
-        let h := laneBits (2 * U) low
-        let t := U - aux
-        let k := RowAdjacency.busWidth 115 w 0 t
-        let D := inputPortSize h low 115 k w
-        ((D + 1 : ℕ) : ℝ) ≤ (n : ℝ) ^ (8 : ℝ)⁻¹ ∧
-          3878 + 351000 * D ≤ n ^ 2 ∧
-          inputBase + 6 * D + 4 * programLength ≤ n ^ 2 ∧ 2 * w + 17 ≤ n := by
-  obtain ⟨η₁, hη₁, H⟩ := exists_relay_cost_threshold
-  obtain ⟨η₂, hη₂, HW⟩ := exists_word_cost_threshold
-    (b := 1) (by norm_num) (cost := fun w => 2 * w + 17) (by fun_prop)
-  refine ⟨min η₁ η₂, lt_min hη₁ hη₂, fun ρ hρ hη => ?_⟩
-  filter_upwards [H ρ hρ (hη.trans_le (min_le_left ..)),
-    HW ρ hρ (hη.trans_le (min_le_right ..)),
-    eventually_ge_atTop (max 355000 (1937 + 4 * programLength))] with n hb hw hn
-  intro R w low b hb0 hb1 aux U h t k D
-  have hc := hb b hb0 hb1 aux
-  let port := Fintype.card (Clock.Port h low 115 k w)
-  have hPort : port = D := clock_slot_count ..
-  have hSmall : (((55 * D + 2 + 4 * D + 25) * (w + 1) : ℕ) : ℝ) ≤
-      (n : ℝ) ^ (8 : ℝ)⁻¹ := by
-    change (((55 * port + 2 + 4 * port + 25) * (w + 1) : ℕ) : ℝ) ≤ _ at hc
-    simpa only [hPort] using hc
-  have hn' : 1 ≤ n := by omega
-  have hN : (n : ℝ) ^ (8 : ℝ)⁻¹ ≤ n := by
-    simpa only [Real.rpow_one] using Real.rpow_le_rpow_of_exponent_le
-      (show (1 : ℝ) ≤ n by exact_mod_cast hn') (by norm_num : (8 : ℝ)⁻¹ ≤ 1)
-  have hD : ((D + 1 : ℕ) : ℝ) ≤ (n : ℝ) ^ (8 : ℝ)⁻¹ := calc
-    _ ≤ (((55 * D + 2 + 4 * D + 25) * (w + 1) : ℕ) : ℝ) := by
-      exact_mod_cast (calc
-        D + 1 ≤ 55 * D + 2 + 4 * D + 25 := by omega
-        _ ≤ _ := Nat.le_mul_of_pos_right _ (Nat.succ_pos w))
-    _ ≤ _ := hSmall
-  have hDn : D + 1 ≤ n := by exact_mod_cast hD.trans hN
-  refine ⟨hD, ?_, ?_, ?_⟩
-  · calc
-      _ ≤ 355000 * n := by omega
-      _ ≤ n * n := Nat.mul_le_mul_right _ (le_trans (le_max_left ..) hn)
-      _ = _ := (sq n).symm
-  · change 1937 + 6 * D + 4 * programLength ≤ n ^ 2
-    have hTable := (le_max_right 355000 (1937 + 4 * programLength)).trans hn
-    calc
-      _ ≤ 7 * n := by omega
-      _ ≤ n * n := Nat.mul_le_mul_right _ (by omega)
-      _ = _ := (sq n).symm
-  · change ((2 * w + 17 : ℕ) : ℝ) ≤ (n : ℝ) ^ (1 : ℝ) at hw
-    rw [Real.rpow_one] at hw
-    exact_mod_cast hw
-
-/-- The weighted native clock and packed-word count are at most quadratic on the
-rounded border grid for the fixed 115-register coefficient processor. The proposed
-width for its private arithmetic is at most linear in the ambient order. -/
-theorem exists_weighted_native_profile (programLength : ℕ) :
-    ∃ η : ℝ, 0 < η ∧ ∀ ρ : ℝ, 0 < ρ → ρ < η → ∀ᶠ n : ℕ in atTop,
-      let R := 2 ^ ⌈(n : ℝ) ^ ρ⌉₊
-      let w := ⌈20 * logb 2 ((n : ℝ) * (R : ℕ))⌉₊
-      let low := n.log2 / 20
-      ∀ b : ℝ, 0 ≤ b → b ≤ 1 → ∀ aux : ℕ,
-        let U := ⌈(R : ℝ) * (n : ℝ) ^ (1 + b)⌉₊
-        let h := laneBits (2 * U) low
-        let t := U - aux
-        let k := RowAdjacency.busWidth 115 w 0 t
-        let D := inputPortSize h low 115 k w
-        ∀ (v : Position h) (adviceLength : ℕ),
-          3878 + serializedTicks v low t 115 k w adviceLength ≤ n ^ 2 ∧
-          inputBase + 6 * D + 4 * programLength ≤ n ^ 2 ∧ 2 * w + 17 ≤ n := by
-  obtain ⟨η, positive, bound⟩ := exists_weighted_native_dimension_profile programLength
-  refine ⟨η, positive, fun ρ hρ hη => ?_⟩
-  filter_upwards [bound ρ hρ hη] with n budget
-  intro R w low b hb hb' aux U h t k D v adviceLength
-  obtain ⟨_, ticks, cells, width⟩ := budget b hb hb' aux
-  have clock : serializedTicks v low t 115 k w adviceLength ≤ 351000 * D := by
-    have h := serializedTicks_le_portSize v low t 115 k w adviceLength
-    change serializedTicks v low t 115 k w adviceLength ≤ 3000 * (117 * D) at h
-    rw [← Nat.mul_assoc, show (3000 * 117 : ℕ) = 351000 by decide] at h
-    exact h
-  exact ⟨(Nat.add_le_add_left clock _).trans ticks, cells, width⟩
 
 end Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked

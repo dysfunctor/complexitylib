@@ -189,10 +189,6 @@ def fiberShift : {u // step.place u = v} ≃ {u // step.place u = shiftNum t v} 
     rw [step.place_shiftNum]
     exact (shiftNum_injective t).eq_iff.symm
 
-theorem fiberShift_val (u : {u // step.place u = v}) :
-    (step.fiberShift t v u).val = shiftNum embed u.val :=
-  rfl
-
 theorem fiberEquiv_fiberShift (u : {u // step.place u = v}) :
     (step.fiberEquiv (shiftNum t v) (step.fiberShift t v u)).val =
       shiftOld t (step.fiberEquiv v u).val :=
@@ -207,10 +203,6 @@ def localSiteShift : step.geometry.LocalSite step.layout here ≃
     rw [roleSite_laneShift _ step.commute]
     exact (shiftPosition_injective t).eq_iff.symm
 
-theorem localSiteShift_val (a : step.geometry.LocalSite step.layout here) :
-    (step.localSiteShift t v a).val = (step.geometry.shiftMotif t a.val.1, a.val.2) :=
-  rfl
-
 /-- The local maps of a position and of its translate. -/
 def localMapShift : step.geometry.LocalMap step.layout here ≃
     step.geometry.LocalMap step.layout here' where
@@ -221,10 +213,6 @@ def localMapShift : step.geometry.LocalMap step.layout here ≃
 
 theorem localMapShift_motif (m : step.geometry.LocalMap step.layout here) :
     (step.localMapShift t v m).motif = step.geometry.shiftMotif t m.motif :=
-  rfl
-
-theorem localMapShift_party (m : step.geometry.LocalMap step.layout here) :
-    (step.localMapShift t v m).party = m.party :=
   rfl
 
 /-- The private supply words of a position and of its translate. -/

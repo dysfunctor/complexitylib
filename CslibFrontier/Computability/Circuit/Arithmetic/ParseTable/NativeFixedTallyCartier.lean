@@ -103,11 +103,6 @@ theorem TallyCfg.Stored.of_read {mem : ℕ → ℕ} {cfgPtr : ℕ} {cfg : TallyC
     cfg.Stored mem cfgPtr := by
   refine ⟨h 0 (by decide), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> exact h _ (by decide)
 
-theorem TallyCfg.Stored.of_agree {mem mem' : ℕ → ℕ} {cfgPtr : ℕ} {cfg : TallyCfg}
-    (h : cfg.Stored mem cfgPtr) (hAg : ∀ j, cfgPtr ≤ j → j < cfgPtr + 9 → mem' j = mem j) :
-    cfg.Stored mem' cfgPtr := by
-  simpa (disch := omega) only [TallyCfg.Stored, hAg] using h
-
 /-- Input register holding `cfgPtr` on entry; becomes the running `cA` cursor inside the loop. -/
 abbrev cfgReg : Fin 16 := 0
 private abbrev cAPtr : Fin 16 := 0

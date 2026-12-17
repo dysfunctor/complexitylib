@@ -51,9 +51,6 @@ the history tape.
 
 * `Recipe.bucketLead_eq_bucketLeadC`, `Recipe.portLead_eq_bucketLeadC`: at cursor zero the lead
   of the owner is `bucketLeadC` on the constants, the lane and the literal bits of its slice.
-* `Recipe.computableInPolyTime_bucketLeadC`: the lead is polynomial-time, with the lane in
-  binary and the literal bits raw.
-* `Recipe.length_bucketLeadC_le`: its length is polynomial in the length of the encoded input.
 -/
 
 @[expose] public section
@@ -273,21 +270,6 @@ theorem bucketLeadC_polyTime {c : α → BucketConsts} {ℓ : α → ℕ} {lits 
   exact bitsAppend (bitsAppend ((bitsFrame encUnary).comp hwidth)
     ((bitsFrame encNat).comp (bucketTicksExpr_polyTime hb)))
     ((bitsFrame rawFrameTupleEncoding).comp htuple)
-
-/-- **The bucket lead is polynomial-time** in the constants (`eBucketConsts`), the binary lane
-and the raw literal bits. -/
-theorem computableInPolyTime_bucketLeadC :
-    ComputableInPolyTime (fun p : BucketConsts × ℕ × List Bool => bucketLeadC p.1 p.2.1 p.2.2)
-      (encProd eBucketConsts (encProd encNat encBits)) encBits :=
-  bucketLeadC_polyTime (fst _ _) (snd _ _).fst' (snd _ _).snd'
-
-/-- **The bucket lead has polynomial length** in the encoded constants, lane and literal bits. -/
-theorem length_bucketLeadC_le : ∃ P : Polynomial ℕ, ∀ (c : BucketConsts) (ℓ : ℕ)
-    (lits : List Bool), (bucketLeadC c ℓ lits).length ≤
-      P.eval (encProd eBucketConsts (encProd encNat encBits) (c, ℓ, lits)).length := by
-  obtain ⟨P, hP⟩ := computableInPolyTime_bucketLeadC.exists_polynomial_eval_length_le
-    Polynomial.X
-  exact ⟨P, fun c ℓ lits => by simpa using hP (c, ℓ, lits)⟩
 
 end PolyTime
 

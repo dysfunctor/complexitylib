@@ -77,14 +77,6 @@ private theorem tape_bounds (hist : ShrinkVertexHistory port suffix js A Z)
     have room := ((Nat.le_succ W).trans grow).trans (Nat.le_mul_of_pos_left _ one)
     exact eq.symm.le.trans ((Nat.le_add_left ..).trans (cap.trans room))
 
-/-- The global surviving-width bound applies to every history represented by its guess tape. -/
-theorem width_of_tape (history : ShrinkVertexHistory port suffix js A Z)
-    (N : A.Network K) (M : Z.Network K) (tape : PayloadTape (guessRows port suffix js n))
-    (matchTape : MatchesGuessTape S history N M tape)
-    (R : ℕ) (bounded : ∀ e, N.width e ≤ R) :
-    ∀ e, M.width e + 1 ≤ (S.fieldFactor + 1) ^ js.length * (R + 1) :=
-  (tape_bounds S history N M tape matchTape R bounded).1
-
 /-- Every word of a matching shrinking tape fits the bound propagated along the history. -/
 theorem guessWord_le (hist : ShrinkVertexHistory port suffix js A Z)
     (N : A.Network K) (M : Z.Network K) (tape : PayloadTape (guessRows port suffix js n))
@@ -94,40 +86,6 @@ theorem guessWord_le (hist : ShrinkVertexHistory port suffix js A Z)
   (tape_bounds S hist N M tape matched R bounded).2
 
 end Tape
-
-/-- The old routes remain valid in any frame through the terminal arena. -/
-theorem routes_retained_of_frame {K : Type} (S : ShrinkGrid K) (port suffix : ℕ)
-    (js : List ℕ) : ∀ {n j : ℕ} {A : Level n (2 ^ j) (shrinkBits j (laneBits port suffix js))}
-      {B : Level (n * 2 ^ tagBits (2 ^ j)) (2 ^ js.headD port) (laneBits port suffix js)}
-      {Z : Level (beforeRefresh js (n * 2 ^ tagBits (2 ^ j))) (2 ^ port) (port + suffix)}
-      (step : ShrinkVertexStep A B) (after : ShrinkVertexHistory port suffix js B Z)
-      (c : Cursor) {mem next : ℕ → ℕ},
-      let a := finalArena S port suffix js n j c
-      (∀ k < a.routes + a.count, next k = mem k) →
-      RoutesRetained S (.cons step after) c mem → RoutesRetained S (.cons step after) c next := by
-  induction js with
-  | nil =>
-    intro n j A B Z step after c mem next a frame retained
-    cases after with
-    | nil =>
-      have low := base_before_routes n j (port + suffix) (2 ^ port) c.base
-      exact ⟨retained.1.of_frame (fun k hk => frame k
-        (hk.trans_le (low.trans (Nat.le_add_right ..)))), True.intro⟩
-  | cons nextDegree js ih =>
-    intro n j A B Z step after c mem next a frame retained
-    cases after with
-    | cons nextStep later =>
-      let tail := laneBits port suffix js
-      let d := advance S c n j nextDegree tail
-      obtain ⟨_, _, low⟩ :=
-        final_layout S port suffix js (n * 2 ^ tagBits (2 ^ j)) nextDegree d
-      change d.base ≤ a.routes at low
-      have head := base_before_routes n j (shrinkBits nextDegree tail) (2 ^ nextDegree) c.base
-      have middle := tapes_before_advance S c n j nextDegree tail
-      have old : c.base ≤ a.routes + a.count := head.trans ((Nat.le_add_right ..).trans
-        (middle.trans (low.trans (Nat.le_add_right ..))))
-      exact ⟨retained.1.of_frame (fun k hk => frame k (hk.trans_le old)),
-        ih nextStep later d frame retained.2⟩
 
 /-- Transport the complete recursive record image to any memory agreeing through the last route. -/
 theorem retained_of_frame {K : Type} [Field K] (S : ShrinkGrid K) (port suffix : ℕ)

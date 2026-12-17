@@ -36,19 +36,6 @@ variable {K : Type} [Field K] {n j r out : ℕ}
   (bits : (a : Arc (n * 2 ^ tagBits (2 ^ j)) out r) →
     BitString ((step.outputNumbering.network term.network).width a))
 
-local notation "eval" => step.preparedTerm N term S grid
-
-/-- The selected hidden word is present at the one source address of the absorbed wire. -/
-theorem prepare_absorbedField
-    (a : step.geometry.LocalSite step.layout (step.outputNumbering.nodes.symm v))
-    (e : Private step.layout (Prod.snd (Subtype.val a))) :
-    (eval).prepare v h bits (step.absorbedKey v a e) = some ⟨_, h.2 a e⟩ := by
-  obtain ⟨⟨motif, atSite⟩, owner⟩ := a
-  obtain ⟨e, group, atSource⟩ := e
-  dsimp only at atSource
-  subst atSite
-  rfl
-
 variable (m : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v))
   (e : Incident m.party)
 
@@ -66,25 +53,5 @@ theorem preparedMapSupply_absorbed (absorbed : firstGroup e.val = step.layout) :
   subst atSite
   simp only [preparedMapSupply, localMapInput, readFields]
   rw [dite_eq_left absorbed]
-
-/-- The typed incident-supply record and its canonical absorbed record have the same word. -/
-theorem sourceWord_absorbedSupply (absorbed : firstGroup e.val = step.layout) :
-    (eval).sourceWord v h bits (step.partyKey v m (.inr (.inr (.inl e)))) =
-      (eval).sourceWord v h bits
-        (step.absorbedKey v m.fst (step.absorbedArgument v m e absorbed)) := by
-  unfold PreparedContraction.sourceWord
-  change (step.prepareWord N term v S grid h bits
-    (step.partyKey v m (.inr (.inr (.inl e))))).getD _ = _
-  rw [step.prepareWord_mapSupply N term v S grid h bits m e, Option.getD_some,
-    step.prepare_absorbedField N term S grid, Option.getD_some]
-  have transport {width width' : Supply → ℕ} (eq : width = width')
-      (words : SourceFields width m.party) :
-      (⟨width' e.val, cast (congrArg (fun w => SourceFields w m.party) eq) words e⟩ :
-        PreparedWord) = ⟨width e.val, words e⟩ := by
-    cases eq
-    rfl
-  exact (transport (grid.width_eq m.motif) (step.preparedMapSupply N term v h bits m)).trans
-    (congrArg (fun word => (⟨term.width m.motif e.val, word⟩ : PreparedWord))
-      (step.preparedMapSupply_absorbed N term v h bits m e absorbed))
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep

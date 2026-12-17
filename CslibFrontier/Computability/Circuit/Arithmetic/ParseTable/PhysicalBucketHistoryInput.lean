@@ -96,17 +96,6 @@ theorem historyRawFrame_length {h low r k w hidden : ℕ} (head : Fin 1936 → �
   rw [historyRawFrame_words head v start slice p cut tape bits hCut arcs covers,
     List.length_append, ProgramTape.words_length, Nat.add_right_comm, inputWords_length]
 
-/-- The frame expander runs on the supplied bit tape itself. Its cost is at
-most linear in the serialized descriptor and tape length. -/
-theorem historyRawFrame_cost_le {h low r k w hidden : ℕ} (head : Fin 1936 → ℕ)
-    (start : RowAdjacency.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
-    (p : List (Jobs.Instruction .exact r))
-    (cut : Fin 4 → Slice hidden (inputPortSize h low r k w)) (tape : BitString hidden) :
-    let frame := (historyRawFrame h low head start slice p cut, List.ofFn tape)
-    frameCost frame ≤ 120 * ((framedInput frame).length + 1) :=
-  rawFrame_cost_le (List.ofFn head) (ProgramTape.words p) (historyPacketRefs cut)
-    (publicTape start slice) tape
-
 /-- The honest shared history request satisfies the private preparation budget
 from its packed word profile and the bit count of the supplied history tape. -/
 theorem historyRawFrame_preparation_of_footprint {h low r k w hidden m n T : ℕ}

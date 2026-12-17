@@ -105,45 +105,11 @@ theorem pieceStart_eq_sum (total pieces : ℕ) (i : Fin pieces) :
   simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
     smul_eq_mul, Finset.sum_boole, Nat.cast_id, Fin.card_filter_val_lt]
 
-/-- Each balanced piece starts at the packed offset of its first bit. -/
-theorem pieceStart_eq_offset (total pieces : ℕ) (i : Fin pieces) :
-    pieceStart total pieces i.val = Packing.offset (Fin.balancedBlockSize total pieces) id i := by
-  rw [pieceStart_eq_sum, Packing.offset_id_eq_sum]
-  rfl
-
 /-- The end of a balanced piece fits in the original bundle. -/
 theorem pieceOffset_add_le (total : ℕ) {pieces : ℕ} (i : Fin pieces) :
     Packing.offset (Fin.balancedBlockSize total pieces) id i +
       Fin.balancedBlockSize total pieces i ≤ total :=
   (Packing.offset_add_le_sum _ id i).trans_eq (Fin.sum_balancedBlockSize total i.pos)
-
-/-- Number the bits in all balanced pieces by their original position. -/
-def pieceBitEquiv (total : ℕ) {pieces : ℕ} (hp : 0 < pieces) :
-    ((i : Fin pieces) × Fin (Fin.balancedBlockSize total pieces i)) ≃ Fin total :=
-  finSigmaFinEquiv.trans (finCongr (Fin.sum_balancedBlockSize total hp))
-
-theorem pieceBitEquiv_val (total : ℕ) {pieces : ℕ} (hp : 0 < pieces)
-    (i : Fin pieces) (b : Fin (Fin.balancedBlockSize total pieces i)) :
-    (pieceBitEquiv total hp ⟨i, b⟩).val = pieceStart total pieces i.val + b.val := by
-  rw [pieceStart_eq_sum]
-  exact finSigmaFinEquiv_apply (n := Fin.balancedBlockSize total pieces) ⟨i, b⟩
-
-/-- Reading a bit after transporting the word amounts to transporting its index back. -/
-theorem castBit {a b : ℕ} (eq : a = b) (word : BitString a) (i : Fin b) :
-    (cast (congrArg BitString eq) word) i = word (Fin.cast eq.symm i) := by
-  subst b
-  rfl
-
-/-- The computed interval addresses the same literal bit in either endpoint's concatenated
-old tape. The address depends only on the widths, so both endpoints share every slice. -/
-theorem bundlePieces_bit {n q : ℕ} (width : Fin n → ℕ) (hq : 0 < q) (i : Fin q)
-    (k : Fin (Fin.balancedBlockSize (∑ j, width j) q i)) :
-    ∃ addr : Fin (∑ j, width j), addr.val = pieceStart (∑ j, width j) q i.val + k.val ∧
-      ∀ fields : (j : Fin n) → BitString (width j),
-        bundlePieces width hq fields i k = (sliceFields width).symm fields addr := by
-  refine ⟨pieceBitEquiv _ hq ⟨i, k⟩, pieceBitEquiv_val _ hq i k, fun fields => ?_⟩
-  exact castBit (Fin.sum_balancedBlockSize _ hq).symm ((sliceFields width).symm fields)
-    (finSigmaFinEquiv (n := Fin.balancedBlockSize (∑ j, width j) q) ⟨i, k⟩)
 
 /-- Both physical demand widths of the actual paired motif, computed from the ordered tape. -/
 theorem demandWidths_read (N : A.Network K) (b : Bundles) (mem : ℕ → ℕ) (table widths : ℕ)

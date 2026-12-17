@@ -160,16 +160,4 @@ theorem CompleteChecks.port_eq {bits bits' : ℕ → Bool}
     rw [← he]
     exact h.junction_eq h' i j
 
-/-- Each fixed circuit input admits exactly one complete labelling, even when the graph has
-unused operands or a wire with no consumers. -/
-theorem existsUnique_completeLabels (hW : L.wireCount = n + c.size + o) :
-    ∃! a : Fin (n + c.size + o + L.count) → BitString 3, ∃ bits,
-      CompleteChecks c order rest x bits ∧ a = fun v j => bits (3 * v.val + j.val) := by
-  let a : Fin (n + c.size + o + L.count) → BitString 3 :=
-    fun v j => labels c order x (3 * v.val + j.val)
-  refine ⟨a, ⟨_, labels_complete c order rest x hW, rfl⟩, ?_⟩
-  rintro b ⟨bits, h, rfl⟩
-  funext v j
-  exact h.port_eq (labels_complete c order rest x hW) hW v j
-
 end Cslib.WordRAM.RegisterTrace.Compiler.PairSweep

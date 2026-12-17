@@ -139,13 +139,6 @@ local notation "here" => Equiv.symm (Numbering.nodes (output L ports hn nl slots
 local notation "outNum" => output L ports hn nl slots
 local notation "next" => L.refresh ports hn nl slots
 
-/-- The record of an external bundle. -/
-def bundleKey (side : Fin 2) : Records (ports := ports) (pad := pad) v := .bundle side
-
-/-- The record of an old half-field. -/
-def halfKey (side : Fin 2) (k : Fin (2 ^ p)) : Records (ports := ports) (pad := pad) v :=
-  .half side k
-
 /-- The record of a tie end. -/
 def tieKey (q : TieEnd (finProdFinEquiv.symm v.1).2) : Records (ports := ports) (pad := pad) v :=
   .tie q.1 q.2

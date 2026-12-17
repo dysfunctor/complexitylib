@@ -45,7 +45,6 @@ widths of its arcs `BlockVertexHistory.regionArcs`. The proof uses
 
 * `RefreshNumbering.mapSpec_eq_refreshMapSpecOf`: the selector map is bank-free.
 * `RefreshNumbering.RefreshDataAgree.refreshData_eq`: agreeing selections have equal stage data.
-* `RefreshNumbering.refreshData_congr_of_index` works with any indexed scalar list.
 * `BlockTables.BlockSelection.refreshDataAgree` derives agreement from the pre-refresh widths
   and refresh words of the region.
 * `BlockVertexHistory.regionArcs_subset_midArcs_of_mem` and `BlockVertexHistory.mem_regions_of_mem`
@@ -183,19 +182,6 @@ theorem mapSpec_eq_refreshMapSpecOf :
   change CopyMapSpec.mk _ _ _ _ _ _ _ _ (mapSpec L N ports hn nl slots v term O bank).table = _
   rw [ht]
   rfl
-
-include hidx in
-/-- **The scalar table of a term following the grid** is the catalog of the fixed table at the
-grid direction of the region. -/
-theorem table_mapSpec_eq_grid [Fintype D] {B s : ℕ} {i₀ : D}
-    {S : (z : RefreshTie (Fin (2 ^ p)) → Fin (B + 1)) →
-      RefreshTable ports (fun a => s * (z a).val) K}
-    {dir : Fin n × BitString r → RefreshTie (Fin (2 ^ p)) → Fin (B + 1)}
-    (fg : term.FollowsGrid i₀ S dir) :
-    (mapSpec L N ports hn nl slots v term O bank).table =
-      refreshCatalog (S (dir (here).1)) (finProdFinEquiv.symm v.1).2 O.inc O.ties idx :=
-  (table_mapSpec_eq_refreshCatalog L N ports hn nl slots v term O idx hidx bank).trans
-    (refreshCatalog_heq _ _ _ (fg.base _) (fg.table_eq _) idx)
 
 end Table
 
@@ -369,39 +355,6 @@ theorem refreshData_eq :
 
 end RefreshDataAgree
 
-/-- **The stage data of a refresh stage is local**, in any bank whose scalar list has a left
-inverse: two selected refresh terms have equal stage data at a restored position when they agree
-on the pre-refresh widths of the region of its port, on the expander widths of that region and
-on its template. -/
-theorem refreshData_congr_of_index
-    (hw : BundlePlan.RegionWidthsAgree (plan L N) (plan L N') (here).1)
-    (hwidth : term.width (here).1 = term'.width (here).1)
-    (htemplate : HEq (term.template (here).1) (term'.template (here).1))
-    (O : RefreshOrders ports pad v) {k : ℕ} {scalar : Fin k → K} (idx : K → ℕ)
-    (hidx : ∀ i, idx (scalar i) = i.val)
-    (bank : (preparedTerm (hn := hn) (nl := nl) (slots := slots) term).ScalarBank v scalar)
-    (bank' : (preparedTerm (hn := hn) (nl := nl) (slots := slots) term').ScalarBank v scalar) :
-    refreshData L N ports hn nl slots v term O bank =
-      refreshData L N' ports hn nl slots v term' O bank' :=
-  (RefreshDataAgree.mk hw hwidth htemplate).refreshData_eq O idx hidx bank bank'
-
-/-- Two indexed terms following the same fixed grid, with the same pre-refresh widths on the
-region of a position, the same grid direction there and the same numerical indices there, agree
-on the numbers read by the stage data at the position. -/
-theorem RefreshDataAgree.of_indexed [Fintype D] {d B s C : ℕ} {rate : ℚ}
-    (ip : term.IndexedPayload d B s rate C) (ip' : term'.IndexedPayload d B s rate C) {i₀ : D}
-    {S : (z : RefreshTie (Fin (2 ^ p)) → Fin (B + 1)) →
-      RefreshTable ports (fun a => s * (z a).val) K}
-    {dir dir' : Fin n × BitString r → RefreshTie (Fin (2 ^ p)) → Fin (B + 1)}
-    (fg : term.FollowsGrid i₀ S dir) (fg' : term'.FollowsGrid i₀ S dir')
-    (hw : BundlePlan.RegionWidthsAgree (plan L N) (plan L N') (here).1)
-    (hdir : dir (here).1 = dir' (here).1)
-    (hidx : ∀ e, ((ip.indices (here).1).val e).val = ((ip'.indices (here).1).val e).val) :
-    RefreshDataAgree hn nl slots v term term' :=
-  have ht := BundlePlan.PortTerm.template_heq_of_indexed ip ip' fg fg' (here).1
-    (BundlePlan.blockWidth_eq (P := plan L N) (P' := plan L N') rfl rfl hw) hdir hidx
-  ⟨hw, ht.1, ht.2⟩
-
 end ShrinkPacking.BinaryLane.RefreshNumbering
 
 /-! ### Selections of a placed block -/
@@ -461,15 +414,6 @@ theorem regionArcs_subset_midArcs_of_mem
     place.regionArcs ((RefreshNumbering.output place.middle ports hn nl slots).nodes.symm x).1 ⊆
       place.midArcs W X :=
   place.regionArcs_subset_midArcs (place.mem_regions_of_mem hx)
-
-/-- **The width keys of a refresh stage are few.** The region of the port of a restored position
-has at most twice the square of the number of ports of arcs. -/
-theorem ncard_regionArcs_le (x : Fin (beforeRefresh js n * 2 ^ port) × BitString suffix) :
-    (place.regionArcs
-      ((RefreshNumbering.output place.middle ports hn nl slots).nodes.symm x).1).ncard ≤
-      2 * (2 ^ port) ^ 2 :=
-  (Set.ncard_le_ncard (place.regionArcs_subset_midArcs_of_mem (W := ∅)
-    (Set.mem_singleton x))).trans (by simpa using place.ncard_midArcs ∅ {x})
 
 end BlockVertexHistory
 

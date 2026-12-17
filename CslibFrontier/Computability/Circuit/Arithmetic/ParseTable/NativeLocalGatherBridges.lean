@@ -857,15 +857,6 @@ theorem eFreeWindowParamsBin_eq (win : FreeWindowParams) :
   simp only [freeWindowConstPrefix, List.append_assoc]
   rfl
 
-/-- Single `encOption eFreeWindowParamsBin` element delimited inside `encList`. -/
-theorem delimit_encOption_none :
-    Cslib.Encoding.delimit (encOption eFreeWindowParamsBin none) = [false] := rfl
-
-theorem delimit_encOption_some (win : FreeWindowParams) :
-    Cslib.Encoding.delimit (encOption eFreeWindowParamsBin (some win)) =
-      [true, true] ++ Cslib.Encoding.delimit (eFreeWindowParamsBin win) := by
-  simp [encOption_some, Cslib.Encoding.delimit]
-
 theorem eLocalJobLane_eq (lane : LocalJobLane) :
     eLocalJobLane lane =
       Cslib.Encoding.delimit lane.shift ++
@@ -894,14 +885,5 @@ theorem drop_take_range_eq_range' {n base len : ℕ} (h : base + len ≤ n) :
     omega
   · simp only [List.getElem_take, List.getElem_drop, List.getElem_range, List.getElem_range']
     omega
-
-/-- For `delimit (List.ofFn (T.iterationLaneEmbed r depth s))`, the prefix is `m - r` copies of
-`[true, false]` followed by the `r` bits of `sVal` each prefixed with `true`, then `[false]`. -/
-theorem delimit_ofFn_prefixZeroEmbed {r m : ℕ} {f : BitString r → BitString m}
-    (hf : IsPrefixZeroEmbed f) (s : BitString r) :
-    Cslib.Encoding.delimit (List.ofFn (f s)) =
-      ((List.replicate (m - r) false).flatMap fun b => [true, b]) ++
-        ((List.ofFn s).flatMap fun b => [true, b]) ++ [false] := by
-  rw [hf.2 s, Cslib.Encoding.delimit, List.flatMap_append, List.append_assoc]
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob

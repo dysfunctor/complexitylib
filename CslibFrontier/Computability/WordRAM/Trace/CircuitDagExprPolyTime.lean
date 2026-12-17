@@ -758,9 +758,6 @@ theorem iterate_add_of_fixed {α : Type*} (f : α → α) {x y : α} {k n : ℕ}
 theorem wireToFlat_pos (f : WireExpr) : 0 < (wireToFlat f).length := by
   cases f <;> simp [wireToFlat]
 
-theorem substToFlat_pos (s : SubstExpr) : 0 < (substToFlat s).length := by
-  cases s <;> simp [substToFlat]
-
 /-! ### Section 3: `WireExpr` constructors and polynomial-time evaluators -/
 
 section WireExprCtors
@@ -771,11 +768,6 @@ theorem wireExpr_affine_polyTime {a b : γ → ℕ}
     (ha : ComputableInPolyTime a encIn encNat) (hb : ComputableInPolyTime b encIn encNat) :
     ComputableInPolyTime (fun x => WireExpr.affine (a x) (b x)) encIn eWireExpr :=
   of_wireToFlat_polyTime (cons' (eWireTok_affine_polyTime ha hb) (const []))
-
-theorem wireExpr_table_polyTime {l : γ → List ℕ}
-    (hl : ComputableInPolyTime l encIn (encList encNat)) :
-    ComputableInPolyTime (fun x => WireExpr.table (l x)) encIn eWireExpr :=
-  of_wireToFlat_polyTime (cons' (eWireTok_table_polyTime hl) (const []))
 
 theorem wireExpr_digits_polyTime {R : γ → ℕ} {hi lo : γ → WireExpr}
     (hR : ComputableInPolyTime R encIn encNat)
@@ -2867,12 +2859,6 @@ theorem wireInputImage_endpoints_le (f : WireExpr) (m lo hi : ℕ) :
   | comp _ _ _ _ | table _ =>
     simp only [WireExpr.inputImage]
     split_ifs <;> exact ⟨by simp, by omega⟩
-
-theorem wireInputImage_size_le (f : WireExpr) (m lo hi : ℕ) :
-    (f.inputImage m lo hi).1.size ≤ max m.size lo.size + (eWireExpr f).length ∧
-    (f.inputImage m lo hi).2 ≤ m := by
-  obtain ⟨hlo, hhi⟩ := wireInputImage_endpoints_le f m lo hi
-  exact ⟨hlo.trans (Nat.add_le_add_right (le_max_right _ _) _), hhi⟩
 
 theorem wireCandsBounded_ok (f : WireExpr) (cap y n : ℕ) :
     let L := (eWireExpr f).length + 6

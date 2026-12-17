@@ -294,31 +294,4 @@ theorem augmentedOutputCount_eq {M : Type*} [AddCommMonoid M]
         · rfl
       rw [hf, Option.elim_none]
 
-/-- Summing the entire augmented public graph preserves every private processor output
-weight of the native public job clock, with native binary multiplicities. -/
-theorem sum_augmentedOutputCount {M : Type*} [AddCommMonoid M]
-    (emit : EventOutput.Family) (addr : AddressFamily)
-    (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
-    (alu : ExactArithmetic.Family) {r : ℕ} (w n t : ℕ)
-    (p : List (Instruction .exact r)) (s : Registers r)
-    (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
-    (dst : Fin 23) (h : WriterFits r (w + 1) n t)
-    (hp : ∀ pc : ℕ, let f := fields p[pc]?
-      Fits (w + 1) f.first ∧ Fits (w + 1) f.second ∧ Fits (w + 1) f.third)
-    (hs : ∀ i, Fits (w + 1) (s.regs i)) (ha : ∀ e ∈ advice, e.1.val < 2 ^ (w + 1))
-    (hw : Fits (w + 1) writerOperandBound)
-    (f : BitString (StreamPipeline.bitCount (w + 1) n t) → M)
-    (hn : 4096 ≤ n) (hwidth : Fits (w + 1) n.sqrt) :
-    (∑ xs : Fin t → Slot (w + 1),
-      ∑ y : BitString (t * rowWidth r (busWidth r (w + 1) s.pc t)),
-      augmentedOutputCount emit addr sel cmp family alu w n t p s advice dst h xs y f) =
-    ((OracleComp.interpret (spec := unifSpec) answers
-      (nativeJobs (w + 1) p t (.running (s.attach (adviceMemory advice))))).map
-        (fun o => o.elim 0 (fun z => (z.accepted n.sqrt).elim 0
-          (fun js => f (writer (w + 1) n t js))))).sum := by
-  rw [← sum_observed emit addr sel cmp family alu (w + 1) p hp t s hs advice ha]
-  exact Finset.sum_congr rfl fun xs _ => Finset.sum_congr rfl fun y _ =>
-    augmentedOutputCount_eq emit addr sel cmp family alu w n t p s advice dst h
-      (writer_fields_fit dst hw) (writer_initial_fit hn hwidth h) xs y f hn hwidth
-
 end Cslib.WordRAM.RegisterTrace.Compiler.PublicCount

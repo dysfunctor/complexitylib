@@ -84,10 +84,6 @@ private abbrev pointer : Fin 7 := 0
 private abbrev base : Fin 7 := 1
 private abbrev limit : Fin 7 := 2
 
-/-- The original three scratch slots contain the requested PC and two tape parameters. -/
-@[expose] def initial (L : Layout) (pc : ℕ) (mem : ℕ → ℕ) : Data 7 :=
-  ⟨![pc, L.base, L.count, 0, 0, 0, 0], mem⟩
-
 /-- Use the same argument registers as the physical row reader. -/
 @[expose] def Ready (L : Layout) (pc : ℕ) (x : Data 7) : Prop :=
   x.regs 0 = pc ∧ x.regs 1 = L.base ∧ x.regs 2 = L.count

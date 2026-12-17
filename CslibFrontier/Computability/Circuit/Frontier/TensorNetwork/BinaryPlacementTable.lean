@@ -122,47 +122,6 @@ namespace ShrinkVertexStep
 variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
   {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B)
 
-/-- Destination key written in the old-vertex table for a selected physical layout. -/
-def ownerKey (u : Fin (n * 2 ^ shrinkBits j r)) : Fin ((n * 2 ^ tagBits (2 ^ j)) * 2 ^ r) :=
-  positionNumber _ _ (step.place ((positionNumber _ _).symm u))
-
-/-- A key fiber decodes precisely to the numbered old positions assigned to the destination. -/
-def ownerFiber (v : Fin ((n * 2 ^ tagBits (2 ^ j)) * 2 ^ r)) :
-    {u // step.ownerKey u = v} ≃ {u // step.place u = (positionNumber _ _).symm v} :=
-  Equiv.subtypeEquiv (positionNumber _ _).symm fun _ => (positionNumber _ _).eq_symm_apply.symm
-
-theorem card_ownerKey (v : Fin ((n * 2 ^ tagBits (2 ^ j)) * 2 ^ r)) :
-    Nat.card {u // step.ownerKey u = v} = 2 ^ (2 * 2 ^ j + 1) * 2 ^ j :=
-  (Nat.card_congr (step.ownerFiber v)).trans (step.card_fiber _)
-
-/-- The sorted source word at every offset of a physical destination's row, viewed
-as an exact enumeration of its old numbered tensors. -/
-def sourceNumber (v : Fin ((n * 2 ^ tagBits (2 ^ j)) * 2 ^ r)) :
-    Fin (2 ^ (2 * 2 ^ j + 1) * 2 ^ j) ≃ {u // step.place u = (positionNumber _ _).symm v} :=
-  (PlacementTable.sourceAt step.ownerKey step.card_ownerKey v).trans (step.ownerFiber v)
-
-/-- Stable placement scan on the physical old vertex records. Reading each list
-recovers each assigned tensor once. Its memory cost is linear in the two level sizes. -/
-theorem placementTable_spec {w base : ℕ} {s : Memory.State} (hwf : Memory.WellFormed w s)
-    (input : HoldsRecords 2 base (PlacementTable.rows step.ownerKey) s.mem)
-    (allocated : base + 2 * (n * 2 ^ shrinkBits j r) ≤ s.frontier)
-    (fits : Fits w (s.frontier + ((n * 2 ^ tagBits (2 ^ j)) * 2 ^ r) +
-      2 * (n * 2 ^ shrinkBits j r))) :
-    let src := n * 2 ^ shrinkBits j r
-    let dst := (n * 2 ^ tagBits (2 ^ j)) * 2 ^ r
-    let q := 2 ^ (2 * 2 ^ j + 1) * 2 ^ j
-    Memory.FramedTriple w s (countingSortProg ⟨dst, src, 2, 0, base⟩) (10 * src + 3 * dst + 2) ∅
-      fun table s' => table.base = s.frontier + dst ∧ table.Allocated s' ∧
-        s'.frontier = s.frontier + dst + 2 * src ∧ Memory.WellFormed w s' ∧
-        ∀ (v : Fin dst) (k : Fin q), s'.mem (table.base + 2 * (v.val * q + k.val) + 1) =
-          (positionNumber _ _ (step.sourceNumber v k).val).val := by
-  apply (PlacementTable.sort_spec step.ownerKey hwf step.card_ownerKey input allocated fits).mono
-    le_rfl
-  rintro table s' ⟨hb, ha, hf, hw, read⟩
-  refine ⟨hb, ha, hf, hw, fun v k => ?_⟩
-  rw [read]
-  exact (congrArg Fin.val ((positionNumber _ _).apply_symm_apply _)).symm
-
 end ShrinkVertexStep
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane

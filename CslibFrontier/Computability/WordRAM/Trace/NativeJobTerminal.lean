@@ -131,28 +131,4 @@ theorem jobMass_entry_with_issued {r s w pc T d cap n : ℕ} {p : List (Instruct
   simpa only [jobMass, pathWeight, OracleComp.interpret_map, List.map_eq_map, List.map_map,
     Function.comp_def] using h
 
-/-- The actual completed weighted paths after an issuing prefix. An ordinary native
-entry evaluator has exact fair depth; each successful entry path keeps precisely the
-same privately issued jobs and contributes their weight once. -/
-theorem sum_nativeJobs_after_emission {B : Basis} {M : Type*} [AddCommMonoid M]
-    {r w pc cost fuel T d cap n : ℕ} {p : List (Instruction B r)} {s : State r}
-    {y : Data r} {entry : Code B r} {out : Fin r} {ok : Data r → Prop} {law : PMF Bool}
-    (jobs : List (List Bool)) (weight : List (List Bool) → M)
-    (hIssue : Emission w p s ⟨pc, y⟩ cost (encode jobs))
-    (hCap : ∀ j ∈ jobs, j.length ≤ cap)
-    (hCode : Cslib.Program.Contains p pc ((entry.assemble pc).map Instruction.native))
-    (hHalt : p[pc + entry.size]? = some (.native (.halt out)))
-    (hEntry : ExecRandLaw w entry y ok T d (fun z => decide (z.regs out = 1)) law)
-    (hDepth : AtDepth d (codeComp w entry y))
-    (hMass : law true = (n : ENNReal) / 2 ^ d) (hClock : cost + T + 1 ≤ fuel) :
-    ((OracleComp.interpret (spec := unifSpec) answers
-      (nativeJobs w p fuel (.running s))).map
-        (pathWeight cap weight)).sum =
-      n • weight jobs := by
-  have hf : fuel = cost + (fuel - cost) := by omega
-  conv_lhs => rw [hf]
-  rw [hIssue.nativeJobs_eq]
-  exact sum_nativeJobs_with_issued jobs weight hCap hCode hHalt hEntry hDepth hMass
-    (by omega)
-
 end Cslib.WordRAM.RegisterTrace.BinaryChoice

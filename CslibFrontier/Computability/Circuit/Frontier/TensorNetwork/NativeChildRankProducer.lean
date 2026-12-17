@@ -131,42 +131,4 @@ theorem exists_builder_with_keys (outgoing : Bool) :
     change b.mem (ky + 2 * (v * out) + (step.slotRow.symm h).val) = _ at read
     rwa [← card] at read
 
-/-- For either fixed orientation, one program takes the actual graph, stored slot
-rows and motif descriptors and produces one exact numbered local rank per scratch row. -/
-theorem exists_builder (outgoing : Bool) :
-    ∃ (k C : ℕ) (program : Code .exact (Registers k)),
-    ∀ {n j r out w slotBase descBase base : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
-      {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B)
-      (T : Tables) (width : step.geometry.Motif → Supply → ℕ) (mem : ℕ → ℕ),
-      let m := bundleCount n j r * (3 * quarter (2 ^ j))
-      let v := n * 2 ^ tagBits (2 ^ j) * 2 ^ r
-      let s := m * (∑ c, cutCounts (2 ^ j) out step.layout c) +
-        v * (out - physicalDegree (2 ^ j) out step.layout)
-      let start := NativeEndpointRows.initial step T slotBase descBase base mem
-      start.Bounded w →
-      (∀ (i : Fin s) (c : Fin 6), mem (slotBase + i.val * 6 + c.val) =
-        NativeSlotRecord.fields step width (step.slotRow i) c) →
-      (∀ i : Fin m, mem (descBase + i.val * 4 + 2) =
-        (arcNumber n _ _ (step.motifArc (step.motifAt i))).val) →
-      T.Allocated n (2 ^ j) base → T.Holds step mem →
-      slotBase + s * 6 ≤ base → descBase + m * 4 ≤ base →
-      0 < out → Fits w (rankBase base v s + s) → Fits w 2 →
-      Fits w (arcCount n j r) → Fits w (n * 2 ^ shrinkBits j r) → Fits w v →
-      Fits w (2 ^ shrinkBits j r) → Fits w (2 ^ r) → Fits w (9 * arcCount n j r * out) →
-      ∃ y, ExecWithin w program (initial k n j r out v s slotBase descBase base start) y
-          (C * (s + v + 1) + (7 * out + 62) * s + 4) ∧
-        (∀ a < base, y.mem a = mem a) ∧
-        ∀ a : step.geometry.PaddedSlot step.layout out,
-          let ((_, port), _) := step.slotDart outgoing a
-          y.mem (rankBase base v s + (step.slotRow.symm a).val) =
-            port.val := by
-  obtain ⟨k, C, p, build⟩ := exists_builder_with_keys outgoing
-  refine ⟨k, C, p, ?_⟩
-  intro n j r out w slotBase descBase base A B step T width mem m v s start bounded
-    stored descriptors alloc holds slotEnd descEnd hOut room twoFit oldArcs oldNodes childNodes
-    spanFit lanesFit keyFit
-  obtain ⟨y, run, frame, _, ranks⟩ := build step T width mem bounded stored descriptors alloc
-    holds slotEnd descEnd hOut room twoFit oldArcs oldNodes childNodes spanFit lanesFit keyFit
-  exact ⟨y, run, frame, ranks⟩
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.NativeChildRankProducer

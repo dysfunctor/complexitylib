@@ -66,13 +66,6 @@ def advanceAt (T : BlockTables K D) (s : State) (depth rowWords : ℕ) : State :
 def advance (T : BlockTables K D) (i t : Params) (s : State) : State :=
   advanceAt T s (s.remaining + 1) (rowSize i t T)
 
-/-- The state passed to the following visit represents exactly the tail of the public layout. -/
-theorem layouts_advance (T : BlockTables K D) (i t : Params) (s : State) :
-    let a := advance T i t s
-    publicLayouts T s.suffix s.shapes (s.remaining + 2) s.n s.cursor s.raw =
-      layout T s (s.remaining + 1) ::
-        publicLayouts T a.suffix a.shapes (a.remaining + 1) a.n a.cursor a.raw := rfl
-
 private theorem before {α : Type} {d : ℕ} {env : α → Fin d → ℕ} {f : α → ℕ}
     (js : List ℕ) (h : Scalar env f) : Scalar env (fun x => beforeRefresh js (f x)) := by
   have eq (x) : beforeRefresh js (f x) = f x * beforeRefresh js 1 := by

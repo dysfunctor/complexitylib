@@ -121,8 +121,6 @@ def evalPredBounded (D : AugDag) (K : DagCache) (outSteps outFuel : ℕ) :
 def PredStepsIn (m : ℕ) (steps : List PredStep) : Prop :=
   ∀ s ∈ steps, match s with | .shift _ => True | .out c _ => c < m
 
-theorem predStepsIn_nil (m : ℕ) : PredStepsIn m [] := fun _ h => by simp at h
-
 theorem predStepsIn_cons_shift {m : ℕ} {off : ℕ} {steps : List PredStep}
     (h : PredStepsIn m steps) : PredStepsIn m (.shift off :: steps) :=
   List.forall_mem_cons.mpr ⟨trivial, h⟩

@@ -160,11 +160,6 @@ def code : Code .exact 10 := .loop (.lt zero remaining) body
 @[expose] def initial (src links base n : ℕ) (mem : ℕ → ℕ) : Data 10 :=
   ⟨![src, links, base, n, 0, 1, 0, 0, 0, 0], mem⟩
 
-/-- The linker program contains twenty-one flat instructions. -/
-theorem code_size : code.size = 21 := by
-  unfold code
-  rfl
-
 private structure State where
   cursor : ℕ
   remaining : ℕ

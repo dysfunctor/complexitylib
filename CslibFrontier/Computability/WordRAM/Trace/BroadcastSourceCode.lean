@@ -57,30 +57,4 @@ private theorem sourceTerm_code {n : ℕ} (tag value : Fin n) :
   · simpa [he] using hO
   · simp [he] at hlen
 
-private theorem zipIdx_ofFn {α : Type*} {n : ℕ} (f : Fin n → α) :
-    (List.ofFn f).zipIdx = List.ofFn (fun i => (f i, i.val)) := by
-  apply List.ext_getElem (by simp)
-  intro i h₁ h₂
-  simp only [List.getElem_zipIdx, List.getElem_ofFn, Nat.zero_add]
-
-private theorem sourceTerm_shift {n : ℕ} (tag value : Fin n) (offset : ℕ) :
-    Circuit.shiftCode n offset (sourceTerm tag value).toCircuit.code =
-      (sourcePair (n + offset) tag.val value.val, [n + offset + 1]) := by
-  rw [sourceTerm_code]
-  have hh : ¬ n + 1 < n := by omega
-  simp [Circuit.shiftCode, sourcePair, Circuit.shiftCodeWire, tag.isLt, value.isLt, hh,
-    Nat.add_right_comm]
-
-private theorem source_reloc_input {n : ℕ} (global : ℕ)
-    (pre : List (Circuits.Boolean.Op × List ℕ)) (live : Fin n → ℕ) (p : Fin n) :
-    Circuit.compCodeWire global (pre, List.ofFn live) p.val = live p := by
-  simp only [Circuit.compCodeWire, List.length_ofFn, p.isLt, ite_true,
-    List.getD_eq_getElem?_getD, List.getElem?_ofFn, dite_true, Option.getD_some, Fin.eta]
-
-private theorem source_reloc_gate {n : ℕ} (global : ℕ)
-    (pre : List (Circuits.Boolean.Op × List ℕ)) (live : Fin n → ℕ) (k : ℕ) :
-    Circuit.compCodeWire global (pre, List.ofFn live) (n + k) = global + pre.length + k := by
-  simp only [Circuit.compCodeWire, List.length_ofFn,
-    ite_eq_right (by omega : ¬ n + k < n), Nat.add_sub_cancel_left]
-
 end Cslib.WordRAM.RegisterTrace.Compiler.PairSweep.DescriptorRelocation.BroadcastNative

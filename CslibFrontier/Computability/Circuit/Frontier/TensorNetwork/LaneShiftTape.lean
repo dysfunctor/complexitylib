@@ -54,22 +54,10 @@ open Geometry
 
 /-! ### Lanes are involutive -/
 
-theorem bitString_add_self {r : ℕ} (t : BitString r) : t + t = 0 :=
-  funext fun i => by
-    change t i + t i = false
-    generalize t i = b
-    cases b <;> rfl
-
 theorem shiftNum_shiftNum_self {α : Type} {r : ℕ} (t : BitString r) (v : α × BitString r) :
     shiftNum t (shiftNum t v) = v := by
   obtain ⟨a, g⟩ := v
   simp [shiftNum, add_assoc]
-
-theorem shiftDart_shiftDart_self {X T : Type} {d r : ℕ} (t : BitString r)
-    (e : Dart X T (BitString r) d) : shiftDart t (shiftDart t e) = e := by
-  rw [shiftDart_shiftDart, bitString_add_self]
-  obtain ⟨a, mask, h, k, g⟩ := e
-  simp [shiftDart]
 
 /-- Translation of the lane of a numbered position or arc, as a permutation. -/
 def lanePerm (α : Type) {r : ℕ} (t : BitString r) : Equiv.Perm (α × BitString r) where
@@ -137,11 +125,6 @@ theorem motifAt_rowShift (t : BitString r)
     Prod.map, Equiv.symm_apply_apply, Equiv.refl_apply]
   rw [shiftMotif_motifOrder]
   rfl
-
-theorem motifAt_symm_shiftMotif (t : BitString r) (m : step.geometry.Motif) :
-    step.motifAt.symm (step.geometry.shiftMotif t m) =
-      rowShift n j r (3 * quarter (2 ^ j)) t (step.motifAt.symm m) := by
-  rw [Equiv.symm_apply_eq, motifAt_rowShift, Equiv.apply_symm_apply]
 
 end ShrinkVertexStep
 

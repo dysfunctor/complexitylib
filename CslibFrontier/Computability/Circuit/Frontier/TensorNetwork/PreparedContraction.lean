@@ -94,21 +94,6 @@ variable {V E W F U H K : Type} [Finite V] [Finite W] [CommSemiring K]
   {T : WidthNetwork src'' dst'' K} {first : V → W} {last : W → U}
   {A : W → Type} {B : U → Type}
 
-omit [Finite W] in
-/-- Substitute the actual selected scalar products into the complete prepared terminal tensor. -/
-theorem tensor_eq_parameterProducts (eval : PreparedContraction N M first A) (v : W)
-    (bits : (e : F) → BitString (M.width e)) :
-    letI := eval.hiddenFinite v
-    letI := eval.mapFinite v
-    letI := Fintype.ofFinite (eval.Hidden v)
-    letI := Fintype.ofFinite (eval.Map v)
-    letI := Fintype.ofFinite {u : V // first u = v}
-    M.tensor v bits = ∑ h : eval.Hidden v,
-      (∏ u : {u : V // first u = v}, N.tensor u.val (eval.oldAssignment v h bits u)) *
-        ∏ m : eval.Map v, (eval.mapParameters v m).value (eval.selectParameters v h bits m) := by
-  simp only [← eval.mapValue_eq]
-  exact eval.correct v bits
-
 /-- At depth zero there are no hidden or map words. -/
 def identity (N : WidthNetwork src dst K) (A : V → Type) : PreparedContraction N N id A where
   Hidden := fun _ => Unit

@@ -97,8 +97,6 @@ open WordRAM Geometry ShrinkVertexStep ForbiddenRows LayoutExpression
 
 variable {α K : Type} {v : ℕ} {env : α → Fin v → ℕ}
 
-abbrev Graph (T : α → Tables) := RegisterForms.Graph (A := scalars env) T
-
 abbrev CursorData (c : α → Cursor) := RegisterForms.CursorData (A := scalars env) c
 
 abbrev ArenaData (a : α → Arena) := RegisterForms.ArenaData (A := scalars env) a
@@ -111,11 +109,6 @@ theorem arenaData (j out : ℕ) {n r base : α → ℕ}
 theorem lanes (port : ℕ) (js : List ℕ) {r : α → ℕ} (hr : Scalar env r) :
     Scalar env (fun x => laneBits port (r x) js) :=
   (RegisterForms.lanes (A := scalars env) port js (Scalar.dimension hr)).value
-
-theorem advanceData (S : ShrinkGrid K) (j next : ℕ) {c : α → Cursor} {n tail : α → ℕ}
-    (hc : CursorData (env := env) c) (hn : Scalar env n) (ht : Scalar env tail) :
-    CursorData (env := env) (fun x => advance S (c x) (n x) j next (tail x)) :=
-  RegisterForms.advanceData (A := scalars env) S j next hc hn (Scalar.dimension ht)
 
 end LayoutForms
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock

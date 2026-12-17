@@ -132,20 +132,4 @@ open WordRAM Geometry ShrinkVertexStep ForbiddenRows LayoutExpression
 
 variable {α : Type} {d : ℕ} {env : α → Fin d → ℕ}
 
-theorem interiorChild (k₁ k₂ j next : ℕ) (flag : Bool) {G : α → Tables}
-    {n tail slots desc base : α → ℕ} (hg : Graph (env := env) G) (hn : Scalar env n)
-    (hr : Scalar env tail) (hs : Scalar env slots) (hd : Scalar env desc) (hb : Scalar env base) :
-    Bank env (fun x => (NativeShrinkTransition.childInitial k₁ k₂ (n x) j next (tail x)
-      (slots x) (desc x) (base x) (G x) flag (fun _ => 0)).regs) :=
-  RegisterForms.interiorChild (A := scalars env) k₁ k₂ j next flag hg hn
-    (Scalar.dimension hr) hs hd hb
-
-theorem terminalChild (k₁ k₂ j out : ℕ) (flag : Bool) {G : α → Tables}
-    {n r slots desc base : α → ℕ} (hg : Graph (env := env) G) (hn : Scalar env n)
-    (hr : Scalar env r) (hs : Scalar env slots) (hd : Scalar env desc) (hb : Scalar env base) :
-    Bank env (fun x => (NativeTerminalTransition.childInitial k₁ k₂ (n x) j (r x) out
-      (slots x) (desc x) (base x) (G x) flag (fun _ => 0)).regs) :=
-  RegisterForms.terminalChild (A := scalars env) k₁ k₂ j out flag hg hn
-    (Scalar.dimension hr) hs hd hb
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.LayoutForms

@@ -143,42 +143,4 @@ theorem paddedButterfly_bucket_arcs {h d : ℕ} (hh : 2 ≤ h) (hd : 2 ≤ d)
   · exact paddedButterfly_arrival_arc hh hd v false
   · exact paddedButterfly_arrival_arc hh hd v true
 
-/-- All four physical port keys are distinct in the loop-free initial level. -/
-theorem paddedButterfly_packetArc_injective {h : ℕ} (hh : 2 ≤ h)
-    (v : Butterfly.Position h) : Function.Injective (packetArc v) := by
-  have hPrev : (finRotate _).symm v.1 ≠ v.1 := by
-    intro same
-    have cycle := (finRotate h).apply_symm_apply v.1
-    rw [same] at cycle
-    exact cyclic_ne hh _ cycle
-  let cursor : Butterfly.Arc h → Fin h := fun ((c, _), _) => c
-  intro a b equal
-  fin_cases a <;> fin_cases b
-  all_goals
-    first
-    | rfl
-    | exact False.elim (hPrev (congrArg cursor equal))
-    | exact False.elim (hPrev (congrArg cursor equal).symm)
-    | exact False.elim (Bool.false_ne_true (congrArg Prod.snd equal))
-    | exact False.elim (Bool.false_ne_true (congrArg Prod.snd equal).symm)
-
-/-- Read numbered original dart words at the physical butterfly bit addresses. -/
-noncomputable def numberedButterflyBits {h low r k w d : ℕ} (hd : 2 ≤ d)
-    (words : Arc h d h → BitString (inputPortSize h low r k w)) :
-    Butterfly.Arc h → Butterfly.Clock.Port h low r k w → Bool :=
-  fun a s => words (numberedButterflyArc hd a) (portIndex s)
-
-/-- The numbered half-wire read agrees pointwise with the bit expected by the
-weighted bucket request. The same numbered dart words supply both sides. -/
-theorem paddedButterfly_bucket_words {h j low r k w : ℕ} (hh : 2 ≤ h) (hd : 2 ≤ 2 ^ j)
-    (v : Butterfly.Position h)
-    (words : Arc h (2 ^ j) h → BitString (inputPortSize h low r k w))
-    (i : Fin 4) (b : Fin (inputPortSize h low r k w)) :
-    let slots := butterflyPortSlot hd
-    words (paddedButterflyHalfArc hh v (bucketHalfSlot slots slots i)) b =
-      numberedButterflyBits hd words (packetArc v i) (portIndex.symm b) := by
-  intro slots
-  rw [paddedButterfly_bucket_arcs hh hd v i]
-  simp only [numberedButterflyBits, Equiv.apply_symm_apply]
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane

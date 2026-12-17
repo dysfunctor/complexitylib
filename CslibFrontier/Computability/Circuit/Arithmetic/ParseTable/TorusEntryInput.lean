@@ -82,12 +82,6 @@ def install {c : ℕ} (mem : ℕ → ℕ) (base I M A : ℕ) (f : Fields c ℕ) 
   ScratchInput.installPrefix mem
     (fun z => (select I M A f Nat.testBit false z).toNat) base (span c I M A)
 
-/-- A caller can concatenate native scratch directly above the packed prefix. -/
-theorem install_outside {c base I M A a : ℕ} (mem : ℕ → ℕ) (f : Fields c ℕ)
-    (ha : a < base ∨ base + span c I M A ≤ a) :
-    install mem base I M A f a = mem a := by
-  exact ScratchInput.installPrefix_outside (by omega)
-
 /-- The installed shared bits satisfy the entry reader whenever they are the five boxed
 values used by its fixed template. -/
 theorem reads {c I M A : ℕ} (base : ℕ) (f : Fields c ℕ)
@@ -155,23 +149,6 @@ theorem ready {c I M A r : ℕ} (base : ℕ) (x : Data r) (f : Fields c ℕ)
     (input := fun a => (select I M A f Nat.testBit false a).toNat)
     (base := base) (n := span c I M A) (j := z - base) (by unfold span; omega)
   simpa only [Nat.add_sub_of_le hl, install, read] using h
-
-/-- Packing changes only Boolean cells and leaves all registers untouched. -/
-theorem install_bounded {c r w : ℕ} (base I M A : ℕ) (x : Data r) (f : Fields c ℕ)
-    (hx : x.Bounded w) (h1 : Fits w 1) :
-    (⟨x.regs, install x.mem base I M A f⟩ : Data r).Bounded w := by
-  refine ⟨hx.1, fun j => ?_⟩
-  by_cases hj : base ≤ j ∧ j < base + span c I M A
-  · have h := ScratchInput.installPrefix_read (mem := x.mem)
-      (input := fun a => (select I M A f Nat.testBit false a).toNat)
-      (base := base) (n := span c I M A) (j := j - base) (by omega)
-    rw [Nat.add_sub_of_le hj.1] at h
-    change Fits w (install x.mem base I M A f j)
-    rw [install, h]
-    exact h1.of_le (Bool.toNat_le _)
-  · change Fits w (install x.mem base I M A f j)
-    rw [show install x.mem base I M A f j = x.mem j from install_outside _ _ (by omega)]
-    exact hx.2 j
 
 /-- Each source word either occupies a caller address or is the distinguished zero exponent. -/
 @[expose] def Fields.load {c : ℕ} (f : Fields c (Option ℕ)) (mem : ℕ → ℕ) : Fields c ℕ where
@@ -293,33 +270,6 @@ theorem install_pins {c I M A : ℕ} (base : ℕ) (f : Fields c (Option ℕ)) (m
     simpa only [install, ScratchInput.installPrefix, ite_eq_left ha] using get_eq
   · simp only [install, ScratchInput.installPrefix, ite_eq_right ha]
 
-/-- A fixed packing block for the given caller address layout. Its code does not depend on
-the selected boundary indices or exponent. -/
-def code {c : ℕ} (base I M A : ℕ) (f : Fields c (Option ℕ)) : Code .exact 4 :=
-  BitFrame.program base (pins I M A f)
-
-/-- Linear instruction bound in the number of shared input bits. -/
-theorem code_size_le {c : ℕ} (base I M A : ℕ) (f : Fields c (Option ℕ)) :
-    (code base I M A f).size ≤ 8 * span c I M A + 1 := by
-  simpa only [code, pins_length] using BitFrame.program_size_le base (pins I M A f)
-
-/-- A deterministic native prefix writes the exact shared bit frame, with linear clock and
-with unchanged memory outside that frame. -/
-theorem exec {c w : ℕ} (base I M A : ℕ) (f : Fields c (Option ℕ)) (x : Data 4)
-    (hf : f.Below base) (hx : x.Bounded w)
-    (hwidth : Fits w (max A (max I M))) (hend : Fits w (base + span c I M A)) :
-    ∃ y, ExecWithin w (code base I M A f) x y (8 * span c I M A + 1) ∧
-      y.Bounded w ∧ y.mem = install x.mem base I M A (f.load x.mem) := by
-  have hread (a i : ℕ) (ha : BitFrame.Source.bit a i ∈ pins I M A f) :
-      a < base ∧ Fits w i ∧ Fits w (x.mem a) := by
-    obtain ⟨haddr, hi⟩ := bit_mem_pins hf ha
-    exact ⟨haddr, hwidth.of_le hi.le, hx.2 a⟩
-  obtain ⟨y, hy, hm⟩ := BitFrame.exec (pins I M A f) x
-    (by simpa only [pins_length] using hend) hread
-  refine ⟨y, by simpa only [code, pins_length] using hy, hy.bounded hx, ?_⟩
-  rw [hm, pins_length]
-  exact install_pins base f x.mem
-
 /-- Bases of the two checked boundary rows and the bounded exponent vector. -/
 structure Layout where
   /-- Base of the source row in `CartierRow.indexWords` order. -/
@@ -379,31 +329,6 @@ theorem Boxed.of_agree {L : Layout} {param : ι ≃ Fin h} {i j : Index ι (Fin 
     fun t => (keep same.target t).trans (boxed.target t),
     fun t => (keep same.exponent (param t)).trans (boxed.exponent t)⟩
 
-/-- All physical words read by the boxed entry lie in the same half-open interval. -/
-structure Layout.Spans (L : Layout) (size lo hi : ℕ) : Prop where
-  /-- Shifted source row and its basis coordinate. -/
-  source : lo ≤ L.source ∧ L.source + (size + 2) ≤ hi
-  /-- Shifted target row and its basis coordinate. -/
-  target : lo ≤ L.target ∧ L.target + (size + 2) ≤ hi
-  /-- Dense exponent in parameter order. -/
-  exponent : lo ≤ L.exponent ∧ L.exponent + size ≤ hi
-
-/-- Increasing the upper end of the protected interval keeps all three spans inside. -/
-theorem Layout.Spans.mono {L : Layout} {d lo first last : ℕ}
-    (h : L.Spans d lo first) (hle : first ≤ last) :
-    L.Spans d lo last :=
-  ⟨⟨h.source.1, h.source.2.trans hle⟩, ⟨h.target.1, h.target.2.trans hle⟩,
-    ⟨h.exponent.1, h.exponent.2.trans hle⟩⟩
-
-/-- Agreement on the interval containing all three ranges preserves the boxed input. -/
-theorem Layout.Spans.frame {lo hi : ℕ} {L : Layout} {param : ι ≃ Fin h}
-    {i j : Index ι (Fin a) H} {m : ι → ℕ} {mem out : ℕ → ℕ}
-    (spans : L.Spans h lo hi) (same : ∀ k, lo ≤ k → k < hi → out k = mem k)
-    (boxed : Boxed L param i j m mem) : Boxed L param i j m out := by
-  have keep {a len : ℕ} (bound : lo ≤ a ∧ a + len ≤ hi) (k : ℕ) (ha : a ≤ k)
-      (hb : k < a + len) : out k = mem k := same _ (bound.1.trans ha) (hb.trans_le bound.2)
-  exact boxed.of_agree ⟨keep spans.source, keep spans.target, keep spans.exponent⟩
-
 /-- Frame a boxed input below a single scratch boundary. -/
 theorem Boxed.of_agree_below {L : Layout} {param : ι ≃ Fin h} {i j : Index ι (Fin a) H}
     {m : ι → ℕ} {mem out : ℕ → ℕ} {top : ℕ} (hb : Boxed L param i j m mem)
@@ -412,21 +337,6 @@ theorem Boxed.of_agree_below {L : Layout} {param : ι ≃ Fin h} {i j : Index ι
     Boxed L param i j m out :=
   hb.of_agree ⟨fun q _ hq => same q (hq.trans_le hs), fun q _ hq => same q (hq.trans_le ht),
     fun q _ hq => same q (hq.trans_le he)⟩
-
-/-- The canonical binary row and exponent choices load exactly the caller words. -/
-theorem Boxed.of_bits {L₀ w : ℕ} (L : Layout) (param : ι ≃ Fin h)
-    (i j : Index ι (Fin a) H) (m : {m : ι → Fin (L₀ + 1) // InDegree m}) (mem : ℕ → ℕ)
-    (hH : 2 * H < 2 ^ w) (ha : a ≤ 2 ^ w) (hL : L₀ < 2 ^ w)
-    (hs : ∀ t : Fin (h + 2), mem (L.source + t.val) =
-      (BitString.equivFin w ((indexBitsEquiv param (Equiv.refl _) w hH ha i).val t)).val)
-    (ht : ∀ t : Fin (h + 2), mem (L.target + t.val) =
-      (BitString.equivFin w ((indexBitsEquiv param (Equiv.refl _) w hH ha j).val t)).val)
-    (hm : ∀ t, mem (L.exponent + (param t).val) =
-      (BitString.equivFin w ((exponentBitsEquiv L₀ w hL m).val t)).val) :
-    Boxed L param i j (fun t => (m.val t).val) mem := by
-  simp only [indexBitsEquiv_apply] at hs ht
-  refine ⟨hs, ht, fun t => ?_⟩
-  simpa only [exponentBitsEquiv, Equiv.coe_fn_mk, Equiv.apply_symm_apply] using hm t
 
 omit [Fintype ι] [DecidableEq ι] in
 /-- The original rows and exponent addresses are read-only below the new prefix. -/
@@ -507,75 +417,6 @@ theorem boxed_ready {r : ℕ} (param : ι ≃ Fin h) (axes : Option ι ≃ Fin c
     cases he : axes.symm l with
     | none => rfl
     | some t => simp only [Option.elim_some, Option.map_some, hx.exponent]
-
-/-- A fixed deterministic prefix prepares the native graph entry from the same boxed words
-used by the signed column. Source words, the exterior, and the entry reservation are framed. -/
-theorem boxed_exec {w : ℕ} (param : ι ≃ Fin h) (axes : Option ι ≃ Fin c)
-    (L : Layout) (B : Module.Basis (Fin a) (ZMod p) k) (u S W I M base : ℕ)
-    (V : Module.Basis (Fin b) (ZMod p) (EvaluationField k p ((p ^ u - 1) * S)))
-    (i j : Index ι (Fin a) H) (m : ι → ℕ)
-    (entryCode : List (ArithOp ℕ × List ℕ) × List ℕ) (x : Data 4)
-    (hx : Boxed L param i j m x.mem) (hbound : x.Bounded w)
-    (hs : L.source + (h + 2) ≤ base) (ht : L.target + (h + 2) ≤ base)
-    (hm : L.exponent + h ≤ base) (hend : Fits w (base + span c I M (Nat.clog 2 a))) :
-    let μ := fun l : Option ι => l.elim 0 m
-    let addr := TorusEntryAddresses.packed c I M (Nat.clog 2 a) base
-    let axis := torusEntryAxis (k := k) (p := p) axes u S H I M i j μ
-    let fixed := publicTorusEntryOfGuesses axes B u S H W I M V i j μ
-      (fun _ _ _ => false) entryCode (fun _ => false)
-    let len := span c I M (Nat.clog 2 a)
-    ∃ y, ExecWithin w (code base I M (Nat.clog 2 a) (addresses param axes L)) x y (8 * len + 1) ∧
-      y.Bounded w ∧ addr.Ready axis fixed b (Nat.clog 2 p) y ∧
-      ∀ z, z < base ∨ base + len ≤ z → y.mem z = x.mem z := by
-  intro μ addr axis fixed len
-  have hpos : 1 ≤ c := Nat.zero_lt_of_lt (axes none).isLt
-  have hc := Nat.mul_le_mul_right (2 * I + M) hpos
-  rw [Nat.one_mul] at hc
-  have hwidth : Fits w (max (Nat.clog 2 a) (max I M)) := hend.of_le (by
-    rw [max_le_iff, max_le_iff, span]
-    omega)
-  let f := addresses param axes L
-  obtain ⟨y, hy, hb, hmem⟩ :=
-    exec base I M (Nat.clog 2 a) f x (addresses_below param axes L base hs ht hm)
-      hbound hwidth hend
-  refine ⟨y, hy, hb, ?_, ?_⟩
-  · have he : y = (⟨y.regs, install x.mem base I M (Nat.clog 2 a) (f.load x.mem)⟩ : Data 4) :=
-      Data.ext rfl hmem
-    rw [he]
-    exact boxed_ready param axes L B u S W I M base V i j m entryCode
-      ⟨y.regs, x.mem⟩ hx
-  · intro z hz
-    rw [hmem]
-    exact install_outside _ _ hz
-
-/-- The same packing block can run in any four-register bank. The entry evaluator's
-preinitialized registers and all other registers outside that bank are preserved. -/
-theorem boxed_exec_in {r w : ℕ} (bank : Fin 4 ↪ Fin r) (param : ι ≃ Fin h)
-    (axes : Option ι ≃ Fin c) (L : Layout) (B : Module.Basis (Fin a) (ZMod p) k)
-    (u S W I M base : ℕ)
-    (V : Module.Basis (Fin b) (ZMod p) (EvaluationField k p ((p ^ u - 1) * S)))
-    (i j : Index ι (Fin a) H) (m : ι → ℕ)
-    (entryCode : List (ArithOp ℕ × List ℕ) × List ℕ) (x : Data r)
-    (hx : Boxed L param i j m x.mem) (hbound : x.Bounded w)
-    (hs : L.source + (h + 2) ≤ base) (ht : L.target + (h + 2) ≤ base)
-    (hm : L.exponent + h ≤ base) (hend : Fits w (base + span c I M (Nat.clog 2 a))) :
-    let μ := fun l : Option ι => l.elim 0 m
-    let addr := TorusEntryAddresses.packed c I M (Nat.clog 2 a) base
-    let axis := torusEntryAxis (k := k) (p := p) axes u S H I M i j μ
-    let fixed := publicTorusEntryOfGuesses axes B u S H W I M V i j μ
-      (fun _ _ _ => false) entryCode (fun _ => false)
-    let len := span c I M (Nat.clog 2 a)
-    let pack := (code base I M (Nat.clog 2 a) (addresses param axes L)).rename bank
-    ∃ y, ExecWithin w pack x y (8 * len + 1) ∧ y.Bounded w ∧
-      addr.Ready axis fixed b (Nat.clog 2 p) y ∧
-      (∀ z, z < base ∨ base + len ≤ z → y.mem z = x.mem z) ∧
-      ∀ t, t ∉ Set.range bank → y.regs t = x.regs t := by
-  obtain ⟨y, hy, _, hr, hf⟩ :=
-    boxed_exec param axes L B u S W I M base V i j m entryCode (x.comap bank)
-      hx ⟨fun t => hbound.1 (bank t), hbound.2⟩ hs ht hm hend
-  have he := hy.rename (x := x) bank.injective
-  exact ⟨y.extend bank x, he, he.bounded hbound, hr, hf,
-    fun _ ht' => Data.extend_regs_of_notMem y x ht'⟩
 
 end Boxed
 

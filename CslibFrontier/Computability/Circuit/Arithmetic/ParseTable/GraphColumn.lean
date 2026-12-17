@@ -115,24 +115,6 @@ theorem exists_binary_column_of_extension_curve_center
   rw [← hy, ← comp_aeval_apply (f := y) F.val, hP, map_zero]
 
 
-private theorem exists_finite_equation_field {F L I σ : Type*} [Field F] [Finite F] [Field L]
-    [Algebra F L] [Algebra.IsAlgebraic F L] [Finite I] (G : I → MvPolynomial σ L) :
-    ∃ k : IntermediateField F L, Finite k ∧ ∃ g : I → MvPolynomial σ k,
-      ∀ i, MvPolynomial.map k.subtype (g i) = G i := by
-  classical
-  let S : Set L := ⋃ i, ((G i).coeffs : Set L)
-  have hS : S.Finite := Set.finite_iUnion fun i => (G i).coeffs.finite_toSet
-  let : Finite S := hS.to_subtype
-  let k := IntermediateField.adjoin F S
-  let : FiniteDimensional F k := IntermediateField.finiteDimensional_adjoin fun _ _ =>
-    Algebra.IsIntegral.isIntegral _
-  have hm (i : I) : G i ∈ Set.range (MvPolynomial.map k.subtype) := by
-    apply mem_range_map_iff_coeffs_subset.mpr
-    intro a ha
-    exact ⟨⟨a, IntermediateField.subset_adjoin F S (Set.mem_iUnion.mpr ⟨i, ha⟩)⟩, rfl⟩
-  choose g hg using hm
-  exact ⟨k, Module.finite_of_finite F, g, hg⟩
-
 private noncomputable def signedDegreeIndex (v : Fin n → Bool) : DegreeIndex (n * 2) n :=
   ⟨parseExponent v, degree_parseExponent v⟩
 
@@ -269,42 +251,6 @@ private theorem exists_binary_column_of_dominant_graph_displacement
   exact center_relations_of_component P q hqm.le (graphChartOutput L m s n j) f hf
 
 
-/-- For fixed weighted cuts represented over a prescribed finite advice field, a
-finite special intersection and the displacement field budget give an actual
-signed processor column. The graph point and geometric component may be over an
-extension of the advice field. -/
-theorem exists_binary_column_of_advice_graph_cuts
-    {F L : Type} [Field F] [Finite F] [Field L]
-    [Fintype (DegreeIndex (n * 2) n)] {p : ℕ} [Fact p.Prime] [CharP F p] [Algebra (ZMod p) F]
-    (ιF : F →+* L) (B : Module.Basis β (ZMod p) F) (eParam : Param (n * 2) s n ≃ Fin h)
-    (basisIndex : β ≃ Fin b) (hn : 1 ≤ n) (j : Option (Param (n * 2) s n))
-    (P : (graphChartEval L (n * 2) s n j).range →ₐ[L] L)
-    (hP : ∀ i, P (graphChartOutput L (n * 2) s n j i) =
-      ((rename (wordVariable n) (polynomial n)).coeff i.val : L))
-    (r : Param (n * 2) s n → GraphCutAdvice (Param (n * 2) s n) F)
-    (hoffset : ∀ i, ιF (r i).offset = graphCutOffset j P (ιF (r i).base))
-    (hnumerator : ∀ i, map ιF ((r i).numerator j) = graphCutHyperplane j P (ιF (r i).base))
-    (hcard : graphDisplacementFieldBudget (n * 2) s n < Nat.card F)
-    (hfin : Module.Finite L ((graphChartEval L (n * 2) s n j).range ⧸ Ideal.span
-      (Set.range (fun i => weightedCut (graphPointForms L (n * 2) s n j P) cutExponent
-        (ιF (r i).base))))) :
-    ∃ v : Param (n * 2) s n → F,
-      HasSignedBinaryColumn Q B eParam basisIndex
-        (fun i => (r i).equation j i (v i)) (2 * n) := by
-  let m := n * 2
-  let I := Param m s n
-  let a (i : I) := ιF (r i).base
-  obtain ⟨v, hv, hcurve⟩ :=
-    exists_dominant_graph_curve_nonsingular_of_card ιF hn j P a hcard hfin
-  let g (i : I) := (r i).equation j i (v i)
-  let G (i : I) := graphClearedEquation j P (a i) (ιF (v i)) i
-  have hg (i : I) : map ιF (g i) = G i :=
-    (r i).map_equation_eq_graphClearedEquation ιF j P i (v i) (hoffset i) (hnumerator i)
-  have hdeg (i : I) : (g i).totalDegree ≤ 2 * n :=
-    (r i).totalDegree_equation_le hn j i (v i)
-  exact ⟨v, exists_binary_column_of_dominant_graph_displacement ιF B eParam basisIndex j P hP
-    _ v g G hg hdeg hv hcurve⟩
-
 
 /-- Arbitrary small-field chart-affine compressed rows through a marked graph
 point produce a signed binary column over the field of the rows. -/
@@ -330,83 +276,5 @@ theorem exists_binary_column_of_advice_rows
     _ v _ _ (fun i => (r i).map_equation ιF j i (v i))
     (fun i => (r i).totalDegree_equation_le hn j i (v i)) hv hcurve⟩
 
-
-/-- If the signed universal coefficient vector lies in the characteristic-zero parse-table
-image closure, a prime of bounded size admits a finite advice field and a binary column
-with a disagreement for every wiring. The curve and its graph point are constructed
-geometrically. The cardinality of the finite advice field is an explicit parameter
-in the bound on the Frobenius power. -/
-theorem exists_binary_column_of_signed_coefficient_closure {L₀ : Type*}
-    [Field L₀] [CharZero L₀] (E : ℕ) (hE : 0 < E) (hn : 1 ≤ n)
-    (eParam : Param (n * 2) s n ≃ Fin h)
-    (hclosure : (fun v : DegreeIndex (n * 2) n =>
-      (((rename (wordVariable n) (polynomial n)).coeff v.val : ℤ) : L₀)) ∈
-      zeroLocus L₀ (vanishingIdeal L₀ (coefficientImage L₀ (n * 2) s n))) :
-    let h₀ := Fintype.card (Param (n * 2) s n)
-    let d := 2 * n - 1
-    let B₀ := max 1 (max (n * 2) (n * (s + 1) ^ 2))
-    ∃ (p : ℕ) (hp : p.Prime),
-      letI : Fact p.Prime := ⟨hp⟩
-      p ≤ 2 ^ (2 * (Nat.clog 2 E + B₀ * d + (d + 1) * (h₀ + 1) * (h₀ + 1) * 3 + 8)) ∧
-      ¬ p ∣ E ∧
-      ∃ (k : Type) (_ : Field k) (_ : Finite k) (_ : Algebra (ZMod p) k) (_ : CharP k p),
-        ∃ (b : ℕ) (B : Module.Basis (Fin b) (ZMod p) k)
-          (g : Param (n * 2) s n → MvPolynomial (Option (Param (n * 2) s n)) k),
-          (∀ i, (g i).totalDegree ≤ 2 * n) ∧
-          let S := ∑ i, (g i).totalDegree
-          let G := polynomialAmbient (∏ i, g i)
-          let W := Fintype.card Q * (2 * n - 1)
-          let Hmax := 4 * (W + S + 2)
-          let J := Index (Param (n * 2) s n) (Fin b) Hmax
-          let w := Nat.clog 2 (max (2 * Hmax + 1) b)
-          ∃ u : ℕ, p ^ u ≤ Nat.card k *
-              max 1 ((2 * n + 1) ^ (h + 1) * ((h + 2) * Hmax + S)) ∧
-            ∃ (H₀ : J) (hH : 2 * Hmax < 2 ^ w) (hb : b ≤ 2 ^ w) (hL : W < 2 ^ w),
-              ∀ {A : J → Type*} [∀ i, Fintype (A i)]
-                (word : (i : J) → A i → Q → Fin n → Bool), ∃ H : J,
-                (signedContraction (word H) : ZMod p) ≠
-                  (Nat.card (BinaryProcessorColumn eParam (Equiv.refl (Fin b)) w hH hb hL word
-                    (fun m => MatrixEntryChoices B u S Hmax G (ambientExponent m)) H₀ H) :
-                    ZMod p) := by
-  classical
-  let m := n * 2
-  let I := Param m s n
-  let c (v : DegreeIndex m n) := (rename (wordVariable n) (polynomial n)).coeff v.val
-  let : Finite (DegreeIndex m n) :=
-    (Finsupp.finite_of_degree_eq (σ := Fin m) n).to_subtype
-  let : Fintype (DegreeIndex m n) := Fintype.ofFinite _
-  obtain ⟨p, hp, hpb, hpE, hpoint⟩ := exists_prime_with_graph_point m s n E hn hE c hclosure
-  let : Fact p.Prime := ⟨hp⟩
-  let L := AlgebraicClosure (ZMod p)
-  obtain ⟨j, P, _, hP⟩ := hpoint L
-  obtain ⟨a, v, _, q, hq, _, ht, _, x, _, heq, hJ, _, _, hcenter⟩ :=
-    exists_compressed_graph_curve_nonsingular j P
-  let : q.IsPrime := hq.isPrime
-  let : CommRing (Polynomial (graphChartEval L m s n j).range) := inferInstance
-  let C₀ := Polynomial (graphChartEval L m s n j).range ⧸ q
-  let : CommRing C₀ := inferInstance
-  let K := FractionRing C₀
-  let : CommRing K := inferInstance
-  let ρ := (IsScalarTower.toAlgHom L C₀ K).comp (Ideal.Quotient.mkₐ L q)
-  let t := ρ Polynomial.X
-  let G (i : I) := graphClearedEquation j P (a i) (v i) i
-  obtain ⟨F, hF, g, hg⟩ := exists_finite_equation_field (F := ZMod p) G
-  let : Field F := inferInstance
-  let : Finite F := hF
-  let : Module.Finite (ZMod p) F := Module.Finite.of_finite
-  let : CharP F p := F.subtype.charP Subtype.val_injective p
-  let b := Module.finrank (ZMod p) F
-  let B := Module.finBasis (ZMod p) F
-  have hdeg (i : I) : (g i).totalDegree ≤ 2 * n := by
-    rw [← totalDegree_map_of_injective (f := F.subtype) Subtype.val_injective, hg]
-    exact totalDegree_graphClearedEquation_le hn j P (a i) (v i) i
-  refine ⟨p, hp, ?_, hpE, F, inferInstance, hF, inferInstance, inferInstance, b, B, g, hdeg, ?_⟩
-  · simpa only [card_param, m] using hpb
-  have ht' : t ≠ 0 :=
-    (map_ne_zero_iff (algebraMap C₀ K) (IsFractionRing.injective C₀ K)).2 ht.ne_zero
-  exact exists_binary_column_of_mapped_curve_center (Q := Q) (K := K)
-    (F := F) (L := L) (p := p) (n := n) (s := s) (F.subtype : F →+* L)
-    B eParam (Equiv.refl (Fin b)) g G hg hdeg t ht' x heq hJ
-    (fun i => P (graphChartOutput L m s n j i)) hP hcenter
 
 end Cslib.Circuits.Arithmetic.ParseTable

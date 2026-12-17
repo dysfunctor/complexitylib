@@ -57,28 +57,6 @@ def writtenCheckerDiagram {n o : ℕ} (C : Circuit signature n o)
   exact LinkerWords.packedDiagram G m h checker width hn hh fun s =>
     checkerLiteral C checker width N.opcodes N.tags (s.1.val, s.2.val)
 
-/-- The exact linker clock is bounded by twice the number of allocated physical cells,
-plus the two fixed loop instructions. -/
-theorem writtenCheckerLinker_time_le {n o : ℕ} (C : Circuit signature n o)
-    (checker processor : Desc) (src width R : ℕ) (hn : 24 ≤ width) :
-    let L := rectangle C checker processor src width R
-    let N := nativeLayout C L.circuitBase
-    L.checkerCount ≤ R →
-    LinkerWords.ticks (2 * (consumerLayout C N.consumers).count) ≤ 2 * (R * width) + 2 := by
-  intro L N hR
-  let G := consumerLayout C N.consumers
-  have hcap : 0 < width / 24 := by omega
-  have hcount : G.wireCount + G.count ≤ (width / 24) * L.checkerCount := by
-    change G.wireCount + G.count ≤ (width / 24) * ((G.wireCount + G.count) ⌈/⌉ (width / 24))
-    simpa only [Nat.nsmul_eq_mul] using le_smul_ceilDiv hcap (b := G.wireCount + G.count)
-  have h₁ := Nat.mul_le_mul_left 24 hcount
-  rw [← Nat.mul_assoc] at h₁
-  have h₂ : 24 * (width / 24) ≤ width := by omega
-  have h₃ := Nat.mul_le_mul h₂ hR
-  rw [Nat.mul_comm width R] at h₃
-  change 20 * (2 * G.count) + 2 ≤ _
-  omega
-
 end Cslib.WordRAM.Probe.NativeTraceCheck
 
 end

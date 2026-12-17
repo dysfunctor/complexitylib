@@ -188,28 +188,4 @@ theorem exec {w i width size d ordinary k low : ℕ} (x : Data 12)
       not_true_eq_false, not_false_eq_true, decide_true, decide_false, Bool.toNat_false,
       Bool.toNat_true]
 
-/-- A physical slot and a cursor supply all inputs of the native side test.
-Only the twelve registers are used, from arbitrary initial memory. -/
-theorem native_side {h low side width w : ℕ} {κ : Type*} [LinearOrder κ]
-    (key : BitString width → κ) (k : Fin h)
-    (s : Neighbors.Slot h low (side + width) ((h + low) * (h + low))) (mem : ℕ → ℕ)
-    (room : Fits w ((cells h low + h) * (side + width) + 2 * (h + low))) :
-    let x : Data 12 := ⟨![ordinal s, side + width, 2 ^ low, h + low, cells h low, k.val, low,
-      0, 0, 0, 0, 0], mem⟩
-    let p := Stationary.schedule side (Batcher.schedule key h low)
-    ∃ y, ExecWithin w code x y 15 ∧ y.mem = mem ∧
-      y.regs 11 = (((mask p s).val).testBit k.val).toNat := by
-  intro x p
-  obtain ⟨f, hf, _⟩ := ordinal_bijective h low (side + width)
-  have hi := (f s).isLt
-  rw [hf] at hi
-  have hw : 0 < side + width := by
-    rcases s with ⟨_, _, b⟩ | ⟨_, b⟩ <;> exact Nat.zero_lt_of_lt b.isLt
-  have hk := k.isLt
-  obtain ⟨y, run, frame, val⟩ := exec (i := ordinal s) (width := side + width)
-    (size := 2 ^ low) (d := h + low) (ordinary := cells h low) (k := k.val) (low := low)
-    x rfl rfl rfl rfl rfl rfl rfl hw (Nat.two_pow_pos low)
-    (by omega) (room.of_le (by omega)) (room.of_le (by omega))
-  exact ⟨y, run, frame, val.trans (congrArg Bool.toNat (direction_eq key k s))⟩
-
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.SlotDirection

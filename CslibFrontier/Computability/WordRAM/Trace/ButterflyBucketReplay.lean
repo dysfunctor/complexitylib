@@ -38,11 +38,6 @@ def codeWith (lookup : Code .exact 7) : Code .exact 1735 :=
   BucketLaunch.both BucketPrefix.code (Chronological.Bucket.codeWith lookup)
     BucketPrefix.verdict Chronological.Bucket.verdict
 
-/-- The two physical verifiers use separate register banks and shared read-only memory. -/
-def code {r : ℕ} (p : List (Jobs.Instruction .exact r)) : Code .exact 1735 :=
-  BucketLaunch.both BucketPrefix.code (Chronological.Bucket.code p)
-    BucketPrefix.verdict Chronological.Bucket.verdict
-
 /-- The single native verdict of the composed replay. -/
 abbrev verdict : Fin 1735 := Fin.natAdd 163 Chronological.Bucket.verdict
 
@@ -95,22 +90,6 @@ noncomputable def initial {h w : ℕ} (v : Position h) (low t r k base fixedAt t
     (initial v low t r k base fixedAt tape advice mem
       offsetScratch columnScratch eventScratch).mem = mem := by
   simp only [initial, BucketLaunch.pair, BucketLaunch.initial_mem]
-
-/-- Embedded instruction dispatch recovers the original replay code. -/
-theorem codeWith_embedded {r : ℕ} (p : List (Jobs.Instruction .exact r)) :
-    codeWith (Chronological.Fetch.Backend.embedded p).program = code p := by
-  simp only [codeWith, code, Chronological.Bucket.codeWith_embedded]
-
-/-- Embedded instruction dispatch recovers the original replay template. -/
-theorem initialWith_embedded {q h w : ℕ} (p : List (Jobs.Instruction .exact q))
-    (v : Position h) (low t r k base fixedAt tape : ℕ)
-    (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (mem : ℕ → ℕ)
-    (offsetScratch : Data 267) (columnScratch : Data 544) (eventScratch : Data 238) :
-    initialWith (Chronological.Fetch.Backend.embedded p) v low t r k base fixedAt tape advice mem
-        offsetScratch columnScratch eventScratch =
-      initial v low t r k base fixedAt tape advice mem
-        offsetScratch columnScratch eventScratch := by
-  simp only [initialWith, initial, Chronological.Bucket.initialWith_embedded]
 
 /-- The physical replay template with runtime fetch retains memory. -/
 theorem initial_mem_with {h w : ℕ} (dispatch : Chronological.Fetch.Backend) (v : Position h)
@@ -203,74 +182,5 @@ theorem exec_with {h low t r k w m base : ℕ} (dispatch : Chronological.Fetch.B
       ha hb (hRight.trans hLaunch.symm) (ham.trans hLaunch.symm) (hbm.trans hRight.symm)
       hab hbb
   exact ⟨y, hy, hm.trans hLaunch, hbit, hval.trans (and_congr hav hbv)⟩
-/-- The cursor-zero native replay checks launch, scheduled updates, and the actual local clock.
-Both phases run within their stated clocks and preserve all four port buffers and fixed input. -/
-theorem exec {h low t r k w m base : ℕ} (v : Position h) (hv : v.1.val = 0)
-    (cmp : RowAdjacency.Family) (control : PublicControl.Family) (alu : ExactArithmetic.Family)
-    (p : List (Jobs.Instruction .exact r))
-    (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (cover : advice.length + t ≤ 2 ^ (h + low))
-    (dense : ∀ j : Fin advice.length, (advice[j]).1.val = j.val)
-    (start : RowAdjacency.Row r k) (fixedAt tape : ℕ) (mem : ℕ → ℕ)
-    (offsetScratch : Data 267) (columnScratch : Data 544) (eventScratch : Data 238)
-    (out inc : Bool → Clock.Port h low r k w → Bool) :
-    let pre := (Clock.literals h low t advice).length
-    let cap := Clock.length_literals advice cover
-    let width := Clock.tickWidth r k w + Clock.memoryWidth h low w
-    let P := RelayScan.physical v.1 low width base
-    let E := BucketEvents.physical v.1 v.2 low r k w base
-    let G := BucketLiterals.Scan.physical v low r k w base pre
-    let pad := 2 ^ (h + low) - (advice.length + t)
-    let first := LiteralSlices.cut pad advice.length E.time
-    let plen := (r + 2) * k + (w + 1)
-    let L : BucketLiterals.Layout := ⟨fixedAt, plen, pad, plen + 1 + (w + 1), w, pad + first, tape⟩
-    let slice := Clock.bucketAdvice h low t advice v.2
-    let issued := Clock.issuedLiteral E.time pad first slice
-    let mask := Neighbors.mask (Clock.physicalSchedule h low r k w)
-    let selected := Butterfly.selected mask v.1 out
-    let src := FreeInput.input selected
-    let prefixCost := 55 * P.slots + 11 * (h * width) + 23 * (E.rows * E.suffix) +
-      31 * (G.rows * G.chron) +
-      ComparatorLoop.Count h low * (14 * (w + 1 + (h + low)) + 11 * width + 126) + 16
-    let columnCost := 110 * k + 9 * p.length + 11 * (w + 1) + 545
-    let eventCost := 88 * k + 9 * p.length + 11 * (w + 1) + 16 * EventOutput.probeWidth w + 515
-    Fits m (base + 4 * P.slots + 2 * (h + low)) →
-    Fits m (2 ^ (h + low)) → BucketLiterals.Scan.Ready G L m →
-    Fits m (fixedAt + plen) → Fits m (r + 2) → k ≤ m → w + 1 ≤ m →
-    Fits m (Chronological.Arithmetic.budget w) → Fits m (2 ^ k) → Fits m 13 →
-    (∀ ins ∈ p, Chronological.Fetch.FitsFields m (fields (some ins))) →
-    (∀ b s, mem (P.outBase b + SlotDirection.ordinal s) = (out b s).toNat) →
-    (∀ b s, mem (P.incBase b + SlotDirection.ordinal s) = (inc b s).toNat) →
-    (∀ j : Fin plen, mem (fixedAt + j.val) = (BucketLiterals.fixedWord w start j).toNat) →
-    (∀ i : Fin slice.length, ∀ j : Fin w, mem (tape + i.val * w + j.val) =
-      (BitString.highBits w (slice[i]).2.val j).toNat) →
-    ∃ y, ExecWithin m (code p)
-        (initial v low t r k base fixedAt tape advice mem
-          offsetScratch columnScratch eventScratch) y
-        (prefixCost + (((r + 2) * (2 ^ low * columnCost + 560) + 2) +
-          (2 ^ low * eventCost + 2) + 1) + 1) ∧ y.mem = mem ∧ y.regs verdict ≤ 1 ∧
-      (y.regs verdict = 1 ↔
-        (Butterfly.checks mask (fun _ _ => true) v out inc ∧
-          Clock.localRows pre cap start v.2 issued (Clock.recoverTicks pre cap.le v.2 src) = src ∧
-          Neighbors.checks (Clock.physicalSchedule h low r k w) (fun _ => src) v.2 selected
-            (Butterfly.selected mask ((finRotate _).symm v.1) inc)) ∧
-        Clock.checks pre (pack start ((false, 0) : BinaryChoice.Slot w) (fun _ => false))
-          (fun (_ : Fin t) => Clock.native cmp control alu p)
-          v.2 (Chronological.terminalTick v out) (Chronological.Bucket.edge v inc)) := by
-  intro pre cap width P E G pad first plen L slice issued mask selected src prefixCost columnCost
-    eventCost hRoom hTime hLiteral hFixed hR hk hw hBudget hK h13 hFits ho hi hf hTape
-  obtain ⟨y, hr, hm, hb, hv⟩ := exec_with (base := base) (Chronological.Fetch.Backend.embedded p)
-    v hv cmp control alu p advice cover dense start fixedAt tape mem offsetScratch columnScratch
-      eventScratch out inc hRoom hTime hLiteral hFixed hR hk hw hBudget hK h13
-        (Chronological.Fetch.Backend.embedded_sound p mem hFits) ho hi hf hTape
-  rw [codeWith_embedded, initialWith_embedded] at hr
-  have hColumn : 110 * k + 3 * (3 * p.length + 4) + 11 * (w + 1) + 533 = columnCost := by
-    dsimp only [columnCost]
-    omega
-  have hEvent : 88 * k + 3 * (3 * p.length + 4) + 11 * (w + 1) +
-      16 * EventOutput.probeWidth w + 503 = eventCost := by
-    dsimp only [eventCost]
-    omega
-  simp only [Chronological.Fetch.Backend.embedded, hColumn, hEvent] at hr
-  exact ⟨y, hr, hm, hb, hv⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.BucketReplay

@@ -52,9 +52,6 @@ def layoutQuery (useSource : Bool) (x : Fin n) (b : BitString (shrinkBits j r)) 
       packed ((A.base (x, slot)).1, t + tagVector _ (fstBits (sndBits (sndBits shift))),
         lane + sndBits (sndBits (sndBits shift)))
 
-/-- The owner query specialized to the selected layout. -/
-abbrev query := step.layoutQuery step.layout
-
 /-- The same graph query reads either bundle end without selecting a different child. -/
 theorem layoutQuery_eq_relocate (useSource : Bool) (x : Fin n) (b : BitString (shrinkBits j r)) :
     step.layoutQuery useSource x b = step.outputNumbering.nodes
@@ -74,11 +71,6 @@ theorem layoutQuery_eq_relocate (useSource : Bool) (x : Fin n) (b : BitString (s
         atBundle, endSlots, GeometryNumbering.positions] using eq.symm
     · simp [thick, relocate, Geometry.place, representative, isThick, thinSite, key,
         atBundle, endSlots, GeometryNumbering.positions]
-
-/-- The local query computes the owner used by the physical contraction. -/
-theorem query_eq_place (x : Fin n) (b : BitString (shrinkBits j r)) :
-    step.query x b = step.place (x, b) :=
-  step.layoutQuery_eq_relocate step.layout x b
 
 /-- Dense position key for either bundle end used by a selected motif. -/
 def layoutOwner (useSource : Bool) (u : Fin (n * 2 ^ shrinkBits j r)) :
@@ -220,15 +212,5 @@ theorem layoutOwner_eq_word (useSource : Bool) (x : Fin n) (b : BitString (shrin
   cases thick : mask (step.geometry.color x) <;> cases first : useSource <;>
     simp only [Bool.false_eq_true, ↓reduceIte, pack, val_equivFin_add, tag_encode_add,
       tag_encode_bits, t, g, tag_window, lane_window]
-/-- The selected owner is the specialization used by the placement counting sort. -/
-theorem ownerKey_eq_word (x : Fin n) (b : BitString (shrinkBits j r)) :
-    let val := (equivFin _ b).val
-    let slot : Fin (2 ^ j) := ⟨slotKey j val, Nat.mod_lt _ (by positivity)⟩
-    let a := (x, slot)
-    (step.ownerKey (positionNumber _ _ (x, b))).val =
-      ownerWord j r step.layout x.val val (step.geometry.color x).val
-        (tagNumbers _ (step.geometry.offset x)).val (A.base a).1.val
-        (equivFin _ (A.shift a)).val :=
-  step.layoutOwner_eq_word step.layout x b
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep

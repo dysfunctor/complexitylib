@@ -41,9 +41,6 @@ arithmetic in the vertex count and the output pin (`finalStreamLink_fields`).
 ## Main results
 
 * `retainedBucketLiterals_literalAdvice`: the bucket literal bits are a window of `v`.
-* `diagramInput_of_div_lt_links`, `diagramInput_blank`, `diagramInput_literal`,
-  `diagramInput_query`, `diagramInput_of_cells_le`: the five ranges.
-* `verifierDiagram_literal_processorRow`: processor rows hold the processor pattern.
 * `finalStreamLink_fields`: the stream endpoint coordinates.
 
 The remaining two ranges, the gate truth tables of the checker rows and the endpoints of the
@@ -108,35 +105,6 @@ section Ranges
 
 variable {p n links s : ℕ} (w k : ℕ) (D : Diagram p n links) (ν : Param (n * 2) s n →₀ ℕ)
 
-/-- Below `4 * links`, the image holds the two coordinates of both endpoints of each link. -/
-theorem diagramInput_of_div_lt_links (a : ℕ) (ha : a / 4 < links) :
-    diagramInput w k D ν a =
-      let u : Fin links × Fin 2 := (⟨a / 4, ha⟩, ⟨(a / 2) % 2, Nat.mod_lt _ (by decide)⟩)
-      if a % 2 = 0 then (D.endpoint u).1.val else (D.endpoint u).2.val := by
-  simp only [diagramInput, diagramImage, ha, ↓reduceDIte]
-
-/-- Between the endpoints and the literal region the blank record words are zero. -/
-theorem diagramInput_blank (a : ℕ) (ha : 4 * links ≤ a) (hb : a < p * k * 6) :
-    diagramInput w k D ν a = 0 := by
-  rw [diagramInput, diagramImage.rest w k D.endpoint D.literal ν a ha]
-  exact inputMemory_blank _ _ _ hb
-
-/-- The literal region holds one bit of the literal template per cell, row by row. -/
-theorem diagramInput_literal (hk : 4 * links ≤ p * k * 6) (i : Fin p) (j : Fin n) :
-    diagramInput w k D ν (p * k * 6 + i.val * n + j.val) = (D.literal (i, j)).toNat :=
-  diagramImage.wire w k D.endpoint D.literal ν hk i j
-
-/-- The query region holds the target exponent of every parameter in mixed-radix order. -/
-theorem diagramInput_query (hk : 4 * links ≤ p * k * 6) (x : Param (n * 2) s n) :
-    diagramInput w k D ν (p * k * 6 + p * n + (counterIndex (n * 2) s n x).val) = ν x :=
-  diagramImage.query w k D.endpoint D.literal ν hk x
-
-/-- Above the query region the image is zero. -/
-theorem diagramInput_of_cells_le (hk : 4 * links ≤ p * k * 6) (a : ℕ)
-    (ha : p * k * 6 + (p * n + counterSpan (n * 2) s n) ≤ a) :
-    diagramInput w k D ν a = 0 :=
-  diagramImage.zero w k D.endpoint D.literal ν hk a ha
-
 end Ranges
 
 end Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked
@@ -155,15 +123,6 @@ variable {a o : ℕ} {C : Circuit signature a o} {checker processor : Desc} {src
 private theorem liftSlots_row_lt {q : ℕ} (hR : q ≤ R) (y : LinkerWords.Slot q n) :
     (liftSlots hR y).1.val < q :=
   y.1.isLt
-
-/-- Every exterior site of the full rectangle lies in a checker row. -/
-private theorem rectangleExteriorSites_row_lt (spec : ExteriorSpec a o) (hn : 24 ≤ n)
-    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n) (description : ℕ → ℕ)
-    (hR : (rectangle C checker processor src n R).checkerCount ≤ R)
-    (x : spec.Site (a + C.size)) :
-    (rectangleExteriorSites spec hn hh description hR x).1.val <
-      (rectangle C checker processor src n R).checkerCount := by
-  rcases x with x | x | x <;> exact liftSlots_row_lt hR _
 
 /-- Pins only affect checker rows. The unassigned processor rows retain their literal pattern. -/
 theorem pinnedDiagram_literal_processorRow (spec : ExteriorSpec a o) (hn : 4096 ≤ n)
@@ -189,32 +148,6 @@ theorem pinnedDiagram_literal_processorRow (spec : ExteriorSpec a o) (hn : 4096 
   change rectangleLiteral checker processor (rectangle C checker processor src n R).checkerCount
     _ _ C c = _
   exact ite_eq_right (Nat.not_lt.mpr hc)
-
-/-- The cells of a processor row of the verifier diagram, at or above the checker count, carry
-the fixed processor pattern: they are neither exterior sites nor pinned. -/
-theorem verifierDiagram_literal_processorRow (spec : ExteriorSpec a o) (hn : 4096 ≤ n)
-    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
-    (hp : 16 * (eDesc processor).length + 64 ≤ n)
-    (pins : Fin (count * (n / 8)) → Fin o) (hpin : Function.Injective pins)
-    (description : ℕ → ℕ)
-    (hcap : (rectangle C checker processor src n R).checkerCount + count ≤ R)
-    (τ : BitString (Fintype.card (spec.Site (a + C.size)))) (c : LinkerWords.Slot R n)
-    (hc : (rectangle C checker processor src n R).checkerCount ≤ c.1.val) :
-    (verifierDiagram spec hn hh hp pins hpin description hcap τ).literal c =
-      (((processorSlots processor n).map (Sum.elim id fun _ => false))[c.2.val]?).getD false := by
-  have hR : (rectangle C checker processor src n R).checkerCount ≤ R :=
-    (Nat.le_add_right ..).trans hcap
-  have hsite : c ∉ Set.range ((Fintype.equivFin (spec.Site (a + C.size))).symm.toEmbedding.trans
-      (rectangleExteriorSites spec (by omega) hh description hR)) := by
-    rintro ⟨x, hx⟩
-    have hlt := rectangleExteriorSites_row_lt spec (by omega) hh description hR
-      ((Fintype.equivFin _).symm x)
-    simp only [Function.Embedding.trans_apply, Equiv.coe_toEmbedding] at hx
-    exact hc.not_gt (hx ▸ hlt)
-  unfold verifierDiagram
-  dsimp only
-  rw [assignedDiagram_literal_of_not_site _ _ _ c hsite]
-  exact pinnedDiagram_literal_processorRow spec hn hh hp pins hpin description hcap c hc
 
 end ProcessorRows
 

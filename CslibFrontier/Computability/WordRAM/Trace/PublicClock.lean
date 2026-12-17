@@ -162,15 +162,6 @@ theorem bindActions_uniform (sel : SelectFamily) (cmp : RowAdjacency.Family)
       (comparisonBank_uniform sel cmp hr hw hk))
     (join_uniform hn ht ha hx hact (rowAux_uniform hd hs ht))
 
-/-- The shared action producer is used once, followed by one comparison bank per tick. -/
-theorem size_circuitry (addr : AddressFamily) (sel : SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family) {r : ℕ}
-    (w k t : ℕ) (h : w ≤ k) (p : List (Instruction .exact r)) :
-    (circuitry addr sel cmp family alu w k t h p).size =
-      (actionClock addr family alu w k t h p).size +
-        t * (2 + (r + 2) * (comparison sel cmp r k).size) := by
-  simp [circuitry, bindActions, join, rowAux, size_comparisonBank, size_shiftRows]
-
 /-- With one guessed witness and one shared program lookup, every output wire is the
 exact comparison required for the semantic predecessor action and guessed successor. -/
 theorem block_circuitry (addr : AddressFamily) (sel : SelectFamily) (cmp : RowAdjacency.Family)

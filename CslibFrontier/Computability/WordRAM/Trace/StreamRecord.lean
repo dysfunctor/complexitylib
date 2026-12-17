@@ -68,10 +68,6 @@ private def payloadData : List Bool → Data 12 → Data 12
   | [], x => x
   | b :: bs, x => payloadData bs (appendData (x.set payload b.toNat))
 
-private def payloadCode : List Bool → Code .exact 12
-  | [] => .op (.copy one one)
-  | b :: bs => .seq (.op (.const payload b.toNat)) (.seq appendCode (payloadCode bs))
-
 private theorem payloadData_reg (bits : List Bool) (x : Data 12) (r : Reg)
     (hc : r ≠ cursor) (hl : r ≠ len) (hp : r ≠ payload) :
     (payloadData bits x).regs r = x.regs r := by
@@ -104,49 +100,11 @@ private theorem payloadData_fields (bits : List Bool) (x : Data 12) :
       simpa only [List.singleton_append, List.length_singleton, putBits_single] using he
     exact ⟨h1.symm, by omega, by omega⟩
 
-private theorem payloadCode_exec (w : ℕ) (bits : List Bool) (x : Data 12)
-    (hw : w ≠ 0) (hone : x.regs one = 1)
-    (hcursor : Fits w (x.regs cursor + bits.length)) (hlen : Fits w (x.regs len + bits.length)) :
-    Exec w (payloadCode bits) x (payloadData bits x) (4 * bits.length + 1) := by
-  induction bits generalizing x with
-  | nil => exact Exec.copy_self
-  | cons b bs ih =>
-    let z := x.set payload b.toNat
-    let y := appendData z
-    have hz : Exec w (.op (.const payload b.toNat) : Code .exact 12) x z 1 :=
-      Exec.const ((fits_one hw).of_le (Bool.toNat_le b))
-    have ho : z.regs one = 1 := by wram_simp [z, hone]
-    have hc : z.regs cursor = x.regs cursor := by wram_simp [z]
-    have hl : z.regs len = x.regs len := by wram_simp [z]
-    have he := appendCode_exec w z ho
-      (by
-        rw [hc]
-        exact hcursor.of_le (by simp))
-      (by
-        rw [hl]
-        exact hlen.of_le (by simp))
-    have hOne : y.regs one = 1 := by wram_simp [y, z, appendData, hone]
-    have hcur : Fits w (y.regs cursor + bs.length) := by
-      wram_simp [y, z, appendData]
-      exact hcursor.of_le (by simp only [List.length_cons]; omega)
-    have hlength : Fits w (y.regs len + bs.length) := by
-      wram_simp [y, z, appendData]
-      exact hlen.of_le (by simp only [List.length_cons]; omega)
-    have hr := hz.seq (he.seq (ih y hOne hcur hlength))
-    rw [show 4 * (b :: bs).length + 1 = 1 + (3 + (4 * bs.length + 1)) by
-      simp only [List.length_cons]
-      omega]
-    exact hr
-
 private theorem beginData_fixed (x : Data 12) (reg : Reg) (hs : reg ≠ scratch)
     (hc : reg ≠ cursor) (hl : reg ≠ limit) (hh : reg ≠ header) (hn : reg ≠ len) :
     (beginData x).regs reg = x.regs reg := by
   by_cases h : x.regs limit < x.regs cursor + x.regs largest <;>
     simp [beginData, h, Function.update_of_ne, hs, hc, hl, hh, hn]
-
-/-- The sequence of native calls issued by the begin, payload and end actions of one job. -/
-def recordCode (bits : List Bool) : Code .exact 12 :=
-  .seq beginCode (.seq (payloadCode bits) closeCode)
 
 /-- The data obtained from the native record handlers. -/
 def recordData (bits : List Bool) (x : Data 12) : Data 12 :=
@@ -160,49 +118,6 @@ private theorem payloadBegin_header (bits : List Bool) (x : Data 12) :
     (payloadData bits (beginData x)).regs header = beginAddress x + 1 := by
   have h := payloadData_reg bits (beginData x) header (by decide) (by decide) (by decide)
   exact h.trans (beginData_fields x).2.1
-
-/-- The native handlers emit the complete record in a fixed number of ticks per bit, with one
-initial chunk choice and with its length written at the end. -/
-theorem recordCode_exec (w : ℕ) (bits : List Bool) (x : Data 12) (hw : w ≠ 0)
-    (hcursor : x.regs cursor ≤ x.regs limit)
-    (hjob : 1 + x.regs width + bits.length ≤ x.regs largest)
-    (hchunk : x.regs largest ≤ x.regs chunk) (hfit : Fits w (x.regs limit + x.regs chunk))
-    (hone : x.regs one = 1) :
-    Exec w (recordCode bits) x (recordData bits x) (4 * bits.length + 6 * x.regs width + 13) := by
-  let y := beginData x
-  let z := payloadData bits y
-  have hb := beginCode_exec w x hcursor (by omega) hchunk hfit hone
-  obtain ⟨_, hhead, hcur, hlen, _⟩ := beginData_fields x
-  have hs : beginAddress x ≤ x.regs limit := by
-    unfold beginAddress
-    split <;> omega
-  have hpost : Fits w (beginAddress x + 1 + x.regs width + bits.length) :=
-    hfit.of_le (by omega)
-  have ho : y.regs one = 1 := (beginData_fixed x one (by decide) (by decide) (by decide)
-    (by decide) (by decide)).trans hone
-  have hl : Fits w bits.length := hfit.of_le (by omega)
-  have ha : Exec w (payloadCode bits) y z (4 * bits.length + 1) := by
-    apply payloadCode_exec w bits y hw ho
-    · change Fits w ((beginData x).regs cursor + bits.length)
-      rwa [hcur]
-    · change Fits w ((beginData x).regs len + bits.length)
-      simpa only [hlen, Nat.zero_add] using hl
-  have hzo : z.regs one = 1 := (payloadData_reg bits y one (by decide) (by decide)
-    (by decide)).trans ho
-  have hzl : z.regs len = bits.length := by
-    change (payloadData bits (beginData x)).regs len = _
-    rw [(payloadData_fields bits (beginData x)).2.2, hlen, Nat.zero_add]
-  have hc := closeCode_exec w z hzo
-    (by
-      change Fits w ((payloadData bits (beginData x)).regs header +
-        (payloadData bits (beginData x)).regs width)
-      rw [payloadBegin_header, payloadBegin_width]
-      exact hpost.of_le (by omega))
-    (by rwa [hzl])
-  rw [show z.regs width = x.regs width from payloadBegin_width bits x] at hc
-  rw [show 4 * bits.length + 6 * x.regs width + 13 =
-    8 + (4 * bits.length + 1 + (6 * x.regs width + 4)) by omega]
-  exact hb.seq (ha.seq hc)
 
 /-- The native writes amount to installing one literal record at its chosen start cell,
 leaving all other memory untouched. -/

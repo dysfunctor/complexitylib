@@ -209,20 +209,10 @@ private theorem geometry_replace {r : ℕ} (k w : ℕ) (c : Column r) (a b : Dat
 
 private abbrev guard : Fin 267 := 227
 
-/-- Evaluate one offset and check one physical successor column when the offset is active. -/
-def step {r : ℕ} (p : List (Jobs.Instruction .exact r)) : Code .exact 267 :=
-  .seq ((Geometry.evaluate p).rename geometryBank) <|
-    .branch (.eq (geometryBank Geometry.active) guard) (.op (.const verdict 1)) code
-
 /-- Check one active offset using the selected instruction source. -/
 def stepWith (lookup : Code .exact 7) : Code .exact 267 :=
   .seq ((Geometry.evaluateWith lookup).rename geometryBank) <|
     .branch (.eq (geometryBank Geometry.active) guard) (.op (.const verdict 1)) code
-
-/-- Embedded dispatch gives the original step code. -/
-theorem stepWith_embedded {r : ℕ} (p : List (Jobs.Instruction .exact r)) :
-    stepWith (Fetch.Backend.embedded p).program = step p := by
-  simp only [stepWith, step, Geometry.evaluateWith_embedded]
 
 /-- The immutable geometry and selected column template for a native offset. -/
 def stepInitial {r : ℕ} (L : Layout) (o k w : ℕ) (c : Column r) (mem : ℕ → ℕ) : Data 267 :=
@@ -249,11 +239,6 @@ theorem stepInitial_set_offset_with {r : ℕ} (dispatch : Fetch.Backend) (L : La
   simp only [stepInitialWith, initial, geometry, BucketLaunch.pair_set_left,
     Geometry.selectInput_set_offset_with, Geometry.selectInput_mem_with]
 
-theorem stepInitial_set_offset {r : ℕ} (L : Layout) (old o k w : ℕ) (c : Column r)
-    (mem : ℕ → ℕ) : (stepInitial L old k w c mem).set 0 o = stepInitial L o k w c mem := by
-  simpa only [stepInitialWith_embedded] using stepInitial_set_offset_with
-    (Fetch.Backend.embedded ([] : List (Jobs.Instruction .exact 0))) L old o k w c mem
-
 /-- The column number, relative word end, and both copies of the selected register index. -/
 @[expose] def columnRegister : Fin 4 → Fin 267 := ![195, 196, 198, 219]
 
@@ -278,15 +263,6 @@ theorem stepInitial_set_column_with {r : ℕ} (dispatch : Fetch.Backend) (L : La
       (ColumnInput.FromRow.registerIndex d) = initial k w d g
   simp only [initial, geometry, colTemplate, BucketLaunch.pair_set_left,
     BucketLaunch.pair_set_right, hPair, ColumnInput.FromRow.initial_set_selector]
-
-theorem stepInitial_set_column {r : ℕ} (L : Layout) (o k w : ℕ) (c d : Column r)
-    (mem : ℕ → ℕ) :
-    ((((stepInitial L o k w c mem).set (columnRegister 0) d.index).set
-      (columnRegister 1) ((d.index + 1) * k)).set (columnRegister 2)
-      (ColumnInput.FromRow.registerIndex d)).set (columnRegister 3)
-      (ColumnInput.FromRow.registerIndex d) = stepInitial L o k w d mem := by
-  simpa only [stepInitialWith_embedded] using stepInitial_set_column_with
-    (Fetch.Backend.embedded ([] : List (Jobs.Instruction .exact 0))) L o k w c d mem
 
 /-- Initializing the native column step preserves its physical memory. -/
 @[simp] theorem stepInitial_mem_with {r : ℕ} (dispatch : Fetch.Backend) (L : Layout)
@@ -395,42 +371,6 @@ theorem step_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
     have hy : y.regs verdict = 1 := Data.set_regs_self _ _ _
     refine ⟨y, (runA.seq (ExecWithin.branch_pos hGuard runB)).mono (by omega), hbm, hy.le, ?_⟩
     exact ⟨fun _ h => (hc (hbOk.mpr h)).elim, fun _ => hy⟩
-/-- The physical offset selects its own addresses and instruction. At active offsets the result
-is exactly the Boolean successor comparison for the selected column. -/
-theorem step_exec {h low r k w base m : ℕ} (cmp : RowAdjacency.Family)
-    (control : PublicControl.Family) (alu : ExactArithmetic.Family)
-    (p : List (Jobs.Instruction .exact r)) (c : Column r) (v : Position h) (o : Offset low)
-    (fixedAt pre ticks : ℕ) (start : Row r k) (mem : ℕ → ℕ)
-    (out inc : Bool → Clock.Port h low r k w → Bool) :
-    let L := physical v low r k w base fixedAt pre ticks
-    let P := RelayScan.physical v.1 low L.stride base
-    let before := predecessorTick v pre start out inc o
-    let now := terminalTick v out o
-    let row := rowPart before
-    let z := clockSignals control alu w p (readRow row) (slotPart now)
-    Fits m (L.origin + o.val) → Fits m (r + 2) → Fits m (L.previous o.val + (r + 2) * k) →
-    Fits m (L.current o.val + tickWidth r k w) → k ≤ m → w + 1 ≤ m →
-    Fits m (Arithmetic.budget w) → Fits m (2 ^ k) → Fits m 13 →
-    (∀ b i, mem (P.outBase b + SlotDirection.ordinal i) = (out b i).toNat) →
-    (∀ b i, mem (P.incBase b + SlotDirection.ordinal i) = (inc b i).toNat) →
-    (∀ j : Fin ((r + 2) * k), mem (fixedAt + j.val) = (packedRow start j).toNat) →
-    (∀ ins ∈ p, Fetch.FitsFields m (fields (some ins))) →
-    ∃ y, ExecWithin m (step p) (stepInitial L o.val k w c mem) y
-        (110 * k + 9 * p.length + 11 * (w + 1) + 272) ∧ y.mem = mem ∧
-      y.regs verdict ≤ 1 ∧ (y.regs verdict = 1 ↔
-        ((L.first ≤ L.origin + o.val ∧ L.origin + o.val < L.stop) →
-          (cmp.circuitry r k).eval interpretation
-            (encode k (RowAdjacency.input z.action z.current z.arithmetic z.fault c
-              (rowPart now c).val)) 0 = true)) := by
-  intro L P before now row z hAbs hR hPrev hRow hk hw hBudget hK h13 ho hi hf hFits
-  obtain ⟨y, hr, hm, hb, hv⟩ := step_exec_with (base := base) (Fetch.Backend.embedded p)
-    cmp control alu p c v o fixedAt pre ticks start mem out inc
-      hAbs hR hPrev hRow hk hw hBudget hK h13 ho hi hf
-        (Fetch.Backend.embedded_sound p mem hFits)
-  rw [stepWith_embedded, stepInitialWith_embedded] at hr
-  refine ⟨y, hr.mono ?_, hm, hb, hv⟩
-  simp only [Fetch.Backend.embedded]
-  omega
 
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.ColumnReplay

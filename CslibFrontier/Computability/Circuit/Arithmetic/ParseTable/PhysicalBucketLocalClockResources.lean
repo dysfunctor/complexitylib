@@ -29,7 +29,6 @@ respect to `ε`: the reservation cutoff `η` depends on `ε`.
 ## Main results
 
 * `floor_rpow_localClock`: `m = ⌊n ^ ε⌋₊` is such a clock when `ε ≤ 1`.
-* `BlockTables.exists_local_border_bucket_schedule`: the same for the selected compressor.
 -/
 
 public section
@@ -100,41 +99,5 @@ theorem exists_local_border_bucket_schedule_mul {K D : Type} [Field K] [Fintype 
   let : Nonempty D := ⟨B.slot₀⟩
   exact ⟨hThreshold, positive, hh, B.butterfly_input_degree valid, hLaneLog, ⟨suffix, hSuffix⟩,
     amplification, saving, hPort, hTape, profile⟩
-
-/-- **The selected compressor at a local clock.** The local version of
-`exists_border_bucket_schedule`: the initial butterfly, its lane suffix and the private bucket
-profile at every local clock `m` with `n ^ ε ≤ m + 1` and `m ≤ n`, with the bucket rounding
-`m.log2 / 20` and the compressor depth `⌈logb 2 m / divisor⌉₊`. -/
-theorem exists_local_border_bucket_schedule {K D : Type} [Field K] [Fintype D] [DecidableEq D]
-    (B : BlockTables K D) (valid : B.Valid) (threshold : ℕ) {ε : ℝ} (hε : 0 < ε) :
-    ∃ (divisor : ℕ), 0 < divisor ∧ ∃ η : ℝ, 0 < η ∧
-      ∀ ρ : ℝ, 0 < ρ → ρ < η → ∀ᶠ n : ℕ in atTop,
-        let R := 2 ^ ⌈(n : ℝ) ^ ρ⌉₊
-        let w := ⌈20 * logb 2 ((n : ℝ) * (R : ℕ))⌉₊
-        ∀ m : ℕ, (n : ℝ) ^ ε ≤ m + 1 → m ≤ n →
-        let low := m.log2 / 20
-        let depth := ⌈logb 2 (m : ℝ) / (divisor : ℝ)⌉₊
-        ∀ b : ℝ, 0 ≤ b → b ≤ 1 → ∀ aux : ℕ,
-          let U := ⌈(R : ℝ) * (n : ℝ) ^ (1 + b)⌉₊
-          let h :=
-            Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked.laneBits (2 * U) low
-          let t := U - aux
-          let k := RowAdjacency.busWidth 115 w 0 t
-          let D := inputPortSize h low 115 k w
-          let tape := B.contractionGrowth ^ depth * (B.kernelGrowth ^ depth * (D + 1))
-          threshold ≤ m ∧ 0 < depth ∧ 2 ≤ h ∧ 2 ≤ B.degree ∧
-            (∃ suffix, B.inputLanes suffix depth = h) ∧
-            B.contractionGrowth ^ (4 * depth) ≤ 2 ^ low ∧
-            (m : ℝ) ^ (divisor : ℝ)⁻¹ ≤ (2 : ℝ) ^ depth ∧
-            (tape : ℝ) ≤ (m : ℝ) ^ (7 / 40 : ℝ) ∧
-            BorderBucketBounds m R h low t k w (B.contractionGrowth ^ depth)
-              (B.kernelGrowth ^ depth) := by
-  obtain ⟨divisor, hDiv, η, hη, hb⟩ :=
-    exists_local_border_bucket_schedule_mul B valid threshold 4 le_rfl hε
-  refine ⟨divisor, hDiv, η, hη, fun ρ hρ hρη => ?_⟩
-  filter_upwards [hb ρ hρ hρη] with n hn
-  intro R w m hm hmn low depth b hb0 hb1 aux U h t k portWidth tape
-  obtain ⟨h1, h2, h3, h4, _, h5, h6, h7, _, h8, h9⟩ := hn m hm hmn b hb0 hb1 aux
-  exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.BlockTables

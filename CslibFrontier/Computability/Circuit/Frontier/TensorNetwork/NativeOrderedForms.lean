@@ -103,28 +103,4 @@ open WordRAM ShrinkVertexStep Geometry LayoutExpression Cslib.Algorithms.WordRAM
 
 variable {α : Type} {d : ℕ} {env : α → Fin d → ℕ}
 
-theorem arcBank (j : ℕ) {G : α → Tables} {r count base : α → ℕ} (hg : Graph (env := env) G)
-    (hr : Scalar env r) (hc : Scalar env count) (hb : Scalar env base) :
-    Bank env (fun x => (NativeArc.initial (G x) j (r x) 0 (count x) (base x)
-      (fun _ => 0)).regs) :=
-  RegisterForms.arcBank (A := scalars env) j hg (Scalar.dimension hr) hc hb
-
-theorem sortBank (k : ℕ) {R : ℕ} {src dst base : α → ℕ} {start : α → Data R}
-    (hs : Scalar env src) (hd : Scalar env dst) (hb : Scalar env base)
-    (args : Bank env (fun x => (start x).regs)) :
-    Bank env (fun x => (NativeKeySort.initial k (src x) (dst x) (base x) (start x)).regs) :=
-  RegisterForms.sortBank (A := scalars env) k hs hd hb args
-
-theorem orderedBank (k j : ℕ) {G : α → Tables} {n r base : α → ℕ} (hg : Graph (env := env) G)
-    (hn : Scalar env n) (hr : Scalar env r) (hb : Scalar env base) :
-    Bank env (fun x => (NativeOrdered.initial k (G x) (n x) j (r x) (base x)
-      (fun _ => 0)).regs) :=
-  RegisterForms.orderedBank (A := scalars env) k j hg hn (Scalar.dimension hr) hb
-
-theorem pieceBank (k j : ℕ) {G : α → Tables} {n r base wb : α → ℕ} (hg : Graph (env := env) G)
-    (hn : Scalar env n) (hr : Scalar env r) (hb : Scalar env base) (hw : Scalar env wb) :
-    Bank env (fun x => (NativePieceTable.initial k (G x) (n x) j (r x) (base x) (wb x)
-      (fun _ => 0)).regs) :=
-  RegisterForms.pieceBank (A := scalars env) k j hg hn (Scalar.dimension hr) hb hw
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.LayoutForms

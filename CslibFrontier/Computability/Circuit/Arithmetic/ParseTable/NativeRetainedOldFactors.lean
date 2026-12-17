@@ -186,11 +186,8 @@ variable {h d low t k w : ℕ} {K W E : Type} [Field K]
   {src dst : E → W} {M : WidthNetwork src dst K}
   {place : NumberedPosition h h → W} {records : RecordFamily W}
 
-local notation "P" => Memory.ordinary program
 local notation "pre" => Clock.literals h low t advice
 local notation "cap" => Clock.length_literals advice cover
-local notation "haltOne" => (fun a => (BucketTerminal.haltOne a : K))
-local notation "N" => paddedButterflyPhysicalNetwork hh hd pre cap cmp control alu P start haltOne
 
 variable (eval : PreparedContraction
     (paddedButterflyPhysicalNetwork hh hd (Clock.literals h low t advice)
@@ -202,48 +199,6 @@ variable (eval : PreparedContraction
 
 include hh hd cmp control alu advice cover start ports
 
-local notation "Layout" => eval.sourceLayout v hidden edgeBits order
-local notation "Packed" => FieldTape.pack Layout (eval.sourceWords v hidden edgeBits order)
-
-/-- The original physical vertex of an owner in the selected fiber. -/
-abbrev oldPosition (u : {u // place u = v}) :=
-  (numberedButterflyPosition h).symm u.val
-
-local notation "OldBits" =>
-  (fun (u : {u // place u = v}) =>
-    readPaddedButterflyBits (h := h) (low := low) (r := 115) (k := k) (w := w)
-      hd (eval.oldAssignment v hidden edgeBits u))
-
-
-omit ports in
-/-- The product over the original owner fiber is the indicator of the physical output
-verdicts in its supplied owner order. Only the per-owner machine verdict is needed. -/
-theorem orderedOldFactors_eq_indicator {owners : ℕ}
-    (ownerOrder : {u // place u = v} ≃ Fin owners) (output : Fin owners → List Bool)
-    (sound : ∀ i, output i = encNat 1 ↔
-      (N).tensor (ownerOrder.symm i).val (eval.oldAssignment v hidden edgeBits (ownerOrder.symm i))
-        = 1) :
-    letI := Fintype.ofFinite {u // place u = v}
-    (∏ u : {u // place u = v}, (N).tensor u.val (eval.oldAssignment v hidden edgeBits u)) =
-      if (List.ofFn fun i => decide (output i = encNat 1)).all id then 1 else 0 := by
-  classical
-  have detects : ((List.ofFn fun i => decide (output i = encNat 1)).all id = true) ↔
-      ∀ u : {u // place u = v},
-        (N).tensor u.val (eval.oldAssignment v hidden edgeBits u) = 1 := by
-    rw [List.all_eq_true]
-    constructor
-    · intro hall u
-      have verdict := hall _ (List.mem_ofFn.mpr ⟨ownerOrder u, rfl⟩)
-      change decide (output (ownerOrder u) = encNat 1) = true at verdict
-      have accepted := (sound (ownerOrder u)).mp (of_decide_eq_true verdict)
-      simpa only [Equiv.symm_apply_apply] using accepted
-    · intro all b hb
-      obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hb
-      exact decide_eq_true ((sound i).mpr (all (ownerOrder.symm i)))
-  rw [paddedButterfly_oldProduct_eq_indicator hh hd pre cap cmp control alu P start
-    eval v hidden edgeBits]
-  simp only [detects]
-  split_ifs <;> rfl
 
 
 

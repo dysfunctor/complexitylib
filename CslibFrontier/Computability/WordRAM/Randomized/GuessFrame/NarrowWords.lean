@@ -95,19 +95,6 @@ private theorem narrowWords_exec {w d : ℕ} (count : ℕ) (q : State) (hd : d �
         repeated (repeated fairBit d) count) := by
   exact wordsLoop_exec_of_body count q hc hcap fun a => narrowWord_exec a hd h₁
 
-/-- With a digit count of at most the machine word width, the generator has exactly one fair
-draw for every digit and its final memory is the uniform pushforward over all arrays of
-words of that many digits. -/
-theorem exec_width (w d base n : ℕ) (mem : ℕ → ℕ) (hd : d ≤ w) (h₁ : Fits w 1)
-    (hfit : Fits w (base + n)) :
-    ExecRandLaw w code (initial d base n mem)
-      (fun y => ∀ j, j < base ∨ base + n ≤ j → y.mem j = mem j)
-      (ticks d n) (d * n) (·.mem)
-      ((PMF.uniformOfFintype (Fin n → BitString d)).map (install mem base)) ∧
-    AtDepth (d * n) (codeComp w code (initial d base n mem)) := by
-  apply law_of_draw
-  exact narrowWords_exec n ⟨base, n, 0, 0, mem⟩ hd h₁ rfl hfit
-
 /-- The same generator in any injected register bank, as one uniform draw followed by a
 function of the drawn array. Registers outside the bank are kept. -/
 theorem exec_width_at {r : ℕ} (w d base n : ℕ) (bank : Fin 8 ↪ Fin r) (x : Data r)

@@ -41,9 +41,6 @@ registers from the gather bank. Its header register is the original one. -/
   ⟨fun j => callerReg rAdm rCartier ⟨22 + j.val, by dsimp only [qRegs]; omega⟩,
     fun _ _ h => Fin.ext (by have := congrArg Fin.val h; simp [callerReg] at this; omega)⟩
 
-theorem bankMatrix_zero (rAdm rCartier : ℕ) :
-    bankMatrix rAdm rCartier 0 = bankTally rAdm rCartier 0 := rfl
-
 theorem bankMatrix_ne_entry (rAdm rCartier : ℕ) (i : Fin 19) (k : Fin rCartier) :
     bankMatrix rAdm rCartier i ≠ bankEntry rAdm rCartier k := by
   intro h

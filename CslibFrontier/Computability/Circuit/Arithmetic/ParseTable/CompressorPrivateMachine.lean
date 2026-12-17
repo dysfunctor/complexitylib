@@ -73,12 +73,6 @@ namespace Cslib.Circuits.Frontier.SixPartyLayout.NativeRawLocalJob
 
 open Cslib.WordRAM Turing.MultiTapeTM
 
-private abbrev bank : Fin 377 → Fin 379 := Fin.castAdd 2
-private abbrev frontier : Fin 379 := 377
-private abbrev pointer : Fin 379 := 378
-
-private def registerLoads : Code .exact 379 := Realization.inputPrefix frontier pointer bank
-
 /-- Admission preparation up to degree eighteen and private RAM dimensions at most
 quadratic are enough for the prescribed private clock after a fixed threshold. -/
 theorem privateClock_bound {C n cells w steps setup : ℕ}

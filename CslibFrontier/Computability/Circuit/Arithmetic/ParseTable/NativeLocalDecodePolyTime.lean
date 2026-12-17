@@ -41,8 +41,6 @@ program. A small recipe is at most `376 * (S + 1) ^ 4` long, and every reachable
 * `Recipe.length_eLocalRecipe_le`: a small recipe is polynomially long.
 * `Recipe.LocalRecipe.Small.compose`: composition keeps recipes small.
 * `Recipe.computableInPolyTime_evalOps`, `Recipe.evalOps_small`: a postfix recipe program.
-* `Recipe.computableInPolyTime_decodeRecipe`: **the decoder is polynomial-time**.
-* `Recipe.length_eLocalRecipe_decodeRecipe_le`: its recipe is polynomially long in the head.
 -/
 
 @[expose] public section
@@ -789,42 +787,5 @@ theorem computableInPolyTime_evalOps :
       (encProd (encList encNat) (encList eTOp)) eLocalRecipe := by
   unfold evalOps
   exact listHeadDWithInput evalOps_fold_spec.1 (const _)
-
-/-- The recipe of a postfix program is small for the encoded length of the program. -/
-theorem evalOps_small (regs : List ℕ) (ops : List TOp) :
-    (evalOps regs ops).Small (encList eTOp ops).length :=
-  small_headD (evalOps_fold_spec.2 (regs, ops)).small
-
-/-- **The local decoder is polynomial-time**: on a head, layout bits and halo bits, it computes
-the recipe in time polynomial in the encoded head and the bits. The entry is read at the binary
-value of the layout bits. -/
-theorem computableInPolyTime_decodeRecipe :
-    ComputableInPolyTime
-      (fun p : List (List Reg × List TOp) × List Bool × List Bool => decodeRecipe p.1 p.2.1 p.2.2)
-      (encProd eHead (encProd encBits encBits)) eLocalRecipe := by
-  unfold decodeRecipe
-  have hentry : ComputableInPolyTime
-      (fun p : List (List Reg × List TOp) × List Bool × List Bool =>
-        p.1.getD (BitString.lsbValue p.2.1) ([], []))
-      (encProd eHead (encProd encBits encBits)) (encProd (encList eReg) (encList eTOp)) :=
-    listGetD_binary ([], []) (fst _ _) (lsbValue_polyTime (snd _ _).fst')
-  exact computableInPolyTime_evalOps.comp
-    ((computableInPolyTime_runRegs.comp ((snd _ _).snd'.prod hentry.fst')).prod hentry.snd')
-
-/-- The recipe of the decoder is small for the encoded length of the head. -/
-theorem decodeRecipe_small (head : List (List Reg × List TOp)) (lam halo : List Bool) :
-    (decodeRecipe head lam halo).Small (eHead head).length := by
-  refine (evalOps_small _ _).mono ?_
-  rcases getD_mem_or head (BitString.lsbValue lam) ([], []) with hm | hm
-  · exact (length_le_encProd_right _ _ _).trans (length_le_encList_of_mem _ hm)
-  · rw [hm]
-    simp
-
-/-- **The recipe of the decoder is polynomially long in the encoded head**, whatever the layout
-and halo bits. -/
-theorem length_eLocalRecipe_decodeRecipe_le (head : List (List Reg × List TOp))
-    (lam halo : List Bool) :
-    (eLocalRecipe (decodeRecipe head lam halo)).length ≤ 376 * ((eHead head).length + 1) ^ 4 :=
-  length_eLocalRecipe_le (decodeRecipe_small head lam halo)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.Recipe

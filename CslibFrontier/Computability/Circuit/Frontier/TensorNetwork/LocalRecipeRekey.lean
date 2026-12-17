@@ -187,11 +187,6 @@ def Represents.rekey {R : LocalRecipe} {order : A v ≃ Fin R.fields.length}
   count z bits := r.count z bits
   old z bits u := r.old z bits u
 
-/-- The scalar bank of the identity contraction (it has no map). -/
-def identityBank (A : V → Type) (v : V) {k : ℕ} (scalar : Fin k → K) :
-    (PreparedContraction.identity N A).ScalarBank v scalar :=
-  ⟨fun m => m.elim, fun m => m.elim⟩
-
 /-- **The recipe of the identity contraction.** The single owner receives the received bits,
 which have a fixed width. -/
 def Represents.identity (A : V → Type) (v : V)

@@ -125,31 +125,6 @@ private theorem synthesizeTablePrefix (param : Param m s n → Fin N) (y : Fin m
     · simp only [sum_const, card_univ, Fintype.card_fin, Nat.nsmul_eq_mul]
       rw [Nat.succ_mul d]
 
-/-- Scalar evaluation of the degree-`n` parse-table output uses one circuit of
-polynomial size. The specialization values are field constants. Lower degrees
-are shared across all later rows. -/
-theorem exists_scalar_table_evaluation_circuit (param : Param m s n → Fin N) (y : Fin m → K) :
-    ∃ c : Circuit (arithSignature K) N 1,
-      c.Computes (arithInterpretation K)
-        (single (fun x => eval₂Hom (spec (x ∘ param)) y (table m s n n (Fin.last s)))) ∧
-      c.size ≤ 1 + m + n * ((s + 1) * (2 * m + 3 * n * (s + 1) ^ 2)) := by
-  let Z : Set ((Fin N → K) → K) := {fun _ => 0}
-  let Y := Set.range (fun i : Fin m => (fun _ : Fin N → K => y i))
-  have h0 : Synthesis (arithInterpretation K) (inputs N) Z 1 :=
-    Synthesis.arith_const (constant := id) 0
-  have hy : Synthesis (arithInterpretation K) (inputs N) Y m := by
-    simpa only [Y, sum_const, card_univ, Fintype.card_fin, Nat.nsmul_eq_mul, Nat.mul_one] using
-      Synthesis.family (I := arithInterpretation K) (fun i (_ : Fin N → K) => y i) (fun _ => 1)
-        (fun i => Synthesis.arith_const (constant := id) (y i))
-  have hz' : (fun _ : Fin N → K => 0) ∈ inputs N ∪ (Z ∪ Y) :=
-    Set.mem_union_right _ (Set.mem_union_left _ rfl)
-  have hy' (i : Fin m) : (fun _ : Fin N → K => y i) ∈ inputs N ∪ (Z ∪ Y) :=
-    Set.mem_union_right _ (Set.mem_union_right _ (show _ ∈ Y from ⟨i, rfl⟩))
-  have h := (h0.union hy).trans (synthesizeTablePrefix param y
-    Set.subset_union_left hz' hy' n le_rfl)
-  exact (h.mono Set.Subset.rfl (Set.singleton_subset_iff.mpr (prefix_mem param y le_rfl _))
-    le_rfl).exists_circuit
-
 private theorem addSynth {S : Set ((Fin N → K) → K)} {f g : (Fin N → K) → K} {a b : ℕ}
     (hf : Synthesis (arithInterpretation K) S {f} a)
     (hg : Synthesis (arithInterpretation K) S {g} b) :

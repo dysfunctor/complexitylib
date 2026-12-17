@@ -26,9 +26,6 @@ halo guess bits is at most `k * blockRowFactor * iterationFactor ^ k` words of a
 
 ## Main results
 
-* `VertexIteration.haloAgree_of_bits`: agreement on the halo bits gives `HaloAgree`.
-* `VertexIteration.agreeAt_of_decoded`: decoded summands with equal layouts and equal halo
-  restrictions have terminal networks that agree at the position.
 * `VertexIteration.haloGuessBits_eq_of_layouts`: the halo bits depend only on the layouts.
 * `VertexIteration.card_haloGuessBits_le`: the size bound.
 -/
@@ -78,27 +75,6 @@ end ShrinkVertexHistory
 namespace NativeOwnerSchedule.SelectedShrinks
 
 variable {K : Type} [Field K] {S : ShrinkGrid K} {port suffix : ℕ}
-
-/-- **Equal words on the row halo give agreement on the row halo.** -/
-theorem RowsAgree.of_rows {js : List ℕ} {n : ℕ}
-    {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
-    {C : Level (beforeRefresh js n) (2 ^ port) (port + suffix)}
-    {hist : ShrinkVertexHistory port suffix js A C} {N N' : A.Network K} {M M' : C.Network K}
-    {words words' : PayloadTape (guessRows port suffix js n)}
-    (sh : SelectedShrinks S port suffix hist N M words)
-    (sh' : SelectedShrinks S port suffix hist N' M' words')
-    (W : Set (Arc (beforeRefresh js n) (2 ^ port) (port + suffix)))
-    (X : Set (Fin (beforeRefresh js n) × BitString (port + suffix)))
-    (h : ∀ i ∈ hist.rows W X, words i = words' i) : sh.RowsAgree sh' W X := by
-  induction sh with
-  | nil N words =>
-    cases sh'
-    exact .nil _ _ _ _ W X
-  | cons term order layout grid stored later ih =>
-    cases sh' with
-    | cons term' order' layout' grid' stored' later' =>
-      refine .cons (fun m hm => h _ (Or.inl ⟨_, ⟨m, hm, rfl⟩, rfl⟩))
-        (ih later' W X fun i hi => h _ (Or.inr ⟨i, hi, rfl⟩))
 
 end NativeOwnerSchedule.SelectedShrinks
 
@@ -183,21 +159,6 @@ theorem ncard_blockBitSet_le (Wd : ℕ) {r n : ℕ}
   (Set.ncard_image_le).trans (le_of_eq (by
     rw [Set.ncard_prod, Set.ncard_univ, Nat.card_eq_fintype_card, Fintype.card_fin]))
 
-/-- A decoded block word depends only on its own bits. -/
-theorem visitOrder_blockBits_congr {r n Wd : ℕ}
-    {b b' : BitString (headWords T r n * stageBits T Wd)} {i : Fin (headWords T r n)}
-    (h : ∀ j, b (finProdFinEquiv (i, j)) = b' (finProdFinEquiv (i, j))) :
-    visitOrder v e r n ((blockBits v e r n Wd).symm b).val i =
-      visitOrder v e r n ((blockBits v e r n Wd).symm b').val i := by
-  have key (c : BitString (headWords T r n * stageBits T Wd)) :
-      visitOrder v e r n ((blockBits v e r n Wd).symm c).val i =
-        (BitString.equivFin _ fun j => c (finProdFinEquiv (i, j))).val := by
-    simp [blockBits, SelectionDecoder.bitFields, Equiv.subtypeEquivOfSubtype,
-      Equiv.subtypeEquiv]
-    rfl
-  rw [key, key]
-  exact congrArg (fun f => (BitString.equivFin _ f).val) (funext h)
-
 /-- The first block of a decoded iteration tape is decoded from the first bits. -/
 theorem iterationBits_symm_fst {r k n Wd : ℕ} (t : BitString (guessBitCharge T r (k + 1) n Wd)) :
     ((iterationBits v e r (k + 1) n Wd).symm t).val.1 =
@@ -256,46 +217,6 @@ theorem ncard_haloBits_le : ∀ {k n : ℕ} {L : Level n T.degree (T.inputLanes 
     rw [Nat.succ_mul k, Nat.add_comm (k * _), ← Nat.add_assoc]
     exact Nat.add_le_add_right (stageBits_next T Wd) _
 
-/-- **Agreement on the halo bits gives agreement on the halo.** Two selections of one placement
-history, on the decoded words of two charged binary guess tapes that agree on the halo bits of
-`W` and `X`, agree on the halo of `W` and `X`. -/
-theorem haloAgree_of_bits {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
-    {F : Level (T.outputBases k n) T.degree r} {history : VertexIteration T r k L F}
-    {N N' : L.Network K} {M M' : F.Network K} {tape tape' : T.IterationTape r k n}
-    (sel : SelectedBlocks v r history N M tape) (sel' : SelectedBlocks v r history N' M' tape')
-    {Wd : ℕ} {t t' : BitString (guessBitCharge T r k n Wd)}
-    (ht : tape = ((iterationBits v e r k n Wd).symm t).val)
-    (ht' : tape' = ((iterationBits v e r k n Wd).symm t').val)
-    (W : Set (Arc (T.outputBases k n) T.degree r))
-    (X : Set (Fin (T.outputBases k n) × BitString r))
-    (h : ∀ i ∈ history.haloBits v e Wd W X, t i = t' i) :
-    SelectedBlocks.HaloAgree sel sel' W X := by
-  induction sel generalizing Wd with
-  | nil N tape =>
-    cases sel'
-    exact .nil _ _ _ _ W X
-  | @cons k n L A F block rest input mid output tape choice words shrinking later ih =>
-    cases sel' with
-    | cons choice' words' shrinking' later' =>
-    subst ht ht'
-    have word (i) (hi : i ∈ blockWords v e block (rest.need W X) {y | rest.place y ∈ X}) :
-        visitOrder v e _ n ((iterationBits v e r (k + 1) n Wd).symm t).val.1 i =
-          visitOrder v e _ n ((iterationBits v e r (k + 1) n Wd).symm t').val.1 i := by
-      rw [iterationBits_symm_fst, iterationBits_symm_fst]
-      exact visitOrder_blockBits_congr v e fun j =>
-        h _ (Or.inl ⟨_, ⟨(i, j), ⟨hi, Set.mem_univ _⟩, rfl⟩, rfl⟩)
-    refine .cons ?_ ?_ (ih later' (iterationBits_symm_snd v e t) (iterationBits_symm_snd v e t')
-      W X fun i hi => h _ (Or.inr ⟨i, hi, rfl⟩))
-    · refine SelectedShrinks.RowsAgree.of_rows shrinking shrinking' _ _ fun i hi =>
-        funext fun c => ?_
-      have hc := word _ (Or.inl ⟨(i, c), ⟨hi, Set.mem_univ _⟩, rfl⟩)
-      rw [visitOrder_shrinkWord, visitOrder_shrinkWord, ← words, ← words'] at hc
-      exact hc
-    · intro y hy
-      funext ⟨a, d⟩
-      have hc := word _ (Or.inr ⟨(y, a, d), ⟨hy, Set.mem_univ _⟩, rfl⟩)
-      rwa [visitOrder_refreshWord, visitOrder_refreshWord] at hc
-
 /-- **The halo guess bits of a terminal position**, as a finite set of positions of the charged
 binary guess tape of initial word width `Wd`. -/
 noncomputable def haloGuessBits {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
@@ -303,39 +224,11 @@ noncomputable def haloGuessBits {k n : ℕ} {L : Level n T.degree (T.inputLanes 
     (x : Fin (T.outputBases k n) × BitString r) : Finset (Fin (guessBitCharge T r k n Wd)) :=
   (Set.toFinite (history.haloBits v e Wd ∅ {x})).toFinset
 
-/-- The number of halo guess bits of a terminal position. -/
-noncomputable abbrev haloLength {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
-    {F : Level (T.outputBases k n) T.degree r} (history : VertexIteration T r k L F) (Wd : ℕ)
-    (x : Fin (T.outputBases k n) × BitString r) : ℕ :=
-  (history.haloGuessBits v e Wd x).card
-
-/-- **The halo guess bits in increasing order.** A job reads the guess tape `t` of a terminal
-position `x` through `t ∘ haloEmbedding`. -/
-noncomputable def haloEmbedding {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
-    {F : Level (T.outputBases k n) T.degree r} (history : VertexIteration T r k L F) (Wd : ℕ)
-    (x : Fin (T.outputBases k n) × BitString r) :
-    Fin (history.haloLength v e Wd x) ↪o Fin (guessBitCharge T r k n Wd) :=
-  (history.haloGuessBits v e Wd x).orderEmbOfFin rfl
-
 theorem mem_haloGuessBits {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
     {F : Level (T.outputBases k n) T.degree r} (history : VertexIteration T r k L F) (Wd : ℕ)
     (x : Fin (T.outputBases k n) × BitString r) (i : Fin (guessBitCharge T r k n Wd)) :
     i ∈ history.haloGuessBits v e Wd x ↔ i ∈ history.haloBits v e Wd ∅ {x} :=
   Set.Finite.mem_toFinset _
-
-/-- Two guess tapes have the same halo restriction exactly when they agree on the halo bits. -/
-theorem comp_haloEmbedding_eq_iff {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
-    {F : Level (T.outputBases k n) T.degree r} (history : VertexIteration T r k L F) (Wd : ℕ)
-    (x : Fin (T.outputBases k n) × BitString r) (t t' : BitString (guessBitCharge T r k n Wd)) :
-    t ∘ history.haloEmbedding v e Wd x = t' ∘ history.haloEmbedding v e Wd x ↔
-      ∀ i ∈ history.haloBits v e Wd ∅ {x}, t i = t' i := by
-  refine ⟨fun h i hi => ?_, fun h => funext fun j => h _ ?_⟩
-  · have hr : i ∈ Set.range (history.haloEmbedding v e Wd x) := by
-      rw [haloEmbedding, Finset.range_orderEmbOfFin]
-      exact (history.mem_haloGuessBits v e Wd x i).mpr hi
-    obtain ⟨j, rfl⟩ := hr
-    exact congrFun h j
-  · exact (history.mem_haloGuessBits v e Wd x _).mp (Finset.orderEmbOfFin_mem _ _ j)
 
 /-- **The halo guess bits depend only on the layout bits.** -/
 theorem haloGuessBits_eq_of_layouts {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}

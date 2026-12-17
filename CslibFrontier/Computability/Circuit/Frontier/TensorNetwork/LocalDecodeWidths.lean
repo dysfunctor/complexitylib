@@ -44,7 +44,6 @@ listed width are listed before it (`BlockTables.VertexIteration.deps_mem_quantit
 
 ## Main results
 
-* `NativeOwnerSchedule.SelectedBlocks.value_congr`: a width is determined by its dependencies.
 * `BlockTables.VertexIteration.deps_mem_quantities`: the dependencies of a listed width are
   listed, at an earlier stage.
 -/
@@ -241,47 +240,6 @@ theorem widthAt_length (sel : SelectedShrinks S port suffix hist N M words) (a :
   induction sel with
   | nil N words => rfl
   | cons term order layout grid stored later ih => exact ih
-
-/-- **An output width of a shrinking summand is determined by its dependencies.** Two selected
-summands of one history agreeing on the dependencies of a width after at least one step agree
-on that width. -/
-theorem widthAt_succ_congr {N' : A.Network K} {M' : C.Network K}
-    {words' : PayloadTape (guessRows port suffix js n)}
-    (sel : SelectedShrinks S port suffix hist N M words)
-    (sel' : SelectedShrinks S port suffix hist N' M' words') (s a : ℕ)
-    (h : ∀ p ∈ hist.depsAt (s + 1) a, sel.stageValue p = sel'.stageValue p) :
-    sel.widthAt (s + 1) a = sel'.widthAt (s + 1) a := by
-  induction sel generalizing s with
-  | nil N words =>
-    cases sel'
-    simp [widthAt]
-  | @cons n j js A B C step rest N M words term order layout grid stored later ih =>
-    cases sel' with
-    | cons term' order' layout' grid' stored' later' =>
-    rcases s with _ | s
-    · change later.widthAt 0 a = later'.widthAt 0 a
-      rw [widthAt_zero later, widthAt_zero later']
-      unfold widthNum
-      cases hb : decodeArc _ _ _ a with
-      | none => rfl
-      | some b =>
-        simp only [Option.map_some, Option.getD_some]
-        have hmem (p) (hp : p ∈ stepDeps step a) := h p hp
-        simp only [stepDeps, hb, forall_stepInputs] at hmem
-        obtain ⟨widths, rows⟩ := hmem
-        refine step.outputWidth_eq_of_choice S grid grid' b fun s m i hs => ⟨?_, ?_⟩
-        · rw [order, order']
-          refine (relativeBundleOrder step.geometry).demandAt_congr m fun e he => ?_
-          let a := step.inputNumbering.edges.symm e
-          have hp := widths a ⟨s, m, i, hs, by rwa [Equiv.apply_symm_apply]⟩
-          exact (widthNum_arcNumber N a).symm.trans (hp.trans (widthNum_arcNumber N' a))
-        · refine step.choice_val_eq_of_row S grid grid' (Fin.castAdd _) words words' stored
-            stored' m (funext (rows _ ⟨s, i, ?_⟩))
-          rwa [Equiv.apply_symm_apply]
-    · change later.widthAt (s + 1) a = later'.widthAt (s + 1) a
-      refine ih later' s fun p hp => ?_
-      have hq := h (StageQuantity.lift p) (List.mem_map_of_mem hp)
-      rcases p with p | p <;> exact hq
 
 end NativeOwnerSchedule.SelectedShrinks
 
@@ -543,73 +501,6 @@ theorem value_refreshWord (y : Fin (beforeRefresh B.degrees n) × BitString (B.i
   rw [visitOrder_refreshWord, ← words]
 
 end Refresh
-
-/-- **A width is determined by its dependencies**, given the input widths. Two selections of one
-placement history, both following the fixed grid, agreeing on the dependencies of the width at
-stage `(b, s)` (and on the input width, at stage `(0, 0)`), agree on that width. -/
-theorem widthAt_congr {N N' : A.Network K} {M M' : F.Network K}
-    {tape' : B.IterationTape r k n} (sel : SelectedBlocks valid r history N M tape)
-    (sel' : SelectedBlocks valid r history N' M' tape') (hg : sel.AllFollowGrid)
-    (hg' : sel'.AllFollowGrid) (b s a : ℕ)
-    (hin : b = 0 → s = 0 → widthNum N a = widthNum N' a)
-    (hd : ∀ p ∈ history.deps valid e (.width b s a), sel.value e p = sel'.value e p) :
-    sel.widthAt b s a = sel'.widthAt b s a := by
-  classical
-  induction sel generalizing b s with
-  | nil N tape =>
-    cases sel'
-    change (if b = 0 ∧ s = 0 then _ else 0) = if b = 0 ∧ s = 0 then _ else 0
-    split_ifs with h
-    · exact hin h.1 h.2
-    · rfl
-  | @cons k n L A F block rest input mid output tape choice words shrinking later ih =>
-    cases sel' with
-    | cons choice' words' shrinking' later' =>
-    rcases b with _ | b
-    · rcases s with _ | s
-      · exact (widthAt_zero_zero _ a).trans ((hin rfl rfl).trans (widthAt_zero_zero _ a).symm)
-      · change shrinking.widthAt (s + 1) a = shrinking'.widthAt (s + 1) a
-        refine shrinking.widthAt_succ_congr shrinking' s a fun p hp => ?_
-        have hq := hd (shrinkQuantity valid p) (List.mem_map_of_mem hp)
-        rwa [value_shrinkQuantity e choice words shrinking later,
-          value_shrinkQuantity e choice' words' shrinking' later'] at hq
-    · by_cases hbs : b = 0 ∧ s = 0
-      · obtain ⟨rfl, rfl⟩ := hbs
-        have hmem (p) (hp : p ∈ refreshDeps e block a) := hd p (by
-          simpa [VertexIteration.deps] using hp)
-        refine (widthAt_zero_zero later a).trans
-          (Eq.trans ?_ (widthAt_zero_zero later' a).symm)
-        unfold widthNum
-        cases hb : decodeArc _ _ _ a with
-        | none => rfl
-        | some b =>
-          simp only [Option.map_some, Option.getD_some]
-          simp only [refreshDeps, hb] at hmem
-          have hreg := regionWidthsAgree_of_keys valid e choice choice'
-            (value_mid_width e) (value_mid_width e) (site b) hmem
-          have hwords := refreshWords_eq_of_keys valid e choice choice'
-            (value_refreshWord e) (value_refreshWord e) (site b) hmem
-          exact Level.width_eq_of_heq block.restored choice.output choice'.output
-            (RefreshNumbering.termNetwork_width_eq block.middle _ _ _ choice.term choice'.term b
-              hreg (choice.refresh_of_words choice' hg.1 hg'.1 _ hreg hwords).1)
-      · change later.widthAt b s a = later'.widthAt b s a
-        refine ih later' hg.2 hg'.2 b s (fun hb hs => absurd ⟨hb, hs⟩ hbs) fun p hp => ?_
-        have hq := hd p.lift (by
-          simp only [VertexIteration.deps, ite_eq_right hbs]
-          exact List.mem_map_of_mem hp)
-        rwa [value_lift e choice words shrinking later,
-          value_lift e choice' words' shrinking' later'] at hq
-
-/-- **A width is determined by its dependencies.** Two selections of one placement history on
-one input network, both following the fixed grid, agreeing on the dependencies of a width agree
-on that width. -/
-theorem value_congr {M M' : F.Network K} {tape' : B.IterationTape r k n}
-    (sel : SelectedBlocks valid r history input M tape)
-    (sel' : SelectedBlocks valid r history input M' tape') (hg : sel.AllFollowGrid)
-    (hg' : sel'.AllFollowGrid) (b s a : ℕ)
-    (hd : ∀ p ∈ history.deps valid e (.width b s a), sel.value e p = sel'.value e p) :
-    sel.value e (.width b s a) = sel'.value e (.width b s a) :=
-  sel.widthAt_congr e sel' hg hg' b s a (fun _ _ => rfl) hd
 
 end NativeOwnerSchedule.SelectedBlocks
 

@@ -51,12 +51,4 @@ theorem Stage.indices_le (s : Stage T v) (e : D ≃ Fin (Fintype.card D)) {cap :
     vg.1 cd.1 vg.2 d
   exact (Nat.le_add_left ..).trans (eq.symm.le.trans hi)
 
-theorem stageWords_fits (xs : List (Stage T v)) (f : Stage T v → InputWords) {w : ℕ}
-    (fit : ∀ s ∈ xs, ∀ a, Fits w ((f s).get a)) : ∀ j, Fits w ((stageWords f xs).get j) := by
-  induction xs with
-  | nil => exact fun j => Fin.elim0 j
-  | cons s ss ih =>
-    exact NativeOrdered.fits_append (fit s (.head _))
-      (ih fun t ht => fit t (List.mem_cons_of_mem s ht))
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock

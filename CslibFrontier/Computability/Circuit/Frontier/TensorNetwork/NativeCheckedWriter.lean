@@ -74,26 +74,6 @@ theorem exec_view {I : Type} {r s w t u : ℕ} {p : Code .exact r} {q : Code .ex
       rw [Data.comap_extend (Fin.natAdd_injective s r)]
       exact output
 
-/-- A rejected branch retains the initialized upper register file together with the prefix
-state. This applies to every execution at any sufficient clock. -/
-theorem rejected_eq {r s w t u : ℕ} {p : Code .exact r} {q : Code .exact s}
-    {x middle : Data r} {y : Data (r + s)} (flag : Fin r) (zero : Fin s)
-    (regs : Fin s → ℕ) (run : ExecWithin w p x middle t)
-    (zeroAt : regs zero = 0) (reject : middle.regs flag = 0)
-    (guarded : ExecWithin w (code p flag q zero) (NativeOrdered.banks x regs) y u) :
-    y = NativeOrdered.banks middle regs := by
-  let mid := NativeOrdered.banks middle regs
-  have skip : ¬(Cond.lt (Fin.natAdd r zero) (flag.castAdd s)).Holds mid := by
-    change ¬mid.regs _ < mid.regs _
-    rw [show mid.regs (Fin.natAdd r zero) = 0 from (Fin.append_right ..).trans zeroAt,
-      show mid.regs (flag.castAdd s) = 0 from (Fin.append_left ..).trans reject]
-    exact Nat.lt_irrefl 0
-  have branch : ExecWithin w (code p flag q zero) (NativeOrdered.banks x regs) mid (t + 3) :=
-    (NativeOrdered.banks_exec run regs).seq (ExecWithin.branch_neg skip ExecWithin.copy_self)
-  obtain ⟨_, _, actual⟩ := guarded
-  obtain ⟨_, _, skipped⟩ := branch
-  exact (actual.unique skipped).1
-
 /-- Keep the decoder's verdict and the accepted writer's memory result. -/
 theorem exec {I : Type} {r s w t u : ℕ} {p : Code .exact r} {q : Code .exact s} {x y : Data r}
     (flag : Fin r) (zero : Fin s) (regs : Fin s → ℕ) (run : ExecWithin w p x y t)

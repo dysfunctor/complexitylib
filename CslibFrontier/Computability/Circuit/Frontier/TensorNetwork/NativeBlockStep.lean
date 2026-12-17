@@ -28,35 +28,6 @@ variable {K : Type} [Field K] {n j port suffix : ℕ} {js : List ℕ}
   {B : Level (n * 2 ^ tagBits (2 ^ j)) (2 ^ js.headD port) (laneBits port suffix js)}
   {Z : Level (beforeRefresh js (n * 2 ^ tagBits (2 ^ j))) (2 ^ port) (port + suffix)}
 
-/-- The dense numbered route immediately follows the old width tape. -/
-structure InputRoutes (c : Cursor) {n j r : ℕ}
-    (A : Level n (2 ^ j) (shrinkBits j r)) (mem : ℕ → ℕ) : Prop where
-  endAt : c.widths + arcCount n j r + arcCount n j r ≤ c.base
-  read : ∀ e, mem (c.widths + arcCount n j r + (arcNumber _ _ _ e).val) =
-    (arcNumber _ _ _ (A.route e)).val
-
-theorem InputRoutes.of_frame {c : Cursor} {n j r : ℕ} {L : Level n (2 ^ j) (shrinkBits j r)}
-    {mem next : ℕ → ℕ} (routes : InputRoutes c L mem) (keep : ∀ a < c.base, next a = mem a) :
-    InputRoutes c L next :=
-  ⟨routes.endAt, fun e => (keep _ ((Nat.add_lt_add_left (arcNumber _ _ _ e).isLt _).trans_le
-    routes.endAt)).trans (routes.read e)⟩
-
-/-- The physical state needed by the next selected level. All lengths use the same cursor. -/
-structure Ready (S : ShrinkGrid K) (c : Cursor) (shapes : ℕ) (step : ShrinkVertexStep A B)
-    (after : ShrinkVertexHistory port suffix js B Z) (N : A.Network K) (M : Z.Network K)
-    (mem : ℕ → ℕ) : Prop where
-  matched : MatchesGuessTape S (.cons step after) N M
-    (fun i col => mem (c.guesses + i.val * 8 + col.val))
-  allocated : c.graph.Allocated n (2 ^ j) c.base
-  holds : c.graph.Holds step mem
-  widthEnd : c.widths + arcCount n j (laneBits port suffix js) ≤ c.base
-  widthAt : ∀ e, mem (c.widths + (arcNumber _ _ _ e).val) = N.width e
-  bounded : ∀ e, N.width e ≤ c.widthBound
-  guessesEnd : c.guesses + guessRows port suffix (j :: js) n * 8 ≤ c.base
-  shapesEnd : shapes + (S.resolution + 1) * (S.resolution + 1) ≤ c.base
-  shapesAt : NativeGridAdmission.Holds S.resolution (fun z => (S.shape z).bound) shapes mem
-  routing : InputRoutes c A mem
-
 /-- The old network as physically addressed by the shrinking pass. -/
 structure GraphInput {K : Type} (c : Cursor) {n j r out : ℕ}
     {A : Level n (2 ^ j) (shrinkBits j r)} {B : Level (n * 2 ^ tagBits (2 ^ j)) out r}
@@ -110,13 +81,6 @@ structure GridBounds {K : Type} (S : ShrinkGrid K) (w : ℕ) : Prop where
   power : 0 < S.power
   product : Fits w (S.power * S.resolution)
 
-private theorem width_input {S : ShrinkGrid K} {c : Cursor} {shapes : ℕ}
-    {step : ShrinkVertexStep A B} {after : ShrinkVertexHistory port suffix js B Z}
-    {N : A.Network K} {M : Z.Network K} {mem : ℕ → ℕ}
-    (h : Ready S c shapes step after N M mem) (e : Fin (arcCount n j (laneBits port suffix js))) :
-    mem (c.widths + e.val) = N.width ((arcNumber n _ _).symm e) := by
-  simpa only [Equiv.apply_symm_apply] using h.widthAt ((arcNumber n _ _).symm e)
-
 /-- Every cell through the numbered route array lies below the next allocation frontier. -/
 theorem tapes_before_advance {K : Type} (S : ShrinkGrid K) (c : Cursor) (n j next tail : ℕ) :
     let a := arena n j (shrinkBits next tail) (2 ^ next) c.base
@@ -154,61 +118,5 @@ theorem StoredGrid.of_frame {K : Type} [Field K] {S : ShrinkGrid K} {n j r out :
   have hi := i.isLt
   have he := (NativeAdmission.supplyOrder.symm e).isLt
   omega
-
-/-- A uniform interior program establishing the complete invariant for its successor. -/
-def InteriorPass (p : Params) (program : ℕ → ℕ → Code .exact (Interior p)) : Prop :=
-  ∀ {K : Type} [Field K] (S : ShrinkGrid K) (c : Cursor) {n j next port suffix w shapes : ℕ}
-    {js : List ℕ}
-    {A : Level n (2 ^ j) (shrinkBits j (shrinkBits next (laneBits port suffix js)))}
-    {B : Level (n * 2 ^ tagBits (2 ^ j)) (2 ^ next) (shrinkBits next (laneBits port suffix js))}
-    {D : Level ((n * 2 ^ tagBits (2 ^ j)) * 2 ^ tagBits (2 ^ next))
-      (2 ^ js.headD port) (laneBits port suffix js)}
-    {Z : Level (beforeRefresh js ((n * 2 ^ tagBits (2 ^ j)) * 2 ^ tagBits (2 ^ next)))
-      (2 ^ port) (port + suffix)}
-    (step : ShrinkVertexStep A B) (nextStep : ShrinkVertexStep B D)
-    (later : ShrinkVertexHistory port suffix js D Z) (N : A.Network K) (M : Z.Network K)
-    (mem : ℕ → ℕ),
-    let tail := laneBits port suffix js
-    let r := shrinkBits next tail
-    let a := arena n j r (2 ^ next) c.base
-    let d := advance S c n j next tail
-    let x := interiorState S p c n j next tail shapes mem
-    Ready S c shapes step (.cons nextStep later) N M mem → GridBounds S w →
-    Arithmetic S w n j r (2 ^ next) c.widthBound c.base → Fits w d.base →
-    Fits w (2 ^ tagBits (2 ^ next)) → x.Bounded w →
-    ∃ z, ExecWithin w (program j next) x z (interiorTime p n j next tail) ∧
-      (∀ k < c.base, z.mem k = mem k) ∧
-      ∃ term : step.geometry.PackedTerm (step.inputNetwork N) step.layout (2 ^ next)
-          (cyclicTag (tagNumbers (tagBits (2 ^ j)))),
-        term.order = relativeBundleOrder step.geometry ∧ step.layout = cheaperLayout term.width ∧
-        StoredGrid S step N term c mem ∧
-        (∀ m e, term.width m e ≤ (c.widthBound + 1) * S.fieldFactor) ∧
-        Rows step a term.width N z.mem ∧
-        NativePairedDarts.DepartureImage step (a.departureBase n j r) z.mem ∧
-        Ready S d shapes nextStep later (step.outputNumbering.network term.network) M z.mem
-
-/-- The last level before refresh supplies the terminal network named by the history. -/
-def TerminalPass (p : Params) (program : ℕ → ℕ → Code .exact (Terminal p)) : Prop :=
-  ∀ {K : Type} [Field K] (S : ShrinkGrid K) (c : Cursor) {n j port suffix w shapes : ℕ}
-    {A : Level n (2 ^ j) (shrinkBits j (port + suffix))}
-    {B : Level (n * 2 ^ tagBits (2 ^ j)) (2 ^ port) (port + suffix)}
-    (step : ShrinkVertexStep A B) (N : A.Network K) (M : B.Network K) (mem : ℕ → ℕ),
-    let r := port + suffix
-    let a := arena n j r (2 ^ port) c.base
-    let x := terminalState S p c n j r (2 ^ port) shapes mem
-    Ready S c shapes step (.nil B) N M mem → GridBounds S w →
-    Arithmetic S w n j r (2 ^ port) c.widthBound c.base → Fits w (a.routes + a.count) →
-    x.Bounded w → ∃ z, ExecWithin w (program j (2 ^ port)) x z (terminalTime p n j r (2 ^ port)) ∧
-      (∀ e, z.mem (a.widths + (arcNumber _ _ _ e).val) = M.width e) ∧
-      (∀ e, z.mem (a.routes + (arcNumber _ _ _ e).val) = (arcNumber _ _ _ (B.route e)).val) ∧
-      (∀ k < c.base, z.mem k = mem k) ∧
-      ∃ term : step.geometry.PackedTerm (step.inputNetwork N) step.layout (2 ^ port)
-          (cyclicTag (tagNumbers (tagBits (2 ^ j)))),
-        M = step.outputNumbering.network term.network ∧
-        term.order = relativeBundleOrder step.geometry ∧ step.layout = cheaperLayout term.width ∧
-        StoredGrid S step N term c mem ∧
-        (∀ m e, term.width m e ≤ (c.widthBound + 1) * S.fieldFactor) ∧
-        Rows step a term.width N z.mem ∧
-        NativePairedDarts.DepartureImage step (a.departureBase n j r) z.mem
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock

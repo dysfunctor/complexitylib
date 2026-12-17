@@ -178,19 +178,6 @@ theorem PublicTorusLayout.length_choices {σ : Type*} (layout : PublicTorusLayou
     | inl i =>
       cases hs : source i <;> simp [choiceAt, choiceCount, hs] at ih ⊢ <;> omega
 
-/-- Evaluating the mixed native pins at the caller's shared words and the ordered
-branch choices supplies exactly the bits expected by the raw source-frame compiler. -/
-theorem PublicTorusLayout.wordsOfPins_eq {σ : Type*} (layout : PublicTorusLayout σ)
-    (fixed : PublicTorusEntry) (source : σ → Pin) (v : σ → Bool) (mem : ℕ → ℕ)
-    (h : ∀ i, match source i with
-      | .literal b => v i = b
-      | .read a => mem a = (v i).toNat
-      | .choose => True) :
-    wordsOfPins (layout.nativePins fixed source) (layout.choices fixed source v) mem =
-      (encPublicTorusEntry (layout.read fixed v)).map Bool.toNat := by
-  unfold PublicTorusLayout.nativePins PublicTorusLayout.choices
-  rw [wordsOfSymbolicPins source v mem _ (fun i _ => h i), ← List.map_map, layout.map_pins]
-
 /-- The writer only needs consistency of the labels actually present in the layout. -/
 theorem PublicTorusLayout.wordsOfPins_eq_of_mem {σ : Type*} (layout : PublicTorusLayout σ)
     (fixed : PublicTorusEntry) (source : σ → Pin) (v : σ → Bool) (mem : ℕ → ℕ)
@@ -227,53 +214,6 @@ private theorem PublicTorusLayout.choices_eq_map_labels {σ : Type*} (layout : P
     cases p with
     | inr b => exact ih
     | inl i => cases hs : source i <;> simp [choiceLabel, choiceAt, bitWord, hs, ih]
-
-private theorem exists_assignment_of_labels {σ : Type*} (labels : List σ) (v : σ → Bool)
-    (h : labels.Nodup) (bits : Fin labels.length → Fin 2) :
-    ∃ a : σ → Bool, (∀ l, l ∉ labels → a l = v l) ∧
-      labels.map (bitWord ∘ a) = List.ofFn bits := by
-  classical
-  let a (l : σ) := if hl : l ∈ labels then
-    decide ((bits ⟨labels.idxOf l, List.idxOf_lt_length_of_mem hl⟩).val = 1) else v l
-  refine ⟨a, fun l hl => dite_eq_right hl, ?_⟩
-  apply List.ext_getElem
-  · simp only [List.length_map, List.length_ofFn]
-  · intro j hj _
-    have hjLabel : j < labels.length := by simpa only [List.length_map] using hj
-    rw [List.getElem_map, List.getElem_ofFn, Function.comp_apply]
-    have hm : labels[j] ∈ labels := List.getElem_mem hjLabel
-    unfold a
-    rw [dite_eq_left hm, bitWord_decide]
-    apply congrArg bits
-    apply Fin.ext
-    exact h.idxOf_getElem j hjLabel
-
-/-- If each fresh choice label occurs once, every ordered binary word extends the caller's
-assignment on shared reads and literals. -/
-theorem PublicTorusLayout.exists_choice_assignment {σ : Type*} (layout : PublicTorusLayout σ)
-    (fixed : PublicTorusEntry) (source : σ → Pin) (v : σ → Bool)
-    (h : (layout.choiceLabels fixed source).Nodup)
-    (bits : Fin (choiceCount (layout.nativePins fixed source)) → Fin 2) :
-    ∃ a : σ → Bool, (∀ label, source label ≠ .choose → a label = v label) ∧
-      layout.choices fixed source a = List.ofFn bits := by
-  classical
-  let labels := layout.choiceLabels fixed source
-  have hLen : labels.length = choiceCount (layout.nativePins fixed source) := by
-    have hv := layout.length_choices fixed source v
-    rwa [layout.choices_eq_map_labels, List.length_map] at hv
-  have hLabel (l : σ) (hl : l ∈ labels) : source l = .choose := by
-    obtain ⟨p, _, hp⟩ := List.mem_filterMap.mp hl
-    cases p with
-    | inr b => simp [choiceLabel] at hp
-    | inl s =>
-      by_cases hs : source s = .choose
-      · simp only [choiceLabel, hs, ↓reduceIte, Option.some.injEq] at hp
-        exact hp ▸ hs
-      · simp [choiceLabel, hs] at hp
-  obtain ⟨a, ha, hw⟩ := exists_assignment_of_labels labels v h (bits ∘ Fin.cast hLen)
-  refine ⟨a, fun l hl => ha l (fun hm => hl (hLabel l hm)), ?_⟩
-  rw [layout.choices_eq_map_labels, hw]
-  exact (List.ofFn_congr hLen.symm bits).symm
 
 /-- Location of a fresh torus digit or a final comparison digit in the public entry. -/
 abbrev TorusDrawBit (c b k : ℕ) := (Fin c × Fin b × Fin k) ⊕ Fin k

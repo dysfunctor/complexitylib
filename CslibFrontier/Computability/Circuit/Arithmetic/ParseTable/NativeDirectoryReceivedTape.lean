@@ -48,7 +48,6 @@ the directory word of the arc, then its slice of the packed tape.
   reads the guessed widths of its departures.
 * `DirectoryTape.parseBlocks_cleanList`, `DirectoryTape.flatten_parseBlocks_cleanList`: on a clean
   list, a job reads the true widths and the received bits `levelRec`.
-* `DirectoryTape.length_recvList_le`: the received list has at most `2d·(q + 2^q)` bits.
 -/
 
 @[expose] public section
@@ -106,11 +105,6 @@ def block (rec : Rec n d r q Rc) (e : Arc n d r) : List Bool :=
 arrivals. -/
 def recvList (L : Level n d r) (x : NumberedPosition n r) (rec : Rec n d r q Rc) : List Bool :=
   (List.ofFn fun i : Fin (d + d) => block rec (L.halfArc x (finSumFinEquiv.symm i))).flatten
-
-/-- The slices of the received list of a position, without the directory words. -/
-def recvSlices (L : Level n d r) (x : NumberedPosition n r) (rec : Rec n d r q Rc) :
-    List Bool :=
-  (List.ofFn fun i : Fin (d + d) => slice rec (L.halfArc x (finSumFinEquiv.symm i))).flatten
 
 /-- The `q`-bit word of a number, least significant bit first. -/
 def dirWord (q k : ℕ) : BitString q :=
@@ -172,11 +166,6 @@ theorem length_slice (rec : Rec n d r q Rc) (pub : PubOK rec) (e : Arc n d r) :
   simp only [slice, List.length_take, List.length_drop, List.length_ofFn]
   omega
 
-theorem length_slice_le (rec : Rec n d r q Rc) (e : Arc n d r) :
-    (slice rec e).length ≤ width rec e := by
-  simp only [slice, List.length_take]
-  exact Nat.min_le_left _ _
-
 /-! ### The slices at a clean tape -/
 
 section Packed
@@ -208,13 +197,6 @@ theorem slice_of_clean (fits : (ShrinkVertexStep.NativeChildSiteTape.tape M).ext
   simp only [slice, List.getElem_take, List.getElem_drop, List.getElem_ofFn,
     NativeMotifInput.Slice.read]
   exact congrArg rec.2 (Fin.ext (by simp [slice_start_eq M clean e]))
-
-/-- **The slices of a position at a clean tape** are the received bits `levelRec` of the
-received assignment. -/
-theorem recvSlices_of_clean (fits : (ShrinkVertexStep.NativeChildSiteTape.tape M).extent ≤ Rc)
-    {rec : Rec n d r q Rc} (clean : Clean M.width rec) (x : NumberedPosition n r) :
-    recvSlices L x rec = levelRec L x (receivedAssignment M fits rec.2) := by
-  simp only [recvSlices, levelRec, slice_of_clean M fits clean]
 
 /-- **The received list of a position at a clean tape** is the clean list of the received
 assignment. -/
@@ -360,22 +342,6 @@ theorem flatten_parseBlocks_cleanList (L : Level n d r) {w : Arc n d r → ℕ}
   rfl
 
 /-! ### The size of a received list -/
-
-theorem length_block_le (rec : Rec n d r q Rc) (e : Arc n d r) :
-    (block rec e).length ≤ q + 2 ^ q := by
-  have := length_slice_le rec e
-  have := width_lt rec e
-  simp only [block, List.length_append, List.length_ofFn]
-  omega
-
-/-- **The size of a received list**: at most `q + 2 ^ q` bits per oriented half-wire. -/
-theorem length_recvList_le (L : Level n d r) (x : NumberedPosition n r) (rec : Rec n d r q Rc) :
-    (recvList L x rec).length ≤ (d + d) * (q + 2 ^ q) := by
-  rw [recvList, List.length_flatten, List.map_ofFn, List.sum_ofFn]
-  calc
-    _ ≤ ∑ _ : Fin (d + d), (q + 2 ^ q) :=
-      Finset.sum_le_sum fun i _ => length_block_le rec _
-    _ = _ := by simp
 
 end DirectoryTape
 

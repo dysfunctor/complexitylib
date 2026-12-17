@@ -227,38 +227,4 @@ theorem exists_gather_with_keys (outgoing : Bool) :
     start bounded twoFit room ⟨y, rowsRun, keys, frame⟩
   exact ⟨z, run, old, keysAt, fun pos h => by simpa only [atOut] using list pos h⟩
 
-/-- One fixed program materializes a fixed-stride endpoint group for every child position.
-The second word of each grouped entry is the ordinal in the complete six-word slot array. -/
-theorem exists_gather (outgoing : Bool) :
-    ∃ (k C : ℕ) (program : Code .exact (NativeKeySort.Registers 57 k)),
-    ∀ {n j r out w slotBase descBase base : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
-      {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B)
-      (T : Tables) (width : step.geometry.Motif → Supply → ℕ) (mem : ℕ → ℕ),
-      let m := bundleCount n j r * (3 * quarter (2 ^ j))
-      let v := n * 2 ^ tagBits (2 ^ j) * 2 ^ r
-      let arcs := m * (∑ c, cutCounts (2 ^ j) out step.layout c) +
-        v * (out - physicalDegree (2 ^ j) out step.layout)
-      let start := initial step T slotBase descBase base mem
-      start.Bounded w →
-      (∀ (i : Fin arcs) (c : Fin 6), mem (slotBase + i.val * 6 + c.val) =
-        NativeSlotRecord.fields step width (step.slotRow i) c) →
-      (∀ i : Fin m, mem (descBase + i.val * 4 + 2) = (arcNumber n _ _
-        (step.motifArc (step.motifAt i))).val) →
-      T.Allocated n (2 ^ j) base → T.Holds step mem →
-      slotBase + arcs * 6 ≤ base → descBase + m * 4 ≤ base →
-      Fits w (base + 2 * arcs + v + 2 * arcs) → Fits w 2 →
-      Fits w (arcCount n j r) → Fits w (n * 2 ^ shrinkBits j r) → Fits w v →
-      ∃ y, ExecWithin w program (NativeKeySort.initial k arcs v base start) y
-          (C * (arcs + v + 1)) ∧ (∀ a < base, y.mem a = mem a) ∧
-        ∀ (pos : Fin v) (h : Fin out),
-          y.mem (base + 2 * arcs + v + 2 * (pos.val * out + h.val) + 1) =
-          (sourceAt (key step outgoing) (regular step outgoing) pos h).val.val := by
-  obtain ⟨k, C, p, gather⟩ := exists_gather_with_keys outgoing
-  refine ⟨k, C, p, ?_⟩
-  intro n j r out w slotBase descBase base A B step T width mem m v arcs start bounded
-    data ids alloc graph slotEnd descEnd room twoFit oldArcs oldNodes childNodes
-  obtain ⟨y, run, frame, _, grouped⟩ := gather step T width mem bounded data ids alloc graph
-    slotEnd descEnd room twoFit oldArcs oldNodes childNodes
-  exact ⟨y, run, frame, grouped⟩
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeEndpointRows

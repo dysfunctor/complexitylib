@@ -140,47 +140,4 @@ theorem exec {w list wb q dst arcs : ℕ} (x : Data 16)
       exact ⟨y, run, ⟨cfg', idx ▸ ptr'⟩, idx, wm⟩)
   exact ⟨y, (sumRun.seq (beginRun.seq run)).mono (by omega), saved, frame⟩
 
-/-- The four stored words describe the actual paired motif. A uniform bound on old wire
-widths suffices for all heavy-width arithmetic in this bundle. -/
-theorem physical_exec {K : Type} {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
-    {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B) (N : A.Network K)
-    {w table wb dst W : ℕ} (b : Geometry.Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2)
-      (BitString r) (2 ^ j)) (x : Data 16) :
-    let q := Geometry.quarter (2 ^ j)
-    let start := table + (bundleNumber n j r b).val * bundleStride j
-    let O := relativeBundleOrder step.geometry
-    let demand (h : Fin (3 * q)) := O.demandAt (step.inputNetwork N).width (O.motifOrder (b, h))
-    x.regs 0 = start → x.regs 1 = wb → x.regs 2 = q → x.regs 15 = dst →
-    (∀ a : Fin (bundleStride j),
-      x.mem (table + ((bundleNumber n j r b).val * bundleStride j + a.val)) =
-        (step.orderedAt (bundleNumber n j r b) a).val.val) →
-    (∀ u : Fin (arcCount n j r), x.mem (wb + u.val) = N.width ((arcNumber n _ _).symm u)) →
-    (∀ e, N.width e ≤ W) → start + 4 * q ≤ dst → wb + arcCount n j r ≤ dst →
-    Fits w (dst + 4 * (3 * q)) → Fits w 3 → Fits w (q * W) →
-    ∃ y, ExecWithin w code x y (8 * q + 25 * (3 * q) + 10) ∧
-      (∀ i : Fin (3 * q), let a := dst + 4 * i.val
-        y.mem a = ∑ t : Fin i.val, demand ⟨t.val, t.isLt.trans i.isLt⟩ .ab ∧
-        y.mem (a + 1) = demand i .ab ∧ y.mem (a + 2) = x.mem (start + (q + i.val)) ∧
-        y.mem (a + 3) = demand i .cd) ∧
-      ∀ z, z < dst ∨ dst + 4 * (3 * q) ≤ z → y.mem z = x.mem z := by
-  intro q start O demand ls ws nr destAt stored inputs bounded oldList oldWidths space three fit
-  have raw (k : ℕ) (hk : k < 4 * q) : x.mem (start + k) < arcCount n j r := by
-    let a : Fin (bundleStride j) := ⟨k, hk⟩
-    rw [show start + k = table + ((bundleNumber n j r b).val * bundleStride j + a.val) by
-      dsimp only [start, a]; omega, stored a]
-    exact Fin.isLt _
-  have widthBound (i : Fin q) : widthAt x.mem wb start i.val ≤ W := by
-    let u : Fin (arcCount n j r) := ⟨_, raw i.val (by have := i.isLt; omega)⟩
-    exact (inputs u).trans_le (bounded _)
-  have total : heavyWidth x.mem wb start q ≤ q * W := calc
-    _ ≤ ∑ _ : Fin q, W := Finset.sum_le_sum fun i _ => widthBound i
-    _ = _ := by simp
-  obtain ⟨y, run, rows, frame⟩ := exec x ls ws nr destAt raw oldList oldWidths
-    space three (fit.of_le total)
-  have physical := step.demandWidths_read N b x.mem table wb stored inputs
-  refine ⟨y, run, fun i => ?_, frame⟩
-  refine ⟨(rows i 0).trans ((pieceStart_eq_sum _ _ i).trans ?_),
-    (rows i 1).trans (physical i).1.symm, rows i 2, (rows i 3).trans (physical i).2.symm⟩
-  exact Finset.sum_congr rfl (fun t _ => (physical ⟨t.val, t.isLt.trans i.isLt⟩).1.symm)
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativePieces

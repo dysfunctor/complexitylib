@@ -238,19 +238,6 @@ theorem runCompactRegs_concat (bound : ℕ) (input : List Bool) (prog : List Com
   | nil => rfl
   | append_singleton prog g ih => simp [runCompactRegs_concat, ih]
 
-theorem runCompactRegs_mem_le (bound : ℕ) (input : List Bool) (prog : List CompactReg) :
-    ∀ v ∈ runCompactRegs bound input prog, v ≤ bound := by
-  induction prog using List.reverseRecOn with
-  | nil => simp
-  | append_singleton prog g ih =>
-    rw [runCompactRegs_concat]
-    intro v hv
-    rcases List.mem_append.mp hv with hv | hv
-    · exact ih v hv
-    · simp only [List.mem_singleton] at hv
-      subst hv
-      exact min_le_left ..
-
 theorem runCompactRegs_take (bound : ℕ) (input : List Bool) (prog : List CompactReg) (i : ℕ) :
     runCompactRegs bound input (prog.take i) = (runCompactRegs bound input prog).take i := by
   induction prog using List.reverseRecOn with
@@ -594,38 +581,6 @@ def decodeCompactRecipe (cat : CompactCatalog) (root : ℕ) (head : CompactHead)
   evalOps [] (head.2.map (CompactOp.materialize cat bound regs))
 
 /-! ### Exact agreement with `LocalData.recipe` -/
-
-theorem CompactOp.materialize_shrink_yields (cat : CompactCatalog) (bound : ℕ) (regs : List ℕ)
-    (s : CompactStageSpec) :
-    (CompactOp.shrink s).materialize cat bound regs |>.Yields []
-      (s.materialize cat bound regs).recipe :=
-  TOp.yields_shrink (by simp [keyOfRegs])
-
-theorem CompactOp.materialize_refresh_yields (cat : CompactCatalog) (bound : ℕ) (regs : List ℕ)
-    (s : CompactCopyStageSpec) :
-    (CompactOp.refresh s).materialize cat bound regs |>.Yields []
-      (s.materialize cat bound regs).recipe :=
-  TOp.yields_refresh (by simp [keyOfRegs])
-
-theorem CompactOp.materialize_identity_yields (cat : CompactCatalog) (bound : ℕ) (regs : List ℕ)
-    (f r : ℕ) :
-    (CompactOp.identity f r).materialize cat bound regs |>.Yields []
-      (LocalRecipe.identity f (regVal bound regs r)) :=
-  TOp.yields_identity (by simp [keyOfRegs])
-
-/-- **Semantic bridge to `LocalData.recipe`**: whenever a compact postfix program is obtained from
-`LocalData.flattenWith` by replacing leaves with compact ops whose materialization yields each
-leaf's recipe, `decodeCompactRecipe` produces the exact recipe of `data`. -/
-theorem decodeCompactRecipe_eq_of_picks (cat : CompactCatalog) (root : ℕ) (head : CompactHead)
-    (halo : List Bool) (data : LocalData) (leaf : List ℕ → TOp)
-    (hflat : head.2.map (CompactOp.materialize cat (root ^ 10)
-      (runCompactRegs (root ^ 10) halo head.1)) = data.flattenWith leaf)
-    (hpicks : data.Picks [] leaf) :
-    decodeCompactRecipe cat root head halo = data.recipe := by
-  unfold decodeCompactRecipe
-  dsimp only
-  rw [hflat]
-  exact evalOps_flattenWith hpicks
 
 /-! ### Polynomial-time certificates for materialization and decoding -/
 

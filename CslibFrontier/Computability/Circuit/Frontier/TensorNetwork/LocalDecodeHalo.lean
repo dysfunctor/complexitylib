@@ -26,8 +26,6 @@ The only exception is an iteration without blocks, whose keys are input widths.
   into `X` are arcs of the width halo `midArcs`.
 * `NativeOwnerSchedule.SelectedShrinks.keysAt_listed`: the keys of a selected shrinking summand
   are listed.
-* `NativeOwnerSchedule.SelectedBlocks.keysAt_mem_quantities`: the keys of a selected iteration
-  are quantities of the halo.
 -/
 
 @[expose] public section
@@ -279,69 +277,11 @@ theorem lift_mem_quantities {q : B.HaloQuantity r k (B.nextBases n)}
     exact Or.inl (List.mem_map_of_mem (List.mem_append_right _ (List.mem_map_of_mem hw)))
   · exact Or.inr (List.mem_append_right _ (List.mem_map_of_mem h))
 
-theorem lowerKeys_blockListed (orders : StageOrders) {input : L.Network K} {mid : A.Network K}
-    {output : F.Network K} {middle : block.middle.Network K}
-    {words : PayloadTape (guessRows B.port (B.inputLanes r k) B.degrees n)}
-    {tape : B.IterationTape r k (B.nextBases n)}
-    (shrinking : SelectedShrinks B.grid B.port (B.inputLanes r k) block.shrinking input middle
-      words)
-    (later : SelectedBlocks valid r rest mid output tape)
-    (old : RecordFamily (NumberedPosition n (B.inputLanes r (k + 1)))) (ord : AddrOrder old)
-    {v : NumberedPosition (B.outputBases k (B.nextBases n)) r} (hv : v ∈ X) (i : ℕ)
-    (p : List ℕ) {q : B.HaloQuantity r (k + 1) n}
-    (hq : q ∈ lowerKeys e orders shrinking later old ord v i p) :
-    BlockListed valid e block (rest.need W X) {y | rest.place y ∈ X} q := by
-  unfold lowerKeys ScalarIndex.withBank at hq
-  split at hq
-  case isFalse => exact absurd hq List.not_mem_nil
-  rename_i hb
-  dsimp only at hq
-  split at hq
-  · rename_i h
-    let u := (later.bundle orders (block.terminalRecords old) (block.addrOrder orders ord) v
-      (Classical.choice hb)).owners.symm ⟨i, h⟩
-    exact blockKeys_blockListed orders shrinking old ord
-      ((congrArg (· ∈ X) u.property).mpr hv) p hq
-  · exact absurd hq List.not_mem_nil
-
 end Cons
 
 variable {t n : ℕ} {A : Level n B.degree (B.inputLanes r t)}
   {F : Level (B.outputBases t n) B.degree r} {history : VertexIteration B r t A F}
   {input : A.Network K} {output : F.Network K} {tape : B.IterationTape r t n}
-
-/-- **The keys of a selected iteration lie in the halo.** At a terminal position of `X`, every key
-of every leaf is a quantity of the halo of `W` and `X`, unless there are no blocks: then the keys
-are input widths. -/
-theorem keysAt_mem_quantities (orders : StageOrders)
-    (sel : SelectedBlocks valid r history input output tape)
-    (old : RecordFamily (NumberedPosition n (B.inputLanes r t))) (ord : AddrOrder old)
-    {W : Set (Arc (B.outputBases t n) B.degree r)}
-    {X : Set (Fin (B.outputBases t n) × BitString r)} {v : NumberedPosition (B.outputBases t n) r}
-    (hv : v ∈ X) (p : List ℕ) {q : B.HaloQuantity r t n}
-    (hq : q ∈ sel.keysAt e orders old ord v p) :
-    q ∈ history.quantities valid e W X ∨ (t = 0 ∧ ∃ a, q = .width 0 0 a) := by
-  induction sel generalizing p with
-  | nil N tape =>
-    obtain ⟨i, _, rfl⟩ := List.mem_map.mp hq
-    exact Or.inr ⟨rfl, _, rfl⟩
-  | @cons t n L A F block rest input mid output tape choice words shrinking later ih =>
-    left
-    rcases p with _ | ⟨_ | i, p⟩
-    · cases t <;> exact absurd hq List.not_mem_nil
-    · cases t with
-      | zero =>
-        cases later
-        exact blockListed_mem_quantities e (refreshKeys_blockListed hv hq)
-      | succ t =>
-        obtain ⟨q', hq', rfl⟩ := List.mem_map.mp hq
-        rcases ih _ _ hv p hq' with h | ⟨h, _⟩
-        · exact lift_mem_quantities e h
-        · exact absurd h (Nat.succ_ne_zero t)
-    · have hq' : q ∈ lowerKeys e orders shrinking later old ord v i p := by
-        cases t <;> exact hq
-      exact blockListed_mem_quantities e (lowerKeys_blockListed e orders shrinking later old ord
-        hv i p hq')
 
 end NativeOwnerSchedule.SelectedBlocks
 

@@ -99,11 +99,6 @@ def code : Code .exact 11 :=
     *base ← remaining; cursor ← base + one
   ] (.loop (.lt zero remaining) body)
 
-/-- The fixed loop has constant size independent of `pins.length`. -/
-theorem code_size : code.size = 23 := by
-  unfold code body readEntry pickValue writeStep
-  rfl
-
 /-- Loop invariant for `GuessFrame.Loop.code`. -/
 @[expose] def Ready (x : Data 11) (cur p rem : ℕ) : Prop :=
   x.regs zero = 0 ∧ x.regs one = 1 ∧ x.regs two = 2 ∧ x.regs three = 3 ∧
@@ -395,37 +390,6 @@ theorem law_and_depth {w : ℕ} (pins : List Pin) (x : Data 11)
   simpa only [Nat.zero_add] using hpreLaw.atDepth_seq
     (ν := fun _ => memoryLaw pins x1.mem (x.regs base + 1)) hpreLaw.atDepth_zero
     (fun u hu => by subst hu; exact hloop)
-
-/-- **Fixed-program guess-frame law.** Starting with `x.regs base = dst`, `x.regs ptr = table`,
-`x.regs remaining = pins.length`, and the descriptor table stored at `table` below `dst`, the
-fixed 24-instruction program `GuessFrame.Loop.code` writes `pins.length` at `dst` and executes the
-exact same `GuessFrame.memoryLaw` and `GuessFrame.choiceCount` as `GuessFrame.program`. -/
-theorem law {w : ℕ} (pins : List Pin) (x : Data 11)
-    (hrem : x.regs remaining = pins.length)
-    (hfit3 : Fits w 3) (hptr : Fits w (x.regs ptr + 2 * pins.length))
-    (hbase : Fits w (x.regs base + 1 + pins.length))
-    (hsep : x.regs ptr + 2 * pins.length ≤ x.regs base)
-    (htable : Table x.mem (x.regs ptr) pins)
-    (hread : ∀ src, Pin.read src ∈ pins →
-      src ≠ x.regs base ∧ Fits w src ∧ Fits w (x.mem src)) :
-    ExecRandLaw w code x
-      (fun y => Ready y (x.regs base + 1 + pins.length) (x.regs ptr + 2 * pins.length) 0)
-      (14 * pins.length + 8) (choiceCount pins) (·.mem)
-      (memoryLaw pins (Function.update x.mem (x.regs base) pins.length) (x.regs base + 1)) := by
-  exact (law_and_depth pins x hrem hfit3 hptr hbase hsep htable hread).1
-
-/-- **Fixed-program guess-frame exact binary depth.** On every execution path,
-`GuessFrame.Loop.code` issues exactly `choiceCount pins` fair binary requests. -/
-theorem atDepth {w : ℕ} (pins : List Pin) (x : Data 11)
-    (hrem : x.regs remaining = pins.length)
-    (hfit3 : Fits w 3) (hptr : Fits w (x.regs ptr + 2 * pins.length))
-    (hbase : Fits w (x.regs base + 1 + pins.length))
-    (hsep : x.regs ptr + 2 * pins.length ≤ x.regs base)
-    (htable : Table x.mem (x.regs ptr) pins)
-    (hread : ∀ src, Pin.read src ∈ pins →
-      src ≠ x.regs base ∧ Fits w src ∧ Fits w (x.mem src)) :
-    RegisterTrace.BinaryChoice.AtDepth (choiceCount pins) (codeComp w code x) := by
-  exact (law_and_depth pins x hrem hfit3 hptr hbase hsep htable hread).2
 
 end Loop
 

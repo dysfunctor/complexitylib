@@ -57,9 +57,6 @@ def dagNodeNoSubst (x : AugNode) (get : ℕ → Bool) : Bool :=
 def dagNoSubst (D : AugDag) : List Bool :=
   D.table dagNodeNoSubst false
 
-theorem length_dagNoSubst (D : AugDag) : (dagNoSubst D).length = D.nodes.length := by
-  rw [dagNoSubst, Dag.table_eq_map, List.length_map, List.length_range]
-
 private theorem dagNodeNoSubst_congr (x : AugNode) {f g : ℕ → Bool}
     (h : ∀ j ∈ x.children, f j = g j) : dagNodeNoSubst x f = dagNodeNoSubst x g := by
   cases x <;> simp_all [dagNodeNoSubst, DagNode.children]
@@ -1349,34 +1346,6 @@ theorem preExecBound_leaf {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBou
         Bool.false_eq_true, ↓reduceIte, hx]
       exact preRetList_of_outPre hD hB hK hi hwc hres hlen
 
-theorem preExecBound_gen {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
-    {K : DagCache} (hK : K.Valid D) {outSteps cap i n t : ℕ} {fam : AugFamily}
-    (hx : D.nodes[i]? = some (.gen n fam t)) (hcap : 2 ≤ cap) :
-    PreExecBound D K outSteps cap i 1 :=
-  PreExecBound.of_not_short hD hB hK le_rfl fun f w wireCap ks hi hfn hwc hw
-    hiN hwCap hsh => by
-      set outs := (DagCodeFamily.member fam t).2
-      set os := (List.range outs.length).filter fun o => outs[o]? == some w
-      have hres : D.outPreimagesDesc K D.allGates (f + 1) i w = some os := by
-        simp only [Dag.outPreimagesDesc, hx, outs, os]
-      have hlen : os.length ≤ cap := by
-        have h1 : os.length ≤ outs.length :=
-          (List.length_filter_le _ _).trans (by rw [List.length_range])
-        have h2 : outs.length ≤ 2 := by
-          change (fam.memberCode t).2.length ≤ 2
-          cases fam with
-          | broadcastSources _ _ _ => simp [AugFamily.memberCode]
-          | broadcastLinks _ _ _ =>
-            simp only [AugFamily.memberCode]
-            split_ifs <;> simp
-          | adjacentRow _ _ _ => simp [AugFamily.memberCode]
-        omega
-      rw [hres]
-      refine ⟨hlen, 1, le_rfl, ?_⟩
-      simp only [Function.iterate_one, preRunStep, Function.comp_apply, hwCap, hsh,
-        Bool.false_eq_true, ↓reduceIte, hx]
-      exact preRetList_of_outPre hD hB hK hi hwc hres hlen
-
 theorem preExecBound_wire {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {outSteps cap i n m : ℕ} {e : WireExpr}
     (hx : D.nodes[i]? = some (.wire n m e)) (hnd : e.Nondeg) (hfan : e.fanout ≤ cap) :
@@ -1502,21 +1471,6 @@ theorem preExecBound_balanced_pos {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.
         decide (o < outs) && (outDescBounded D K outSteps (f + 1) i o == some (some w))) ks = _
       rw [hfiltEq]
       exact preRetList_of_outPre hD hB hK hi hwc hres hlen
-
-theorem preExecBound_balanced_zero {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
-    {K : DagCache} (hK : K.Valid D) {outSteps cap i n op unit sU : ℕ} {fam : AugFamily}
-    (hx : D.nodes[i]? = some (.balanced n op unit 0 fam))
-    (hU : PreExecBound D K outSteps cap unit sU) :
-    PreExecBound D K outSteps cap i (sU + 1) :=
-  PreExecBound.of_not_short hD hB hK (by omega) fun f w wireCap ks hi hfn hwc hw
-    hiN hwCap hsh => by
-      have huLt : unit < i := hD.lt hx (by simp [DagNode.children])
-      have hStep1 : preRunStep (((D, K), (D.allGates, dagNoSubst D)), (outSteps, cap, wireCap))
-          (.call (f + 1) i w ks) = .call f unit w ks := by
-        simp only [preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true, ↓reduceIte, hx]
-      simp only [Dag.outPreimagesDesc, hx, ↓reduceIte]
-      refine hU.tailCall hStep1 (by omega) (by omega) hwc ?_ le_rfl
-      exact (Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.le_succ f)) w).trans hw
 
 theorem preExecBound_parallel {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {outSteps cap i n p a b sa sb : ℕ}

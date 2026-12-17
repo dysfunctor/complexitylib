@@ -41,8 +41,6 @@ words are binary.
   check and the labels of a computed map or recipe.
 * `Recipe.recipeVerdict_polyTime`: the verdict of computed data, with computed old factors
   that are polynomial-time on the hidden word.
-* `Recipe.computableInPolyTime_recipeVerdict`: the verdict without old factors at a fixed
-  padded width, on a recipe with its claim and received bits paired with the guess.
 
 ## Implementation notes
 
@@ -445,16 +443,5 @@ theorem recipeVerdict_polyTime {old : γ → Env → Bool}
   exact bool_and' (recipeVerdict_true_polyTime hR hcap hclaim hrec hword) hold
 
 end Verdict
-
-/-- **The verdict without old factors is polynomial-time** at a fixed padded width `cap`, on a
-recipe with its claim words and received bits, paired with the guess. -/
-theorem computableInPolyTime_recipeVerdict (cap : ℕ) :
-    ComputableInPolyTime
-      (fun p : (LocalRecipe × List ℕ × List Bool) × List Bool =>
-        recipeVerdict p.1.1 (fun _ => true) cap p.1.2.1 p.1.2.2 p.2)
-      (encProd (encProd eLocalRecipe (encProd (encList encNat) encBits)) encBits) encBool := by
-  have hjob := fst (encProd eLocalRecipe (encProd (encList encNat) encBits)) encBits
-  exact recipeVerdict_polyTime hjob.fst' (const cap) hjob.snd'.fst' hjob.snd'.snd' (snd _ _)
-    (const true)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.Recipe

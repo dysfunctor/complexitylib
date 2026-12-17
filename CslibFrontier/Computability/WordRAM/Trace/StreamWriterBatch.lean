@@ -41,77 +41,10 @@ private theorem record_param (bits : List Bool) (x : Data 12) {i : Reg}
   rcases hi with rfl | rfl | rfl | rfl <;>
     rw [recordData, closeData_reg, payloadData_reg, beginData_fixed] <;> decide
 
-private theorem record_cursor_limit (bits : List Bool) (x : Data 12)
-    (hj : 1 + x.regs width + bits.length ≤ x.regs largest)
-    (hc : x.regs largest ≤ x.regs chunk) :
-    (recordData bits x).regs cursor ≤ (recordData bits x).regs limit ∧
-    (recordData bits x).regs limit ≤ x.regs limit + x.regs chunk := by
-  obtain ⟨hcur, hlim⟩ := recordData_cursors bits x
-  rw [hcur, hlim, beginAddress]
-  split <;> omega
-
-/-- Execute the individual native handlers for the given sequence of complete jobs. -/
-def streamCode : List (List Bool) → Code .exact 12
-  | [] => .op (.copy one one)
-  | j :: js => .seq (recordCode j) (streamCode js)
-
 /-- The resulting physical state after all the native handlers. -/
 def streamData : List (List Bool) → Data 12 → Data 12
   | [], x => x
   | j :: js, x => streamData js (recordData j x)
-
-/-- Handler clock including the final no-op for an empty suffix. -/
-def streamTicks (h : ℕ) : List (List Bool) → ℕ
-  | [] => 1
-  | j :: js => (4 * j.length + 6 * h + 13) + streamTicks h js
-
-/-- The total native writer clock is linear in the charged command count at fixed header width. -/
-theorem streamTicks_le (h : ℕ) (js : List (List Bool)) :
-    streamTicks h js ≤ (6 * h + 13) * (encode js).length + 1 := by
-  induction js with
-  | nil => simp [streamTicks, encode]
-  | cons j js ih =>
-    rw [streamTicks, encode]
-    simp only [List.length_cons, List.length_append, List.length_map,
-      Nat.mul_add, Nat.mul_succ] at *
-    have hbits : 4 * j.length ≤ (6 * h + 13) * j.length :=
-      Nat.mul_le_mul_right _ (by omega)
-    omega
-
-/-- Native exact-basis execution of the entire sequence. The address bound permits a chunk
-change at every job, which suffices to certify all intermediate register results. -/
-theorem streamCode_exec (w : ℕ) (js : List (List Bool)) (x : Data 12) (hw : w ≠ 0)
-    (hcursor : x.regs cursor ≤ x.regs limit)
-    (hj : ∀ j ∈ js, 1 + x.regs width + j.length ≤ x.regs largest)
-    (hchunk : x.regs largest ≤ x.regs chunk)
-    (hfit : Fits w (x.regs limit + (js.length + 1) * x.regs chunk))
-    (hone : x.regs one = 1) :
-    Exec w (streamCode js) x (streamData js x) (streamTicks (x.regs width) js) := by
-  induction js generalizing x with
-  | nil => exact Exec.copy_self
-  | cons j js ih =>
-    let y := recordData j x
-    have hw' : y.regs width = x.regs width := record_param j x (.inr (.inl rfl))
-    have hm' : y.regs largest = x.regs largest := record_param j x (.inr (.inr (.inl rfl)))
-    have hc' : y.regs chunk = x.regs chunk := record_param j x (.inl rfl)
-    have ho : y.regs one = 1 := (record_param j x (.inr (.inr (.inr rfl)))).trans hone
-    have hhead := hj j (by simp)
-    obtain ⟨hcur, hlim⟩ := record_cursor_limit j x hhead hchunk
-    have hmul : x.regs chunk ≤ ((j :: js).length + 1) * x.regs chunk :=
-      Nat.le_mul_of_pos_left _ (by omega)
-    have ha := hfit.of_le (Nat.add_le_add_left hmul (x.regs limit))
-    have ht : Fits w (y.regs limit + (js.length + 1) * y.regs chunk) := by
-      apply hfit.of_le
-      simp only [hc', List.length_cons, Nat.add_mul, Nat.one_mul]
-      change y.regs limit ≤ x.regs limit + x.regs chunk at hlim
-      omega
-    have htail := ih y hcur (by
-      rw [hw', hm']
-      exact fun b hb => hj b (List.mem_cons_of_mem _ hb))
-      (by rw [hm', hc']; exact hchunk) ht ho
-    have hr := recordCode_exec w j x hw hcursor hhead hchunk ha hone
-    rw [hw'] at htail
-    exact hr.seq htail
 
 private theorem putBits_after (base a : ℕ) (bits : List Bool) (m : ℕ → ℕ)
     (h : base + bits.length ≤ a) : putBits base bits m a = m a := by
@@ -268,39 +201,5 @@ theorem streamData_reserved (w n t base : ℕ) (hn : 4096 ≤ n) (js : List (Lis
   intro a ha
   rw [putBits_after _ _ _ _ ha]
   exact hzero a (by omega)
-
-/-- Executing the native handlers of an accepted job stream leaves the exact readback bits
-at consecutive physical addresses, within a linear budget in the number of charged commands. -/
-theorem streamCode_readback (w n t base : ℕ) (hn : 4096 ≤ n) (hw : w ≠ 0)
-    (js : List (List Bool)) (hj : ∀ j ∈ js, j.length ≤ n.sqrt)
-    (hcost : (encode js).length ≤ t) (hfit : Fits w (base + (js.length + 2) * (n / 8)))
-    (m : ℕ → ℕ) (hzero : ∀ a, base ≤ a → m a = 0) :
-    ∃ y : Data 12, ExecWithin w (streamCode js) (initialWriter n base m) y
-      ((6 * headerWidth n + 13) * t + 1) ∧
-      ∀ i : Fin (processorCount w n t * (n / 8)), y.mem (base + i.val) =
-        (writer w n t js i).toNat := by
-  let x := initialWriter n base m
-  have hchunk := maxRecord_half n hn
-  have he := streamCode_exec w js x hw
-    (show base ≤ base + n / 8 by omega)
-    (fun j hj' => by
-      change 1 + headerWidth n + j.length ≤ 1 + headerWidth n + n.sqrt
-      have := hj j hj'
-      omega)
-    (show 1 + headerWidth n + n.sqrt ≤ n / 8 by omega)
-    (by
-      change Fits w (base + n / 8 + (js.length + 1) * (n / 8))
-      simpa only [show js.length + 2 = 1 + (js.length + 1) by omega, Nat.add_mul,
-        Nat.one_mul, Nat.add_assoc] using hfit)
-    rfl
-  change Exec w (streamCode js) x (streamData js x) (streamTicks (headerWidth n) js) at he
-  have hb := (streamTicks_le (headerWidth n) js).trans
-    (Nat.add_le_add_right (Nat.mul_le_mul_left _ hcost) 1)
-  refine ⟨streamData js x, he.within.mono hb, fun i => ?_⟩
-  rw [show x = initialWriter n base m from rfl, streamData_reserved w n t base hn js hj m hzero]
-  have ht : ¬ base + i.val < base := by omega
-  have hm : m (base + i.val) = 0 := hzero _ (by omega)
-  simp only [putBits_apply, ht, ite_false, Nat.add_sub_cancel_left, writer, hm]
-  cases (reservedStream w n t js).flatten[i.val]? <;> rfl
 
 end Cslib.WordRAM.RegisterTrace.Jobs.Writer

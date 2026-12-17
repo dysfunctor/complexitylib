@@ -57,19 +57,9 @@ theorem FrameLayout.base_le_frontier (x : FrameLayout) (T : BlockTables K D) :
     (final_layout T.grid T.port x.suffix T.degrees.tail x.n (T.degrees.headD T.port) x.cursor).2.2
   exact low.trans ((Nat.le_add_right ..).trans (Capacity.arenaEnd_le_frontier T x))
 
-/-- Append the next routing and graph setup to the current core register bank. -/
-def FrameLayout.linkWords (x : FrameLayout) (T : BlockTables K D) (i t : Params)
-    (nextNodes nextSuffix : ℕ) :=
-  (NativeNextLabels.routeInitial (⟨x.words T i t, fun _ => 0⟩ : Data _)
-    nextNodes (T.degrees.headD T.port) (laneBits T.port nextSuffix T.degrees.tail)
-    (x.work T).arrays.routes.route (x.frontier T)).regs
-
 namespace Stage
 
 def frontier (s : Stage T v) := s.layoutArgs.frontier T
-
-theorem base_le_frontier (s : Stage T v) : s.cursor.base ≤ s.frontier :=
-  s.layoutArgs.base_le_frontier T
 
 /-- Adjacent stages share the actual refreshed mathematical network and its physical
 width base. Graph initialization starts directly at the predecessor's first free word. -/
@@ -81,69 +71,7 @@ structure Follows (s u : Stage T v) : Prop where
   cursor : u.cursor = entryCursor u.n (T.degrees.headD T.port) s.frontier
     s.work.arrays.widths.width u.cursor.guesses u.cursor.widthBound
 
-omit [Field K] in
-/-- Transport dense widths and routes between equal numbered networks. -/
-theorem transport_tapes {n m d r k : ℕ} {A : Level n d r} {B : Level m d k}
-    {N : A.Network K} {M : B.Network K} (hn : n = m) (hr : r = k)
-    (ha : HEq A B) (hm : HEq N M) (mem : ℕ → ℕ) (widths routes : ℕ)
-    (ws : ∀ a, mem (widths + (arcNumber _ _ _ a).val) = M.width a)
-    (rs : ∀ a, mem (routes + (arcNumber _ _ _ a).val) = (arcNumber _ _ _ (B.route a)).val) :
-    (∀ a, mem (widths + (arcNumber _ _ _ a).val) = N.width a) ∧
-    (∀ a, mem (routes + (arcNumber _ _ _ a).val) = (arcNumber _ _ _ (A.route a)).val) := by
-  subst m k
-  cases eq_of_heq ha
-  cases eq_of_heq hm
-  exact ⟨ws, rs⟩
-
-/-- The native input row for a linked visit includes the two graph initializer banks. -/
-def linkWords (s u : Stage T v) (i t : Params) :=
-  s.layoutArgs.linkWords T i t u.n u.suffix
-
 -- Compare register banks across the route scanner and graph label initializer.
-/-- The selected block and the graph initializer give the next block its complete memory
-precondition without receiving an intermediate graph or width tape as input. -/
-theorem link_exec {s u : Stage T v} (h : Follows s u) {i t : Params} {w : ℕ}
-    {edgeNumbers : D ≃ Fin (Fintype.card D)} {p : Code .exact (registers i t T.degrees.tail + 93)}
-    {x y : Data _} (run : ExecWithin w p x y (s.cost i t)) (words : x.regs = s.words i t)
-    (out : s.Output edgeNumbers x.mem y.mem)
-    (bounded : ∀ a, u.N.width a ≤ u.cursor.widthBound)
-    (matched : MatchesGuessTape T.grid (.cons u.step u.after) u.N u.M
-      (fun a col => y.mem (u.cursor.guesses + a.val * 8 + col.val)))
-    (shape : NativeGridAdmission.Holds T.grid.resolution (fun z => (T.grid.shape z).bound)
-      u.shapes y.mem)
-    (gEnd : u.cursor.guesses + guessRows T.port u.suffix
-      ((T.degrees.headD T.port) :: T.degrees.tail) u.n * 8 ≤ s.frontier)
-    (sEnd : u.shapes + (T.grid.resolution + 1) * (T.grid.resolution + 1) ≤ s.frontier)
-    (room : Fits w u.cursor.base) (lanes : Fits w (2 ^ s.suffix))
-    (tags : Fits w (2 ^ tagBits T.degree)) :
-    ∃ z, ExecWithin w (NativeNextLabels.afterRoute p (T.degrees.headD T.port))
-        ⟨s.linkWords u i t, x.mem⟩ z (s.cost i t + nextGraphTime u.n (T.degrees.headD T.port)) ∧
-      Ready T.grid u.cursor u.shapes u.step u.after u.N u.M z.mem ∧
-      ∀ a < s.frontier, z.mem a = y.mem a := by
-  let j := T.degrees.headD T.port
-  let r := laneBits T.port u.suffix T.degrees.tail
-  obtain ⟨ws, rs⟩ := transport_tapes h.nodes h.lanes h.graph h.network y.mem
-    s.work.arrays.widths.width s.work.arrays.routes.route out.widths out.routes
-  have size : arcCount u.n j r = s.nodes * 2 ^ T.port * T.degree * 2 ^ s.suffix := by
-    change u.n * T.degree * 2 ^ shrinkBits j r = _
-    rw [h.nodes, h.lanes]
-  have widthEnd : s.work.arrays.widths.width + arcCount u.n j r ≤ s.frontier := by
-    rw [size]
-    exact Nat.le_add_right ..
-  have endFit : Fits w (entryCursor u.n j s.frontier s.work.arrays.widths.width
-      u.cursor.guesses u.cursor.widthBound).base := h.cursor ▸ room
-  obtain ⟨z, run, ready, kept, _⟩ := after_routes_ready T.grid u.step u.after u.N u.M run
-    s.frontier s.work.arrays.widths.width s.work.arrays.routes.route u.cursor.guesses u.shapes
-    u.cursor.widthBound rs ws bounded matched shape (by rw [size]; rfl)
-    (by rw [size]; rfl) widthEnd gEnd sEnd endFit
-    (h.lanes.symm ▸ lanes) tags
-  refine ⟨z, ?_, h.cursor.symm ▸ ready, kept⟩
-  convert run using 1
-  cases x with
-  | mk regs mem =>
-    change regs = _ at words
-    subst regs
-    rfl
 
 end Stage
 

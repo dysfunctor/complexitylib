@@ -264,14 +264,4 @@ theorem lookup_layout_exec {w limit : ℕ} (T : Tables) (step : ShrinkVertexStep
     (span.of_le (BitString.equivFin _ (A.shift (x, slot))).isLt.le) dst
   exact ⟨y, hfetch.seq hy, hym.trans hm, hv.trans (step.layoutOwner_eq_word useSource x b).symm⟩
 
-/-- The lookup returns the exact physical destination of the given source index in
-at most 37 native ticks, independently of the layout, degree and level size. -/
-theorem lookup_exec {w limit : ℕ} (T : Tables) (step : ShrinkVertexStep A B) (a : Data 18)
-    (u : Fin (n * 2 ^ shrinkBits j r)) (ready : QueryReady T j r step.layout u.val a)
-    (alloc : T.Allocated n (2 ^ j) limit) (tables : T.Holds step a.mem) (hlimit : Fits w limit)
-    (src : Fits w (n * 2 ^ shrinkBits j r))
-    (dst : Fits w (n * 2 ^ tagBits (2 ^ j) * 2 ^ r)) :
-    ∃ y, ExecWithin w lookup a y 37 ∧ y.mem = a.mem ∧ y.regs result = (step.ownerKey u).val :=
-  lookup_layout_exec T step step.layout a u ready alloc tables hlimit src dst
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeOwner

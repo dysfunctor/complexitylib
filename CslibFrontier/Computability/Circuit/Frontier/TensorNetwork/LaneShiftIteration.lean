@@ -370,20 +370,6 @@ def addrShift : {depth n : ℕ} → {L : Level n B.degree (B.inputLanes r depth)
     addrShift rest (block.terminalRecords old) (block.addrShift _ old σ)
 
 omit [Field K] [DecidableEq D] in
-/-- **The iteration address order agrees under translation.** -/
-theorem addrOrder_shiftCompatible (orders : StageOrders) (hinv : orders.LaneInvariant) :
-    {depth n : ℕ} → {L : Level n B.degree (B.inputLanes r depth)} →
-    {F : Level (B.outputBases depth n) B.degree r} → (history : VertexIteration B r depth L F) →
-    {old : RecordFamily (NumberedPosition n (B.inputLanes r depth))} →
-    (σ : ∀ u, old.Address u ≃ old.Address (shiftNum (B.iterationLaneEmbed r depth s) u)) →
-    {ord : AddrOrder old} → ord.ShiftCompatible (B.iterationLaneEmbed r depth s) σ →
-    (history.addrOrder orders ord).ShiftCompatible s (history.addrShift s old σ)
-  | 0, _, _, _, .nil _, _, _, _, h => h
-  | _ + 1, _, _, _, .cons block rest, _, σ, _, h =>
-    addrOrder_shiftCompatible orders hinv rest _
-      (block.addrOrder_shiftCompatible _ orders hinv σ h)
-
-omit [Field K] [DecidableEq D] in
 /-- **Record recovery through an iteration commutes with translation.** -/
 theorem recover_addrShift : {depth n : ℕ} → {L : Level n B.degree (B.inputLanes r depth)} →
     {F : Level (B.outputBases depth n) B.degree r} → (history : VertexIteration B r depth L F) →

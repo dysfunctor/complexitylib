@@ -31,11 +31,6 @@ variable {K : Type} (S : ShrinkGrid K) {u : ℕ} (old : Demand → ℕ)
 
 local notation "Block" => targetWidth (fun e => S.power * Fin.val (z e)) p
 
-include fits in
-/-- The actual selected demand width fits into its ordinary flat copy-major length. -/
-theorem frameTarget_fits : targetWidth old p ≤ u * Block := by
-  simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul] using fits p
-
 /-- The prepared copy-major target is the simple physical padding of the original word. -/
 theorem frameTarget_eq_pad (x : BitString (targetWidth old p)) :
     S.frameTarget (u := u) old z p x = BitString.zeroExtend x := by
@@ -78,10 +73,5 @@ variable {K : Type} [Field K] {n j r out : ℕ}
   (m : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v))
 
 local notation "old" => term.order.demandAt (WidthNetwork.width (step.inputNetwork N)) m.motif
-local notation "copies" => gridCopies old S.resolution S.power
-local notation "padded" =>
-  copies * targetWidth (fun e => S.power * Fin.val (grid.direction m.motif e)) m.party
-local notation "key" => step.partyKey v m (Sum.inr (Sum.inl ()))
-local notation "eval" => step.preparedTerm N term S grid
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep

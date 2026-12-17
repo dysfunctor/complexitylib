@@ -953,10 +953,6 @@ private theorem packLayouts_ptr_bounds (cur : ℕ) (fs : List (ℕ → List ℕ)
       dsimp only at h
       omega
 
-theorem packLayouts_ptr_ge (cur : ℕ) (fs : List (ℕ → List ℕ)) {i : ℕ} (hi : i < fs.length) :
-    cur ≤ (packLayouts cur fs).1[i]'(by rw [packLayouts_ptrs_length]; exact hi) := by
-  exact (packLayouts_ptr_bounds cur fs hi).1
-
 theorem packLayouts_ptr_add_le (cur : ℕ) (fs : List (ℕ → List ℕ)) {i : ℕ} (hi : i < fs.length) :
     let p := (packLayouts cur fs).1[i]'(by rw [packLayouts_ptrs_length]; exact hi)
     p + (fs[i] p).length ≤ cur + (packLayouts cur fs).2.length := by
@@ -978,17 +974,6 @@ theorem packLayouts_read (mem : ℕ → ℕ) (cur : ℕ) (fs : List (ℕ → Lis
     cases i with
     | zero => exact fun {_} hj => head.get _ hj
     | succ i => exact ih _ tail.get (Nat.lt_of_succ_lt_succ hi)
-
-theorem packLayouts_words_length_le (cur : ℕ) (fs : List (ℕ → List ℕ)) (B : ℕ)
-    (hB : ∀ f ∈ fs, ∀ c, (f c).length ≤ B) :
-    (packLayouts cur fs).2.length ≤ fs.length * B := by
-  induction fs generalizing cur with
-  | nil => simp [packLayouts]
-  | cons f fs ih =>
-    simp only [packLayouts, List.length_append, List.length_cons, Nat.succ_mul]
-    have h1 := hB f (List.mem_cons_self) cur
-    have h2 := ih (cur + (f cur).length) (fun g hg => hB g (List.mem_cons_of_mem f hg))
-    omega
 
 theorem packLayouts_mem_words {cur : ℕ} {fs : List (ℕ → List ℕ)} {x : ℕ}
     (hx : x ∈ (packLayouts cur fs).2) : ∃ (i : ℕ) (hi : i < fs.length),
@@ -1021,10 +1006,6 @@ theorem packBlocks_words_length (cur : ℕ) (bs : List (List ℕ)) :
     (packBlocks cur bs).2.length = (bs.map List.length).sum := by
   rw [packBlocks_words, List.length_flatten]
 
-theorem packBlocks_ptr_ge (cur : ℕ) (bs : List (List ℕ)) {i : ℕ} (hi : i < bs.length) :
-    cur ≤ (packBlocks cur bs).1[i]'(by rw [packBlocks_ptrs_length]; exact hi) := by
-  exact packLayouts_ptr_ge cur (bs.map fun b _ => b) (i := i) (by simpa using hi)
-
 theorem packBlocks_ptr_add_le (cur : ℕ) (bs : List (List ℕ)) {i : ℕ} (hi : i < bs.length) :
     (packBlocks cur bs).1[i]'(by rw [packBlocks_ptrs_length]; exact hi) + bs[i].length ≤
       cur + (packBlocks cur bs).2.length := by
@@ -1042,10 +1023,6 @@ theorem packBlocks_read (mem : ℕ → ℕ) (cur : ℕ) (bs : List (List ℕ))
     (i := i) (by simpa using hi) (j := j)
   rw [List.getElem_map] at h
   exact h
-
-theorem packBlocks_mem_words {cur : ℕ} {bs : List (List ℕ)} {x : ℕ} :
-    x ∈ (packBlocks cur bs).2 ↔ ∃ b ∈ bs, x ∈ b := by
-  rw [packBlocks_words, List.mem_flatten]
 
 /-! ### Per-layout `BaseEntry` and blob serializer -/
 

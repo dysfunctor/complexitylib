@@ -466,25 +466,6 @@ theorem shrinkData_congr_of_index
 
 /-! ### The halo of a terminal position lies in `need` -/
 
-omit [Field K] in
-/-- A motif with a site at a position of `X` is a motif whose payload is read. -/
-theorem needMotif_of_roleSite {W : Set (Arc (n * 2 ^ tagBits (2 ^ j)) out r)}
-    {X : Set (Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)} (hv : v ∈ X)
-    {mo : step.geometry.Motif} {s : Site}
-    (hs : step.geometry.roleSite step.layout mo s = step.outputNumbering.nodes.symm v) :
-    step.NeedMotif W X mo :=
-  Or.inl ⟨v, hv, s, hs⟩
-
-omit [Field K] in
-/-- The halo of a position of `X` lies in the darts whose width is read. -/
-theorem needDart_of_haloDart {W : Set (Arc (n * 2 ^ tagBits (2 ^ j)) out r)}
-    {X : Set (Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)} (hv : v ∈ X)
-    {e : Dart (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j)}
-    (he : step.HaloDart (relativeBundleOrder step.geometry) v e) : step.NeedDart W X e := by
-  rcases he with he | ⟨mo, s, hs, hd⟩
-  · exact Or.inl ⟨v, hv, he⟩
-  · exact Or.inr ⟨mo, step.needMotif_of_roleSite hv hs, hd⟩
-
 end BinaryLane.ShrinkVertexStep
 
 end Cslib.Circuits.Frontier.ShrinkPacking

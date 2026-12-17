@@ -134,17 +134,11 @@ theorem sourceWord_abHalf (i : Fin wires) :
 abbrev abTape : FieldTape (Fin wires) wires := ⟨Equiv.refl _, size⟩
 
 local notation "tape" => step.abTape v N term m
-local notation "src[" order "]" =>
-  step.abSourceAddress v N term m outgoing S grid h bits partyEq order
 
 local notation "piece" => Prod.snd (term.order.motifOrder.symm m.motif)
 local notation "chunks" =>
   fun i : Fin (3 * wires) => Fin.balancedBlockSize (FieldTape.extent (tape)) (3 * wires) i
 local notation "old" => term.order.demandAt wide m.motif
-local notation "padded" =>
-  gridCopies old S.resolution S.power *
-    targetWidth (fun e => S.power * Fin.val (grid.direction m.motif e)) m.party
-local notation "demand" => step.partyKey v m (Sum.inr (Sum.inl ()))
 
 omit [Field K] in
 /-- The selected AB slice length is its actual unpadded demand width. -/
@@ -183,22 +177,5 @@ theorem abDemand_bit (partyEq : m.party = abParty outgoing) (b : Fin (targetWidt
   exact (transfer _ _ fields b k rfl).trans
     (sliceAtWidth_apply (chunks) (Fin.sum_balancedBlockSize (tape).extent (piece).pos)
       ((tape).pack (oldWords)) piece k)
-
-omit [Field K] in
-/-- The gathered bundle contains the selected demand slice within the packed tape. -/
-theorem abDemand_read {w scratch : ℕ} (partyEq : m.party = abParty outgoing) (mem : ℕ → ℕ)
-    (packed : ∀ j : Fin (tape).extent, mem (scratch + j.val) = ((tape).pack (oldWords) j).toNat)
-    (fit : Fits w (scratch + (tape).extent)) :
-    let pos := scratch + Packing.offset (chunks) id piece
-    Fits w (pos + targetWidth old m.party) ∧ ∀ j : Fin (targetWidth old m.party),
-      mem (pos + j.val) =
-        (step.demandWord v N term (ContractionReads.actual _ _) h.1 m j).toNat := by
-  constructor
-  · rw [step.abDemand_width v N term m outgoing partyEq, Nat.add_assoc]
-    exact fit.of_le (Nat.add_le_add_left (pieceOffset_add_le _ piece) scratch)
-  · intro j
-    rw [Nat.add_assoc]
-    exact (packed _).trans (congrArg Bool.toNat
-      (step.abDemand_bit v N term m outgoing h partyEq j).symm)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep

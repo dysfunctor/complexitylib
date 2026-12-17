@@ -304,22 +304,11 @@ private theorem geometry_replace (r k w : ℕ) (a b : Data 195) (hm : b.mem = a.
 
 private abbrev guard : Fin 238 := 196
 
-/-- Only active chronological offsets read a datapath and an event. -/
-def step {r : ℕ} (p : List (Jobs.Instruction .exact r)) : Code .exact 238 :=
-  .seq ((Geometry.evaluate p).rename geometryBank) <|
-    .branch (.eq (geometryBank Geometry.active) guard)
-      (.op (.const (verdict 196) 1)) fromGeometry
-
 /-- Check one active offset using the selected instruction source. -/
 def stepWith (lookup : Code .exact 7) : Code .exact 238 :=
   .seq ((Geometry.evaluateWith lookup).rename geometryBank) <|
     .branch (.eq (geometryBank Geometry.active) guard)
       (.op (.const (verdict 196) 1)) fromGeometry
-
-/-- Embedded dispatch gives the original step code. -/
-theorem stepWith_embedded {r : ℕ} (p : List (Jobs.Instruction .exact r)) :
-    stepWith (Fetch.Backend.embedded p).program = step p := by
-  simp only [stepWith, step, Geometry.evaluateWith_embedded]
 
 /-- Scratch and fixed geometry for a single physical offset. -/
 def stepInitial (L : Layout) (o r k w : ℕ) (mem : ℕ → ℕ) : Data 238 :=
@@ -413,41 +402,6 @@ theorem step_exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend)
     · exact fun _ h => (hc (haOk.mpr h)).elim
     · exact fun _ => hy
 
-/-- Starting from a physical offset, the native program checks the corresponding event when that
-row is in the chronological window. It leaves the entire packet and fixed image intact. -/
-theorem step_exec {h low r k w base m : ℕ}
-    (control : PublicControl.Family) (alu : ExactArithmetic.Family)
-    (p : List (Jobs.Instruction .exact r)) (v : Position h) (o : Offset low)
-    (fixedAt pre ticks : ℕ) (start : RowAdjacency.Row r k) (mem : ℕ → ℕ)
-    (out inc : Bool → Clock.Port h low r k w → Bool) :
-    let L := physical v low r k w base fixedAt pre ticks
-    let P := RelayScan.physical v.1 low L.stride base
-    let before := predecessorTick v pre start out inc o
-    let now := terminalTick v out o
-    let row := rowPart before
-    let z := RowAdjacency.clockSignals control alu w p (RowAdjacency.readRow row) (slotPart now)
-    Fits m (L.origin + o.val) → Fits m (r + 2) → Fits m (L.previous o.val + (r + 2) * k) →
-    Fits m (L.current o.val + tickWidth r k w) → k ≤ m → w + 1 ≤ m →
-    Fits m (Arithmetic.budget w) → Fits m 13 →
-    (∀ b a, mem (P.outBase b + SlotDirection.ordinal a) = (out b a).toNat) →
-    (∀ b a, mem (P.incBase b + SlotDirection.ordinal a) = (inc b a).toNat) →
-    (∀ j : Fin ((r + 2) * k), mem (fixedAt + j.val) = (RowAdjacency.packedRow start j).toNat) →
-    (∀ ins ∈ p, Fetch.FitsFields m (fields (some ins))) →
-    ∃ y, ExecWithin m (step p) (stepInitial L o.val r k w mem) y
-        (88 * k + 9 * p.length + 11 * (w + 1) + 16 * EventOutput.probeWidth w + 271) ∧
-      y.mem = mem ∧ y.regs (verdict 196) ≤ 1 ∧ (y.regs (verdict 196) = 1 ↔
-        ((L.first ≤ L.origin + o.val ∧ L.origin + o.val < L.stop) →
-          List.ofFn (eventPart now) = EventOutput.format w (row .status).val z.action)) := by
-  intro L P before now row z hAbs hR hPrev hRow hk hw hBudget h13 ho hi hf hFits
-  obtain ⟨y, hr, hm, hb, hv⟩ := step_exec_with (base := base) (Fetch.Backend.embedded p)
-    control alu p v o fixedAt pre ticks start mem out inc
-      hAbs hR hPrev hRow hk hw hBudget h13 ho hi hf
-        (Fetch.Backend.embedded_sound p mem hFits)
-  rw [stepWith_embedded, stepInitialWith_embedded] at hr
-  refine ⟨y, hr.mono ?_, hm, hb, hv⟩
-  simp only [Fetch.Backend.embedded]
-  omega
-
 /-- Event scratch initialization retains the source memory. -/
 @[simp] theorem stepInitial_mem_with (dispatch : Fetch.Backend) (L : Layout) (o r k w : ℕ)
     (mem : ℕ → ℕ) :
@@ -469,10 +423,5 @@ theorem stepInitial_set_offset_with (dispatch : Fetch.Backend) (L : Layout) (old
     (Fin.castAdd 42 (Fin.castAdd 1 (0 : Fin 195))) o = _
   simp only [stepInitialWith, geometryInitial, layout, BucketLaunch.pair_set_left,
     Geometry.selectInput_set_offset_with, Geometry.selectInput_mem_with]
-
-theorem stepInitial_set_offset (L : Layout) (old o r k w : ℕ) (mem : ℕ → ℕ) :
-    (stepInitial L old r k w mem).set 0 o = stepInitial L o r k w mem := by
-  simpa only [stepInitialWith_embedded] using stepInitial_set_offset_with
-    (Fetch.Backend.embedded ([] : List (Jobs.Instruction .exact 0))) L old o r k w mem
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.EventReplay.Caller

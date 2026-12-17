@@ -155,19 +155,4 @@ theorem exists_augmented_reservation_below {b limit : ℝ} (hb : 0 < b) (hb' : b
     nlinarith only [hf, hm]
   exact ⟨hrow, H _ (rows t ht) hcharge⟩
 
-/-- With the same parameters that realize the physical writer-graph allocation and the
-larger-clock coefficient computation, the stated public cost of issuing compressed jobs
-fits an arbitrarily small fraction of the shorter clock. -/
-theorem exists_augmented_and_issue_clocks {b a z : ℝ} (hb : 0 < b) (hb' : b < 1)
-    (ha : 2 * b < 3 * a / 4) (hz : 2 * b < z) (cost : ℕ → ℕ)
-    (hcost : PolynomiallyBounded cost) (emit : EventOutput.Family) (addr : AddressFamily)
-    (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
-    (alu : ExactArithmetic.Family) :
-    ∃ ρ : ℝ, 0 < ρ ∧ ρ < b ∧ AugmentedGraphReservation b ρ emit addr sel cmp family alu ∧
-      IssueCostFits b a z ρ cost := by
-  obtain ⟨η, hη, H⟩ := exists_issue_cost_threshold hb hb' ha hz hcost
-  obtain ⟨ρ, hρ, hsmall, hg⟩ := exists_augmented_reservation_below hb hb' hη
-    emit addr sel cmp family alu
-  exact ⟨ρ, hρ, hsmall.trans_le (min_le_left ..), hg, H ρ hρ (hsmall.trans_le (min_le_right ..))⟩
-
 end Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked

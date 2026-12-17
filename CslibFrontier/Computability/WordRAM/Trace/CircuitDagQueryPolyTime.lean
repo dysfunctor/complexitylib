@@ -222,12 +222,6 @@ theorem listRange_unary {n : γ → ℕ}
     ComputableInPolyTime (fun x => List.range (n x)) encIn (encList encNat) :=
   range_binary' hn
 
-theorem listMem_binary {a : γ → ℕ} {l : γ → List ℕ}
-    (ha : ComputableInPolyTime a encIn encNat)
-    (hl : ComputableInPolyTime l encIn (encList encNat)) :
-    ComputableInPolyTime (fun x => decide (a x ∈ l x)) encIn encBool :=
-  decide_mem hl ha
-
 end BasicHelpers
 
 /-! ### Section 1: Unconditional polynomial-time `Dag.argDesc` -/
@@ -1466,34 +1460,10 @@ theorem dagWireCap_outputCount_lt {D : AugDag} {K : DagCache} {j : ℕ} :
   unfold dagWireCap
   omega
 
-theorem dagWireCap_size_lt {D : AugDag} {K : DagCache} {j : ℕ} :
-    K.size j < dagWireCap D K := by
-  have hsLe : K.size j ≤ K.sizes.foldl max 0 :=
-    getD_zero_le_foldl_max K.sizes j
-  unfold dagWireCap
-  omega
-
-theorem dagWireCap_inputs_lt {D : AugDag} {K : DagCache} {j : ℕ} (hj : j < D.nodes.length) :
-    D.inputs j < dagWireCap D K := by
-  have hget : D.nodes[j]? = some D.nodes[j] := List.getElem?_eq_getElem hj
-  have hmemIn : D.inputs j ∈ D.nodes.map DagNode.inputs := by
-    rw [D.inputs_of_getElem? hget]
-    exact List.mem_map.2 ⟨D.nodes[j], List.getElem_mem hj, rfl⟩
-  have hinLe := le_foldl_max_of_mem hmemIn
-  unfold dagWireCap
-  omega
-
 theorem dagWireCap_code_out_lt {D : AugDag} (hB : D.WiresBounded) {K : DagCache} (hK : K.Valid D)
     {j w : ℕ} (hj : j < D.nodes.length) (hw : w ∈ (D.code j).2) :
     w < dagWireCap D K := by
   have h1 := (hB.1 j).2 w hw
-  rw [← (hK j).1] at h1
-  exact lt_trans h1 (dagWireCap_inputs_add_size_lt hj)
-
-theorem dagWireCap_code_arg_lt {D : AugDag} (hB : D.WiresBounded) {K : DagCache} (hK : K.Valid D)
-    {j w : ℕ} (hj : j < D.nodes.length) (hw : w ∈ argWires (D.code j)) :
-    w < dagWireCap D K := by
-  have h1 := (hB.1 j).1 w hw
   rw [← (hK j).1] at h1
   exact lt_trans h1 (dagWireCap_inputs_add_size_lt hj)
 
@@ -3503,15 +3473,6 @@ private theorem balGateBound.step (par : BalGatePar) {L U B R : ℕ}
         exact ⟨hn, hB2 lo len hll⟩
       · refine ⟨(Nat.size_le_size (Nat.sub_le _ _)).trans hg, outContOk.cons (by omega) hks ?_⟩
         exact ⟨hU.1, hU.2, by omega, hll.trans hR⟩
-
-private theorem balGateStep_ok (par : BalGatePar) {L U B : ℕ}
-    (hU : par.2.1 ≤ U ∧ par.2.2 ≤ U)
-    (hB : par.1.1.size ≤ B ∧ (eAugFamily par.1.2.2).length + par.1.2.1.size + 21 ≤ B)
-    {st : BalGateState} (hok : balGateStateOk L U B st)
-    (hB2 : ∀ lo len, (lo + len).size ≤ B →
-      (dagBalSize par.1.2.1 par.1.2.2 lo (len / 2)).size ≤ B) :
-    balGateStateOk (L + 1) U B (balGateStep par st) :=
-  balGateBound.step par hU hB.1 le_rfl hok hB2
 
 private theorem balGateBound.descend {n sop f bn L U B R : ℕ} {fam : AugFamily}
     (hf : f ≤ U) (hbn : bn ≤ U) (hn : n.size ≤ B)

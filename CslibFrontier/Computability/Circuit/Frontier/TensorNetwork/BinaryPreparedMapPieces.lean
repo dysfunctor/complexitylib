@@ -97,21 +97,6 @@ local notation "piece" => step.geometry.mapPiece next site m e i
 local notation "widths" =>
   Fin.balancedBlockSize (term.width m.motif e.val) (keptCount (2 ^ j) out step.layout e.val)
 
-/-- A prepared map bit at the offset of a retained piece is the corresponding child-slot bit. -/
-theorem preparedMapSupply_pieceBit (b : Fin (widths i)) :
-    let a := step.preparedMapSupply N term v h bits m e
-    let offset := Packing.offset widths id i
-    a ⟨offset + b.val, (Nat.add_lt_add_left b.isLt offset).trans_le
-      (pieceOffset_add_le _ i)⟩ = step.packedArguments term v bits piece b := by
-  intro a offset
-  have cut := step.geometry.localMapInput_mapPiece next site m e i term.width term.kept_pos
-    (step.packedArguments term v bits) h.2
-  change sliceAtWidth widths (Fin.sum_balancedBlockSize _ i.pos) a i =
-    step.packedArguments term v bits piece at cut
-  have numer := congrFun cut b
-  rw [sliceAtWidth_apply] at numer
-  exact numer
-
 local notation "key" => step.incidentSlotKey v piece
 local notation "eval" => step.preparedTerm N term S grid
 

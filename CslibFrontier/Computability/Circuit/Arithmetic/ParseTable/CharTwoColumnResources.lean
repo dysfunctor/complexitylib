@@ -163,28 +163,4 @@ theorem HasEffectiveGraphColumn.exists_signedColumnAdvice.{v} {p : ℕ} [Fact p.
   dsimp only
   gcongr
 
-/-- A characteristic-two signed degree-component border circuit supplies the actual
-compressed graph and basis encodings for its disagreeing column. Their total physical
-length is bounded by a fixed polynomial in the original public dimensions. -/
-theorem exists_charTwo_signedColumnAdvice {K : Type} [Field K] [CharP K 2]
-    {Q : Type*} [Fintype Q] {n s h M : ℕ}
-    (hn : 1 ≤ n) (hnM : n ≤ M) (hsM : s ≤ M)
-    (eParam : Param (n * 2) s n ≃ Fin h)
-    (hc : ApproximatedWithinDegree
-      (MvPolynomial.map (Int.castRingHom K) (polynomial n)) n s) :
-    letI : Fact (Nat.Prime 2) := ⟨by decide⟩
-    let m := n * 2
-    let F := graphAdviceField 2 m s n
-    let B := Module.finBasis (ZMod 2) F
-    ∃ a : GraphEvaluatorAdvice (Param m s n) F,
-      let g := a.equations
-      HasSignedBinaryColumn Q B eParam (Equiv.refl _) g (2 * n) ∧
-      (∑ i, (g i).totalDegree) ≤ h * (2 * n) ∧
-      Nat.card F ≤ 2 * max (graphAdviceFieldBudget m s n) 1 ∧
-      Module.finrank (ZMod 2) F ≤ columnGridWidth M ∧
-      (graphColumnAdviceWords B a).length ≤ columnAdviceBudget M := by
-  let : Fact (Nat.Prime 2) := ⟨by decide⟩
-  exact (effective_column_of_signed_border_charP (Q := Q) hn eParam hc).exists_signedColumnAdvice
-    hn hnM hsM (Nat.le_self_pow (Nat.ne_of_gt (hn.trans (hnM.trans (le_columnPrimeBits M)))) _)
-
 end Cslib.Circuits.Arithmetic.ParseTable

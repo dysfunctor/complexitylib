@@ -114,32 +114,4 @@ theorem exists_advice_cut_curve_of_fiber_ideal [IsDomain R] [Algebra.FiniteType 
   simpa only [ENat.card_eq_coe_fintype_card] using
     Ideal.card_le_height_of_algebraicIndependent hz (RingHom.ker ξ.toRingHom)
 
-/-- On a marked graph chart the initial hyperplanes and all compression parameters
-can be chosen over the advice field. The geometric center is chosen on the resulting
-finite intersection. Every displacement gives a dominant curve through that center. -/
-theorem exists_advice_cut_curve [IsDomain R] [Algebra.FiniteType k R] [IsAlgClosed k]
-    [Fintype (DegreeIndex m n)] (φ : E →+* k) (z : Fin h → R)
-    (hz : AlgebraicIndependent k z) (hdim : Algebra.trdeg k R ≤ h)
-    (o : DegreeIndex m n → R) (c : DegreeIndex m n → E)
-    (hgen : Algebra.adjoin k (Set.range (Sum.elim o z)) = ⊤)
-    (hp : outputFiberIdeal o (φ ∘ c) ≠ ⊤)
-    (hrel : ∀ r ≤ h, ∀ w : Fin r → Fin h → E,
-      let π := Ideal.Quotient.mk (outputFiberIdeal o (φ ∘ c))
-      let y := fun i => π (sliceForm φ (w i) z)
-      ¬AlgebraicIndependent k y → ∃ (P : MvPolynomial (Fin r) k) (G : Finset E),
-        P ≠ 0 ∧ aeval y P = 0 ∧ P.totalDegree + 1 < G.card)
-    (hsize : ∀ b ≤ h, ∀ w : Fin b → Fin h → E, ∀ l < h, ∀ a : Fin l → E,
-      let D := fun i => weightedCut (adviceForms φ z o c w) cutExponent (φ (a i))
-      (((span (Set.range D)).minimalPrimes.ncard * ((n + 1) ^ m + b) : ℕ) : ℕ∞) <
-        ENat.card E) :
-    ∃ b ≤ h, ∃ (w : Fin b → Fin h → E) (a : Fin h → E) (ξ : R →ₐ[k] k),
-      (∀ i, ξ (o i) = φ (c i)) ∧ (∀ j, ξ (sliceForm φ (w j) z) = 0) ∧
-      let D := fun i => weightedCut (adviceForms φ z o c w) cutExponent (φ (a i))
-      Module.Finite k (R ⧸ span (Set.range D)) ∧ ∀ v : Fin h → E,
-        let g (i : Fin h) := Polynomial.C (D i) + Polynomial.X *
-          Polynomial.C (z i - algebraMap k R (φ (v i)))
-        Polynomial.HasDominantCurve k g (RingHom.ker ξ.toRingHom) := by
-  exact exists_advice_cut_curve_of_fiber_ideal φ z hz hdim o c hgen _ le_rfl
-    Ideal.le_radical hp hrel hsize
-
 end Cslib.Circuits.Arithmetic.ParseTable

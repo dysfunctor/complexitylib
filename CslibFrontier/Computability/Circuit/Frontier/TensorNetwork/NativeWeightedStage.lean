@@ -74,10 +74,4 @@ theorem exists_stage_with_grid (chosen : T.BlockSelection v h N M) (c : Cursor) 
       chosen.output.symm, HEq.rfl, HEq.rfl, HEq.rfl, HEq.rfl, HEq.rfl, HEq.rfl⟩, ?_⟩
     exact fun grid => grid
 
-/-- Install an actual summand at the public addresses of the native program. -/
-theorem exists_stage (chosen : T.BlockSelection v h N M) (c : Cursor) (raw shapes : ℕ) :
-    ∃ s : Stage T v, s.cursor = c ∧ s.raw = raw ∧ s.shapes = shapes ∧ Represents chosen s := by
-  obtain ⟨s, cursor, input, grid, exactChoice, _⟩ := exists_stage_with_grid chosen c raw shapes
-  exact ⟨s, cursor, input, grid, exactChoice⟩
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock

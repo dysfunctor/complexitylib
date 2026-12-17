@@ -225,13 +225,6 @@ def commandTape : List (Option Command) → List ℕ
   | [] => []
   | c :: cs => commandTag c :: commandPayload c :: commandTape cs
 
-/-- Each public slot provides exactly two words to the native writer. -/
-theorem commandTape_length (commands : List (Option Command)) :
-    (commandTape commands).length = 2 * commands.length := by
-  induction commands with
-  | nil => rfl
-  | cons c cs ih => simp [commandTape, ih, Nat.mul_succ]
-
 /-- The indexed pair in the literal command tape uses precisely that public slot. -/
 theorem commandTape_pair (commands : List (Option Command)) (i : ℕ) (hi : i < commands.length) :
     (commandTape commands)[2 * i]? = some (commandTag commands[i]) ∧

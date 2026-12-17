@@ -137,25 +137,6 @@ def LocalData.RoutesBoundedList (M L : ℕ) : List LocalData → Prop
 
 end
 
-mutual
-
-theorem LocalData.RoutesBounded.mono {M M' L L' : ℕ} (hM : M ≤ M') (hL : L ≤ L') :
-    ∀ {d : LocalData}, d.RoutesBounded M L → d.RoutesBounded M' L'
-  | .shrink _, _ => trivial
-  | .refresh _, _ => trivial
-  | .identity _ _, _ => trivial
-  | .rekey _ _, ⟨hd, hlen, hmem⟩ =>
-    ⟨hd.mono hM hL, hlen.trans hL, fun o ho x hx => (hmem o ho x hx).trans hM⟩
-  | .append _ _ _, ⟨hu, hl, hlen, hr⟩ =>
-    ⟨hu.mono hM hL, LocalData.RoutesBoundedList.mono hM hL hl, hlen.trans hM, hr.mono hM hL⟩
-
-theorem LocalData.RoutesBoundedList.mono {M M' L L' : ℕ} (hM : M ≤ M') (hL : L ≤ L') :
-    ∀ {l : List LocalData}, LocalData.RoutesBoundedList M L l → LocalData.RoutesBoundedList M' L' l
-  | [], _ => trivial
-  | _ :: _, ⟨h1, h2⟩ => ⟨h1.mono hM hL, LocalData.RoutesBoundedList.mono hM hL h2⟩
-
-end
-
 theorem LocalData.routesBoundedList_ofFn {M L m : ℕ} {g : Fin m → LocalData}
     (hg : ∀ i, (g i).RoutesBounded M L) : LocalData.RoutesBoundedList M L (List.ofFn g) := by
   induction m with
@@ -435,21 +416,6 @@ theorem LocalData.decodeCompactRecipe_of_compileWith (cat : CompactCatalog) (roo
   dsimp only
   rw [d.evalOps_compileWith cat (root ^ 10) halo f hf_pref d' prog prog' [] hskel hpref hleaf]
   rfl
-
-theorem Bundle.ofHEq_prop {V E W F K : Type} [Finite V] [CommSemiring K]
-    {src dst : E → V} {src' dst' : F → W} {N : WidthNetwork src dst K}
-    {M M' : WidthNetwork src' dst' K} {place : V → W} {A : W → Type} {k : ℕ}
-    {scalar : Fin k → K} (hM : M = M')
-    {eval : PreparedContraction N M place A} {eval' : PreparedContraction N M' place A}
-    (he : HEq eval eval') {v : W} {bank' : eval'.ScalarBank v scalar}
-    (recOf : ∀ w : F → ℕ, ((e : F) → BitString (w e)) → List Bool)
-    {lowerRec : {u : V // place u = v} → ((e : E) → BitString (N.width e)) → List Bool}
-    (b : ∀ bank : eval.ScalarBank v scalar, Bundle eval v bank (recOf M.width) lowerRec)
-    (P : LocalData → Prop) (hP : ∀ bank, P (b bank).data) :
-    P (Bundle.ofHEq hM he recOf b (bank' := bank')).data := by
-  subst hM
-  cases he
-  exact hP bank'
 
 end Recipe
 

@@ -142,24 +142,6 @@ theorem original_arrival (u : NumberedPosition n (p + r)) (k : Fin (2 ^ p))
 
 variable [Fintype D] [DecidableEq D]
 
-/-- A selected numbered refresh presents its original independent half-edge values at the
-same prepared keys consumed by the addressed history evaluator. -/
-noncomputable def originalPortRecords
-    (term : (P).PortTerm (G := ports) (K := K)) :
-    OriginalPortRecords
-      (records := ⟨fun v => Records (ports := ports) (pad := pad) v, fun _ => inferInstance⟩)
-      (preparedTerm (hn := hn) (nl := nl) (slots := slots) term) where
-  key _ _ i := i.elim (.half 0) (.half 1)
-  read_at v h bits u i := by
-    obtain ⟨u, rfl⟩ := u
-    cases i with
-    | inl k =>
-      change some (⟨_, h.fst k⟩ : PreparedWord) = _
-      exact congrArg some (original_departure u k h).symm
-    | inr k =>
-      change some (⟨_, h.snd k⟩ : PreparedWord) = _
-      exact congrArg some (original_arrival u k h).symm
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering
 
 

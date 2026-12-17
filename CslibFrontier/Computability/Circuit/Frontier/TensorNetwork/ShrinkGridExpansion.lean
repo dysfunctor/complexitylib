@@ -133,22 +133,6 @@ theorem exists_portable (K : Type) [Field K] {H : ℝ} (hH : 31 / 16 < H) :
   simp_rw [← contract_eq_absorb]
   exact sum_subtype _ (fun _ => by simp [u]) (fun v => contract _ (table m v))
 
-open scoped Classical in
-/-- For any field, the fixed grid supplies all one-motif identities and therefore
-the entire expansion on actual slots. Its admission slope can be any distance above
-31/16. All shapes and entries are fixed before the geometry and old wire widths. -/
-theorem exists_expanding (K : Type) [Field K] {H : ℝ} (hH : 31 / 16 < H) :
-    ∃ S : ShrinkGrid K, 0 < S.resolution ∧ 0 < S.power ∧ (31 / 16 : ℝ) < S.rate ∧
-      (S.rate : ℝ) < H ∧ (∀ z, (S.shape z).count ≤ 2 ^ S.power ∧ ∀ x,
-        MvPolynomial.eval₂ (Int.castRingHom K) (S.scalar z)
-          ((S.shape z).equation (fun e => S.power * (z e).val) x) = 0) ∧
-      ∀ {X T L : Type} [AddGroup T] [Fintype X] [Fintype T] [Fintype L]
-        [DecidableEq X] [DecidableEq T] [DecidableEq L] {d : ℕ} {G : Geometry X T L d}
-        (O : G.BundleOrder) (w : Dart X T L d → ℕ), S.Expands O w := by
-  obtain ⟨S, hB, hn, hr, hR, hc, hs, h⟩ := exists_portable K hH
-  refine ⟨S, hB, hn, hr, hR, fun z => ⟨hc z, hs z⟩, ?_⟩
-  exact h K S.scalar hs
-
 end ShrinkGrid
 
 end Cslib.Circuits.Frontier.ShrinkPacking

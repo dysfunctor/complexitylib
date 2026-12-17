@@ -158,20 +158,6 @@ theorem memoryLaw_installPrefix (r : ℕ) (pins : List Pin) (m : ℕ → ℕ) (b
   funext i
   cases i <;> simp [Data.init_mem_zero, Data.init_mem_succ, List.getD]
 
-/-- The native mixed template writes precisely the length and the ordered
-words read by the subsequent input-frame installer. -/
-theorem program_frame_law {w : ℕ} (pins : List Pin) (x : Data 4)
-    (hfit : Fits w (x.regs base + pins.length + 1))
-    (haddr : ∀ a, Pin.read a ∈ pins → Fits w a)
-    (hsep : ∀ a, Pin.read a ∈ pins → a < x.regs base ∨ x.regs base + pins.length < a) :
-    ExecRandLaw w (program pins) x (fun _ => True) (3 * pins.length + readCount pins + 5)
-      (choiceCount pins) (·.mem)
-      ((choiceLaw (choiceCount pins)).map fun bits =>
-        ScratchInput.installPrefix x.mem ((Data.init (wordsOfPins pins bits x.mem) : Data 4).mem)
-          (x.regs base) (pins.length + 1)) :=
-  (program_law pins x hfit haddr).congr_law
-    (memoryLaw_installPrefix 4 pins x.mem (x.regs base) hsep)
-
 end Cslib.WordRAM.GuessFrame
 
 end

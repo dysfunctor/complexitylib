@@ -173,48 +173,4 @@ theorem equalBits_code {n t : ℕ} (a b : Fin t → Fin n) :
     have h₁ : n + 5 + (6 * t + 1) = n + 6 * (t + 1) := by omega
     simp only [Function.comp_def, a', b', List.append_assoc, h₀, h₁]
 
-/-- The suffix uses the currently live wire for each selected position and appends exactly
-one new final output wire. -/
-theorem composed_code {n m t : ℕ} (before : Circuit signature n m) (a b : Fin t → Fin m) :
-    ((Formula.equalBits a b).toCircuit.comp before).code =
-      (before.code.1 ++ gates (n + before.size)
-        (fun i => (before.outputs (a i)).toNat) (fun i => (before.outputs (b i)).toNat),
-        [n + before.size + 6 * t]) := by
-  let ren := Circuit.compCodeWire n before.code
-  have hgate (j : ℕ) : ren (m + j) = n + before.size + j := by
-    change Circuit.compCodeWire n before.code (m + j) = _
-    rw [Circuit.compCodeWire_code, Program.appendWireCode]
-    rw [dite_eq_right (by omega)]
-    omega
-  have hinput (i : Fin m) : ren i.val = (before.outputs i).toNat := by
-    change Circuit.compCodeWire n before.code i.val = _
-    rw [Circuit.compCodeWire_code, Program.appendWireCode, dite_eq_left i.isLt]
-  rw [Circuit.code_comp, equalBits_code]
-  change (before.code.1 ++ (gates m (fun i => (a i).val) (fun i => (b i).val)).map
-      (mapWires ren), [ren (m + 6 * t)]) = _
-  rw [gates_map _ _ ren hgate, hgate]
-  simp only [Function.comp_def, hinput]
-
-private theorem parallel_id_output {n m p : ℕ} (before : Circuit signature n m) (j : Fin p) :
-    ((before.parallel (Circuit.id signature p)).outputs (Fin.natAdd m j)).toNat = n + j.val := by
-  simp [Circuit.parallel, Circuit.append, Circuit.id, Program.appendedWire, Function.comp_def,
-    -Fin.natAdd_eq_addNat]
-
-/-- The actual sorting checker compares the live sorter outputs with the untouched candidate
-input wires. The suffix is contiguous and its final wire is the unique designated output. -/
-theorem sortCheck_code {k r : ℕ} (key : Fin k → Fin r) (d : ℕ) :
-    let t := BitonicSort.arity d * r
-    let prior := (bitonicSortCircuit key d true).parallel (Circuit.id signature t)
-    (sortCheck key d).code =
-      (prior.code.1 ++ gates (t + t + prior.size)
-        (fun i => (prior.outputs (Fin.castAdd t i)).toNat) (fun i => t + i.val),
-        [t + t + prior.size + 6 * t]) := by
-  intro t prior
-  rw [sortCheck]
-  change ((Formula.equalBits (Fin.castAdd t) (Fin.natAdd t)).toCircuit.comp prior).code = _
-  rw [composed_code]
-  have h (i : Fin t) : (prior.outputs (Fin.natAdd t i)).toNat = t + i.val :=
-    parallel_id_output (bitonicSortCircuit key d true) i
-  simp only [h, t]
-
 end Cslib.WordRAM.RegisterTrace.Compiler.PairSweep.DescriptorRelocation.EqualityTail

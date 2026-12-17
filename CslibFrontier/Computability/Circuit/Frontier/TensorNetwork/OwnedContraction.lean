@@ -39,34 +39,6 @@ variable {V E W F U H K : Type} {src dst : E → V} {src' dst' : F → W} {src''
   {N : WidthNetwork src dst K} {M : WidthNetwork src' dst' K}
   {T : WidthNetwork src'' dst'' K} {first : V → W} {last : W → U}
 
-/-- Zero steps read the original vertex on the unchanged dart assignment. -/
-def identity (N : WidthNetwork src dst K) : OwnedEvaluation N N id where
-  read v old bits := old ⟨v, rfl⟩ bits
-  correct _ _ := rfl
-
-/-- Substitute the earlier evaluator into each intermediate factor read by the
-later evaluator, using the actual composite placement to address the original factor. -/
-def append (a : OwnedEvaluation N M first) (b : OwnedEvaluation M T last) :
-    OwnedEvaluation N T (last ∘ first) where
-  read v old bits := b.read v (fun mid => a.read mid.val (fun u =>
-    old ⟨u.val, (congrArg last u.property).trans mid.property⟩)) bits
-  correct v bits := by
-    calc
-      _ = b.read v (fun mid => M.tensor mid.val) bits := by
-        apply congrArg (fun inputs => b.read v inputs bits)
-        funext mid assignment
-        exact a.correct mid.val assignment
-      _ = _ := b.correct v bits
-
-/-- Contracting the selected output is the sum over its actual wires of the
-products of the recursively evaluated coefficients. -/
-theorem value_eq_reads [Fintype W] [Fintype F] [DecidableEq F] [CommSemiring K]
-    (a : OwnedEvaluation N M first) :
-    M.value = ∑ bits : (e : F) → BitString (M.width e),
-      ∏ v, a.read v (fun u => N.tensor u.val) bits := by
-  rw [WidthNetwork.value_eq_evaluate, WidthNetwork.evaluate]
-  exact sum_congr rfl fun bits _ => prod_congr rfl fun v _ => (a.correct v bits).symm
-
 end OwnedEvaluation
 
 end Cslib.Circuits.Frontier.ShrinkPacking

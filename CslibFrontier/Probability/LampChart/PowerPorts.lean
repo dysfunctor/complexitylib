@@ -108,22 +108,4 @@ theorem not_hasPorts_powerSubclass (M : HadamardClass)
       ((G.hasPoincareBound_union H hc).2 hcH)) v fun i j =>
       (dist_comm _ _).trans (dist_eq_norm _ _)
 
-/-- **Lemma 6.3** of [OpenAI2026HamiltonianPermanent]. In a class without ports, no fixed-degree
-family of unbounded order has a uniform Poincaré bound on its power-realizable distance tables. -/
-theorem false_of_powerRealizable_graphs (M : HadamardClass)
-    (hno : ¬RotationMap.HasPorts fun i : Member M => i.Y) {D : Type} [Fintype D] [Nonempty D]
-    {b : ℝ} (hb : 0 ≤ b) (family : ∀ N : ℕ, ∃ (A : Type) (_ : Fintype A) (_ : DecidableEq A)
-      (_ : Nonempty A) (G : RotationMap A D), N ≤ Fintype.card A ∧
-        ∀ d : A → A → ℝ, M.PowerRealizable d → (∀ i j, 0 ≤ d i j) →
-          profVar d ≤ b * profEnergy (energyW G) d) : False := by
-  apply M.not_hasPorts_powerSubclass hno
-  refine ⟨D, inferInstance, inferInstance, b, hb, fun N => ?_⟩
-  obtain ⟨A, _, _, _, G, hN, hG⟩ := family N
-  refine ⟨A, inferInstance, inferInstance, G, hN, fun i f => ?_⟩
-  have hp := powerRealizable_of_allowed_powerSubclass (allowed_dist i.mem f)
-  have hh := hG _ hp (fun _ _ => dist_nonneg)
-  rw [profEnergy, sum_energyW_mul] at hh
-  rw [Fintype.expect_prod_type]
-  exact hh
-
 end Cslib.CAT0.HadamardClass

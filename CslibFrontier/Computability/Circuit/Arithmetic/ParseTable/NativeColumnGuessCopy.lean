@@ -116,18 +116,6 @@ theorem loaded_bounded {w h : ℕ} (mem : ℕ → ℕ) (base : ℕ) (raw : Raw w
     (hmem : ∀ j, Fits w (mem j)) : ∀ j, Fits w (PackedWords.install mem base raw j) :=
   PackedWords.install_fits le_rfl mem base raw hmem
 
-/-- One actual native program guesses, validates and copies the active input. -/
-def program : WordRAM.Program .exact 61 :=
-  (PackedWords.checked code).program (PackedWords.checkedOut verdict)
-
-/-- Unweighted accepting count of completed canonical public slots. -/
-noncomputable def traceCount (w h b H L base clock : ℕ) (P : DescriptionCopy.Append.Layout)
-    (mem : ℕ → ℕ) : ℕ :=
-  ∑ slots : Fin clock → Cslib.WordRAM.RegisterTrace.BinaryChoice.Slot w,
-    (Cslib.WordRAM.RegisterTrace.BinaryChoice.replay w program clock slots
-      (.running ⟨0, PackedWords.checkedInput w base (words h) (initial h b H L base P mem)⟩)).elim
-        0 (fun c => c.accepts.toNat)
-
 section Source
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι] {r w dw h b H L : ℕ}
@@ -251,80 +239,6 @@ theorem verify {reserved : ℕ} (D : Stored r dw) (param : ι ≃ Fin h)
     have hRun : ExecWithin w code x u (ticks h P) :=
       (hcheck.seq hStep).mono (by unfold ticks; omega)
     exact ⟨u, hRun, hv, fun _ => hUmem, fun hr' => (hr hr').elim⟩
-
-/-- The native guessed-and-copied execution law retains its exact binary depth, so it
-can run as one branch of a larger public dispatcher. -/
-theorem law {reserved : ℕ} (D : Stored r dw) (param : ι ≃ Fin h)
-    (target : Index ι (Fin b) H) (src base dest : ℕ) (mem : ℕ → ℕ)
-    (hH : 2 * H < 2 ^ w) (hb : b ≤ 2 ^ w) (hL : L < 2 ^ w)
-    (valid : (layout D h src base dest).Valid w reserved) (hm : ∀ j, Fits w (mem j))
-    (hOld : src + D.serialize.length + (h + 2) ≤ base)
-    (hDesc : ∀ j < (description D param target).length,
-      mem (src + j) = (description D param target)[j]?.getD 0) :
-    let P := layout D h src base dest
-    let setup := PackedWords.checkedInput w base (words h) (initial h b H L base P mem)
-    let c := PackedWords.checked code
-    let out := PackedWords.checkedOut verdict
-    ExecRandLaw w c setup (fun y => y.regs out ≤ 1)
-      (PackedWords.ticks w (words h) + ticks h P) (w * words h)
-      (fun y => decide (y.regs out = 1))
-      ((PMF.uniformOfFintype (Raw w h)).map fun raw => decide (RawValid b H L raw)) ∧
-    AtDepth (w * words h) (codeComp w c setup) := by
-  intro P setup c out
-  have hEnd : base + words h ≤ dest := by
-    have hp := valid.exponentBefore
-    change base + (h + 2) + h ≤ dest at hp
-    simpa only [words, Nat.add_assoc] using hp
-  have hDst : Fits w (dest + reserved) := valid.end_fits
-  have hfit : Fits w (base + words h) := hDst.of_le (by omega)
-  let accept (raw : Raw w h) : Bool := decide (RawValid b H L raw)
-  obtain ⟨he, hd⟩ := PackedWords.checked_exec code verdict w base (words h) (ticks h P)
-    (initial h b H L base P mem) accept (fun _ => False) hfit (fun _ h => h.elim) (fun raw => by
-      obtain ⟨y, hy, hv, _, _⟩ := verify D param target src base dest mem raw hH hb hL
-        valid hm hOld hDesc
-      refine ⟨y, ?_, hv, fun _ hFalse => hFalse.elim⟩
-      change ExecWithin w code
-        ⟨(initial h b H L base P mem).regs, PackedWords.install mem base raw⟩ y (ticks h P)
-      rw [initial_replace_mem]
-      exact hy)
-  exact ⟨he.mono (fun _ h => h.1) le_rfl le_rfl, hd⟩
-
-/-- At any sufficient clock the guessed-and-copied native description has exactly one
-completed accepting path per valid boundary index and dense exponent. -/
-theorem traceCount_eq {reserved clock : ℕ} (D : Stored r dw) (param : ι ≃ Fin h)
-    (target : Index ι (Fin b) H) (src base dest : ℕ) (mem : ℕ → ℕ)
-    (hH : 2 * H < 2 ^ w) (hb : b ≤ 2 ^ w) (hL : L < 2 ^ w)
-    (valid : (layout D h src base dest).Valid w reserved) (hm : ∀ j, Fits w (mem j))
-    (hOld : src + D.serialize.length + (h + 2) ≤ base)
-    (hDesc : ∀ j < (description D param target).length,
-      mem (src + j) = (description D param target)[j]?.getD 0)
-    (hclock : PackedWords.ticks w (words h) + ticks h (layout D h src base dest) + 1 ≤ clock) :
-    traceCount w h b H L base clock (layout D h src base dest) mem =
-      Nat.card (Index ι (Fin b) H × {m : Fin h → Fin (L + 1) // InDegree m}) := by
-  let P := layout D h src base dest
-  have hEnd : base + words h ≤ dest := by
-    have hp := valid.exponentBefore
-    change base + (h + 2) + h ≤ dest at hp
-    simpa only [words, Nat.add_assoc] using hp
-  have hDst : Fits w (dest + reserved) := valid.end_fits
-  have hfit : Fits w (base + words h) := hDst.of_le (by omega)
-  have h1 : Fits w 1 := hfit.of_le (by unfold words; omega)
-  have hbpos : 0 < b := Nat.zero_lt_of_lt target.2.isLt
-  let accept (raw : Raw w h) : Bool := decide (RawValid b H L raw)
-  have hc := PackedWords.checked_completed_count code verdict w base (words h) (ticks h P) clock
-    (initial h b H L base P mem) accept hfit h1
-    (initial_bounded P mem hm valid hfit hH hb hbpos hL) hclock (fun raw => by
-      obtain ⟨y, hy, hv, _, _⟩ := verify D param target src base dest mem raw hH hb hL
-        valid hm hOld hDesc
-      refine ⟨y, ?_, hv⟩
-      change ExecWithin w code
-        ⟨(initial h b H L base P mem).regs, PackedWords.install mem base raw⟩ y (ticks h P)
-      rw [initial_replace_mem]
-      exact hy) true
-  unfold traceCount program
-  refine hc.trans (Nat.card_congr ?_)
-  apply Equiv.trans (e₂ := choicesEquiv param hH hb hL)
-  exact Equiv.subtypeEquivRight fun _ => decide_eq_true_iff
 
 end Source
 

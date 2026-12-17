@@ -167,48 +167,6 @@ theorem of_gridWords {t n : ℕ} {A : Level n B.degree (B.inputLanes r t)}
     obtain ⟨later, hl⟩ := ih tail
     exact ⟨.cons sel words shrinking later, grid trivial, hl⟩
 
-/-- **Agreement on the halo.** At every block, both selections' shrinking words agree on the
-rows of the row halo, and their refresh words agree on the read regions. The halo is that of
-the terminal arcs `W` and positions `X`, pulled back through the later blocks. -/
-inductive HaloAgree : {t n : ℕ} → {A : Level n B.degree (B.inputLanes r t)} →
-    {F : Level (B.outputBases t n) B.degree r} → {history : VertexIteration B r t A F} →
-    {N N' : A.Network K} → {M M' : F.Network K} → {tape tape' : B.IterationTape r t n} →
-    SelectedBlocks valid r history N M tape → SelectedBlocks valid r history N' M' tape' →
-    Set (Arc (B.outputBases t n) B.degree r) → Set (Fin (B.outputBases t n) × BitString r) →
-    Prop
-  /-- Without blocks there is nothing to compare. -/
-  | nil {n : ℕ} {A : Level n B.degree r} (N N' : A.Network K) (tape tape' : B.IterationTape r 0 n)
-      (W : Set (Arc n B.degree r)) (X : Set (Fin n × BitString r)) :
-      HaloAgree (.nil N tape) (.nil N' tape') W X
-  /-- The first block agrees on its halo and the remaining blocks agree. -/
-  | cons {t n : ℕ} {L : Level n B.degree (B.inputLanes r (t + 1))}
-      {A : Level (B.nextBases n) B.degree (B.inputLanes r t)}
-      {F : Level (B.outputBases t (B.nextBases n)) B.degree r}
-      {block : BlockVertexHistory B.graph valid.portOrder valid.loopless B.slots B.degrees L A}
-      {rest : VertexIteration B r t A F}
-      {input input' : L.Network K} {mid mid' : A.Network K} {output output' : F.Network K}
-      {tape tape' : B.IterationTape r (t + 1) n}
-      {choice : B.BlockSelection valid block input mid}
-      {choice' : B.BlockSelection valid block input' mid'}
-      {words : choice.words B = tape.1} {words' : choice'.words B = tape'.1}
-      {shrinking : SelectedShrinks B.grid B.port (B.inputLanes r t)
-        block.shrinking input choice.middle choice.tape}
-      {shrinking' : SelectedShrinks B.grid B.port (B.inputLanes r t)
-        block.shrinking input' choice'.middle choice'.tape}
-      {later : SelectedBlocks valid r rest mid output tape.2}
-      {later' : SelectedBlocks valid r rest mid' output' tape'.2}
-      {W : Set (Arc (B.outputBases t (B.nextBases n)) B.degree r)}
-      {X : Set (Fin (B.outputBases t (B.nextBases n)) × BitString r)}
-      (rows : shrinking.RowsAgree shrinking'
-        (block.midArcs (rest.need W X) {y | rest.place y ∈ X})
-        (block.midPositions {y | rest.place y ∈ X}))
-      (regions : ∀ y ∈ block.regions (rest.need W X) {y | rest.place y ∈ X},
-        let (_, refresh) := tape.1
-        let (_, refresh') := tape'.1
-        refresh y = refresh' y)
-      (tail : HaloAgree later later' W X) :
-      HaloAgree (.cons choice words shrinking later) (.cons choice' words' shrinking' later') W X
-
 end NativeOwnerSchedule.SelectedBlocks
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane

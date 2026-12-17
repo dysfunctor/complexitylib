@@ -240,14 +240,6 @@ def compactLookupSubstExpr {r : ℕ} (w ticks : ℕ) (p : List (Instruction .exa
     .cond R k (.const false) (.cond R 1 (.const true) (.const false))
   .cond 0 (ticks * R) queryRow (.cond 0 (sources * R) sourceRow padRow)
 
-theorem nondeg_compactLookupSubstExpr {r : ℕ} (w ticks : ℕ) (p : List (Instruction .exact r)) :
-    (compactLookupSubstExpr w ticks p).Nondeg := by
-  unfold compactLookupSubstExpr
-  dsimp only
-  by_cases hk : pcBits p.length = 0
-  · simp [hk, SubstExpr.Nondeg]
-  · simp [hk, SubstExpr.Nondeg, WireExpr.Nondeg]; omega
-
 private theorem getD_map_range (n : ℕ) (f : ℕ → ℕ) (s : ℕ) (hs : s < n) :
     ((List.range n).map f).getD s 0 = f s := by
   simp [List.getD_eq_getElem?_getD, hs]

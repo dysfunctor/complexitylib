@@ -259,37 +259,4 @@ theorem coeff_eq_card_matches {A : Type*} [Fintype A] {s n p : ℕ} (w : ℕ)
   exact congrArg Nat.cast (Nat.card_congr (Equiv.subtypeEquivRight fun z =>
     (matches_iff_accepts word ν z).symm))
 
-/-- A bounded native execution whose primary output register is one. -/
-@[expose] def Admits (w : ℕ) (x : Data 97) (T : ℕ) : Prop :=
-  ∃ y, ExecWithin w code x y T ∧ y.regs 13 = 1
-
-/-- Counting binary witnesses accepted by the same fixed native checker gives the actual
-coefficient of the wiring polynomial. The loader contract specifies only the read-only
-record words, wiring bits and dense query, with free initial scratch contents. -/
-theorem coeff_eq_card_native {A : Type*} [Fintype A] {w n s p : ℕ}
-    (L : Layout) (layout : L.Valid w s n (2 * n - 1) p)
-    (hm : n * 2 ≤ 2 ^ w) (hs : s < 2 ^ w) (hn : n < 2 ^ w) (_hw : 1 < 2 ^ w)
-    (hc : Fits w (stackBase L s n + 2 * (1 + (2 * n - 1))))
-    (word : A → Fin p → Fin n → Bool) (ν : Param (n * 2) s n →₀ ℕ)
-    (mem : (A × (Fin p → Fin (2 * n - 1) → Fin 6 → BitString w)) → ℕ → ℕ)
-    (hin : ∀ z (i : Fin p) (j : Fin (2 * n - 1)) (f : Fin 6),
-      mem z (L.records + i.val * (6 * (2 * n - 1)) + 6 * j.val + f.val) = rawWords z.2 i j f)
-    (hbits : ∀ z (i : Fin p) (j : Fin n),
-      mem z (L.wires + i.val * n + j.val) = (word z.1 i j).toNat)
-    (hq : ∀ z a, mem z (L.query + (counterIndex (n * 2) s n a).val) = ν a) :
-    (wiringPolynomial s word).coeff ν =
-      (Nat.card {z // Admits w (initial L s n (2 * n - 1) p (mem z))
-        (ticks s n (2 * n - 1) p)} : ℤ) := by
-  rw [coeff_eq_card_matches w hm hs]
-  apply congrArg Nat.cast
-  apply Nat.card_congr
-  refine Equiv.subtypeEquivRight (fun z => ?_)
-  obtain ⟨y, ⟨t, ht, e⟩, _, hval, _⟩ := exec L layout (rawWords z.2) (word z.1) ν
-    (mem z) hn hs hc (hin z) (hbits z) (hq z)
-  rw [← hval]
-  constructor
-  · exact fun h => ⟨y, ⟨t, ht, e⟩, h⟩
-  · rintro ⟨y', ⟨_, _, e'⟩, hy'⟩
-    exact (e.unique e').1.symm ▸ hy'
-
 end Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeVerifier

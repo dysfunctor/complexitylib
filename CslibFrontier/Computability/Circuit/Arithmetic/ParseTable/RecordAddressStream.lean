@@ -218,20 +218,6 @@ private def tallyBank (i : Fin 6) : Fin 23 := Fin.natAdd 17 i
 def addressTallyCode : Code .exact 23 :=
   .seq (addressStreamCode.rename streamBank) (RecordTally.code.rename tallyBank)
 
-/-- The address and tally program has forty-three flat instructions for any input dimensions. -/
-theorem addressTallyCode_size : addressTallyCode.size = 43 := by
-  have hstream : addressStreamCode.size = 34 := by
-    have hfetch : fetch.size = 13 := rfl
-    have hfinish : finish.size = 3 := rfl
-    have hcalc : calculate.size = 15 := by
-      unfold calculate
-      rw [Code.size_rename, counterAddressCode_size]
-    change fetch.size + (calculate.size + finish.size) + 3 = 34
-    rw [hfetch, hcalc, hfinish]
-  have htally : RecordTally.code.size = 9 := rfl
-  change (addressStreamCode.rename streamBank).size + (RecordTally.code.rename tallyBank).size = 43
-  rw [Code.size_rename, Code.size_rename, hstream, htally]
-
 /-- Initialize the record-to-counter program from the three memory intervals. -/
 def addressTallyInput (m s n src dst base count : ℕ) (mem : ℕ → ℕ) : Data 23 :=
   ⟨fun i => Fin.addCases (addressStreamInput m s n src dst base count mem).regs

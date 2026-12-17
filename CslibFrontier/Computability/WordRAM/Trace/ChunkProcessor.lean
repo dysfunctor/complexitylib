@@ -32,8 +32,6 @@ branch. Counting the accepting branches recovers exactly the product of the priv
 * `processorWord_length`: the framed processor word has exactly `n` bits.
 * `exists_processorWord_count`: one fixed signed program fits the `n ^ 100` clock and its
   universal count equals the raw chunk count.
-* `exists_processorSlots_count`: the processor realizes the same count when each raw bit is
-  wired to its unique input position and every other input is pinned.
 
 ## References
 
@@ -438,20 +436,6 @@ private theorem map_dataSlots {α : Type} (xs : List α) (f : α → Bool) :
   | nil => rfl
   | cons _ _ hi => simp [dataSlots, ← hi]
 
-private def inputSource {α : Type} : Bool ⊕ α → Option α
-  | .inl _ => none
-  | .inr i => some i
-
-private theorem filterMap_dataSlots {α : Type} (xs : List α) :
-    (dataSlots xs).filterMap inputSource = xs := by
-  induction xs with
-  | nil => rfl
-  | cons a as ih =>
-    simp only [dataSlots, List.flatMap_cons, List.cons_append, List.nil_append,
-      List.filterMap_cons_none (show inputSource (.inl true) = none from rfl),
-      List.filterMap_cons_some (show inputSource (.inr a) = some a from rfl)]
-    exact congrArg (a :: ·) ih
-
 /-- Pinned prefix of a private chunk processor before the interleaved raw chunk fields. -/
 def processorSlotPrefix (program : Desc) (n : ℕ) : List Bool :=
   delimit (eDesc program) ++ doubled (eChunkInput (processorChunkInput n []))
@@ -480,15 +464,6 @@ theorem processorSlots_eval (program : Desc) (n : ℕ) (bits : BitString (n / 8)
     (eChunkInput (processorChunkInput n []) ++ List.ofFn bits), doubled_append, pre,
     processorSlotPrefix,
     List.append_assoc, Sum.elim_inl, id_eq]
-
-/-- The extracted source positions are exactly the chunk positions in order, each once. -/
-theorem processorSlots_sources (program : Desc) (n : ℕ) :
-    (processorSlots program n).filterMap (Sum.elim (fun _ => none) some) = List.ofFn id := by
-  have hsource : (Sum.elim (fun _ => none) (some : Fin (n / 8) → Option _)) = inputSource := by
-    funext s
-    cases s <;> rfl
-  rw [hsource]
-  simp [processorSlots, List.filterMap_map, Function.comp_def, inputSource, filterMap_dataSlots]
 
 /-- The pinned wiring has precisely the number of input slots of its physical processor. -/
 theorem processorSlots_length (program : Desc) (n : ℕ) (hn : 4096 ≤ n)
@@ -571,21 +546,5 @@ theorem processorSlotAddress_lt (program : Desc) (n : ℕ) (hn : 4096 ≤ n)
     rwa [hlen]
   rw [List.getElem?_eq_none hbad] at h
   contradiction
-
-/-- One fixed processor counts every chunk through a pinned template with exactly `n` slots. -/
-theorem exists_processorSlots_count (d : Desc) :
-    ∃ (program : Desc) (N : ℕ), Signed.valid program ∧ ∀ n, N ≤ n →
-      (processorSlots program n).length = n ∧ ∀ bits : BitString (n / 8),
-        universalCount ((processorSlots program n).map (Sum.elim id bits)) =
-          chunkCount n d (List.ofFn bits) := by
-  obtain ⟨program, N, hvalid, hcount⟩ := exists_processorWord_count d
-  refine ⟨program, N, hvalid, fun n hn => ⟨?_, ?_⟩⟩
-  · let bits : BitString (n / 8) := fun _ => false
-    have h := (congrArg List.length (processorSlots_eval program n bits)).trans
-      (hcount n hn (List.ofFn bits) List.length_ofFn).1
-    simpa only [List.length_map] using h
-  · intro bits
-    rw [processorSlots_eval]
-    exact (hcount n hn (List.ofFn bits) List.length_ofFn).2
 
 end Cslib.WordRAM.RegisterTrace.Jobs

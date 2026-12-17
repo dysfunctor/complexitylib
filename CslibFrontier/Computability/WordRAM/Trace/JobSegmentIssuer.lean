@@ -32,18 +32,6 @@ def rawCode (pc : ℕ) : List (Instruction .exact 9) :=
    .native (.op (.load 3 0)), .appendBit 3, .native (.op (.exactBin .add 0 0 1)),
    .native (.jump pc)]
 
-/-- The stored bits are sent in order. -/
-theorem raw_emit {w pc : ℕ} {p : List (Instruction .exact 9)}
-    (placed : Cslib.Program.Contains p pc (rawCode pc)) (bits : List Bool) (src : ℕ)
-    (x : Data 9) (hs : x.regs 0 = src) (ho : x.regs 1 = 1) (he : x.regs 2 = src + bits.length)
-    (fit : Fits w (src + bits.length))
-    (hmem : ∀ i : Fin bits.length, x.mem (src + i.val) = bits[i.val].toNat) :
-    ∃ y, Emission w p ⟨pc, x⟩ ⟨pc + 6, y⟩ (5 * bits.length + 2) (bits.map Command.bit) ∧
-      y.mem = x.mem ∧ ∀ i : Fin 9, i ≠ 0 → i ≠ 3 → y.regs i = x.regs i := by
-  obtain ⟨y, run, hm, _, hr⟩ := RawArray.emit_span (extra := 5) false
-    (RawArray.installed_of_contains placed) bits src x hs ho he fit hmem
-  exact ⟨y, run, hm, hr⟩
-
 /-- The tagged form of a bit span. -/
 def tagged (bits : List Bool) : List Bool := bits.flatMap fun b => [true, b]
 
@@ -52,19 +40,6 @@ def taggedCode (pc : ℕ) : List (Instruction .exact 9) :=
   [.native (.branch (.lt 0 2) (pc + 2)), .native (.jump (pc + 7)),
    .native (.op (.load 3 0)), .appendBit 1, .appendBit 3,
    .native (.op (.exactBin .add 0 0 1)), .native (.jump pc)]
-
-/-- The stored bits are sent in order, each after a one bit. -/
-theorem tagged_emit {w pc : ℕ} {p : List (Instruction .exact 9)}
-    (placed : Cslib.Program.Contains p pc (taggedCode pc)) (bits : List Bool) (src : ℕ)
-    (x : Data 9) (hs : x.regs 0 = src) (ho : x.regs 1 = 1) (he : x.regs 2 = src + bits.length)
-    (fit : Fits w (src + bits.length))
-    (hmem : ∀ i : Fin bits.length, x.mem (src + i.val) = bits[i.val].toNat) :
-    ∃ y, Emission w p ⟨pc, x⟩ ⟨pc + 7, y⟩ (6 * bits.length + 2)
-        ((tagged bits).map Command.bit) ∧
-      y.mem = x.mem ∧ ∀ i : Fin 9, i ≠ 0 → i ≠ 3 → y.regs i = x.regs i := by
-  obtain ⟨y, run, hm, _, hr⟩ := RawArray.emit_span (extra := 5) true
-    (RawArray.installed_of_contains placed) bits src x hs ho he fit hmem
-  exact ⟨y, run, hm, hr⟩
 
 /-- The digits of a word, least significant first, each after seven one bits. -/
 def digitBits (n : ℕ) : List Bool := n.bits.flatMap fun b => List.replicate 7 true ++ [b]

@@ -56,11 +56,6 @@ theorem pack_receivedAssignment {size : ℕ}
       fun i => received (Fin.castLE fits i) :=
   terminalAssignmentEquiv_read M _
 
-/-- A tape of the exact length carries the assignment it encodes. -/
-theorem receivedAssignment_self (received : BitString (NativeChildSiteTape.tape M).extent) :
-    receivedAssignment M le_rfl received = (terminalAssignmentEquiv M).symm received :=
-  rfl
-
 /-- The canonically padded tape of a packed word carries the assignment of that word. -/
 theorem receivedAssignment_pad {size : ℕ}
     (fits : (NativeChildSiteTape.tape M).extent ≤ size)

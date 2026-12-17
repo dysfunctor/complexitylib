@@ -104,12 +104,6 @@ theorem read_portCut (fields : Fin 4 → BitString D) (i : Fin 4) (j : Fin D) :
     (portCut D i).read (portTape fields) j = fields i j :=
   portTape_apply fields i j _
 
-/-- The window of port `i` in the listed port tape is port `i`. -/
-theorem drop_take_ofFn_portTape (fields : Fin 4 → BitString D) (i : Fin 4) :
-    ((List.ofFn (portTape fields)).drop (i.val * D)).take D = List.ofFn (fields i) := by
-  rw [show i.val * D = (portCut D i).start from rfl, take_drop_ofFn_slice]
-  exact congrArg List.ofFn (funext (read_portCut fields i))
-
 end PortTape
 
 section Padded
@@ -574,32 +568,6 @@ theorem readAll_oldOut
     (eval.oldAssignment v z bits u) ((numberedButterflyPosition h).symm u.val)
   rw [Equiv.apply_symm_apply] at read
   exact read
-
-/-- **Port `p` of an owner is the slice `[p * D, (p + 1) * D)` of its old output.** The port is
-the word of the `p`-th physical arc of the old assignment, in the verifier order. -/
-theorem oldOut_port_read
-    (rep : Represents R eval v bank recOf
-      (fun u bits => levelRec (paddedButterflyLevel hh d) u.val bits) order owners)
-    (z : eval.Hidden v) (bits : (e : E) → BitString (M.width e)) (u : {u // place u = v})
-    (p : Fin 4) :
-    ((Src.readAll (List.ofFn (rep.word z), recOf bits) R.oldOut[owners u]).drop
-        (p.val * inputPortSize h low 115 k w)).take (inputPortSize h low 115 k w) =
-      List.ofFn (readPaddedButterflyWord hd (eval.oldAssignment v z bits u)
-        (packetArc ((numberedButterflyPosition h).symm u.val) p)) := by
-  rw [readAll_oldOut hh hd cmp control alu advice cover start rep z bits u]
-  exact drop_take_ofFn_portTape _ p
-
-/-- Every old output of a representing recipe has exactly the four port widths. -/
-theorem length_oldOut
-    (rep : Represents R eval v bank recOf
-      (fun u bits => levelRec (paddedButterflyLevel hh d) u.val bits) order owners)
-    (i : Fin R.oldOut.length) : R.oldOut[i].length = 4 * inputPortSize h low 115 k w := by
-  let z := rep.word.symm fun _ => false
-  let bits : (e : E) → BitString (M.width e) := fun _ _ => false
-  have read := congrArg List.length
-    (readAll_oldOut hh hd cmp control alu advice cover start rep z bits (owners.symm i))
-  rw [Src.length_readAll, List.length_ofFn] at read
-  simpa only [Equiv.apply_symm_apply] using read
 
 /-- **The owner verdict of the port plan checks the old factors.** For a recipe representing the
 prepared contraction with received bits `levelRec`, with the public border profile at clock `n`

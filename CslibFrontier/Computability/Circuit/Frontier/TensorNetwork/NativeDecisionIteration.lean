@@ -152,17 +152,4 @@ theorem iteration_exec_retained :
   exact ⟨z, run.mono (Nat.add_le_add_right (Nat.add_le_add ticks (Nat.mul_le_mul_left _ visits)) 2),
     bit, fun addr ha => (congrFun image addr).trans (preserved addr ha), image.symm ▸ retained⟩
 
-/-- Project the decision bit and the protected input prefix of the complete iteration. -/
-theorem iteration_exec :
-    let choice := decoder.read (readTape T e r shapes mem depth n c raw)
-    ∃ z, ExecWithin w (DecisionLoop.code (linkedCode T e shrink) (lastCode T e shrink)
-        (rowFlag T i t)) (DecisionLoop.initial base depth mem) z
-        (iterationClock T i t r shapes depth n c raw + (2 * rowSize T i t + 8) * depth + 2) ∧
-      z.regs (Loop.bank (rowFlag T i t)) = choice.isSome.toNat ∧
-      ∀ addr < low, z.mem addr = mem addr := by
-  obtain ⟨z, run, bit, kept, _⟩ :=
-    iteration_exec_retained T v e machine decision c shapes w low raw base mem schedule start fit
-      space
-  exact ⟨z, run, bit, kept⟩
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeDecidingGraph.Block

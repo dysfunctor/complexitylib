@@ -317,19 +317,6 @@ theorem field_value {r w k : ℕ} (out : BitString (actionWidth r w)) (y z : Row
              | exact hsucc i | exact hs | exact (hslot 0 w).trans hclaim
              | exact (hslot w 1).trans hchoice)
 
-/-- From a single set of physical inputs, wire the complete selector input for a column. -/
-def selectorBus (r w k lane : ℕ) :
-    Circuit signature (actionWidth r w + (rowWidth r k + (rowWidth r k + (w + 1)))) (13 * k) :=
-  expand _ 13 k (field r w k lane)
-
-/-- The generated bus is exact on arbitrary action outputs and arbitrary guessed rows. -/
-theorem eval_selectorBus {r w k : ℕ} (out : BitString (actionWidth r w)) (y z : Row r k)
-    (x : Slot w) (i : Fin (r + 2)) :
-    (selectorBus r w k i.val).eval interpretation (comparisonRow out y z x) =
-      buses k (selectorInputs y x (tap (candidate y) out) (columnAt i) (z (columnAt i)).val) := by
-  rw [selectorBus, eval_expand]
-  exact congrArg (buses k) (funext (field_value out y z x i))
-
 private theorem fields_uniform {α : Type} {enc : α ↪ List Bool} {r w k lane f : α → ℕ}
     (hr : ComputableInPolyTime r enc encUnary) (hw : ComputableInPolyTime w enc encUnary)
     (hk : ComputableInPolyTime k enc encUnary) (hi : ComputableInPolyTime lane enc encUnary)

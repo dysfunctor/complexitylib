@@ -35,16 +35,6 @@ structure ScalarCatalog where
   /-- Every port entry has a label. -/
   refresh : ∀ z k v x y, (T.table z).entry k v x y ∈ Set.range scalar
 
-variable {T} in
-/-- Distinct labels for zero and one allow the same two-way control as in a finite field. -/
-theorem ScalarCatalog.two_le_size (C : T.ScalarCatalog) : 2 ≤ C.size := by
-  obtain ⟨i, hi⟩ := C.zero
-  obtain ⟨j, hj⟩ := C.one
-  have hne : i.val ≠ j.val := by
-    intro he
-    exact zero_ne_one (hi.symm.trans ((congrArg C.scalar (Fin.ext he)).trans hj))
-  omega
-
 /-- Only the two fixed table families contribute scalars. Arbitrarily many
 repetitions of a block can use the same catalog. -/
 theorem nonempty_scalarCatalog : Nonempty T.ScalarCatalog := by

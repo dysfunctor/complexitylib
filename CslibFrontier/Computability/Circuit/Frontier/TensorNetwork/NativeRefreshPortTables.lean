@@ -44,14 +44,6 @@ private def putWords : List ℕ → Code .exact 3
 private def writerInput (base : ℕ) (mem : ℕ → ℕ) : Data 3 :=
   ⟨![base, 0, 1], mem⟩
 
-private theorem putWords_size (words : List ℕ) : (putWords words).size = 3 * words.length + 1 := by
-  induction words with
-  | nil => rfl
-  | cons a as ih =>
-    change 3 + (putWords as).size = 3 * (as.length + 1) + 1
-    rw [ih]
-    omega
-
 private theorem putWords_exec {w : ℕ} (words : List ℕ) (x : Data 3)
     (atOne : x.regs one = 1) (room : Fits w (x.regs cursor + words.length))
     (values : ∀ a ∈ words, Fits w a) :
@@ -152,13 +144,6 @@ def initial (T : NativeHandoff.Arrays) (mem : ℕ → ℕ) : Data 6 :=
 
 /-- Both literal tables contain one word per restored port-slot pair. -/
 @[expose] def time (p restored : ℕ) : ℕ := 6 * (2 ^ p * restored) + 2
-
-/-- The flat installer has the same instruction count as its execution clock. -/
-theorem code_size (ports : RotationMap (Fin (2 ^ p)) D) (slots : Slot D pad ≃ Fin restored)
-    (edgeNumbers : D ≃ Fin edges) : (code ports slots edgeNumbers).size = time p restored := by
-  rw [code, NativeOrdered.followedBy, Code.size_seq, Code.size_rename, Code.size_rename,
-    putWords_size, putWords_size, tableWords_length, tableWords_length, time]
-  omega
 
 /-- These are the exact fixed inputs read by the width and route handoff. -/
 structure Stored (ports : RotationMap (Fin (2 ^ p)) D) (slots : Slot D pad ≃ Fin restored)

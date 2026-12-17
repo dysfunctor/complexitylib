@@ -37,11 +37,6 @@ one shrinking stage (`ShrinkVertexStep.ShrinkOrders`) and of one refresh
 * `BinaryLane.StageOrders`: the stage-local orders.
 * `SelectedShrinks.bundle`, `BlockSelection.bundle`, `SelectedBlocks.bundle`: the bundles.
 * `SelectedBlocks.extract`: the local data of a selected iteration at a terminal position.
-
-## Main results
-
-* `SelectedBlocks.represents_recipeOfData`: the recipe of the extracted data represents the
-  prepared contraction of the selected iteration at the terminal position.
 -/
 
 @[expose] public section
@@ -165,15 +160,6 @@ namespace BlockTables.VertexIteration
 
 variable {K D : Type} [Field K] [Fintype D] [DecidableEq D] {B : BlockTables K D}
 
-/-- The addresses at the end of a selected iteration, block after block. -/
-def addrOrder (orders : StageOrders) {r : ℕ} :
-    {t n : ℕ} → {L : Level n B.degree (B.inputLanes r t)} →
-    {F : Level (B.outputBases t n) B.degree r} → (history : VertexIteration B r t L F) →
-    {old : RecordFamily (NumberedPosition n (B.inputLanes r t))} → AddrOrder old →
-    AddrOrder (history.terminalRecords old)
-  | 0, _, _, _, .nil _, _, ord => ord
-  | _ + 1, _, _, _, .cons block rest, _, ord => addrOrder orders rest (block.addrOrder orders ord)
-
 end BlockTables.VertexIteration
 
 namespace NativeOwnerSchedule.SelectedShrinks
@@ -286,21 +272,6 @@ noncomputable def extract (orders : StageOrders)
     (v : NumberedPosition (B.outputBases t n) r)
     (bank : (selection.prepared (RecordFamily.original _)).ScalarBank v scalar) : LocalData :=
   (selection.bundle orders _ (AddrOrder.original _) v bank).data
-
-/-- **The recipe of the whole selected iteration.** The recipe of the extracted local data
-represents the prepared contraction of the selected iteration at the terminal position, on the
-received bits of the terminal position and of the original positions, for any scalar bank. -/
-theorem represents_recipeOfData (orders : StageOrders)
-    (selection : SelectedBlocks valid r history input output tape)
-    (v : NumberedPosition (B.outputBases t n) r)
-    (bank : (selection.prepared (RecordFamily.original _)).ScalarBank v scalar) :
-    ∃ R, recipeOfData (selection.extract orders v bank) = some R ∧
-      ∃ (order : (history.terminalRecords (RecordFamily.original _)).Address v ≃
-          Fin R.fields.length) (owners : {u // history.place u = v} ≃ Fin R.oldOut.length),
-        Nonempty (Represents R (selection.prepared (RecordFamily.original _)) v bank
-          (fun bits => levelRec F v bits) (fun u bits => levelRec A u.val bits) order owners) :=
-  let b := selection.bundle orders _ (AddrOrder.original _) v bank
-  ⟨b.data.recipe, rfl, b.order, b.owners, ⟨b.rep⟩⟩
 
 end NativeOwnerSchedule.SelectedBlocks
 

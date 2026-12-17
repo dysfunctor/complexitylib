@@ -223,65 +223,6 @@ theorem bucketLaunchScalars_head (i : Fin 177) :
 
 end Readback
 
-private abbrev dstReg : Fin 42 := 0
-private abbrev oneReg : Fin 42 := 2
-
-private def storeLaunch {n : ℕ} (sources : Fin n → Fin 41) : Code .exact 42 :=
-  storeBank dstReg oneReg (List.ofFn fun i => (sources i).succ)
-
-private theorem storeLaunch_exec {n width : ℕ} (sources : Fin n → Fin 41)
-    (scalars : Fin 41 → ℕ) (start : ℕ) (mem : ℕ → ℕ) (unit : scalars 1 = 1)
-    (room : Fits width (start + n)) :
-    ∃ y, Exec width (storeLaunch sources) ⟨Fin.cons start scalars, mem⟩ y (2 * n + 1) ∧
-      (∀ i : Fin n, y.mem (start + i.val) = scalars (sources i)) ∧
-      (∀ a, a < start ∨ start + n ≤ a → y.mem a = mem a) := by
-  let regs := List.ofFn fun i => (sources i).succ
-  let init : Data 42 := ⟨Fin.cons start scalars, mem⟩
-  have apart : ∀ r ∈ regs, r ≠ dstReg := by
-    intro r hr
-    obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hr
-    exact Fin.succ_ne_zero _
-  have endRoom : Fits width (init.regs dstReg + regs.length) := by
-    simpa only [init, dstReg, Fin.cons_zero, regs, List.length_ofFn] using room
-  obtain ⟨y, exec, eq⟩ := storeBank_exec dstReg oneReg (by decide) regs init unit apart endRoom
-  refine ⟨y, ?_, fun i => ?_, fun a outer => ?_⟩
-  · simpa only [regs, init, storeLaunch, List.length_ofFn] using exec
-  · let j : Fin regs.length := ⟨i.val, by simp [regs]⟩
-    rw [eq]
-    refine (writeWords_add_fin _ _ _ j).trans ?_
-    simp only [regs, List.getElem_ofFn, init, Fin.cons_succ]
-    rfl
-  · rw [eq, writeWords_of_not_owns]
-    simp only [Block.Owns, init, dstReg, Fin.cons_zero, regs, List.length_ofFn]
-    omega
-
-/-- Install all launch, comparator and first loop control words in physical order. -/
-def bucketLaunchStartupCode : Code .exact 42 :=
-  storeLaunch bucketLaunchSources
-
-/-- Load the common public geometry, the original owner ordinal, and the head base. -/
-def bucketLaunchStartupInitial (head h low t k w adviceLength lane : ℕ)
-    (mem : ℕ → ℕ) : Data 42 :=
-  ⟨Fin.cons head (bucketLaunchScalars h low t k w adviceLength lane), mem⟩
-
-/-- The fixed launch writer produces 177 words in exactly 355 ticks. The output satisfies the
-actual original bucket head on this interval and leaves all later head fields untouched. -/
-theorem bucketLaunchStartup_install {h w width : ℕ} (v : Position h) (zero : v.1.val = 0)
-    (t k low : ℕ) (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
-    (head : ℕ) (mem : ℕ → ℕ) (room : Fits width (head + 177)) :
-    let lane := (positionNumber h h (numberedButterflyPosition h v)).val
-    ∃ y, Exec width bucketLaunchStartupCode
-        (bucketLaunchStartupInitial head h low t k w advice.length lane mem) y 355 ∧
-      (∀ i : Fin 177, y.mem (head + i.val) = retainedBucketHead t k v advice low
-        (Fin.castAdd 1759 i)) ∧
-      (∀ a, a < head ∨ head + 177 ≤ a → y.mem a = mem a) := by
-  intro lane
-  obtain ⟨y, exec, writes, frame⟩ := storeLaunch_exec (width := width) bucketLaunchSources
-    (bucketLaunchScalars h low t k w advice.length lane) head mem rfl room
-  refine ⟨y, exec, fun i => ?_, frame⟩
-  rw [writes, show lane = v.2.val from bucketOwner_lane v zero]
-  exact bucketLaunchScalars_head v zero low t k advice i
-
 private def rowGeometrySources : Fin 18 → Fin 41 :=
   ![0, 24, 25, 26, 27, 28, 29, 30, 0, 0, 0, 0, 0, 31, 32, 0, 0, 0]
 
@@ -418,36 +359,6 @@ theorem bucketGeometryScalars_head (i : Fin 195) :
     OffsetSweep.initial, ColumnReplay.stepInitialWith, ColumnReplay.initial, ColumnReplay.geometry,
     BucketLaunch.pair, Fin.addCases_left, Fin.addCases_right]
 
-/-- Install the owner-specific chronological geometry and its fetch and arithmetic template. -/
-def bucketGeometryStartupCode : Code .exact 42 :=
-  storeLaunch bucketGeometrySources
-
-/-- The chronological selector uses a numeric lane and the already computed carry edge. -/
-def bucketGeometryStartupInitial (head h low t k w adviceLength lane edge programLength : ℕ)
-    (mem : ℕ → ℕ) : Data 42 :=
-  ⟨Fin.cons (head + 177)
-    (bucketGeometryScalars h low t k w adviceLength lane edge programLength), mem⟩
-
-/-- The shared 195-word geometry is generated in 391 instructions. Its exact readback is
-the source region for the event initializer, and writes stay inside the geometry interval. -/
-theorem bucketGeometryStartup_install {width : ℕ} (zero : v.1.val = 0)
-    (head edge : ℕ) (mem : ℕ → ℕ) (hEdge : edge = (L).edge)
-    (room : Fits width (head + 372)) :
-    let lane := (positionNumber h h (numberedButterflyPosition h v)).val
-    ∃ y, Exec width bucketGeometryStartupCode
-        (bucketGeometryStartupInitial head h low t k w advice.length lane edge
-          (Program).length mem) y 391 ∧
-      (∀ i : Fin 195, y.mem (head + 177 + i.val) =
-        retainedBucketHead t k v advice low (Fin.natAdd 177 (Fin.castAdd 1564 i))) ∧
-      (∀ a, a < head + 177 ∨ head + 372 ≤ a → y.mem a = mem a) := by
-  intro lane
-  obtain ⟨y, exec, writes, frame⟩ := storeLaunch_exec (width := width) bucketGeometrySources
-    (bucketGeometryScalars h low t k w advice.length lane edge (Program).length)
-    (head + 177) mem rfl (by simpa only [Nat.add_assoc] using room)
-  refine ⟨y, exec, fun i => ?_, frame⟩
-  rw [writes, hEdge, show lane = v.2.val from bucketOwner_lane v zero]
-  exact bucketGeometryScalars_head v low t k advice i
-
 open WordRAM.RegisterTrace.Compiler.RowAdjacency
 
 private def columnReaderSources : Fin 30 → Fin 41 :=
@@ -540,29 +451,6 @@ theorem bucketColumnTemplateScalars_head (i : Fin 267) :
   simp only [retainedBucketHead, NativeWeightedBucket.initialWith, BucketReplay.initialWith,
     Bucket.initialWith, AllColumns.initialWith, AllColumns.seedWith, OffsetSweep.columnInitialWith,
     OffsetSweep.initial, BucketLaunch.pair, Fin.addCases_left, Fin.addCases_right]
-
-/-- One fixed writer materializes the whole retained chronological column template. -/
-def bucketColumnTemplateStartupCode : Code .exact 42 := storeLaunch bucketColumnTemplateSources
-
-/-- Fill the original 267-word interval in 535 ticks from the same scalar input as the
-shared 195-word writer, preserving all memory outside this template. -/
-theorem bucketColumnTemplateStartup_install {width : ℕ} (zero : v.1.val = 0)
-    (head edge : ℕ) (mem : ℕ → ℕ) (hEdge : edge = (L).edge)
-    (room : Fits width (head + 444)) :
-    let lane := (positionNumber h h (numberedButterflyPosition h v)).val
-    ∃ y, Exec width bucketColumnTemplateStartupCode
-        (bucketGeometryStartupInitial head h low t k w advice.length lane edge
-          (Program).length mem) y 535 ∧
-      (∀ i : Fin 267, y.mem (head + 177 + i.val) =
-        retainedBucketHead t k v advice low (Fin.natAdd 177 (Fin.castAdd 1492 i))) ∧
-      (∀ a, a < head + 177 ∨ head + 444 ≤ a → y.mem a = mem a) := by
-  intro lane
-  obtain ⟨y, exec, writes, frame⟩ := storeLaunch_exec (width := width) bucketColumnTemplateSources
-    (bucketGeometryScalars h low t k w advice.length lane edge (Program).length)
-    (head + 177) mem rfl (by simpa only [Nat.add_assoc] using room)
-  refine ⟨y, exec, fun i => ?_, frame⟩
-  rw [writes, hEdge, show lane = v.2.val from bucketOwner_lane v zero]
-  exact bucketColumnTemplateScalars_head v low t k advice i
 
 end GeometryReadback
 

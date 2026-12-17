@@ -155,24 +155,6 @@ theorem emitReg_bounded {M L B : ℕ} {prog : List CompactReg} {g : CompactReg}
   · rcases List.mem_singleton.mp h with rfl
     exact hg
 
-theorem emitBalancedOffset_bounded {M L B : ℕ} {prog : List CompactReg} {r parts idx : ℕ}
-    (hp : ∀ g ∈ prog, g.Bounded M L B) (hr : r ≤ M) (hparts : parts ≤ M)
-    (hidx : idx ≤ M) (hidxL : idx ≤ L) (hprogM : prog.length + idx ≤ M) :
-    ∀ g ∈ (emitBalancedOffset prog r parts idx).2, g.Bounded M L B := by
-  unfold emitBalancedOffset
-  refine emitReg_bounded ?_ ?_
-  · intro g hg
-    rcases List.mem_append.mp hg with h | h
-    · exact hp g h
-    · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp h
-      have hjlt : j < idx := List.mem_range.mp hj
-      exact ⟨hr, hparts, hjlt.le.trans hidx⟩
-  · refine ⟨by simp [hidxL], ?_⟩
-    intro x hx
-    obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hx
-    have hjlt : j < idx := List.mem_range.mp hj
-    omega
-
 /-! ### Uniform `CompactOp.Bounded` and encoding-length bounds -/
 
 /-- Every structural natural in a `CompactPiece` is at most `M` and its field list has length
@@ -232,67 +214,6 @@ def CompactOp.Bounded (M L : ℕ) : CompactOp → Prop
   | .identity f w => f ≤ M ∧ w ≤ M
   | .rekey r => r.length ≤ L ∧ ∀ o ∈ r, ∀ x, o = some x → x ≤ M
   | .append low r => low ≤ M ∧ RouteBounded M L r
-
-theorem CompactPiece.Bounded.mono {M M' L L' : ℕ} {p : CompactPiece}
-    (hp : p.Bounded M L) (hM : M ≤ M') (hL : L ≤ L') : p.Bounded M' L' := by
-  cases p with
-  | hid s w => exact ⟨hp.1.trans hM, hp.2.trans hM⟩
-  | recv s w => exact ⟨hp.1.trans hM, hp.2.trans hM⟩
-  | zero w => exact hp.trans hM
-  | slice fs s w =>
-    exact ⟨hp.1.trans hL, fun f hf => (hp.2.1 f hf).trans hM, hp.2.2.1.trans hM, hp.2.2.2.trans hM⟩
-
-theorem CompactMapSpec.Bounded.mono {M M' L L' : ℕ} {m : CompactMapSpec}
-    (hm : m.Bounded M L) (hM : M ≤ M') (hL : L ≤ L') : m.Bounded M' L' :=
-  ⟨hm.1.trans hM, hm.2.1.trans hM, hm.2.2.1.trans hL, fun r hr => (hm.2.2.2.1 r hr).trans hM,
-    hm.2.2.2.2.1.trans hM, hm.2.2.2.2.2.1.trans hL,
-    fun s hs => (hm.2.2.2.2.2.2.1 s hs).trans hM, hm.2.2.2.2.2.2.2.1.trans hL,
-    fun c hc => (hm.2.2.2.2.2.2.2.2.1 c hc).trans hM, hm.2.2.2.2.2.2.2.2.2.trans hM⟩
-
-theorem CompactStageSpec.Bounded.mono {M M' L L' : ℕ} {s : CompactStageSpec}
-    (hs : s.Bounded M L) (hM : M ≤ M') (hL : L ≤ L') : s.Bounded M' L' :=
-  ⟨hs.1.trans hM, hs.2.1.trans hL,
-    fun ps hps => ⟨(hs.2.2.1 ps hps).1.trans hL, fun p hp => ((hs.2.2.1 ps hps).2 p hp).mono hM hL⟩,
-    hs.2.2.2.1.trans hL, fun m hm => (hs.2.2.2.2.1 m hm).mono hM hL,
-    hs.2.2.2.2.2.1.trans hL,
-    fun ps hps => ⟨(hs.2.2.2.2.2.2 ps hps).1.trans hL,
-      fun p hp => ((hs.2.2.2.2.2.2 ps hps).2 p hp).mono hM hL⟩⟩
-
-theorem CompactCopyMapSpec.Bounded.mono {M M' L L' : ℕ} {m : CompactCopyMapSpec}
-    (hm : m.Bounded M L) (hM : M ≤ M') (hL : L ≤ L') : m.Bounded M' L' :=
-  ⟨hm.1.trans hM, hm.2.1.trans hM, hm.2.2.1.trans hL, fun r hr => (hm.2.2.2.1 r hr).trans hM,
-    hm.2.2.2.2.1.trans hM, hm.2.2.2.2.2.1.trans hL,
-    fun s hs => (hm.2.2.2.2.2.2.1 s hs).trans hM, hm.2.2.2.2.2.2.2.1.trans hL,
-    fun r hr => (hm.2.2.2.2.2.2.2.2.1 r hr).trans hM, hm.2.2.2.2.2.2.2.2.2.1.trans hL,
-    fun f hf => (hm.2.2.2.2.2.2.2.2.2.2.1 f hf).trans hM, hm.2.2.2.2.2.2.2.2.2.2.2.1.trans hL,
-    fun r hr => (hm.2.2.2.2.2.2.2.2.2.2.2.2 r hr).trans hM⟩
-
-theorem CompactCopyStageSpec.Bounded.mono {M M' L L' : ℕ} {s : CompactCopyStageSpec}
-    (hs : s.Bounded M L) (hM : M ≤ M') (hL : L ≤ L') : s.Bounded M' L' :=
-  ⟨hs.1.trans hM, hs.2.1.trans hL,
-    fun ps hps => ⟨(hs.2.2.1 ps hps).1.trans hL, fun p hp => ((hs.2.2.1 ps hps).2 p hp).mono hM hL⟩,
-    hs.2.2.2.1.trans hL, fun m hm => (hs.2.2.2.2.1 m hm).mono hM hL,
-    hs.2.2.2.2.2.1.trans hL,
-    fun ps hps => ⟨(hs.2.2.2.2.2.2 ps hps).1.trans hL,
-      fun p hp => ((hs.2.2.2.2.2.2 ps hps).2 p hp).mono hM hL⟩⟩
-
-theorem RouteBounded.mono {M M' L L' : ℕ} {r : LocalRecipe.Route}
-    (hr : RouteBounded M L r) (hM : M ≤ M') (hL : L ≤ L') : RouteBounded M' L' r :=
-  ⟨hr.1.trans hL, fun x hx => by
-      have h := hr.2.1 x hx
-      cases x with
-      | inl i => exact h.trans hM
-      | inr p => exact ⟨h.1.trans hM, h.2.trans hM⟩,
-    hr.2.2.1.trans hL, fun p hp => ⟨(hr.2.2.2 p hp).1.trans hM, (hr.2.2.2 p hp).2.trans hM⟩⟩
-
-theorem CompactOp.Bounded.mono {M M' L L' : ℕ} {op : CompactOp}
-    (hop : op.Bounded M L) (hM : M ≤ M') (hL : L ≤ L') : op.Bounded M' L' := by
-  cases op with
-  | shrink s => exact CompactStageSpec.Bounded.mono hop hM hL
-  | refresh s => exact CompactCopyStageSpec.Bounded.mono hop hM hL
-  | identity f w => exact ⟨hop.1.trans hM, hop.2.trans hM⟩
-  | rekey r => exact ⟨hop.1.trans hL, fun o ho x hx => (hop.2 o ho x hx).trans hM⟩
-  | append low r => exact ⟨hop.1.trans hM, RouteBounded.mono hop.2 hM hL⟩
 
 private theorem length_encList_encUnary_le {M L : ℕ} {l : List ℕ}
     (hl : l.length ≤ L) (hm : ∀ x ∈ l, x ≤ M) :

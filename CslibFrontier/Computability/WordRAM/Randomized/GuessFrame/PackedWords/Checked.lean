@@ -37,11 +37,6 @@ open Cslib.Probability RegisterTrace.BinaryChoice
 /-- Native register index for the original verifier's result. -/
 abbrev checkedOut {r : ℕ} (out : Fin r) : Fin (r + 8) := Fin.castAdd 8 out
 
-/-- The compiled prefix has constant size at all array dimensions. -/
-theorem checked_size {r : ℕ} (verify : Code .exact r) :
-    (checked verify).size = 16 + verify.size := by
-  simp only [checked, Code.seq, Program.Code.size, Code.size_rename, code_size]
-
 /-- The native guess writer and verifier both fit when their initial register banks do. -/
 theorem checkedInput_bounded {r w base n : ℕ} (x : Data r) (hx : x.Bounded w)
     (hfit : Fits w (base + n)) (h₁ : Fits w 1) : (checkedInput w base n x).Bounded w := by
@@ -96,42 +91,6 @@ theorem checked_exec {r : ℕ} (verify : Code .exact r) (out : Fin r) (w base n 
       (fun _ h => h) le_rfl (by simp)
   · exact hdraw.atDepth_seq hGuessDepth
       (fun y hy => ⟨htail y hy, (htail y hy).atDepth_zero⟩)
-
-private theorem sum_eq_count {α : Type*} (xs : List α) (f : α → Bool) (b : Bool) :
-    (xs.map (fun a => (decide (f a = b)).toNat)).sum = (xs.map f).count b := by
-  induction xs with
-  | nil => rfl
-  | cons y ys ih =>
-    by_cases he : f y = b <;> simp [ih, he, Nat.add_comm]
-
-/-- At any adequate clock the completed public-slot count is exactly the fiber size, for the
-accepting verdict or the rejecting verdict. Slots with illegal deterministic padding contribute
-zero. The verifier's total specification guarantees that rejection completes by halting at zero. -/
-theorem checked_completed_count {r : ℕ} (verify : Code .exact r) (out : Fin r)
-    (w base n T clock : ℕ) (x : Data r) (accept : (Fin n → BitString w) → Bool)
-    (hfit : Fits w (base + n)) (h₁ : Fits w 1) (hx : x.Bounded w)
-    (hclock : ticks w n + T + 1 ≤ clock)
-    (hcheck : ∀ bits, ∃ y, ExecWithin w verify ⟨x.regs, install x.mem base bits⟩ y T ∧
-      y.regs out = (accept bits).toNat) (wanted : Bool) :
-    (∑ slots : Fin clock → Slot w,
-      (replay w ((checked verify).program (checkedOut out)) clock slots
-        (.running ⟨0, checkedInput w base n x⟩)).elim 0
-        (fun c => (decide (c.accepts = wanted)).toNat)) =
-      Nat.card {bits // accept bits = wanted} := by
-  obtain ⟨hlaw, hd⟩ := checked_exec verify out w base n T x accept (fun _ => False) hfit
-    (fun _ h => h.elim) (fun bits => by
-      obtain ⟨y, hy, ho⟩ := hcheck bits
-      exact ⟨y, hy, ho, fun _ h => h.elim⟩)
-  have hh := hlaw.program_count hd (checkedOut out) hclock RandCfg.accepts
-    (by intro y _; rfl) wanted
-  have hcard : Fintype.card (Fin n → BitString w) = 2 ^ (w * n) := by
-    rw [Fintype.card_fun, BitString.card, Fintype.card_fin, pow_mul]
-  rw [PMF.uniformOfFintype_map_apply, hcard, Nat.cast_pow, Nat.cast_ofNat,
-    ENNReal.div_mul_cancel (by simp) (by simp)] at hh
-  have hb : RandCfg.Bounded w (.running ⟨0, checkedInput w base n x⟩) :=
-    checkedInput_bounded x hx hfit h₁
-  rw [sum_replay _ _ _ _ hb, sum_eq_count]
-  exact_mod_cast hh
 
 end Cslib.WordRAM.GuessFrame.PackedWords
 

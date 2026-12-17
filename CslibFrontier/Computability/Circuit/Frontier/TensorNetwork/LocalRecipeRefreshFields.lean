@@ -218,11 +218,6 @@ variable (term : (plan L N).PortTerm (G := ports) (K := K))
 local notation "eval" => preparedTerm (hn := hn) (nl := nl) (slots := slots) term
 local notation "args" => incidentArguments L N hn nl slots term v
 
-theorem restoredWidth_eq :
-    restoredWidth L N ports hn nl slots term =
-      WidthNetwork.width (termNetwork L N hn nl slots term) :=
-  rfl
-
 section Arcs
 
 /-- The outgoing external bundle is an oriented half-wire of the position. -/

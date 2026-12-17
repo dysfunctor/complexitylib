@@ -67,26 +67,6 @@ def checkerBoundary {n o : ℕ} (C : Circuit signature n o)
   let N := nativeLayout C L.circuitBase
   (boundaryIncidence C N.consumers).trans (packedIncidenceSlot checker width _ hn hh)
 
-/-- Circuit inputs use field nine of their original input records. -/
-theorem checkerBoundary_input_address {n o : ℕ} (C : Circuit signature n o)
-    (checker processor : Desc) (src width R : ℕ) (hn : 24 ≤ width)
-    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ width) (i : Fin n) :
-    let L := rectangle C checker processor src width R
-    LinkerWords.address L.checkerBase
-      (checkerBoundary C checker processor src width R hn hh (.inl i)) =
-      pinAddress L.checkerBase width (delimit (eDesc checker)).length i.val 9 := by
-  rfl
-
-/-- Designated outputs use field ten of the original circuit output copy records. -/
-theorem checkerBoundary_output_address {n o : ℕ} (C : Circuit signature n o)
-    (checker processor : Desc) (src width R : ℕ) (hn : 24 ≤ width)
-    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ width) (i : Fin o) :
-    let L := rectangle C checker processor src width R
-    LinkerWords.address L.checkerBase
-      (checkerBoundary C checker processor src width R hn hh (.inr i)) =
-      pinAddress L.checkerBase width (delimit (eDesc checker)).length (n + C.size + i.val) 10 := by
-  rfl
-
 private theorem boundary_not_pair {n o : ℕ} (C : Circuit signature n o)
     (base : ℕ) (rest : ℕ → ℕ) (q : Fin n ⊕ Fin o)
     (i : Fin (consumerLayout C base).count) (j : Fin 4) :
@@ -157,25 +137,6 @@ theorem checkerBoundary_not_linked {n o : ℕ} (C : Circuit signature n o)
   have hr := congrArg (fun v => 3 * v.1.val + v.2.val) hu
   simp only [Equiv.toEmbedding_apply, rawCoordinates_val] at hr
   exact boundary_not_pair C _ _ q _ _ hr
-
-/-- The native linker preserves the exact exterior cells, regardless of their literal values. -/
-theorem checkerBoundary_install {n o : ℕ} (C : Circuit signature n o)
-    (checker processor : Desc) (src width R : ℕ) (hn : 24 ≤ width)
-    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ width)
-    (description mem : ℕ → ℕ) (q : Fin n ⊕ Fin o) :
-    let J := rectangle C checker processor src width R
-    let N := nativeLayout C J.circuitBase
-    let a := LinkerWords.address J.checkerBase
-      (checkerBoundary C checker processor src width R hn hh q)
-    let D := writtenCheckerDiagram C checker processor src width R hn hh description
-    ∀ bits : BitString (2 * (consumerLayout C N.consumers).count),
-      LinkerWords.install D J.checkerBase mem bits a = mem a := by
-  intro J N a D bits
-  have h : a ∉ Set.range (LinkerWords.address J.checkerBase ∘ D.endpoint) := by
-    rintro ⟨u, hu⟩
-    exact checkerBoundary_not_linked C checker processor src width R hn hh description q
-      ⟨u, LinkerWords.address_injective J.checkerBase hu⟩
-  rw [LinkerWords.install, Function.extend_apply' _ _ _ h]
 
 end Cslib.WordRAM.Probe.NativeTraceCheck
 

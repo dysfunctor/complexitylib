@@ -24,15 +24,6 @@ noncomputable def assignedDiagram {p n k links : ℕ} (D : Diagram p n links)
   endpoint := D.endpoint
   literal := Function.extend sites bits D.literal
 
-/-- The native signed linker sees the selected exterior bits at their original sites. -/
-theorem assignedWord_read {p n k links : ℕ} (D : Diagram p n links)
-    (sites : Fin k ↪ Slot p n) (bits : BitString k) (paired : BitString links)
-    (i : Fin k) (hi : sites i ∉ Set.range D.endpoint) :
-    word (assignedDiagram D sites bits) paired (sites i).1 (sites i).2 = bits i := by
-  change Function.extend D.endpoint (fun e => paired e.1)
-    (Function.extend sites bits D.literal) (sites i) = bits i
-  rw [Function.extend_apply' _ _ _ hi, sites.injective.extend_apply]
-
 end Cslib.WordRAM.RegisterTrace.Compiler.ExteriorChoices
 
 end

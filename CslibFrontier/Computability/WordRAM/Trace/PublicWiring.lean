@@ -359,12 +359,6 @@ theorem comparison_uniform (sel : SelectFamily) (cmp : RowAdjacency.Family) :
   exact Circuit.computableInPolyTime_code_comp (unary_to_binary.comp (unary_mul' (const 13) hk))
     cmp.uniform hsel
 
-/-- Action selection and adjacency contribute independent per-column gate costs. -/
-theorem size_comparison (sel : SelectFamily) (cmp : RowAdjacency.Family) (r k : ℕ) :
-    (comparison sel cmp r k).size ≤ sel.bound.eval (2 * (encNat 0).length + 1 + k) +
-      cmp.bound.eval (2 * r + 1 + k) := by
-  simpa [comparison] using Nat.add_le_add (sel.size_le (0,k)) (cmp.size_le r k)
-
 private theorem rowPins_val (q n t : ℕ) (i : Fin (t * (q + n))) :
     (rowPins q n t i).val = if i.val % (q + n) < q then
       i.val % (q + n) + q * (i.val / (q + n))
@@ -466,25 +460,5 @@ theorem actionSignals_running (addr : AddressFamily) (family : PublicControl.Fam
     actionSignals addr family alu p ys xs j = signals family alu w p (candidate (ys j)) (xs j) := by
   simp only [actionSignals, fetchActions, block_afterFetch, fetchRows_correct, h, ite_true,
     PublicControl.block_slotsBus, signals, PublicControl.encodeInputs, candidate]
-
-/-- The physical comparison fed by a whole clock's fetch and running datapaths tests the
-same adjacency wire as the original path checker, on active and padded rows. -/
-theorem comparison_afterFetch (addr : AddressFamily) (sel : SelectFamily)
-    (cmp : RowAdjacency.Family) (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r k w t : ℕ} (p : List (Instruction .exact r)) (ys : Fin t → Row r k)
-    (xs : Fin t → Slot w) (j : Fin t) (c : Column r) (g : ℕ) :
-    let run := actionSignals addr family alu p ys xs j
-    let v := selectorInputs (ys j) (xs j) run c g
-    let z := clockSignals family alu w p (readRow (ys j)) (xs j)
-    (∀ i, Fits k (v i)) → (∀ i, Fits k (input z.action z.current z.arithmetic z.fault c g i)) →
-      (comparison sel cmp r k).eval interpretation (buses k v) =
-        (cmp.circuitry r k).eval interpretation
-          (RowAdjacency.encode k (input z.action z.current z.arithmetic z.fault c g)) := by
-  intro run v z hi ho
-  have he : normalize v = input z.action z.current z.arithmetic z.fault c g :=
-    normalize_clock family alu p (ys j) (xs j) run (actionSignals_running addr family alu p ys xs j)
-      c g
-  rw [comparison, Circuit.eval_comp, select_correct sel k v hi (he ▸ ho), he]
-  rfl
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PublicWiring

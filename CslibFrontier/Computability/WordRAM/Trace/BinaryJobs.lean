@@ -423,17 +423,6 @@ theorem sum_verifyJobs {M : Type*} [AddCommMonoid M] (w : ℕ) (p : List (Instru
         (nativeJobs w p t (.running (s.attach m)))).map (fun o => o.elim 0 f)).sum := by
   simpa only [verifyJobs_eq w p t _ s m hs] using sum_replayJobs w p t (.running (s.attach m)) hs f
 
-/-- Every accepted certificate respects the public command clock, even on a
-branch with early termination or a private job of length zero. -/
-theorem verifyJobs_commands_le (w : ℕ) (p : List (Instruction B r)) (t : ℕ) (xs : Fin t → Slot w)
-    (s : Registers r) (m : ℕ → ℕ) (hs : (s.attach m).data.Bounded w) (z : JobPath r)
-    (hz : verifyJobs w p t xs s m = some z) : z.commands.length ≤ t := by
-  cases hg : generate w p t xs (.next s) with
-  | none => simp [verifyJobs, sortGenerated, hg] at hz
-  | some y =>
-    obtain ⟨_, heq⟩ : _ ∧ y.toJobPath = z := by simpa [verifyJobs, sortGenerated, hg] using hz
-    exact heq ▸ (generate_bounds _ _ _ _ (.next s) hs.1 _ hg).2.1
-
 /-- The issued private inputs on a successful public path. Require output one and
 parse the entire path's command stream under its private input bound. -/
 def JobPath.accepted (cap : ℕ) (z : JobPath r) : Option (List (List Bool)) :=
@@ -488,71 +477,5 @@ theorem privateWeight_ofFn {k : ℕ} (n : ℕ) (d : MultiTapeTM.Universal.Desc)
     privateWeight n d (List.ofFn job) = ∏ i, privateWeight n d [job i] := by
   rw [privateWeight_eq_prod_singleton, List.map_ofFn, List.prod_ofFn]
   rfl
-
-/-- One fixed trivalent readback graph preserves the private completion weight of
-every job path whose command stream fits the public clock. -/
-theorem exists_jobPath_readback (w n ticks : ℕ) (hn : 4096 ≤ n) (hw : n.sqrt < 2 ^ w) :
-    let L := processorCount w n ticks * (n / 8)
-    ∃ (V E : Type) (_ : Fintype V) (_ : Fintype E) (_ : DecidableEq E)
-      (N : OpenBitNetwork ℤ (Fin (L + L)) V E), N.Trivalent ∧
-      N.volume ≤ 2 * (L + L) + 8 * (traceCheck (Nat.clog 2 (L + L)) (Nat.clog 2 L) 1).size + 37 ∧
-      ∀ {r : ℕ} (z : JobPath r), z.commands.length ≤ ticks → ∀ d : MultiTapeTM.Universal.Desc,
-        (z.accepted n.sqrt).elim 0 (fun js =>
-          ∑ ys : BitString L, N.contraction (Fin.append (writer w n ticks js) ys) *
-            ((blocks (n / 8) (processorCount w n ticks) (List.ofFn ys)).map
-              (chunkCount n d)).prod)
-          = (z.accepted n.sqrt).elim 0 (privateWeight n d) := by
-  dsimp only
-  obtain ⟨V, E, _, _, _, N, ht, hvol, hnet⟩ :=
-    exists_readback_network ℤ (processorCount w n ticks * (n / 8))
-  refine ⟨V, E, inferInstance, inferInstance, inferInstance, N, ht, hvol, ?_⟩
-  intro r z hcmd d
-  cases ha : z.accepted n.sqrt with
-  | none => rfl
-  | some js =>
-    obtain ⟨hc, hj⟩ := JobPath.accepted_cost n.sqrt z js ha
-    obtain ⟨hshape, hbits⟩ := reserved_shape_of_cost w n ticks hn hw js hj (hc.le.trans hcmd)
-    simp only [Option.elim_some]
-    rw [hnet (writer w n ticks js) (fun ys =>
-      ((blocks (n / 8) (processorCount w n ticks) (List.ofFn ys)).map (chunkCount n d)).prod),
-      writer_blocks w n ticks js hshape hbits]
-    exact reserved_count_of_lengths w n ticks hn js hj d
-
-/-- The binary public paths and their privately issued jobs pass through one common
-public memory sorter and one fixed trivalent readback graph. Summing the processor
-weights over read bits and public slots gives the native completed path count. -/
-theorem exists_completed_path_readback (w n ticks : ℕ) (hn : 4096 ≤ n) (hw : n.sqrt < 2 ^ w) :
-    let L := processorCount w n ticks * (n / 8)
-    ∃ (V E : Type) (_ : Fintype V) (_ : Fintype E) (_ : DecidableEq E)
-      (N : OpenBitNetwork ℤ (Fin (L + L)) V E), N.Trivalent ∧
-      N.volume ≤ 2 * (L + L) + 8 * (traceCheck (Nat.clog 2 (L + L)) (Nat.clog 2 L) 1).size + 37 ∧
-      ∀ {B : Basis} {r : ℕ} (p : List (Instruction B r)) (s : Registers r) (m : ℕ → ℕ),
-        (s.attach m).data.Bounded w → ∀ d : MultiTapeTM.Universal.Desc,
-        (∑ xs : Fin ticks → Slot w,
-          ((verifyJobs w p ticks xs s m).bind (JobPath.accepted n.sqrt)).elim 0 (fun js =>
-            ∑ ys : BitString L, N.contraction (Fin.append (writer w n ticks js) ys) *
-              ((blocks (n / 8) (processorCount w n ticks) (List.ofFn ys)).map
-                (chunkCount n d)).prod))
-          = ((OracleComp.interpret (spec := unifSpec) answers
-            (nativeJobs w p ticks (.running (s.attach m)))).map (fun o =>
-              (o.bind (JobPath.accepted n.sqrt)).elim 0 (privateWeight n d))).sum := by
-  dsimp only
-  obtain ⟨V, E, _, _, _, N, ht, hvol, hnet⟩ := exists_jobPath_readback w n ticks hn hw
-  refine ⟨V, E, inferInstance, inferInstance, inferInstance, N, ht, hvol, ?_⟩
-  intro B r p s m hs d
-  let f (z : JobPath r) := (z.accepted n.sqrt).elim 0 (privateWeight n d)
-  have hsum := sum_verifyJobs w p ticks s m hs f
-  convert hsum using 1
-  · apply Finset.sum_congr rfl
-    intro xs _
-    cases hz : verifyJobs w p ticks xs s m with
-    | none => rfl
-    | some z =>
-      dsimp only [Option.bind_some, Option.elim_some, f]
-      exact hnet z (verifyJobs_commands_le w p ticks xs s m hs z hz) d
-  · congr 1
-    apply List.map_congr_left
-    intro o _
-    cases o <;> rfl
 
 end Cslib.WordRAM.RegisterTrace.BinaryChoice

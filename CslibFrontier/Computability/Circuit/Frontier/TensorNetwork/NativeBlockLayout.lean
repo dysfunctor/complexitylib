@@ -104,28 +104,8 @@ def terminalState {K : Type} (S : ShrinkGrid K) (p : Params) (c : Cursor)
     (Fin.append (branch false) (branch true))
 
 -- Reduce the nested register bank projections of the physical graph and placement passes.
-theorem interior_with_memory {K : Type} (S : ShrinkGrid K) (p : Params) (c : Cursor)
-    (n j next tail shapes : ℕ) (mem : ℕ → ℕ) :
-    interiorState S p c n j next tail shapes mem =
-      ⟨(interiorState S p c n j next tail shapes (fun _ => 0)).regs, mem⟩ := by
-  apply Data.ext
-  · dsimp only [interiorState, NativeOrdered.banks]
-    apply congrArg₂ Fin.append
-    · rfl
-    · apply congrArg₂ Fin.append <;> rfl
-  · rfl
 
 -- Reduce the nested register bank projections of the physical graph and placement passes.
-theorem terminal_with_memory {K : Type} (S : ShrinkGrid K) (p : Params) (c : Cursor)
-    (n j r out shapes : ℕ) (mem : ℕ → ℕ) :
-    terminalState S p c n j r out shapes mem =
-      ⟨(terminalState S p c n j r out shapes (fun _ => 0)).regs, mem⟩ := by
-  apply Data.ext
-  · dsimp only [terminalState, NativeOrdered.banks]
-    apply congrArg₂ Fin.append
-    · rfl
-    · apply congrArg₂ Fin.append <;> rfl
-  · rfl
 
 /-- Exact admission and two-rank budget common to the two kinds of level. -/
 def levelTime (p : Params) (n j r out : ℕ) (suffixCost : ℕ) : ℕ :=

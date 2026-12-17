@@ -113,10 +113,6 @@ def finSupply (k : Fin 8) : Supply :=
 theorem finSupply_supplyFin (e : Supply) : finSupply (supplyFin e) = e := by
   cases e <;> rfl
 
-theorem allSupplies_getElem_eq_finSupply (i : Fin 8) :
-    allSupplies[i.val]'(by simp [allSupplies]) = finSupply i := by
-  fin_cases i <;> rfl
-
 theorem partyIdx_le (p : Party) : partyIdx p ≤ 5 := by
   cases p <;> decide
 

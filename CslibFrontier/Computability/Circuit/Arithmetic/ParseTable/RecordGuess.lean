@@ -71,49 +71,6 @@ theorem installCertificate_outside {p k w : ℕ} (mem : ℕ → ℕ) (base : ℕ
     installCertificate mem base z a = mem a :=
   PackedWords.install_outside _ _ _ h
 
-/-- The native writer covers all literal rectangles at the same exact binary depth. -/
-theorem certificate_exec (p k w base : ℕ) (mem : ℕ → ℕ) (hfit : Fits w (base + p * k * 6)) :
-    ExecRandLaw w PackedWords.code (PackedWords.initial w base (p * k * 6) mem)
-      (fun y => ∀ j, j < base ∨ base + p * k * 6 ≤ j → y.mem j = mem j)
-      (PackedWords.ticks w (p * k * 6)) (w * (p * k * 6)) (·.mem)
-      ((PMF.uniformOfFintype (RawCertificate p k w)).map (installCertificate mem base)) ∧
-    AtDepth (w * (p * k * 6)) (codeComp w PackedWords.code
-      (PackedWords.initial w base (p * k * 6) mem)) := by
-  obtain ⟨h, hd⟩ := PackedWords.exec w base (p * k * 6) mem hfit
-  refine ⟨h.congr_law ?_, hd⟩
-  rw [← PMF.uniformOfFintype_map_equiv (certificateEquiv p k w), PMF.map_comp]
-  apply congrArg ((PMF.uniformOfFintype (Fin (p * k * 6) → BitString w)).map)
-  funext bits
-  simp only [Function.comp_apply, installCertificate, Equiv.symm_apply_apply]
-
-/-- Rectangular certificate reindexing also preserves every Boolean verifier fiber. -/
-def certificateFiberEquiv (p k w : ℕ) (accept : RawCertificate p k w → Bool) (wanted : Bool) :
-    {bits : Fin (p * k * 6) → BitString w // accept (certificateEquiv p k w bits) = wanted} ≃
-      {z : RawCertificate p k w // accept z = wanted} :=
-  (certificateEquiv p k w).subtypeEquiv (fun _ => Iff.rfl)
-
-/-- At any adequate clock the fully checked public-slot count equals the number of literal raw
-certificates with the specified verifier result, including the completed rejections. -/
-theorem completed_certificate_count {r p k : ℕ} (verify : Code .exact r) (out : Fin r)
-    (w base T clock : ℕ) (x : Data r) (accept : RawCertificate p k w → Bool)
-    (hfit : Fits w (base + p * k * 6)) (h₁ : Fits w 1) (hx : x.Bounded w)
-    (hclock : PackedWords.ticks w (p * k * 6) + T + 1 ≤ clock)
-    (hcheck : ∀ z, ∃ y, ExecWithin w verify ⟨x.regs, installCertificate x.mem base z⟩ y T ∧
-      y.regs out = (accept z).toNat) (wanted : Bool) :
-    (∑ slots : Fin clock → Slot w,
-      (replay w ((PackedWords.checked verify).program (PackedWords.checkedOut out)) clock slots
-        (.running ⟨0, PackedWords.checkedInput w base (p * k * 6) x⟩)).elim 0
-        (fun c => (decide (c.accepts = wanted)).toNat)) =
-      Nat.card {z // accept z = wanted} := by
-  have hh (bits : Fin (p * k * 6) → BitString w) :
-      installCertificate x.mem base (certificateEquiv p k w bits) =
-        PackedWords.install x.mem base bits := by
-    rw [installCertificate, Equiv.symm_apply_apply]
-  have hc := PackedWords.checked_completed_count verify out w base (p * k * 6) T clock x
-    (fun bits => accept (certificateEquiv p k w bits)) hfit h₁ hx hclock
-    (fun bits => by rw [← hh]; exact hcheck (certificateEquiv p k w bits)) wanted
-  exact hc.trans (Nat.card_congr (certificateFiberEquiv p k w accept wanted))
-
 end Cslib.Circuits.Arithmetic.ParseTable.RecordWords
 
 end

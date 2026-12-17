@@ -162,14 +162,7 @@ private theorem prepare_exec {m r low k w : ℕ} (dispatch : Fetch.Backend) (L :
     ColumnReplay.stepInitial_set_column_with]
   simp only [ColumnReplay.stepInitial_mem_with]
 
-private def step {r : ℕ} (p : List (Jobs.Instruction .exact r)) : Code .exact 544 :=
-  .seq prepare ((OffsetSweep.columnCode p).rename columnBank)
-
 private abbrev stepVerdict : Fin 544 := columnBank (OffsetSweep.verdict 267)
-
-/-- Fixed native nested traversal of physical columns and terminal offsets. -/
-def code {r : ℕ} (p : List (Jobs.Instruction .exact r)) : Code .exact (4 + 544 + 544) :=
-  OffsetSweep.code (step p) lane stepVerdict
 
 /-- Initialize the reusable column template and both scratch banks. -/
 def initial (L : Layout) (low r k w : ℕ) (mem : ℕ → ℕ) (offsetScratch : Data 267)
@@ -187,18 +180,6 @@ def codeWith (lookup : Code .exact 7) : Code .exact (4 + 544 + 544) :=
 def initialWith (dispatch : Fetch.Backend) (L : Layout) (low r k w : ℕ) (mem : ℕ → ℕ)
     (offsetScratch : Data 267) (columnScratch : Data 544) : Data (4 + 544 + 544) :=
   OffsetSweep.initial (r + 2) (seedWith dispatch L low r k w mem offsetScratch) columnScratch
-
-/-- Embedded instruction dispatch gives the original traversal code. -/
-theorem codeWith_embedded {r : ℕ} (p : List (Jobs.Instruction .exact r)) :
-    codeWith (Fetch.Backend.embedded p).program = code p := by
-  simp only [codeWith, code, stepWith, step, OffsetSweep.columnCodeWith_embedded]
-
-/-- Embedded instruction dispatch gives the original traversal template. -/
-theorem initialWith_embedded {q : ℕ} (p : List (Jobs.Instruction .exact q)) (L : Layout)
-    (low r k w : ℕ) (mem : ℕ → ℕ) (offsetScratch : Data 267) (columnScratch : Data 544) :
-    initialWith (Fetch.Backend.embedded p) L low r k w mem offsetScratch columnScratch =
-      initial L low r k w mem offsetScratch columnScratch := by
-  simp only [initialWith, initial, seedWith, seed, OffsetSweep.columnInitialWith_embedded]
 
 /-- Single verdict of the complete successor-column traversal. -/
 abbrev verdict : Fin (4 + 544 + 544) := OffsetSweep.verdict 544
@@ -279,41 +260,5 @@ theorem exec_with {h low r k w base m : ℕ} (dispatch : Fetch.Backend) (cmp : F
         | reg j => exact ⟨j.succ.succ, rfl⟩
       exact h j.val j.isLt j.isLt o hw
     · exact h o hw (columnAt ⟨i, hj⟩)
-/-- The native column loop checks every physical successor word at every active offset. -/
-theorem exec {h low r k w base m : ℕ} (cmp : Family)
-    (control : PublicControl.Family) (alu : ExactArithmetic.Family)
-    (p : List (Jobs.Instruction .exact r)) (v : Position h)
-    (fixedAt pre ticks : ℕ) (start : Row r k) (mem : ℕ → ℕ)
-    (offsetScratch : Data 267) (columnScratch : Data 544)
-    (out inc : Bool → Clock.Port h low r k w → Bool) :
-    let L := physical v low r k w base fixedAt pre ticks
-    let P := RelayScan.physical v.1 low L.stride base
-    let perOffset := 110 * k + 9 * p.length + 11 * (w + 1)
-    Fits m (2 ^ low) → Fits m (r + 2) → k ≤ m → w + 1 ≤ m →
-    Fits m (Arithmetic.budget w) → Fits m (2 ^ k) → Fits m 13 →
-    (∀ o : Offset low, Fits m (L.origin + o.val) ∧ Fits m (L.previous o.val + (r + 2) * k) ∧
-      Fits m (L.current o.val + tickWidth r k w)) →
-    (∀ b i, mem (P.outBase b + SlotDirection.ordinal i) = (out b i).toNat) →
-    (∀ b i, mem (P.incBase b + SlotDirection.ordinal i) = (inc b i).toNat) →
-    (∀ j : Fin ((r + 2) * k), mem (fixedAt + j.val) = (packedRow start j).toNat) →
-    (∀ ins ∈ p, Fetch.FitsFields m (fields (some ins))) →
-    ∃ y, ExecWithin m (code p) (initial L low r k w mem offsetScratch columnScratch) y
-        ((r + 2) * (2 ^ low * (perOffset + 545) + 560) + 2) ∧
-      y.mem = mem ∧ y.regs verdict ≤ 1 ∧ (y.regs verdict = 1 ↔ ∀ o : Offset low,
-        let before := predecessorTick v pre start out inc o
-        let now := terminalTick v out o
-        let z := clockSignals control alu w p (readRow (rowPart before)) (slotPart now)
-        L.first ≤ L.origin + o.val ∧ L.origin + o.val < L.stop →
-          RowAdjacency.Checks cmp k z (rowPart now)) := by
-  intro L P perOffset hN hR hk hw hBudget hK h13 hRoom ho hi hf hFits
-  obtain ⟨y, hr, hm, hb, hv⟩ := exec_with (base := base) (Fetch.Backend.embedded p)
-    cmp control alu p v fixedAt pre ticks start mem offsetScratch columnScratch out inc
-      hN hR hk hw hBudget hK h13 hRoom ho hi hf (Fetch.Backend.embedded_sound p mem hFits)
-  rw [codeWith_embedded, initialWith_embedded] at hr
-  have hTime : 110 * k + 3 * (3 * p.length + 4) + 11 * (w + 1) + 533 = perOffset + 545 := by
-    dsimp only [perOffset]
-    omega
-  simp only [Fetch.Backend.embedded, hTime] at hr
-  exact ⟨y, hr, hm, hb, hv⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.AllColumns

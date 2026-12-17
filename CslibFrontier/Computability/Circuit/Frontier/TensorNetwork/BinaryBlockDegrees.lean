@@ -43,21 +43,6 @@ theorem divisor_degree_list (degree : ℕ → ℕ) (s : ℕ) :
     simp only [List.range_succ, List.map_append, BinaryLane.divisor_append, ih,
       List.map_cons, List.map_nil, BinaryLane.divisor, Nat.mul_one, packingProduct]
 
-/-- The exact position relation at every step multiplies along the whole block. -/
-theorem positions_eq_mul_packingProduct (degree P : ℕ → ℕ) (s : ℕ)
-    (step : ∀ i < s, let d := 2 ^ degree i
-                     P i = P (i + 1) * (2 ^ (2 * d + 1) * d)) :
-    P 0 = P s * packingProduct degree s := by
-  induction s with
-  | zero => simp [packingProduct]
-  | succ s ih =>
-    calc
-      P 0 = P s * packingProduct degree s := ih (fun i hi => step i (by omega))
-      _ = P (s + 1) * packingProduct degree (s + 1) := by
-        rw [step s (by omega), packingProduct]
-        dsimp only
-        ac_rfl
-
 /-- Any nonempty block divides positions by a factor strictly greater than two. -/
 theorem two_lt_packingProduct (degree : ℕ → ℕ) {s : ℕ} (hs : 0 < s) :
     2 < packingProduct degree s := by

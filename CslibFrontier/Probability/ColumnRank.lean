@@ -81,12 +81,6 @@ theorem dim_base_zero (F : ι → PPExpr K J Unit) :
       rw [Matrix.matMap_apply, Fintype.sum_sigma]
       simp [Emb]
 
-omit [Fintype e] [DecidableEq e] in
-theorem base_zero_mono {F F' : ι → PPExpr K J Unit} (h : ∀ k, (F k).Le (F' k)) :
-    (PPExpr.base (PPExpr.zero e) F).Le (PPExpr.base (PPExpr.zero e) F') := fun N _ _ S w hw => by
-  rw [PPExpr.mem_eval_base] at hw ⊢
-  exact ⟨hw.1, fun k => h k N S (hw.2 k)⟩
-
 /-- **The rank loss is the dimension of the kernel of the column map.** -/
 theorem sum_dim_sub_dim_addImg (F : ι → PPExpr K J Unit) (c : ι → e → K) :
     ∑ k, D.dim (F k) - D.dim (PPExpr.addImg (PPExpr.zero e) F c) =
@@ -95,25 +89,10 @@ theorem sum_dim_sub_dim_addImg (F : ι → PPExpr K J Unit) (c : ι → e → K)
     D.dim_kernel (PPExpr.rowMat c) (PPExpr.base (PPExpr.zero e) F)]
   ring
 
-/-- **The rank loss decreases as the events shrink.** -/
-theorem rankLoss_anti {F F' : ι → PPExpr K J Unit} (h : ∀ k, (F' k).Le (F k)) (c : ι → e → K) :
-    ∑ k, D.dim (F' k) - D.dim (PPExpr.addImg (PPExpr.zero e) F' c) ≤
-      ∑ k, D.dim (F k) - D.dim (PPExpr.addImg (PPExpr.zero e) F c) := by
-  rw [sum_dim_sub_dim_addImg, sum_dim_sub_dim_addImg]
-  refine D.dim_mono fun N _ _ S => ?_
-  rw [PPExpr.eval_kerInf, PPExpr.eval_kerInf]
-  exact inf_le_inf_right _ (base_zero_mono h N S)
-
 theorem rankLoss_nonneg (F : ι → PPExpr K J Unit) (c : ι → e → K) :
     0 ≤ ∑ k, D.dim (F k) - D.dim (PPExpr.addImg (PPExpr.zero e) F c) := by
   rw [sum_dim_sub_dim_addImg]
   exact D.dim_nonneg _
-
-/-- **The column rank grows with the events.** -/
-theorem dim_addImg_mono {F F' : ι → PPExpr K J Unit} (h : ∀ k, (F k).Le (F' k))
-    (c : ι → e → K) :
-    D.dim (PPExpr.addImg (PPExpr.zero e) F c) ≤ D.dim (PPExpr.addImg (PPExpr.zero e) F' c) :=
-  D.dim_mono ((base_zero_mono h).image _)
 
 /-- **The column rank does not depend on the order of the columns.** -/
 theorem dim_addImg_perm (U : PPExpr K J e) (F : ι → PPExpr K J Unit) (c : ι → e → K)
@@ -133,20 +112,6 @@ theorem dim_addImg_perm (U : PPExpr K J e) (F : ι → PPExpr K J Unit) (c : ι 
       congr 1
       rw [← Equiv.sum_comp π]
       rfl
-
-/-- An expression in `X^b` has dimension at most `b dim_* X`. -/
-theorem dim_le_mul_top {b : ℕ} (T : PPExpr K J (Fin b)) :
-    D.dim T ≤ b * D.dim (PPExpr.top : PPExpr K J Unit) := by
-  have h := dim_addImg_single D (fun _ : Fin b => (PPExpr.top : PPExpr K J Unit))
-  simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at h
-  rw [← h]
-  refine D.dim_mono fun N _ _ S w _ => ?_
-  rw [PPExpr.mem_eval_addImg]
-  refine ⟨0, by rw [PPExpr.eval_zero]; exact Submodule.zero_mem _, w, fun k => ?_, ?_⟩
-  · rw [PPExpr.MemOne, PPExpr.eval_top]
-    exact Submodule.mem_top
-  · funext r
-    simp [Finset.sum_apply, Pi.single_apply]
 
 /-- **Vandermonde columns at distinct parameters put their events in direct sum.** -/
 theorem dim_addImg_vand {b : ℕ} (F : Fin b → PPExpr K J Unit) {t : Fin b → K}

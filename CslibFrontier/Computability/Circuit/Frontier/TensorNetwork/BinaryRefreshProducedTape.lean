@@ -31,24 +31,10 @@ variable {K D : Type} [Field K] {n p r d₀ pad : ℕ}
   (term : (plan L N).PortTerm (G := ports) (K := K))
   (v : Fin (n * 2 ^ p) × BitString r)
 
-local notation "node" => physicalNode (L := L) (ports := ports) (hn := hn)
-  (nl := nl) (slots := slots) v
-local notation "T" => nativeTemplate (hn := hn) (nl := nl) (slots := slots) term v
 local notation "RecordsAt" => Records (ports := ports) (pad := pad) v
-
-/-- The actual prepared record key of one numbered incident arc. -/
-def nativeArcKey (e : ports.PortArcs (finProdFinEquiv.symm v.1).2) : RecordsAt :=
-  .arc e
 
 variable (h : HiddenArguments (N := N) (hn := hn) (nl := nl) (slots := slots) v)
   (bits : (e : Arc (n * 2 ^ p) d₀ r) → BitString ((termNetwork L N hn nl slots term).width e))
-
-local notation "demand" => nativeDemand (hn := hn) (nl := nl) (slots := slots) term v h bits
-local notation "supply" => nativeArcBits (hn := hn) (nl := nl) (slots := slots) term v bits
-
-/-- The arc record contains the exact admitted-width argument of the selected native template. -/
-theorem prepareWord_nativeArc (e : ports.PortArcs (node).2) :
-    prepareWord term v h bits (nativeArcKey v e) = some ⟨_, supply e⟩ := rfl
 
 variable {V E W F : Type} [Finite V] {src dst : E → V} {src' dst' : F → W}
   {original : WidthNetwork src dst K} {terminal : WidthNetwork src' dst' K}
@@ -71,16 +57,6 @@ def TapePort.localPort : TapePort term v h bits
 
 variable (port : TapePort term v h bits eval host choice external)
 
-local notation "tiePadding" => TapePort.padding term v h bits eval host choice external order port
-
-private theorem transport_bit {a b : ℕ} (eq : a = b) (word : BitString a) (j : Fin b) :
-    (eq ▸ word) j = word (Fin.cast eq.symm j) := by
-  subst b
-  rfl
-
 variable (gatherBase : ℕ)
-
-local notation "arcBase" => TapePort.arcBaseAt term v h bits eval host choice external order port
-  gatherBase
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering

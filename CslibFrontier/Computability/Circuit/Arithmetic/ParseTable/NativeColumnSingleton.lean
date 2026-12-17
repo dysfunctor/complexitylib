@@ -47,9 +47,6 @@ theorem rows_eq {ι : Type*} [Fintype ι] [DecidableEq ι] {h b H : ℕ}
   · rintro rfl j hj
     exact (ht ⟨j, hj⟩).trans (hs ⟨j, hj⟩).symm
 
-/-- The fixed deterministic comparison program used for the singleton branch. -/
-def program : WordRAM.Program .exact 8 := ArrayCompare.code.program verdict
-
 /-- The singleton comparison is read-only, and its Boolean result detects the exact
 distinguished boxed row. -/
 theorem exec {ι : Type*} [Fintype ι] [DecidableEq ι] {w h b H : ℕ}
@@ -75,48 +72,6 @@ theorem initial_bounded {w h left right : ℕ} (mem : ℕ → ℕ)
   have h0 := fits_zero w
   refine ⟨fun i => ?_, hmem⟩
   fin_cases i <;> first | exact hL | exact hR | exact hh | exact h1 | exact h0
-
-/-- The unweighted completed public trace count for the singleton. -/
-noncomputable def traceCount (w h left right clock : ℕ) (mem : ℕ → ℕ) : ℕ :=
-  ∑ slots : Fin clock → Cslib.WordRAM.RegisterTrace.BinaryChoice.Slot w,
-    (replay w program clock slots (.running ⟨0, initial left right (h + 2) mem⟩)).elim
-      0 (fun c => c.accepts.toNat)
-
-private theorem sum_toNat_count {α : Type*} (xs : List α) (f : α → Bool) :
-    (xs.map (fun a => (f a).toNat)).sum = (xs.map f).count true := by
-  induction xs with
-  | nil => rfl
-  | cons a xs ih => cases h : f a <;> simp [h, ih, Nat.add_comm]
-
-open Classical in
-/-- The native singleton contributes exactly one accepted public trace when the two
-boundary indices agree, and zero otherwise. -/
-theorem traceCount_eq {ι : Type*} [Fintype ι] [DecidableEq ι] {w h b H clock : ℕ}
-    (param : ι ≃ Fin h) (target seed : Index ι (Fin b) H) (mem : ℕ → ℕ) (left right : ℕ)
-    (hleft : Fits w (left + (h + 2))) (hright : Fits w (right + (h + 2)))
-    (ht : ∀ j : Fin (h + 2), mem (left + j.val) = indexWords param (Equiv.refl _) target j)
-    (hs : ∀ j : Fin (h + 2), mem (right + j.val) = indexWords param (Equiv.refl _) seed j)
-    (hmem : ∀ j, Fits w (mem j)) (hclock : 10 * (h + 2) + 3 ≤ clock) :
-    traceCount w h left right clock mem = (decide (target = seed)).toNat := by
-  obtain ⟨y, hy, _, hb, hv⟩ := exec param target seed mem left right hleft hright ht hs
-  let value := decide (target = seed)
-  let read (y : Data 8) := decide (y.regs verdict = 1)
-  have hread : read y = value := Bool.decide_congr hv
-  have law : ExecRandLaw w ArrayCompare.code (initial left right (h + 2) mem)
-      (fun z => z.regs verdict ≤ 1) (10 * (h + 2) + 2) 0 read (PMF.pure value) := by
-    rw [← hread]
-    exact ExecRandLaw.of_execWithin hy hb
-  have hCount := law.program_count law.atDepth_zero verdict hclock RandCfg.accepts
-    (by intro z _; rfl) true
-  have hInit : RandCfg.Bounded w (.running ⟨0, initial left right (h + 2) mem⟩) :=
-    initial_bounded mem hleft hright hmem
-  unfold traceCount program
-  rw [sum_replay _ _ _ _ hInit, sum_toNat_count]
-  rw [pow_zero, mul_one] at hCount
-  have hpure : PMF.pure value true = (value.toNat : ENNReal) := by
-    cases value <;> simp [PMF.pure_apply]
-  rw [hpure] at hCount
-  exact_mod_cast hCount
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativeColumnSingleton
 

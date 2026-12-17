@@ -72,59 +72,6 @@ theorem totals_le {P : Type*} [Fintype P] {k bits : ℕ} (claims : P → Claim k
       omega
     _ = _ := by simp
 
-/-- The original product of local contractions equals the sum over all public claims.
-Private multiplicities multiply and the public weight needs only the global tally. -/
-theorem product_eq_claim_sum {P R : Type*} [Fintype P] [DecidableEq P] [CommSemiring R]
-    {A : P → Type*} [∀ j, Fintype (A j)] {k bits : ℕ} (scalar : Fin k → R)
-    (test : (j : P) → A j → Option (Claim k bits)) :
-    ∏ j, ∑ x, (test j x).elim 0 (fun g => ∏ i, scalar i ^ (g i).val) =
-      ∑ claims : P → Claim k bits, (∏ j, (multiplicity (test j) (claims j) : R)) *
-        ∏ i, scalar i ^ totals claims i := by
-  classical
-  simp_rw [sum_by_claim]
-  rw [Fintype.prod_sum]
-  apply Finset.sum_congr rfl
-  intro claims _
-  rw [Finset.prod_mul_distrib]
-  congr 1
-  rw [Finset.prod_comm]
-  simp only [Finset.prod_pow_eq_pow_sum, totals]
-
-/-- Realizing each local fiber by an actual private machine gives the same multiplicity
-for the entire list of issued jobs, even when two jobs have identical input bits. -/
-theorem privateWeight_eq {jobs k bits : ℕ} {A : Fin jobs → Type*}
-    (test : (j : Fin jobs) → A j → Option (Claim k bits)) (n : ℕ)
-    (d : Turing.MultiTapeTM.Universal.Desc) (input : Fin jobs → Claim k bits → List Bool)
-    (claims : Fin jobs → Claim k bits)
-    (hlocal : ∀ j, WordRAM.RegisterTrace.BinaryChoice.privateWeight n d [input j (claims j)] =
-      (multiplicity (test j) (claims j) : ℤ)) :
-    WordRAM.RegisterTrace.BinaryChoice.privateWeight n d (List.ofFn fun j => input j (claims j)) =
-      ∏ j, (multiplicity (test j) (claims j) : ℤ) := by
-  rw [WordRAM.RegisterTrace.BinaryChoice.privateWeight_ofFn]
-  exact Finset.prod_congr rfl fun j _ => hlocal j
-
 open WordRAM WordRAM.RegisterTrace.BinaryChoice
-
-/-- From the individual physical claim words, a ten-register program constructs
-the packed input to the public monomial counter. Its code depends only on the
-number of scalars, and every output memory word is bounded at the same width. -/
-theorem pack_claims {w raw base k jobs bits limit : ℕ} (g : Fin jobs → Claim k bits)
-    (x : Data 10) (hx : x.Bounded w) (hr : ClaimColumns.Ready x raw jobs base limit)
-    (_hs : Fits w (raw + k * jobs)) (hd : Fits w (base + k)) (hl : Fits w limit)
-    (_h1 : Fits w 1) (hsep : raw + k * jobs ≤ base) (hcap : jobs * (2 ^ bits - 1) ≤ limit)
-    (hread : ∀ (i : Fin k) (j : Fin jobs), x.mem (raw + i.val * jobs + j.val) = (g j i).val) :
-    ∃ y, ExecWithin w (ClaimColumns.table k) x y (k * (9 * jobs + 11) + 1) ∧ y.Bounded w ∧
-      (∀ i : Fin k, y.mem (base + i.val) = totals g i) ∧
-      ∀ a, a < base ∨ base + k ≤ a → y.mem a = x.mem a := by
-  have physical (i : Fin k) : ArrayCopySum.wordSum x.mem (raw + i.val * jobs) jobs =
-      totals g i := by
-    unfold ArrayCopySum.wordSum totals
-    rw [← Fin.sum_univ_eq_sum_range]
-    exact Finset.sum_congr rfl fun j _ => hread i j
-  obtain ⟨y, hy, _, sums, frame, -⟩ := ClaimColumns.table_exec k x hr hd hl
-    (hr.len_eq ▸ hx.1 _) hsep
-    (fun i hi => (physical ⟨i, hi⟩).trans_le ((totals_le g ⟨i, hi⟩).trans
-      (by simpa only [Fintype.card_fin] using hcap)))
-  exact ⟨y, hy, hy.bounded hx, fun i => (sums _ i.isLt).trans (physical i), frame⟩
 
 end Cslib.Circuits.Arithmetic.ParseTable.CompressorClaims

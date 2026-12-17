@@ -66,23 +66,6 @@ open RegisterTrace.Compiler.Butterfly RegisterTrace.Compiler.Butterfly.Clock
 
 section Reindex
 
-/-- Reindex the free exterior sites of a `FreeDiagram` along a bijection `σ`. -/
-def reindexFreeDiagram {p n links free free' : ℕ}
-    (F : FreeDiagram p n links free) (σ : Fin free' ≃ Fin free) :
-    FreeDiagram p n links free' where
-  diagram := F.diagram
-  site := σ.toEmbedding.trans F.site
-  disjoint i u := F.disjoint (σ i) u
-
-/-- Reindexing `F.site` by `σ` permutes the joint bit assignments preserving `F.word`. -/
-theorem word_reindexFreeDiagram {p n links free free' : ℕ}
-    (F : FreeDiagram p n links free) (σ : Fin free' ≃ Fin free)
-    (β : BitString links) (τ : BitString free) :
-    (reindexFreeDiagram F σ).word (Fin.append β (τ ∘ σ)) = F.word (Fin.append β τ) := by
-  rw [FreeDiagram.word_append, FreeDiagram.word_append]
-  dsimp only [reindexFreeDiagram]
-  rw [assignedDiagram_reindex F.diagram F.site σ τ]
-
 /-- Any two `FreeDiagram`s with equal underlying `diagram` and reindexed `site` have the same
 `wiringRecords` cardinality. -/
 theorem card_wiringRecords_freeDiagram_eq_of_reindex {p n links free free' : ℕ}
@@ -120,15 +103,6 @@ theorem card_wiringRecords_freeDiagram_eq_of_reindex {p n links free free' : ℕ
     refine ⟨(ePerm b, c), ?_, by simp⟩
     simp only [Finset.mem_filter, Finset.mem_univ, true_and]
     rwa [hword b]
-
-/-- Reindexing `F.site` along any bijection preserves every `wiringRecords` cardinality. -/
-theorem card_wiringRecords_freeDiagram_reindex {p n links free free' : ℕ}
-    (F : FreeDiagram p n links free) (σ : Fin free' ≃ Fin free)
-    (sz : ℕ) (ν : Param (n * 2) sz n →₀ ℕ) :
-    (wiringRecords sz (reindexFreeDiagram F σ).word ν).card =
-      (wiringRecords sz F.word ν).card :=
-  card_wiringRecords_freeDiagram_eq_of_reindex F (reindexFreeDiagram F σ) σ rfl (fun _ => rfl)
-    sz ν
 
 end Reindex
 
@@ -580,20 +554,6 @@ def augmentedSiteEquiv {r : ℕ} (w n t : ℕ) (s : Registers r) (Csize : ℕ) (
     ((Equiv.sumAssoc _ _ _).trans
       (Equiv.sumCongr (Equiv.refl _) (Equiv.sumCongr eIn eOut)))
 
-/-- The cardinality of `spec.Site (inputs + Csize)` equals `augFreeSiteCount`. -/
-theorem card_augmentedSite_eq {r : ℕ} (w n t : ℕ) (s : Registers r) (Csize : ℕ)
-    (ht : 1 ≤ t) :
-    let W := w + 1
-    let inputs :=
-      clockWidth (rowWidth r (busWidth r W s.pc t)) (W + 1) t +
-      clockWidth (rowWidth 40 (busWidth 40 W 0 (writerTicks W n t))) (W + 1)
-        (writerTicks W n t) +
-      StreamPipeline.bitCount W n t
-    Fintype.card ((augmentedExteriorSpec w n t s).Site (inputs + Csize)) =
-      augFreeSiteCount r W n t s.pc Csize := by
-  have h := Fintype.card_congr (augmentedSiteEquiv w n t s Csize ht).symm
-  simpa only [Fintype.card_fin] using h
-
 /-- The augmented verifier diagram packaged as a `FreeDiagram` with the computable site ordering
 `augmentedSiteEquiv`. -/
 noncomputable def augmentedFreeDiagramComputable (emit : EventOutput.Family) (addr : AddressFamily)
@@ -967,11 +927,6 @@ theorem bitsGetD_polyTime (d : Bool) {γ : Type} {encIn : γ ↪ List Bool}
 def processorSlotPrefixLenBits (hdrLen n : ℕ) : ℕ :=
   hdrLen + 2 * (2 * Jobs.headerWidth n + 2 * n.sqrt + 2 * (n / 8) + 3)
 
-theorem processorSlotPrefixLenBits_eq (program : Desc) (n : ℕ) :
-    processorSlotPrefixLenBits (Encoding.delimit (eDesc program)).length n =
-      processorSlotPrefixLen program n := by
-  rfl
-
 theorem processorSlotPrefixLenBits_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {hdrLen n : γ → ℕ}
     (hhdr : Turing.MultiTapeTM.ComputableInPolyTime hdrLen encIn encNat)
@@ -985,13 +940,6 @@ theorem processorSlotPrefixLenBits_polyTime {γ : Type} {encIn : γ ↪ List Boo
       (binary_mul' (const 2) (natSqrt_polyTime hn)))
       (binary_mul' (const 2) (binary_div' hn (const 8)))) (const 3)))
 
-theorem processorSlotPrefixLen_polyTime (program : Desc) {γ : Type} {encIn : γ ↪ List Bool}
-    {n : γ → ℕ} (hn : Turing.MultiTapeTM.ComputableInPolyTime n encIn encNat) :
-    Turing.MultiTapeTM.ComputableInPolyTime (fun x => processorSlotPrefixLen program (n x))
-      encIn encNat :=
-  processorSlotPrefixLenBits_polyTime
-    (const (Encoding.delimit (eDesc program)).length) hn
-
 /-- Dynamic-header version of `processorSlotPrefixBit`. -/
 def processorSlotPrefixBitBits (hdr : List Bool) (n col : ℕ) : Bool :=
   let cLen := 2 * Jobs.headerWidth n + 2 * n.sqrt + 2 * (n / 8) + 3
@@ -1001,11 +949,6 @@ def processorSlotPrefixBitBits (hdr : List Bool) (n col : ℕ) : Bool :=
     if off / 2 < cLen then
       if off % 2 = 0 then true else chunkInputPrefixBit n (off / 2)
     else false
-
-theorem processorSlotPrefixBitBits_eq (program : Desc) (n col : ℕ) :
-    processorSlotPrefixBitBits (Encoding.delimit (eDesc program)) n col =
-      processorSlotPrefixBit program n col := by
-  rfl
 
 theorem processorSlotPrefixBitBits_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {hdr : γ → List Bool} {n col : γ → ℕ}
@@ -1030,25 +973,12 @@ theorem processorSlotPrefixBitBits_polyTime {γ : Type} {encIn : γ ↪ List Boo
         (chunkInputPrefixBit_polyTime hn hdiv))
       (const false))
 
-theorem processorSlotPrefixBit_polyTime (program : Desc) {γ : Type} {encIn : γ ↪ List Bool}
-    {n col : γ → ℕ} (hn : Turing.MultiTapeTM.ComputableInPolyTime n encIn encNat)
-    (hcol : Turing.MultiTapeTM.ComputableInPolyTime col encIn encNat) :
-    Turing.MultiTapeTM.ComputableInPolyTime (fun x => processorSlotPrefixBit program (n x) (col x))
-      encIn encBool :=
-  processorSlotPrefixBitBits_polyTime
-    (const (Encoding.delimit (eDesc program))) hn hcol
-
 /-- Dynamic-header version of `processorRowLiteral`. -/
 def processorRowLiteralBits (hdr : List Bool) (n col : ℕ) : Bool :=
   let preLen := processorSlotPrefixLenBits hdr.length n
   if col < preLen then processorSlotPrefixBitBits hdr n col
   else if col < preLen + 2 * (n / 8) then decide ((col - preLen) % 2 = 0)
   else false
-
-theorem processorRowLiteralBits_eq (program : Desc) (n col : ℕ) :
-    processorRowLiteralBits (Encoding.delimit (eDesc program)) n col =
-      processorRowLiteral program n col := by
-  rfl
 
 theorem processorRowLiteralBits_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {hdr : γ → List Bool} {n col : γ → ℕ}
@@ -1067,22 +997,9 @@ theorem processorRowLiteralBits_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       (binary_beq' (binary_mod' (binary_sub' hcol hpre) (const 2)) (const 0))
       (const false))
 
-theorem processorRowLiteral_polyTime (program : Desc) {γ : Type} {encIn : γ ↪ List Bool}
-    {n col : γ → ℕ} (hn : Turing.MultiTapeTM.ComputableInPolyTime n encIn encNat)
-    (hcol : Turing.MultiTapeTM.ComputableInPolyTime col encIn encNat) :
-    Turing.MultiTapeTM.ComputableInPolyTime (fun x => processorRowLiteral program (n x) (col x))
-      encIn encBool :=
-  processorRowLiteralBits_polyTime
-    (const (Encoding.delimit (eDesc program))) hn hcol
-
 /-- Dynamic-header version of `processorSlotAddrFast`. -/
 def processorSlotAddrFastBits (hdrLen n idx : ℕ) : ℕ :=
   processorSlotPrefixLenBits hdrLen n + 2 * idx + 1
-
-theorem processorSlotAddrFastBits_eq (program : Desc) (n idx : ℕ) :
-    processorSlotAddrFastBits (Encoding.delimit (eDesc program)).length n idx =
-      processorSlotAddrFast program n idx := by
-  rfl
 
 theorem processorSlotAddrFastBits_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {hdrLen n idx : γ → ℕ}
@@ -1093,14 +1010,6 @@ theorem processorSlotAddrFastBits_polyTime {γ : Type} {encIn : γ ↪ List Bool
       (fun x => processorSlotAddrFastBits (hdrLen x) (n x) (idx x)) encIn encNat :=
   binary_add' (binary_add' (processorSlotPrefixLenBits_polyTime hhdr hn)
     (binary_mul' (const 2) hidx)) (const 1)
-
-theorem processorSlotAddrFast_polyTime (program : Desc) {γ : Type} {encIn : γ ↪ List Bool}
-    {n idx : γ → ℕ} (hn : Turing.MultiTapeTM.ComputableInPolyTime n encIn encNat)
-    (hidx : Turing.MultiTapeTM.ComputableInPolyTime idx encIn encNat) :
-    Turing.MultiTapeTM.ComputableInPolyTime (fun x => processorSlotAddrFast program (n x) (idx x))
-      encIn encNat :=
-  processorSlotAddrFastBits_polyTime
-    (const (Encoding.delimit (eDesc program)).length) hn hidx
 
 /-- The 42-word initial row `[status=0, pc=0, reg0, ..., reg39]` of the auxiliary writer clock. -/
 def writerStartRow (r W n t : ℕ) : List ℕ :=
@@ -1118,8 +1027,6 @@ def writerStartRow (r W n t : ℕ) : List ℕ :=
    0, 0, sq, 0, 0, 2, 3,
    inp, t, 1, 0,
    base, bits, 1, 0, 0]
-
-theorem writerStartRow_length (r W n t : ℕ) : (writerStartRow r W n t).length = 42 := rfl
 
 theorem writerStartRow_getElem (r W n t : ℕ) (c : Fin 42) :
     (writerStartRow r W n t).getD c.val 0 =

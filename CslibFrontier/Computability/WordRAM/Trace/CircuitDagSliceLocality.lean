@@ -2361,29 +2361,6 @@ theorem adviceLinkSliceRange_len_le
   rw [hST, Option.getD_some]
   exact hLeaf.args.range_len _ _ _ _ _ 2
 
-/-- `outDesc` at the root agrees across ANY two advice slices (including the empty slice). -/
-theorem augmentedDagSlice_outDesc_eq
-    (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (pc : ℕ) (dst : Fin 23)
-    (ht : 2 ≤ t) (hfit : WriterFits r (w + 1) n t)
-    (adviceLen base₁ base₂ : ℕ) (addrs₁ vals₁ addrs₂ vals₂ : List ℕ) (o : ℕ) :
-    let D₁ := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
-      adviceLen base₁ addrs₁ vals₁
-    let D₂ := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
-      adviceLen base₂ addrs₂ vals₂
-    D₁.outDesc D₁.cache D₁.nodes.length D₁.root o =
-      D₂.outDesc D₂.cache D₂.nodes.length D₂.root o := by
-  dsimp only
-  generalize hD₁eq : augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
-    adviceLen base₁ addrs₁ vals₁ = D₁
-  generalize hD₂eq : augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
-    adviceLen base₂ addrs₂ vals₂ = D₂
-  obtain ⟨_, h⟩ := augmentedDagSlice_code_structure ht hfit hD₁eq hD₂eq
-  rw [outDesc_eq h.earlier₁ D₁.cache_valid _ _ h.root₁,
-    outDesc_eq h.earlier₂ D₂.cache_valid _ _ h.root₂, h.outputs]
-
 /-- Both gate and argument windows select pairs of consecutive rows.
 Clipping the row interval to the advice leaves every selected slot either
 inside the slice or outside the advice altogether. -/
@@ -2730,26 +2707,6 @@ theorem augmentedDagSlice_pairWordsWith_eq
   simp only [hupEq]
 
 /-! ### Exact corollaries connecting sliced queries to `augmentedDag` and `augmentedGraphCircuit` -/
-
-/-- `outDesc` on the empty-slice DAG equals `outDesc` on `augmentedDag`. -/
-theorem augmentedDag_outDesc_eq_empty_slice
-    (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (s : Registers r)
-    (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
-    (dst : Fin 23) (ht : 2 ≤ t) (hfit : WriterFits r (w + 1) n t) (o : ℕ) :
-    let D0 := augmentedDagSlice emit addr sel cmp family alu w n t p s.pc dst advice.length 0 [] []
-    let D := augmentedDag emit addr sel cmp family alu w n t p s advice dst
-    D0.outDesc D0.cache D0.nodes.length D0.root o =
-      D.outDesc D.cache D.nodes.length D.root o := by
-  dsimp only
-  have hfull := augmentedDagSlice_full_eq emit addr sel cmp family alu w n t p s advice dst
-  have h := augmentedDagSlice_outDesc_eq emit addr sel cmp family alu w n t p s.pc dst ht hfit
-    advice.length 0 0 [] [] (advice.map (·.1.val)) (advice.map (·.2.val)) o
-  dsimp only at h
-  rw [hfull] at h
-  exact h
 
 /-- `gateDesc` on the `adviceGateSliceRange` slice equals `gateDesc` on `augmentedDag` for every
 `g ∈ [gLo, gLo + cnt)`. -/

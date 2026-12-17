@@ -87,13 +87,4 @@ theorem shrink_route {X : Type} {j k r : ℕ} (base : Equiv.Perm (X × Fin (2 ^ 
   · refine Prod.ext ?_ rfl
     exact tag_add _ _
 
-/-- Splitting just the port bits gives the old lane route required by degree refresh. -/
-theorem refresh_route {X : Type} {j r : ℕ} (base : Equiv.Perm (X × Fin (2 ^ j)))
-    (shift : X × Fin (2 ^ j) → BitString (j + r)) (a : X × Fin (2 ^ j))
-    (g : BitString (j + r)) :
-    (base a, portSplit j r (g + shift a)) =
-      (base a, numberedTranslation (fstBits (shift a)) (portSplit j r g).1,
-        (portSplit j r g).2 + sndBits (shift a)) :=
-  Prod.ext rfl (portSplit_add g (shift a))
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane

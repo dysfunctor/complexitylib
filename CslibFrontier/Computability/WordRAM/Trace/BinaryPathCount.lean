@@ -100,18 +100,6 @@ namespace Cslib.WordRAM
 
 open RegisterTrace.BinaryChoice
 
-/-- A successful randomized-semantics run of deterministic code has no oracle request. -/
-theorem ExecRand.atDepth_zero {B : Basis} {r w : ℕ} {c : Code B r} {x : Data r}
-    {m : ProbComp (Data r × ℕ)} (h : ExecRand w c x m) (hc : c.IsRandFree) : AtDepth 0 m := by
-  induction h with
-  | skip | op _ | loop_exit _ | loopUntil_exit _ => exact .pure _
-  | rand _ => exact False.elim hc
-  | seq _ _ ih₁ ih₂ => exact (ih₁ hc.1).bindMap (fun z hz => ih₂ z hz hc.2) _
-  | branch_pos _ _ ih => exact (ih hc.1).map _
-  | branch_neg _ _ ih => exact (ih hc.2).map _
-  | loop_iter _ _ _ ih₁ ih₂ | loopUntil_iter _ _ _ ih₁ ih₂ =>
-    exact (ih₁ hc).bindMap (fun z hz => ih₂ z hz hc) _
-
 /-- A native random instruction with source word one issues exactly one fair bit request. -/
 theorem ExecRand.atDepth_rand_one {B : Basis} {r w : ℕ} {dst src : Fin r} {x : Data r}
     {m : ProbComp (Data r × ℕ)} (h : ExecRand (B := B) w (.rand dst src) x m)

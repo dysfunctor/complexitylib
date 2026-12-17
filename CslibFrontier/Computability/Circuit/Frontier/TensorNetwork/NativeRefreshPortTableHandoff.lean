@@ -77,32 +77,6 @@ private theorem HandoffLayout.maxima_le_route {maxima : ℕ}
           (((Nat.le_add_right ..).trans layout.widths.payload).trans
             ((Nat.le_add_right ..).trans layout.widthEnd))))
 
-/-- Adding the template installer preserves the existing public word envelope. -/
-theorem handoffInitial_bounded {w external maxima W : ℕ}
-    (T : NativeHandoff.Arrays) (src : NativeIndexedPayload.Sources) (mem : ℕ → ℕ)
-    (inputs : HandoffLayout T maxima src n p r restored edges)
-    (shape : NativeIndexedPayload.Layout src T.widths n p r edges)
-    (layout : NativeHandoff.Layout T n p r restored edges)
-    (ext : external < restored)
-    (hm : ∀ a, Fits w (mem a))
-    (fit : Fits w (NativeShape.wordEnvelope T n p r restored edges B s W)) :
-    (handoffInitial T maxima src n p r restored edges B s external mem).Bounded w := by
-  obtain ⟨arena, valueRoom⟩ := NativeShape.wordEnvelope_fits T fit
-  have oneFit : Fits w 1 := valueRoom.of_le (by omega)
-  have max_le_route := inputs.maxima_le_route shape layout
-  have atRoute : Fits w T.routes.template := arena.of_le
-    (((Nat.le_add_right ..).trans inputs.routeEnd).trans
-      (max_le_route.trans (Nat.le_add_right ..)))
-  have atWidth : Fits w T.widths.template :=
-    atRoute.of_le ((Nat.le_add_right ..).trans inputs.widthEnd)
-  have bank {a : ℕ} (ha : Fits w a) (i : Fin 3) :
-      Fits w ((writerInput a mem).regs i) := by
-    fin_cases i <;> first | assumption | exact fits_zero _
-  have ⟨shapeRegs, _⟩ := NativeShape.handoffInitial_bounded T src mem
-    inputs.toShape shape layout ext hm fit
-  refine ⟨?_, hm⟩
-  exact fits_append (fits_append (bank atWidth) (bank atRoute)) shapeRegs
-
 variable [Field K] [Fintype D] {rate : ℚ}
   (L : Level n (2 ^ p) (p + r)) (N : L.Network K)
   (ports : RotationMap (Fin (2 ^ p)) D) (hn : 2 ≤ 2 ^ p)

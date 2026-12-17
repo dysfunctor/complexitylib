@@ -69,23 +69,4 @@ theorem args_forms (S : ShrinkGrid K) (i t : Params) (port : ℕ) (js : List ℕ
     apply Columns.append (prefix_forms S i.k j _ hc hn dim hs)
     apply Columns.append <;> exact interiorChild _ _ _ _ _ hc.graph hn tail slots desc ranks
 
-/-- A fixed expression-row writer for the entire deciding shrink bank. -/
-theorem shrink_writer {D : Type} [Fintype D] (T : BlockTables K D) (i t : Params) :
-    let words := fun f : FrameLayout => args T.grid i t T.port f.suffix f.shapes T.degrees.tail
-      f.n (T.degrees.headD T.port) f.cursor
-    ∃ (scratch ticks : ℕ) (p : Code .exact ((11 + scratch) + 2)),
-      ∀ f dst (mem : ℕ → ℕ) w, (∀ j, Fits w (words f j)) →
-        Fits w (dst + size i t T.degrees.tail) →
-        ∃ y, ExecWithin w p (LayoutExpression.Row.initial (LayoutForms.inputs f) scratch dst mem) y
-          ticks ∧ y.mem = ScratchInput.installPrefix mem ((List.ofFn (words f)).getD · 0) dst
-            (size i t T.degrees.tail) := by
-  intro words
-  have input (j : Fin 11) := LayoutExpression.Scalar.input (env := LayoutForms.inputs) j
-  have c : LayoutForms.CursorData (env := LayoutForms.inputs) FrameLayout.cursor :=
-    ⟨⟨input 7, input 8, input 9, input 10⟩, input 3, input 4, input 5, input 6⟩
-  have columns : LayoutExpression.Bank LayoutForms.inputs words :=
-    args_forms (A := scalars LayoutForms.inputs) T.grid i t T.port T.degrees.tail
-      (T.degrees.headD T.port) c (input 0) (Scalar.dimension (input 1)) (input 2)
-  exact columns.writer_for_outputs
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeDecidingGraph.Block

@@ -208,8 +208,6 @@ abbrev rem : Fin 8 := 2
 abbrev one : Fin 8 := 3
 abbrev zero : Fin 8 := 4
 abbrev tmp : Fin 8 := 5
-abbrev dstEnd : Fin 8 := 6
-abbrev scratch : Fin 8 := 7
 
 private def init : Code .exact 8 :=
   ram_exact[one ← #1; zero ← #0]
@@ -332,8 +330,6 @@ abbrev zero : Fin 8 := 2
 abbrev one : Fin 8 := 3
 abbrev two : Fin 8 := 4
 abbrev bit : Fin 8 := 5
-abbrev tmp : Fin 8 := 6
-abbrev unused : Fin 8 := 7
 
 private def init : Code .exact 8 :=
   ram_exact[zero ← #0; one ← #1; two ← #2]
@@ -410,8 +406,6 @@ abbrev one : Fin 10 := 4
 abbrev two : Fin 10 := 5
 abbrev val : Fin 10 := 6
 abbrev bit : Fin 10 := 7
-abbrev tmp1 : Fin 10 := 8
-abbrev tmp2 : Fin 10 := 9
 
 private def init : Code .exact 10 :=
   ram_exact[zero ← #0; one ← #1; two ← #2]
@@ -531,9 +525,6 @@ abbrev one : Fin 11 := 4
 abbrev two : Fin 11 := 5
 abbrev val : Fin 11 := 6
 abbrev bit : Fin 11 := 7
-abbrev unused1 : Fin 11 := 8
-abbrev unused2 : Fin 11 := 9
-abbrev unused3 : Fin 11 := 10
 
 private def init : Code .exact 11 :=
   ram_exact[zero ← #0; one ← #1; two ← #2]

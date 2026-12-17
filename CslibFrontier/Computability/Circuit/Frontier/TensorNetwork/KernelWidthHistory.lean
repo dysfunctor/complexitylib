@@ -124,12 +124,6 @@ def reindex {E' F' : Type} {w' : E' → ℕ} {x' : F' → ℕ}
     obtain ⟨final, fields, maps⟩ := history.bounds W hW ho
     exact ⟨fun e => by rw [← new]; exact final (dst e), fields, maps⟩
 
-/-- Every map entry along the path has the same degree envelope as its recorded copy count. -/
-theorem totalDegree_le (history : KernelWidthHistory w x a) {W : ℕ} (hW : 0 < W)
-    (h : ∀ e, w e + 1 ≤ W) (l : history.MapLabel) (arg : history.Arguments l) :
-    (history.polynomial l arg).totalDegree ≤ a * W :=
-  (history.monomial l arg).degree_le.trans ((history.bounds W hW h).2.2 l)
-
 end KernelWidthHistory
 
 end Cslib.Circuits.Frontier.Compressor

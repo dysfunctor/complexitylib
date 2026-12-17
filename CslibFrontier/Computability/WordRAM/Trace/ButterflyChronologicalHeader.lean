@@ -119,22 +119,4 @@ theorem exec_row {m r k w : ℕ} (base : ℕ) (mem : ℕ → ℕ)
   · rw [hv, h₁]
     rfl
 
-/-- Decode the actual predecessor header, whichever physical source supplies it. -/
-theorem physical_exec {h low r k w base m : ℕ} (v : Position h) (o : Offset low)
-    (fixedAt pre ticks : ℕ) (start : RowAdjacency.Row r k) (mem : ℕ → ℕ)
-    (out inc : Bool → Clock.Port h low r k w → Bool) :
-    let L := physical v low r k w base fixedAt pre ticks
-    let P := RelayScan.physical v.1 low L.stride base
-    let before := predecessorTick v pre start out inc o
-    Fits m (L.previous o.val + k + k) → k ≤ m →
-    (∀ b s, mem (P.outBase b + SlotDirection.ordinal s) = (out b s).toNat) →
-    (∀ b s, mem (P.incBase b + SlotDirection.ordinal s) = (inc b s).toNat) →
-    (∀ j : Fin ((r + 2) * k), mem (fixedAt + j.val) = (RowAdjacency.packedRow start j).toNat) →
-    ∃ y, ExecWithin m code (initial (L.previous o.val) k mem) y (22 * k + 4) ∧ y.mem = mem ∧
-      y.regs status = (rowPart before .status).val ∧
-      y.regs value = (rowPart before .value).val := by
-  intro L P before room width ho hi hf
-  obtain ⟨_, hp⟩ := fields_read (base := base) v fixedAt pre ticks start mem out inc ho hi hf o
-  exact exec_row (L.previous o.val) mem before room width hp
-
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.Header

@@ -1669,19 +1669,6 @@ def prevConsumerWith (D : Dag WireExpr SubstExpr F) (K : DagCache) (AG : List Bo
         | some o => (.hit (Ai + o), rem)
         | none => D.argPrevDesc K AG fuel budget fuel rem i w Ai
 
-/-- Largest consumer `< k` of node `i` reading wire `w`. -/
-def prevConsumer (D : Dag WireExpr SubstExpr F) (budget rem i w k : ℕ) : PrevResult × ℕ :=
-  D.prevConsumerWith D.cache D.allGates budget rem i w k
-
-/-- Largest consumer of node `i` reading wire `w` across all arguments and outputs. -/
-def lastConsumerWith (D : Dag WireExpr SubstExpr F) (K : DagCache) (AG : List Bool)
-    (budget rem i w : ℕ) : PrevResult × ℕ :=
-  D.prevConsumerWith K AG budget rem i w (K.arity i + K.outputCount i)
-
-/-- Largest consumer of node `i` reading wire `w` across all arguments and outputs. -/
-def lastConsumer (D : Dag WireExpr SubstExpr F) (budget rem i w : ℕ) : PrevResult × ℕ :=
-  D.prevConsumer budget rem i w (D.consumerCount i)
-
 theorem prevConsumerWith_sound {D : Dag WireExpr SubstExpr F}
     (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) (budget rem i w k : ℕ) :
@@ -1716,32 +1703,6 @@ theorem prevConsumerWith_sound {D : Dag WireExpr SubstExpr F}
     split <;> rename_i hmax <;> rw [hmax]
     · rfl
     · exact args _
-
-theorem prevConsumer_sound {D : Dag WireExpr SubstExpr F}
-    (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
-    (budget rem i w k : ℕ) :
-    (D.prevConsumer budget rem i w k).1.Sound
-      (listPrevIdx (argWires (D.code i) ++ (D.code i).2) (· == w) k) :=
-  prevConsumerWith_sound hD hB D.cache_valid budget rem i w k
-
-theorem lastConsumerWith_sound {D : Dag WireExpr SubstExpr F}
-    (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
-    {K : DagCache} (hK : K.Valid D) (budget rem i w : ℕ) :
-    (D.lastConsumerWith K D.allGates budget rem i w).1.Sound
-      (listPrevIdx (argWires (D.code i) ++ (D.code i).2) (· == w)
-        (argWires (D.code i) ++ (D.code i).2).length) := by
-  have hlen : K.arity i + K.outputCount i = (argWires (D.code i) ++ (D.code i).2).length := by
-    rw [List.length_append, arity_eq_argWires_length hK, (hK i).2.1]
-  rw [lastConsumerWith, hlen]
-  exact prevConsumerWith_sound hD hB hK budget rem i w _
-
-theorem lastConsumer_sound {D : Dag WireExpr SubstExpr F}
-    (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
-    (budget rem i w : ℕ) :
-    (D.lastConsumer budget rem i w).1.Sound
-      (listPrevIdx (argWires (D.code i) ++ (D.code i).2) (· == w)
-        (argWires (D.code i) ++ (D.code i).2).length) :=
-  lastConsumerWith_sound hD hB D.cache_valid budget rem i w
 
 end Dag
 

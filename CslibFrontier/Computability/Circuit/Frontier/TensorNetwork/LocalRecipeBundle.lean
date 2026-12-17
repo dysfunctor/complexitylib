@@ -75,10 +75,6 @@ theorem LocalData.recipes_eq_map (l : List LocalData) : LocalData.recipes l = l.
   | nil => rfl
   | cons d l ih => simp [LocalData.recipes, ih]
 
-/-- The recipe of local data, as an option (total: always `some`). -/
-def recipeOfData (data : LocalData) : Option LocalRecipe :=
-  some data.recipe
-
 /-- The field route of an appended contraction: an address recovered at a middle position reads
 the lower field of its old address there, and any other address reads the upper field of the
 same number. -/

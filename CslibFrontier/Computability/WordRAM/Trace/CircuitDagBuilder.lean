@@ -468,12 +468,6 @@ theorem push_balanced {s : DagState} (hV : s.Valid) {n r k op unit : ℕ} (fam :
       exact ⟨codeBounded_circuit _, by simp [Circuit.code]⟩
   all_goals simp
 
-/-- Transfer `Has` along an equality of raw circuit codes with matching input widths. -/
-theorem Has.of_code_eq {s : DagState} {i n m m' : ℕ}
-    {C : Circuit signature n m} {C' : Circuit signature n m'}
-    (h : s.Has i C) (hcode : C.code = C'.code) : s.Has i C' :=
-  ⟨h.1, h.2.1, ⟨h.2.2.inputs, h.2.2.code.trans hcode⟩⟩
-
 /-- Reindex a `Has` along an equality of input widths. -/
 theorem Has.congr_inputs {s : DagState} {i n n' m m' : ℕ}
     {C : Circuit signature n m} {C' : Circuit signature n' m'}

@@ -98,10 +98,6 @@ open Cslib.WordRAM.RegisterTrace.Compiler.PairSweep
 variable {W S F : Type} [DagWireMap W] [DagSubstMap S] [DagCodeFamily F] [DagCodeFamilySums F]
   {D : Dag W S F} {i n m : ℕ} {C : Circuit signature n m}
 
-/-- The receiving port of consumer `k` of node `i`, for `n` inputs. -/
-def consumerOwner (D : Dag W S F) (n i k : ℕ) : Option ℕ :=
-  (D.consumerAt i k).map (dagConsumerOwner n (D.cache.size i))
-
 /-- **Consumer decode.** Consumer `k` of a node realizing `C` is consumer `k` of `C` in the
 canonical order `consumerOrder`. -/
 theorem consumerAt_eq (hD : D.ChildrenEarlier)
@@ -118,13 +114,6 @@ theorem consumerCount_eq_length (hC : D.Realizes i C) :
   rw [consumerCount_eq D, hC.code, ← List.length_map (f := rawConsumer C),
     map_rawConsumer_orderedConsumers]
   simp [Circuit.code, dagArity, Circuit.length_argSlots]
-
-/-- The receiving port of consumer `k` of a node realizing `C` is `circuitOwner`. -/
-theorem consumerOwner_eq (hD : D.ChildrenEarlier) (hC : D.Realizes i C)
-    (k : Fin (orderedConsumers C).length) :
-    D.consumerOwner n i k = some (circuitOwner C (consumerOrder C k)) := by
-  rw [consumerOwner, consumerAt_eq hD hC, Option.map_some, circuitOwner_eq_dagConsumerOwner,
-    cache_size, D.size_eq_length, hC.code, Circuit.length_code_fst]
 
 /-- The wire read by consumer `k` of a node realizing `C` is `circuitWire`. -/
 theorem consumerWire_eq (hD : D.ChildrenEarlier)

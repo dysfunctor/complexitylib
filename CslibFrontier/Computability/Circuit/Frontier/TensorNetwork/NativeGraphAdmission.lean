@@ -188,28 +188,4 @@ theorem exists_deciding_builder : ∃ (k C : ℕ)
   · intro a ha
     exact (keep a (ha.trans_le (baseLe.trans (Nat.le_add_right ..)))).trans (frame _ ha)
 
-/-- One fixed machine constructs the graph descriptors, tests the guesses, writes all announced
-widths and returns the acceptance bit in its last register bank. -/
-theorem exists_builder : ∃ (k C : ℕ) (p : Code .exact ((NativeOrdered.Registers k + 23) + 53)),
-    Builder k C p fun idx words result => result = 1 ↔ ∃ i, ∀ t, (idx.rows i t).val = words t := by
-  obtain ⟨k, C, p, decide⟩ := exists_deciding_builder
-  refine ⟨k, C, p, ?_⟩
-  intro K I S n j r out w base wb R guesses shapes A B T step N mem src bundles q m dst L
-    idx demands fit alloc graph before widths bounded mass lanes stride big guessEnd shapeEnd
-    shape resPos powPos span room budget words
-  obtain ⟨y, run, bit, vals, ids, demandImage, pieceImage, frame⟩ :=
-    decide S T step N mem idx demands fit alloc graph before widths bounded mass lanes stride
-      big guessEnd shapeEnd shape resPos powPos span room budget
-  refine ⟨y, run, ?_, vals, ids, demandImage, pieceImage, frame⟩
-  rw [bit]
-  change ((PayloadCodec.ofIndex idx).read words).isSome.toNat = 1 ↔ _
-  constructor
-  · cases h : (PayloadCodec.ofIndex idx).read words with
-    | none => simp
-    | some child =>
-      exact fun _ => ⟨child, (PayloadCodec.ofIndex_read_eq_some idx words child).mp h⟩
-  · rintro ⟨child, eq⟩
-    rw [(PayloadCodec.ofIndex_read_eq_some idx words child).mpr eq]
-    rfl
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeGraphAdmission

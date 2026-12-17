@@ -101,11 +101,6 @@ def append {m n : ℕ} {I : Type} {J : I → Type} (a : PayloadCodec m I)
         rw [a.write_read _ i aeq, (b i).write_read _ j beq]
         exact Fin.append_castAdd_natAdd (m := m) (n := n) (f := t)
 
-/-- Each complete physical tape represents at most one history. -/
-theorem injective {n : ℕ} {I : Type} (c : PayloadCodec n I) : Function.Injective c.write := by
-  intro i j eq
-  exact Option.some.inj ((c.read_write i).symm.trans ((congrArg c.read eq).trans (c.read_write j)))
-
 end PayloadCodec
 
 end Cslib.Circuits.Frontier.ShrinkPacking

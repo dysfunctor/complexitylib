@@ -97,40 +97,4 @@ theorem exec_reads {w p B N : ℕ} (old : Demand → ℕ) (x : Data 13)
       eq, good, divFit, copyFit, hFit, headerPos, aFits.1, aFits.2, cFits.1, cFits.2, ← udef]
     exact ⟨rfl, rfl, rfl, congrArg (fun t => t / (u * N) + 1) eq.symm, rfl, eq.symm, rfl⟩
 
-/-- The query reads the two width words written by the descriptor pass. It includes the
-constant-copy case when both old widths vanish. -/
-theorem exec {w p B N : ℕ} (old : Demand → ℕ) (x : Data 13)
-    (base : x.regs 0 = p) (res : x.regs 1 = B) (powAt : x.regs 2 = N)
-    (abAt : x.mem (p + 1) = old .ab) (cdAt : x.mem (p + 3) = old .cd)
-    (posB : 0 < B) (posN : 0 < N) (addressFit : Fits w (p + 3))
-    (spanFit : Fits w (N * B)) (sizeFit : Fits w ((max (old .ab) (old .cd) + 1) * N)) :
-    let u := gridCopies old B N
-    ∃ y, ExecWithin w code x y 18 ∧ y.mem = x.mem ∧ y.regs copies = u ∧ y.regs header = u * N ∧
-      y.regs abDir = gridDirection old B N .ab ∧ y.regs cdDir = gridDirection old B N .cd := by
-  obtain ⟨y, run, mem, count, head, a, c, _, _⟩ :=
-    exec_reads old x base res powAt abAt cdAt posB posN addressFit spanFit sizeFit
-  exact ⟨y, run, mem, count, head, a, c⟩
-
-/-- On a chosen grid summand the numeric query returns its two direction indices and the
-common header of all its actual supply widths, including zero length payloads. -/
-theorem selected_exec {K X T L : Type} [Field K] [AddGroup T] {d out : ℕ}
-    {G : Geometry X T L d} {A : G.InputNetwork K} {first : Bool} {pad : Equiv.Perm T}
-    {S : ShrinkGrid K} {term : G.PackedTerm A first out pad} (data : S.SelectedGridTerm A term)
-    (m : G.Motif) (x : Data 13) {w p : ℕ} :
-    let old := term.order.demandAt A.width m
-    x.regs 0 = p → x.regs 1 = S.resolution → x.regs 2 = S.power →
-    x.mem (p + 1) = old .ab → x.mem (p + 3) = old .cd →
-    0 < S.resolution → 0 < S.power → Fits w (p + 3) → Fits w (S.power * S.resolution) →
-    Fits w ((max (old .ab) (old .cd) + 1) * S.power) →
-    ∃ y, ExecWithin w code x y 18 ∧ y.mem = x.mem ∧
-      y.regs copies = gridCopies old S.resolution S.power ∧
-      y.regs abDir = (data.direction m .ab).val ∧ y.regs cdDir = (data.direction m .cd).val ∧
-      ∀ e, term.width m e = y.regs header + ((data.choice m).val e).val := by
-  intro old base res powAt abAt cdAt posB posN addr den size
-  obtain ⟨y, run, mem, u, head, a, c⟩ := exec old x base res powAt abAt cdAt posB posN addr den size
-  refine ⟨y, run, mem, u, a.trans (data.direction_eq m .ab).symm,
-    c.trans (data.direction_eq m .cd).symm, fun e => ?_⟩
-  rw [head, data.width_eq m]
-  rfl
-
 end Cslib.Circuits.Frontier.ShrinkPacking.NativeMotifGrid

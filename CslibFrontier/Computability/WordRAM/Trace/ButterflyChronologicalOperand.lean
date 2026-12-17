@@ -185,39 +185,6 @@ theorem exec_row_with_cap {m base i r k w cap : ℕ} (before : BitString (tickWi
     indices room wide spanFits
   exact ⟨y, hy, hm, hv.trans (read_eq (cap := cap) before mem image)⟩
 
-/-- The packed predecessor bank uses the same register selector and truncation
-as both public datapaths. The packed read equation is exactly `fields_read`. -/
-theorem exec_row {m base i r k w : ℕ} (before : BitString (tickWidth r k w)) (mem : ℕ → ℕ)
-    (indices : Fits m (r + 2)) (room : Fits m (base + (r + 2) * k)) (wide : k ≤ m)
-    (spanFits : Fits m (2 ^ w))
-    (image : PackedFieldScan.bits mem base ((r + 2) * k) =
-      before ∘ Fin.castAdd (EventOutput.outputWidth w) ∘ Fin.castAdd (w + 1)) :
-    let row := rowPart before
-    let s : Registers r := ⟨(row .value).val, fun j => (row (.reg j)).val % 2 ^ w⟩
-    ∃ y, ExecWithin m code (initial base i r k w mem) y (11 * k + 17) ∧ y.mem = mem ∧
-      y.regs value = PublicControl.register s i :=
-  exec_row_with_cap before mem indices room wide spanFits image
-
-/-- A fetched operand selects exactly the predecessor register on the physical
-ports, or in the fixed starting image at the first active offset. -/
-theorem physical_exec {h low r k w base m : ℕ} (v : Position h) (o : Offset low)
-    (fixedAt pre ticks i : ℕ) (start : RowAdjacency.Row r k) (mem : ℕ → ℕ)
-    (out inc : Bool → Clock.Port h low r k w → Bool) :
-    let L := physical v low r k w base fixedAt pre ticks
-    let P := RelayScan.physical v.1 low L.stride base
-    let before := predecessorTick v pre start out inc o
-    let row := rowPart before
-    let s : Registers r := ⟨(row .value).val, fun j => (row (.reg j)).val % 2 ^ w⟩
-    Fits m (r + 2) → Fits m (L.previous o.val + (r + 2) * k) → k ≤ m → Fits m (2 ^ w) →
-    (∀ b s, mem (P.outBase b + SlotDirection.ordinal s) = (out b s).toNat) →
-    (∀ b s, mem (P.incBase b + SlotDirection.ordinal s) = (inc b s).toNat) →
-    (∀ j : Fin ((r + 2) * k), mem (fixedAt + j.val) = (RowAdjacency.packedRow start j).toNat) →
-    ∃ y, ExecWithin m code (initial (L.previous o.val) i r k w mem) y (11 * k + 17) ∧
-      y.mem = mem ∧ y.regs value = PublicControl.register s i := by
-  intro L P before row s indices room wide spanFits ho hi hf
-  obtain ⟨_, hp⟩ := fields_read (base := base) v fixedAt pre ticks start mem out inc ho hi hf o
-  exact exec_row before mem indices room wide spanFits hp
-
 namespace Slot
 
 private abbrev reader : Fin 8 → Fin 11 := Fin.castAdd 3
@@ -335,11 +302,6 @@ def initialWith (dispatch : Fetch.Backend) (base r k w : ℕ) (mem : ℕ → ℕ
   BucketLaunch.pair (Fetch.FromRow.initialWith dispatch (base + k) k mem)
     (Operand.initial base 0 r k w mem)
 
-/-- Select one of the actual instruction's three operands, then use it to
-read its predecessor cell. The program only stores the fixed program code. -/
-def code {r : ℕ} (p : List (Jobs.Instruction .exact r)) (i : Fin 3) : Code .exact 33 :=
-  .seq ((Fetch.FromRow.code p).rename fetch) (.seq (prepare i) (Operand.code.rename read))
-
 /-- The caller supplies a physical predecessor base and its format, with scratch zero. -/
 def initial (base r k w : ℕ) (mem : ℕ → ℕ) : Data 33 :=
   BucketLaunch.pair (Fetch.FromRow.initial (base + k) k mem) (Operand.initial base 0 r k w mem)
@@ -449,65 +411,6 @@ theorem exec_readback_with {m base r k w : ℕ} (dispatch : Fetch.Backend)
     change y.regs (read selector) = j
     rw [Data.extend_regs_of_eq hj d c _ _ rfl, hd.regs_eq hsel]
     simp only [Data.comap_regs, c, Data.set_regs, Function.update_self]
-
-/-- The physically fetched PC and operand selector drive the complete native
-read. The two fields may come from any of the three actual predecessor sources. -/
-theorem exec_readback {m base r k w : ℕ} (p : List (Jobs.Instruction .exact r)) (i : Fin 3)
-    (before : BitString (tickWidth r k w)) (mem : ℕ → ℕ)
-    (indices : Fits m (r + 2)) (room : Fits m (base + (r + 2) * k)) (wide : k ≤ m)
-    (spanFits : Fits m (2 ^ w)) (hFits : ∀ ins ∈ p, Fetch.FitsFields m (fields (some ins)))
-    (image : PackedFieldScan.bits mem base ((r + 2) * k) =
-      before ∘ Fin.castAdd (EventOutput.outputWidth w) ∘ Fin.castAdd (w + 1)) :
-    let row := rowPart before
-    let s : Registers r := ⟨(row .value).val, fun j => (row (.reg j)).val % 2 ^ w⟩
-    let f := fields p[s.pc]?
-    ∃ y, ExecWithin m (code p i) (initial base r k w mem) y (22 * k + 3 * p.length + 25) ∧
-      y.mem = mem ∧ y.regs value = PublicControl.register s (field f i % 2 ^ w) ∧
-        y.regs opcode = f.opcode ∧ y.regs index = field f i % 2 ^ w := by
-  obtain ⟨y, hr, hm, hv, ht, hi⟩ := exec_readback_with (Fetch.Backend.embedded p) p i before mem
-    indices room wide spanFits (Fetch.Backend.embedded_sound p mem hFits) image
-  refine ⟨y, hr.mono ?_, hm, hv, ht, hi⟩
-  simp only [Fetch.Backend.embedded]
-  omega
-
-/-- The selected operand is read from the physical predecessor bank. -/
-theorem exec {m base r k w : ℕ} (p : List (Jobs.Instruction .exact r)) (i : Fin 3)
-    (before : BitString (tickWidth r k w)) (mem : ℕ → ℕ)
-    (indices : Fits m (r + 2)) (room : Fits m (base + (r + 2) * k)) (wide : k ≤ m)
-    (spanFits : Fits m (2 ^ w)) (hFits : ∀ ins ∈ p, Fetch.FitsFields m (fields (some ins)))
-    (image : PackedFieldScan.bits mem base ((r + 2) * k) =
-      before ∘ Fin.castAdd (EventOutput.outputWidth w) ∘ Fin.castAdd (w + 1)) :
-    let row := rowPart before
-    let s : Registers r := ⟨(row .value).val, fun j => (row (.reg j)).val % 2 ^ w⟩
-    let f := fields p[s.pc]?
-    ∃ y, ExecWithin m (code p i) (initial base r k w mem) y (22 * k + 3 * p.length + 25) ∧
-      y.mem = mem ∧ y.regs value = PublicControl.register s (field f i % 2 ^ w) := by
-  obtain ⟨y, hy, hm, hv, _, _⟩ :=
-    exec_readback p i before mem indices room wide spanFits hFits image
-  exact ⟨y, hy, hm, hv⟩
-
-/-- The native lookup starts at the actual predecessor's physical row and resolves
-one fetched operand all the way to its register value. -/
-theorem physical_exec {h low r k w base m : ℕ} (p : List (Jobs.Instruction .exact r))
-    (i : Fin 3) (v : Position h) (o : Offset low) (fixedAt pre ticks : ℕ)
-    (start : RowAdjacency.Row r k) (mem : ℕ → ℕ)
-    (out inc : Bool → Clock.Port h low r k w → Bool) :
-    let L := physical v low r k w base fixedAt pre ticks
-    let P := RelayScan.physical v.1 low L.stride base
-    let row := rowPart (predecessorTick v pre start out inc o)
-    let s : Registers r := ⟨(row .value).val, fun j => (row (.reg j)).val % 2 ^ w⟩
-    Fits m (r + 2) → Fits m (L.previous o.val + (r + 2) * k) → k ≤ m → Fits m (2 ^ w) →
-    (∀ ins ∈ p, Fetch.FitsFields m (fields (some ins))) →
-    (∀ b s, mem (P.outBase b + SlotDirection.ordinal s) = (out b s).toNat) →
-    (∀ b s, mem (P.incBase b + SlotDirection.ordinal s) = (inc b s).toNat) →
-    (∀ j : Fin ((r + 2) * k), mem (fixedAt + j.val) = (RowAdjacency.packedRow start j).toNat) →
-    ∃ y, ExecWithin m (code p i) (initial (L.previous o.val) r k w mem) y
-        (22 * k + 3 * p.length + 25) ∧
-      y.mem = mem ∧
-        y.regs value = PublicControl.register s (field (fields p[s.pc]?) i % 2 ^ w) := by
-  intro L P row s indices room wide spanFits hFits ho hi hf
-  obtain ⟨_, hp⟩ := fields_read (base := base) v fixedAt pre ticks start mem out inc ho hi hf o
-  exact exec p i (predecessorTick v pre start out inc o) mem indices room wide spanFits hFits hp
 
 end Fetched
 

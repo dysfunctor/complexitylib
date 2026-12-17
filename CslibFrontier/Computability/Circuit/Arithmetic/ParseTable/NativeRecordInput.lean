@@ -104,20 +104,6 @@ theorem inputMemory_of_cells_le {s n k p : ℕ} (rows : Fin p → Fin k → Fin 
     inputMemory rows words ν a = 0 := by
   rw [inputMemory, dite_eq_right (Nat.not_lt.mpr ha)]
 
-/-- Read one field of one processor's raw certificate. -/
-theorem inputMemory_record {s n k p : ℕ} (rows : Fin p → Fin k → Fin 6 → ℕ)
-    (words : Fin p → Fin n → Bool) (ν : Param (n * 2) s n →₀ ℕ)
-    (i : Fin p) (j : Fin k) (f : Fin 6) :
-    inputMemory rows words ν
-      ((packedLayout s n k p).records + i.val * (6 * k) + 6 * j.val + f.val) =
-      rows i j f := by
-  let pos := finProdFinEquiv (finProdFinEquiv (i, j), f)
-  have he : (packedLayout s n k p).records + i.val * (6 * k) + 6 * j.val + f.val = pos.val := by
-    simp only [packedLayout, pos, finProdFinEquiv, Equiv.coe_fn_mk]
-    ring
-  rw [he, ← Fin.val_castAdd (m := p * n + counterSpan (n * 2) s n) pos, read_image]
-  simp only [image, Fin.append_left, pos, Equiv.symm_apply_apply]
-
 /-- Read one signed wiring bit of one processor. -/
 theorem inputMemory_wire {s n k p : ℕ} (rows : Fin p → Fin k → Fin 6 → ℕ)
     (words : Fin p → Fin n → Bool) (ν : Param (n * 2) s n →₀ ℕ) (i : Fin p) (j : Fin n) :
@@ -142,20 +128,6 @@ theorem inputMemory_query {s n k p : ℕ} (rows : Fin p → Fin k → Fin 6 → 
     change _ + _ + _ = _ + (_ + _); omega, read_image]
   simp [ix, image, Fin.append_right]
 
-/-- With the contiguous input image, counting the raw binary certificates accepted by the
-fixed verifier needs only numerical width and workspace bounds. -/
-theorem coeff_eq_card_packed {A : Type*} [Fintype A] {w n s p : ℕ}
-    (hm : n * 2 ≤ 2 ^ w) (hs : s < 2 ^ w) (hn : n < 2 ^ w) (hw : 1 < 2 ^ w)
-    (hp : Fits w p) (hc : Fits w (space s n (2 * n - 1) p))
-    (word : A → Fin p → Fin n → Bool) (ν : Param (n * 2) s n →₀ ℕ) :
-    (wiringPolynomial s word).coeff ν =
-      (Nat.card {z : A × (Fin p → Fin (2 * n - 1) → Fin 6 → BitString w) //
-        Admits w (initial (packedLayout s n (2 * n - 1) p) s n (2 * n - 1) p
-          (inputMemory (rawWords z.2) (word z.1) ν)) (ticks s n (2 * n - 1) p)} : ℤ) :=
-  coeff_eq_card_native _ (packedLayout_valid hc hp) hm hs hn hw hc _ _ _
-    (fun _ => inputMemory_record _ _ _) (fun _ => inputMemory_wire _ _ _)
-    (fun _ => inputMemory_query _ _ _)
-
 /-- Exact number of memory cells in the contiguous layout. -/
 theorem space_eq (s n k p : ℕ) :
     space s n k p = (7 * k + n) * p + 2 * counterSpan (n * 2) s n + 2 * n + 2 * (1 + k) := by
@@ -175,14 +147,6 @@ theorem ticks_parse_le (s n p : ℕ) :
     ticks s n (2 * n - 1) p ≤ (230 * n + 60) * p + 14 * counterSpan (n * 2) s n + 16 := by
   rw [ticks_eq]
   gcongr
-  omega
-
-/-- For the same certificate, the processor-dependent part of the memory uses at most
-fifteen cells per input position per processor. -/
-theorem space_parse_le (s n p : ℕ) :
-    space s n (2 * n - 1) p ≤ (15 * n) * p + 2 * counterSpan (n * 2) s n + 6 * n + 2 := by
-  rw [space_eq]
-  have hp := Nat.mul_le_mul_right p (show 7 * (2 * n - 1) + n ≤ 15 * n by omega)
   omega
 
 private theorem inputMemory_fits {s n k p w : ℕ} (z : Fin p → Fin k → Fin 6 → BitString w)

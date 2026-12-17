@@ -36,8 +36,6 @@ adds to the framed jobs, so the encoded cursor does not grow during the parse.
 
 * `readChunk_degree`: a native deterministic parser for the exact `readChunk`
   function, in quartic time and with linear encoded output.
-* `exists_readChunk_machine`: a fixed parser for reservation chunks with physical
-  time and workspace at most `C * n ^ 4`.
 
 ## References
 
@@ -472,28 +470,5 @@ theorem readChunk_degree :
 /-- The physical chunk with the size parameters of the public reservation. -/
 def processorChunkInput (n : ℕ) (bits : List Bool) : ChunkInput :=
   ⟨headerWidth n, n.sqrt, n / 8, bits⟩
-
-private theorem processorChunkInput_length_le (n : ℕ) (hn : 4096 ≤ n) (bits : List Bool)
-    (hb : bits.length = n / 8) : (eChunkInput (processorChunkInput n bits)).length + 1 ≤ n := by
-  have h := maxRecord_half n hn
-  simp only [processorChunkInput, eChunkInput_apply, length_encProd, encUnary_apply,
-    List.length_replicate, encBits_apply, hb]
-  omega
-
-/-- The native parser takes physical time and space at most `C * n ^ 4` on a chunk of
-the public reservation. Its output explicitly distinguishes malformed chunks. -/
-theorem exists_readChunk_machine :
-    ∃ (C k : ℕ) (Q : Type) (_ : Finite Q) (tm : MultiTapeTM k Bool Q),
-      ∀ (n : ℕ), 4096 ≤ n → ∀ (bits : List Bool), bits.length = n / 8 →
-        tm.ComputesInTimeAndSpace (eChunkInput (processorChunkInput n bits))
-          (eDecodedChunk (readChunk (headerWidth n) n.sqrt (n / 8) bits))
-          (C * n ^ 4) (C * n ^ 4) := by
-  obtain ⟨⟨T, S, ⟨ct, ht⟩, ⟨cs, hs⟩, k, Q, _, tm, hm⟩, _⟩ := readChunk_degree
-  refine ⟨ct + cs, k, Q, inferInstance, tm, fun n hn bits hb => ?_⟩
-  let chunk := processorChunkInput n bits
-  have hpow := Nat.pow_le_pow_left (processorChunkInput_length_le n hn bits hb) 4
-  obtain ⟨ho, hT, hS⟩ := hm chunk
-  exact ⟨ho, hT.mono ((ht chunk).trans (Nat.mul_le_mul (Nat.le_add_right _ _) hpow)),
-    hS.mono ((hs chunk).trans (Nat.mul_le_mul (Nat.le_add_left _ _) hpow))⟩
 
 end Cslib.WordRAM.RegisterTrace.Jobs
