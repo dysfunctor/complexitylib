@@ -466,7 +466,7 @@ enc_structure eCompactCopyStageSpec : CompactCopyStageSpec where
   hiddenReg : encUnary, fieldSpecs : (encList (encList eCompactPiece)),
   maps : (encList eCompactCopyMapSpec), oldOut : (encList (encList eCompactPiece))
 
-/-- Compact postfix recipe operations without `realizedDedup` tables. -/
+/-- Compact postfix recipe operations without deduplicated tables of realized leaves. -/
 inductive CompactOp
   | shrink (spec : CompactStageSpec)
   | refresh (spec : CompactCopyStageSpec)

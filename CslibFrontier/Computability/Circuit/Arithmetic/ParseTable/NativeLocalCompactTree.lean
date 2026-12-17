@@ -21,7 +21,7 @@ This module provides:
 
 1. `Recipe.LocalData.compileWith`: compiles a `LocalData` tree to
    `(List CompactOp, List CompactReg)` by compiling each leaf at its path `p`, preserving register
-   prefixes and emitting lower children before the upper child (matching `LocalData.flatten`).
+   prefixes and emitting lower children before the upper child (the postfix order).
 2. `Recipe.LocalData.evalOps_compileWith`: direct stack-evaluation theorem showing that whenever
    `d.skel = d'.skel` and every compiled leaf yields `ℓ.recipe`, evaluating the materialized
    `CompactOp` list produces `d'.recipe`.

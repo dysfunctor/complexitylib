@@ -26,13 +26,13 @@ numbered arc at a stage. Each width is a function of a few earlier quantities, i
   and the eight words of the descriptor row of that motif (`outputWidth_eq_of_choice`,
   `choice_val_eq_of_row`, `demandAt_congr`);
 * a restored arc of a refresh: the widths of the old darts of its region and the refresh words of
-  that region (`termNetwork_width_eq`, `BlockSelection.refresh_of_words`).
+  that region (`BlockSelection.refresh_of_words`).
 
-The congruence `SelectedBlocks.value_congr` says that two selections of one history on one input
-network, both following the fixed grid, agreeing on the dependencies of a width agree on the
-width. The quantities of a halo (`BlockTables.VertexIteration.quantities`) list the halo words and
-the widths of the arcs of the width halo at every stage, sorted by stage; the dependencies of each
-listed width are listed before it (`BlockTables.VertexIteration.deps_mem_quantities`).
+Two selections of one history on one input network, both following the fixed grid, that agree
+on the dependencies of a width agree on the width. The quantities of a halo
+(`BlockTables.VertexIteration.quantities`) list the halo words and the widths of the arcs of the
+width halo at every stage, sorted by stage; the dependencies of each listed width are listed
+before it (`BlockTables.VertexIteration.deps_mem_quantities`).
 
 ## Main definitions
 

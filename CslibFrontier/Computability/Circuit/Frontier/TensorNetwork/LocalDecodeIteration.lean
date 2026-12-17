@@ -13,15 +13,15 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalDe
 # The local recipe of a decoded summand, from a fixed head
 
 Fix a weighted family of placement histories whose summands carry fixed-grid certificates, and a
-terminal position `x`. The head `BlockTables.localHead` has one entry per value of the layout
+terminal position `x`. A head has one entry per value of the layout
 bits: the register program of the layout bits, and the postfix program of the local data of a
 representative summand with these layout bits, every leaf replaced by a table of the realized
 leaves over all decoded summands with these layout bits, keyed by the registers of the keys of
 the leaf.
 
 On the guess tape of any decoded summand, restricted to the union halo of `x`, the generic
-decoder `Recipe.decodeRecipe` on this head and the layout bits of the summand computes the recipe
-of the local data of the summand (`BlockTables.extract_eq_decode`): the local data of all
+decoder on this head and the layout bits of the summand computes the recipe of the local data
+of the summand: the local data of all
 summands with the same layout bits have the same skeleton, and the same leaf wherever the halo
 quantities keying the leaf agree; the registers hold these quantities.
 

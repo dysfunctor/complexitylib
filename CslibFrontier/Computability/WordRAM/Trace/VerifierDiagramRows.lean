@@ -305,8 +305,7 @@ def clockInputPins {r k : ℕ} (S t : ℕ) (start : Row r k) :
   remaining row bits, the slot bits and the stream bits are free.
 * Outputs: the check bits and final verdict of the main clock, the check bits of the auxiliary
   clock and the overall verdict are pinned to `true`. The event blocks are free. The stream
-  outputs are pinned to `false`; they are linked, so this pin never reaches a word
-  (`word_pinnedDiagram`). -/
+  outputs are pinned to `false`; they are linked, so this pin never reaches a word. -/
 def augmentedExteriorSpec {r : ℕ} (w n t : ℕ) (s : Registers r) :
     ExteriorSpec
       ((clockWidth (rowWidth r (busWidth r (w + 1) s.pc t)) ((w + 1) + 1) t +

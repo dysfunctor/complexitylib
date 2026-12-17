@@ -32,7 +32,7 @@ open Cslib.WordRAM.RegisterTrace.BinaryChoice
 open CartierRow
 
 /-- The `Option.elim` observer used by `completed_local_guard_job_column` matches the
-`Option.bind` observer used by `exists_verifierDiagram_publicCount_padded`. -/
+`Option.bind` observer used by `exists_verifierDiagram_publicCount`. -/
 theorem observe_bind_eq_elim {r : ℕ} (cap n : ℕ) (d : Desc) (o : Option (JobPath r)) :
     (o.bind (JobPath.accepted cap)).elim 0 (privateWeight n d) =
       o.elim 0 (fun z => (z.accepted cap).elim 0 (privateWeight n d)) := by

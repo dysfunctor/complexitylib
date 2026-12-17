@@ -77,8 +77,8 @@ def initial {r : ℕ} (k w : ℕ) (c : Column r) (x : Data 195) : Data 267 :=
 /-- Verdict of one chronological column. -/
 abbrev verdict : Fin 267 := Normalize.Caller.verdict 227
 
-/-- Run both physical reads from the live datapath, in the same memory used by
-`Geometry.evaluate_exec`. The chronological caller registers retain their values. -/
+/-- Run both physical reads from the live datapath, in the same memory as
+the geometry evaluation. The chronological caller registers retain their values. -/
 theorem physical_exec {h low r k w base m : ℕ} (cmp : RowAdjacency.Family) (z : Signals r)
     (c : Column r) (v : Position h) (o : Offset low) (fixedAt pre ticks dest : ℕ)
     (start : Row r k) (x : Data 195) (out inc : Bool → Clock.Port h low r k w → Bool) :

@@ -38,7 +38,7 @@ constant size:
   bits `highBits`: `readTraceExpr`, `commandExpr`.
 
 The remaining wirings of the clocks (`rowAux`, `shiftRows`, `prepare`, `clockOutputs`) are
-`Fin.castAdd`, `Fin.natAdd` and the maps above (`Dag.realizes_castAdd`, `Dag.realizes_natAdd`).
+`Fin.castAdd`, `Fin.natAdd` and the maps above, realized through `Dag.realizes_wiring`.
 
 ## Main results
 

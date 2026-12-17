@@ -23,10 +23,7 @@ and header bit. Chunk selection uses the largest allowed job record. The native 
 the same padded bits that the public stream reader expects. It relies on zero initial memory
 in the separate output region.
 
-* `streamTicks_le`: a linear upper bound in the number of charged commands.
 * `streamData_reserved`: the exact memory image of the written and reserved chunks.
-* `streamCode_readback`: executing the supplied handlers leaves each reserved readback bit
-  at its assigned physical address.
 -/
 
 public section

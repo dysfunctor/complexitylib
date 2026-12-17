@@ -16,13 +16,9 @@ Local data (`Recipe.LocalData`) is a tree whose leaves are stage data and identi
 file provides the generic tools to compare the local data of two selections of one history.
 
 * The skeleton `Recipe.LocalData.skel` forgets the stage data of the leaves and the received
-  widths of identity leaves; the postfix program with replaced leaves only depends on it
-  (`Recipe.LocalData.flattenWith_skel`).
-* The leaf at a path (`Recipe.LocalData.leafAt`), in the path convention of
-  `Recipe.LocalData.flattenWith`. If the operation at every leaf path yields the recipe of the
-  leaf, the replaced leaves hit (`Recipe.LocalData.picks_of_leafAt`).
-* Deduplicated association lists (`Recipe.dedupKeys`, `Recipe.realizedDedup`): one entry per
-  distinct key, answering the same lookups.
+  widths of identity leaves; the postfix program with replaced leaves only depends on it.
+* The leaf at a path (`Recipe.LocalData.leafAt`), in the path convention of the postfix
+  program.
 * Two bundles of prepared contractions with the same address and owner types match
   (`Recipe.Bundle.Match`) when their skeletons agree and their orders agree as numbers. Matching
   is preserved by `Bundle.identity`, `Bundle.rekey`, `Bundle.append` and `Bundle.ofHEq`.

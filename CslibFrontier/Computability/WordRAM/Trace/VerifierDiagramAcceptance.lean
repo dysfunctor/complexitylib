@@ -33,8 +33,8 @@ packed count vanishes while the halt pins are vacuous.
   its tests moved to the pins.
 * `sum_augmented_inputPinned`: the inputs that agree with the input pins are indexed by both
   clocks' slots and guessed rows and the stream bits.
-* `sum_packedAugmentedOutputCount_eq_pinned`: the left side of
-  `exists_packedAugmented_publicCount` is the right side of
+* `sum_packedAugmentedOutputCount_eq_pinned`: the left side of the public count identity of
+  `exists_packedAugmented_with_processor` is the right side of
   `sum_verifierDiagram_signedContraction_stream`.
 -/
 
@@ -416,7 +416,7 @@ theorem sum_augmented_inputPinned {r : ℕ} (w n t : ℕ) (s : Registers r)
     _ = ∑ q, g (E q) := (Fintype.sum_of_injective E hE _ g hzero fun _ => rfl).symm
     _ = _ := by simp only [Fintype.sum_prod_type]; rfl
 
-/-- **The left side of `exists_packedAugmented_publicCount` with the verifier pins.** For
+/-- **The left side of `exists_packedAugmented_with_processor` with the verifier pins.** For
 `0 < t`, summing `packedAugmentedOutputCount` over the main clock's slots and rows is summing
 the packed graph contraction of the augmented circuit over the inputs that agree with the input
 pins of `augmentedExteriorSpec`, with the stream weight gated by its output pins. This is the

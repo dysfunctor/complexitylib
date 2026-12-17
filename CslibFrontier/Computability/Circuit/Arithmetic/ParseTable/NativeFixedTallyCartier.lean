@@ -27,7 +27,7 @@ import Mathlib.Data.List.GetD
 # Fixed-before-`n` native field-claim tally and Cartier entry block (`D5a`)
 
 This module replaces the `n`-dependent unrolled `CompressorBinaryTallyImage`,
-`CompressorFieldTally.code`, `TorusEntryInput.code`, and `FixedTorusEntryLaw` blocks with two
+`CompressorFieldTally.code`, torus entry input and `FixedTorusEntryLaw` blocks with two
 constant-size exact-basis WordRAM blocks fixed before `n`:
 
 1. `FixedClaimFieldTally.code : Code .exact 16` reads a 9-word static `TallyCfg` header from

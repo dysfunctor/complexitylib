@@ -22,8 +22,7 @@ the Vandermonde columns `v(t) = (1, t, …, t^{b-1})` with the *rank loss* above
 `Σ_i dim_* H_i(s) - r_s(C)`, and the *missing dimension* below zero, `b - r_s(C)`.
 
 Suppose that for every choice of parameters the rank loss and the missing dimension are antitone
-in `|s|`, as they are for events decreasing in `s`
-(`Cslib.SubspaceExpr.antitoneOn_rankLoss_of_mono`), and that the centered indicators
+in `|s|`, as they are for events decreasing in `s`, and that the centered indicators
 `1_{H_i(s)} - c_s`, `c_s = 1/2 - s/(2M)`, are centered against every point of the flag
 completion up to `ε` at the dyadic thresholds `s = ± M / 2^j`,
 `1 ≤ j ≤ L`, with `2b ≤ 2^L`. Then one Vandermonde matrix with pairwise distinct parameters has

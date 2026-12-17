@@ -15,7 +15,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec
 /-!
 # Fixed-before-`n` native torus entry pipeline
 
-`EntryPipeline.exists_publicTorusEntry_pipeline` already uses fixed-before-`n` `decode` and
+The native torus entry pipeline already uses fixed-before-`n` `decode` and
 `evaluate` blocks, only injecting six layout numbers `(start, d, sd, raw, e, se)` as `.const`
 immediates. This module loads those six parameters from six consecutive memory words
 `[cfg, cfg + 5]` pointed to by a single register `cfgReg`, yielding one single exact-basis block

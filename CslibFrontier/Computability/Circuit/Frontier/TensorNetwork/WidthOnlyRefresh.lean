@@ -30,7 +30,7 @@ def RefreshNumbering.widthPlan {n p r : ℕ} (L : Level n (2 ^ p) (p + r))
     (w : Arc n (2 ^ p) (p + r) → ℕ) : BundlePlan (Fin n × BitString r) (2 ^ p) :=
   ⟨base L, arrival L, fun e j => w ((input L).edges.symm (e, j))⟩
 
-/-- Width-only form of `Level.refresh_networks_raw_with_grid`: the number of summands, their
+/-- Width-only form of the raw refresh networks with the fixed grid: the number of summands, their
 decoder and their output widths depend only on the incoming widths `w`. -/
 theorem Level.refresh_networks_widthOnly {K D : Type} [Field K] [Fintype D] [DecidableEq D]
     {n p r d₀ B s C : ℕ} {rate : ℚ}

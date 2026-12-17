@@ -21,21 +21,21 @@ import all CslibFrontier.Computability.WordRAM.Trace.VerifierDiagramRows
 
 A cursor-zero bucket owner reads the literal bits of its slice of the coefficient advice,
 `retainedBucketLiterals (Clock.bucketAdvice h low t advice ℓ)`. For the literal advice
-`literalAdvice m hm v hb` of a value function `v` (`exists_diagram_advice` builds exactly this
-advice for `v = diagramInput …`), the slice is a contiguous window of addresses and its bits are
+`literalAdvice m hm v hb` of a value function `v` (the advice of a diagram is this advice for
+`v = diagramInput …`), the slice is a contiguous window of addresses and its bits are
 the high-bit-first digits of `v` on that window (`retainedBucketLiterals_literalAdvice`).
 
 The value function of a diagram, `diagramInput w k D ν`, splits into five address ranges:
 
-* `a < 4 * links`: the endpoint coordinates of link `a / 4` (`diagramInput_of_div_lt_links`);
-* `4 * links ≤ a < p * k * 6`: zero, the blank record words (`diagramInput_blank`);
-* `p * k * 6 + i * n + j`: the literal bit of cell `(i, j)` (`diagramInput_literal`);
-* `p * k * 6 + p * n + counterIndex x`: the query exponent `ν x` (`diagramInput_query`);
-* above: zero (`diagramInput_of_cells_le`).
+* `a < 4 * links`: the endpoint coordinates of link `a / 4`;
+* `4 * links ≤ a < p * k * 6`: zero, the blank record words;
+* `p * k * 6 + i * n + j`: the literal bit of cell `(i, j)`;
+* `p * k * 6 + p * n + counterIndex x`: the query exponent `ν x`;
+* above: zero.
 
 For the verifier diagram, every cell of a processor row (at or above the checker count) carries
-the fixed processor pattern: no exterior site and no pin lies there
-(`verifierDiagram_literal_processorRow`). The endpoints of the stream links are explicit
+the fixed processor pattern: no exterior site and no pin lies there. The endpoints of the
+stream links are explicit
 arithmetic in the vertex count and the output pin (`finalStreamLink_fields`).
 
 ## Main results

@@ -14,8 +14,8 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeD
 
 At the final row the driver accepts or rejects the complete local tape. At an interior row
 its successful branch supplies the next graph at the public cursor.
-`loaded_visit` gives the single-step transition. `loaded_visit_with_output` also
-identifies the stored block output below the refreshed frontier.
+`loaded_visit_with_output` gives the single-step transition and identifies the stored
+block output below the refreshed frontier.
 -/
 
 public section

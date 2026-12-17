@@ -12,7 +12,8 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.Physical
 /-!
 # The private bucket at a smaller local clock
 
-`exists_border_bucket_bounds` checks the private bucket against the ambient order `n`: its
+The border bucket bounds (`BorderBucketBounds`) check the private bucket against the ambient
+order `n`: its
 machine runs for `n ^ 20` steps and its tapes hold `n ^ 2` cells. A local job runs the same
 bucket at a smaller clock `m`, for instance `m = ⌊n ^ ε⌋`. The reservation `R`, the word width
 `w` and the clock `U` stay at the ambient order, while the bucket rounding, the compressor depth

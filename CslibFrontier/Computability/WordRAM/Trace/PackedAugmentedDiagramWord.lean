@@ -17,22 +17,12 @@ import all CslibFrontier.Computability.WordRAM.Trace.LinkerWords
 
 A family of diagrams `Dg τ`, indexed by a finite type, defines one word family on the
 dependent sum `Σ τ, BitString (links τ)`: the summand `⟨τ, bits⟩` is the processor word of
-`Dg τ` under the link bits `bits`. Its signed contraction and its wiring polynomial are the
-sums over `τ` of those of the individual diagrams. Coefficients of the wiring polynomial
-are therefore sums of single-diagram coefficients.
+`Dg τ` under the link bits `bits`. Its signed contraction is the sum over `τ` of those of
+the individual diagrams.
 
-A diagram without links is just a fixed rectangle of literal words. Every word family is
-thus a family of linkless diagrams, and the short side of `exists_packedAugmented_publicCount`
-is a signed contraction of linkless diagram words over the given index type.
-
-* `signedContraction_sigma`, `wiringPolynomial_sigma`, `coeff_sigma_wiring`: the sum over
-  the dependent index type splits over `τ`.
-* `sum_ite_eq_signedContraction_of_equiv`: a filtered sum of products of signed counts is
-  the contraction of a diagram family as soon as the surviving summands correspond to link
-  assignments with the same words.
-* `literalDiagram`: the linkless diagram of a fixed rectangle of words.
-* `exists_packedAugmented_literalDiagramWord`: the short side of
-  `exists_packedAugmented_publicCount` as a contraction of linkless diagrams.
+* `signedContraction_sigma`: the contraction over the dependent index type splits over `τ`.
+* `signedContraction_diagramFamily`: the contraction of a diagram family splits over its
+  diagrams.
 -/
 
 public section

@@ -14,15 +14,14 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.CountingLoop
 
 /-!
-# The native checker pin program generates its own graph opcode tape
+# The vertex layout and kinds of the checker pin graph
 
 Input, gate, designated output and fan-out junction vertices occupy consecutive
-regions. The native control copies literal De Morgan operation words in the gate
-region and selects the fixed kinds elsewhere. It then places all checker pins.
+regions. Gate vertices carry the De Morgan operation of their gate, and the other
+regions carry fixed kinds.
 
-* `circuit_tag`: the generated opcode is the exact kind of the canonical graph vertex.
-* `circuitCode_exec`: the fixed native program writes every physical checker pin
-  in at most 136 ticks per original or junction vertex plus four.
+* `Layout`, `circuitLayout`: the regions of the canonical graph of a circuit.
+* `circuitKind`: the kind of each vertex of the canonical graph.
 -/
 
 public section

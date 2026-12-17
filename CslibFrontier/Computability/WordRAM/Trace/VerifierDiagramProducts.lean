@@ -45,9 +45,6 @@ canonical circuit graph (`verifierPorts`). This labelling is the summation varia
 
 * `verifierPorts`: the port labelling read off the diagram.
 * `prod_verifierDiagram_rows`: the product of the signed row counts, for any spec.
-* `prod_augmentedVerifierDiagram_rows`: the same for the augmented public graph, when the blank
-  processor word counts one. The product is then the summand of `packedGraphContraction` at
-  `ℓ`, without its pair and pin tests.
 -/
 
 public section

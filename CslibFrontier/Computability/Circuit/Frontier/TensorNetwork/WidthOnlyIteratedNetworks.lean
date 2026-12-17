@@ -39,7 +39,7 @@ theorem widthIteration_selects (v : B.Valid) (r t : ℕ) {n : ℕ} (hn : 0 < n)
     (B.widthIteration v r t hn L w).Selects v w :=
   (B.exists_widthIteration_selects v r t hn L w).choose_spec
 
-/-- `weighted_iteration_decision_with_grid` with the index, terminal levels, histories and
+/-- The weighted iteration decision with the index, terminal levels, histories and
 decoder fixed by the network's widths: they are the fields of `widthIteration` at `N.width`. -/
 theorem weighted_iteration_decision_of_widths (v : B.Valid) (r t : ℕ)
     {n : ℕ} (hn : 0 < n) (L : Level n B.degree (B.inputLanes r t)) (N : L.Network K) :

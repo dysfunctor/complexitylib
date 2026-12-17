@@ -16,15 +16,13 @@ import all CslibFrontier.Computability.WordRAM.Trace.PackedPinRecord
 import all CslibFrontier.Computability.WordRAM.Trace.PairSweepCircuit
 
 /-!
-# Native packed public graph pairs and pins from the normalized circuit tapes
+# The address plan of the native packed public graph
 
-The fixed program emits physical pair endpoints and then writes the checker pins.
-Their destination spans are consecutive and disjoint. All literal source words and
-previously emitted pair coordinates survive both phases.
+The native graph program emits physical pair endpoints and then writes the checker pins.
+Their destination spans are consecutive and disjoint.
 
-* `nativeGraphCode_exec`: the final memory contains both sets of physical words.
-* `nativeClock_le` and `nativeAddressBound_le`: the clock is linear in the circuit
-  dimensions, and the address cap is linear in the dimensions and checker width.
+* `NativeLayout`, `nativeLayout`: the addresses of the source tapes and native work regions,
+  in their allocation order.
 -/
 
 public section

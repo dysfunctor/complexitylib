@@ -23,7 +23,7 @@ import all CslibFrontier.Computability.WordRAM.Trace.BatcherDescriptor
 import CslibFrontier.Tactic.EncLen
 
 /-!
-# Polynomial-time `AugDag` construction, cache, all-gates, and slice-range queries
+# Polynomial-time `AugDag` construction, cache, all-gates, and bound queries
 
 This module proves polynomial-time computability of the entire `AugDag` construction and
 preprocessing pipeline for `augmentedDagSlice`:
@@ -36,8 +36,7 @@ preprocessing pipeline for `augmentedDagSlice`:
 * All `DagState` builders culminating in `buildAugmentedGraphRaw_polyTime` and
   `augmentedDagSlice_polyTime`.
 * Unconditional `dag_cache_polyTime` and `dag_allGates_polyTime` on `eAugDag`.
-* `adviceGateSliceRange_polyTime`, `adviceLinkSliceRange_polyTime`, `augOutPreBound_polyTime`,
-  and `augRemBound_polyTime`.
+* `augOutPreBound_polyTime` and `augRemBound_polyTime`.
 -/
 
 @[expose] public section

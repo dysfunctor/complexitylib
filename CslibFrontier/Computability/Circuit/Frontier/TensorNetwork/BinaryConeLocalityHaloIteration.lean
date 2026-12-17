@@ -150,7 +150,7 @@ def AllFollowGrid : {t n : ℕ} → {A : Level n B.degree (B.inputLanes r t)} �
 termination_by structural selection => selection
 
 /-- **Decoded selections follow the fixed grid.** Words matched with fixed-grid certificates,
-as produced for every summand by `weighted_iteration_decision_with_grid`, carry a selection
+as produced for every summand by the weighted iteration decision, carry a selection
 whose refreshes all follow the fixed port grid. -/
 theorem of_gridWords {t n : ℕ} {A : Level n B.degree (B.inputLanes r t)}
     {F : Level (B.outputBases t n) B.degree r} {history : VertexIteration B r t A F}

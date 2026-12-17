@@ -18,8 +18,7 @@ public import Mathlib.LinearAlgebra.Vandermonde
 For events `F_k` and columns `c_k`, the *column rank* is `dim_*(Σ_k c_k F_k)` and the *rank loss*
 `Σ_k dim_* F_k - dim_*(Σ_k c_k F_k)` is the dimension of the kernel of the column map on
 `⊕_k F_k` (`Cslib.SubspaceExpr.sum_dim_sub_dim_addImg`). So the rank loss decreases as the events
-shrink (`Cslib.SubspaceExpr.rankLoss_anti`) while the column rank grows with them
-(`Cslib.SubspaceExpr.dim_addImg_mono`), and neither depends on the order of the columns
+shrink while the column rank grows with them, and neither depends on the order of the columns
 (`Cslib.SubspaceExpr.dim_addImg_perm`) [OpenAI2026HamiltonianPermanent, Section 10.3].
 
 ## References

@@ -27,8 +27,8 @@ This module completes the `Dag` previous-consumer interpreter started in
 * `dagBalArgPrev`, `Dag.argPrevDesc`: step-budgeted search for the largest argument slot `< k`
   reading wire `w`, using `outPreimagesDesc` for bounded-fanout wires and switching to
   `argPrevPredDesc` when `outPreimagesDesc` returns `none` on a shared `.subst` constant gate.
-* `Dag.prevConsumer`, `Dag.lastConsumer`: largest consumer `< k` (resp. over all consumers) of node
-  `i` reading wire `w`, sound against `listPrevIdx (argWires (D.code i) ++ (D.code i).2)`.
+* `Dag.prevConsumerWith`: largest consumer `< k` of node `i` reading wire `w` (over all consumers
+  when `k` is their number), sound against `listPrevIdx (argWires (D.code i) ++ (D.code i).2)`.
 -/
 
 @[expose] public section

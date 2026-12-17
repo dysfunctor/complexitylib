@@ -18,9 +18,9 @@ The checked public circuit designates exactly the physical job command wires.
 An accepted labelling of its generated graph therefore supplies the exact bits
 for the native installer, checked writer and final ordered private stream reads.
 
-* `graph_command_word`: the designated graph receiver holds the retained circuit command bit.
-* `observed_pipeline_of_graph`: the fixed native stream program accepts and reads the reserved
-  private input words for that checked public witness.
+* `graphCircuit`, `graphInput`: the checked public circuit and its input bits.
+* `physicalOutputs_eq_graphCircuit`: the designated output wires of the graph are exactly the
+  retained public buses and memory verdict.
 -/
 
 public section

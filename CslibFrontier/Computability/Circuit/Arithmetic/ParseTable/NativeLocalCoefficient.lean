@@ -36,8 +36,8 @@ directory-tape tally of `privateWeight n P_loc` on compact `LocalJob` words:
      `runCompactRegs_orbitCompactHead_departure`;
    * `expand` is discharged by `DirectoryTape.parseBlocks_cleanList`,
      `DirectoryTape.flatten_parseBlocks_cleanList`, `decodeCompactRecipe_orbitCompactHead`,
-     `ownerVerdictRoot_eq`, `cappedValue_eq`, `augmentedBucketLiterals_eq`,
-     `ownerLeads_eq_orbit`, and `Recipe.tensor_eq_ownerPlanRecipeCounts`.
+     `ownerVerdictRoot_eq`, `cappedValue_eq`, `augmentedBucketLiterals_eq`, and
+     `Recipe.tensor_eq_ownerPlanRecipeCounts`.
 4. `privateWeight_polyJobs` replaces the vertex product of local counts with `privateWeight n
    P_loc` on the list of encoded `LocalJob` words.
 -/

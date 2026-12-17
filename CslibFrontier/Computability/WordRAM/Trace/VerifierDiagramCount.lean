@@ -14,8 +14,8 @@ import all CslibFrontier.Computability.WordRAM.Trace.JobChunks
 # The packed public count with blank processor rows
 
 The verifier diagram fills its unused processor rows with the processor word of an all-false
-raw chunk. `exists_packedAugmented_publicCount_blank` restates
-`exists_packedAugmented_publicCount` for a processor whose blank word has signed count one,
+raw chunk. `exists_packedAugmented_publicCount_blank` restates the public count identity of
+`exists_packedAugmented_with_processor` for a processor whose blank word has signed count one,
 so those rows leave every signed product unchanged.
 -/
 
@@ -27,7 +27,7 @@ open Circuits Circuits.Boolean Jobs Jobs.Writer BinaryChoice PublicControl RowAd
 open OutputBuses PublicBuses PublicWiring PublicClock EventOutput Probe
 open PairSweep Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal
 
-/-- `exists_packedAugmented_publicCount`, with the same processor also counting one on the
+/-- `exists_packedAugmented_with_processor`, with the same processor also counting one on the
 blank raw chunk: a processor word of an all-false chunk has signed count one. Such words fill
 the verifier diagram's unused processor rows. -/
 theorem exists_packedAugmented_publicCount_blank (d : Desc) :

@@ -16,23 +16,17 @@ import all CslibFrontier.Computability.WordRAM.Trace.JobChunks
 # The verifier diagram counts the native accepting multiplicity
 
 Summing the signed contraction of the augmented verifier diagram over its exterior bits gives
-the native accepting multiplicity of `exists_packedAugmented_publicCount`, for one fixed signed
+the native accepting multiplicity of `exists_packedAugmented_with_processor`, for one fixed signed
 checker and processor. The proof composes three identities:
 
 * `sum_verifierDiagram_signedContraction_stream`: the diagram side is the packed graph
   contraction, summed over the inputs that agree with the input pins of the spec;
 * `sum_packedAugmentedOutputCount_eq_pinned`: for `0 < t`, so is the left side of
-  `exists_packedAugmented_publicCount`;
+  `exists_packedAugmented_with_processor`;
 * `exists_packedAugmented_publicCount_blank`: that left side is the native multiplicity, and
   the blank processor word, which fills the unused processor rows, counts one.
 
-The coefficient side indexes all word families by one type `BitString m`. The index pairs
-`(τ, β)` of a diagram family embed into it (`sigmaBitsEmbedding`), and every other index gets a
-fixed word (`padDiagramFamily`). Since `2 ^ m - 2 ^ (K + L)` is even, the padding changes
-neither the signed contraction nor any wiring coefficient count modulo two.
-
 * `exists_verifierDiagram_publicCount`: the identity over `ℤ`.
-* `exists_verifierDiagram_publicCount_padded`: the padded family, modulo two.
 -/
 
 public section
@@ -63,7 +57,7 @@ open RegisterTrace.Compiler.PublicWiring RegisterTrace.BinaryChoice
 /-- **The augmented verifier diagram counts the native accepting multiplicity.** One fixed
 valid signed checker and processor serve every augmented public graph with `threshold ≤ n` and
 `0 < t`: summing the signed contraction of the verifier diagram of `augmentedExteriorSpec` over
-its exterior bits gives the native multiplicity of `exists_packedAugmented_publicCount`. The
+its exterior bits gives the native multiplicity of `exists_packedAugmented_with_processor`. The
 threshold dominates the size bounds `hn`, `hh`, `hp` of `verifierDiagram`; the rectangle has
 any number `R` of rows that holds the checker and the private processors. -/
 theorem exists_verifierDiagram_publicCount (d : Desc) :

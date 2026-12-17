@@ -345,7 +345,7 @@ variable {W E : Type} {src dst : E → W} {M : WidthNetwork src dst K}
 open Cslib.Circuits.Arithmetic.ParseTable CompressorClaims in
 /-- **The terminal tensor counts the guesses accepted with the owner plan.**
 `Recipe.tensor_eq_portRecipeCounts` with the owner leads at the original public constants, under
-the hypotheses of `Recipe.ownerVerdict_ownerPlan_iff` on the seeds, shift and literal bits. -/
+hypotheses on the seeds, shift and literal bits. -/
 theorem tensor_eq_ownerPlanRecipeCounts {bucketTapes relayTapes : ℕ} {BQ RQ : Type}
     [Fintype BQ] [Fintype RQ] (eBucket : BQ ↪ ℕ) (eRelay : RQ ↪ ℕ)
     (bucketMachine : MultiTapeTM bucketTapes Bool BQ)

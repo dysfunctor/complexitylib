@@ -12,9 +12,9 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalDe
 /-!
 # The halo quantities of a decoded summand, from a register program
 
-Fix a weighted family of placement histories whose summands carry fixed-grid certificates, as in
-`VertexIteration.agreeAt_of_decoded`. For layout bits `lam` and a terminal position `x`, the
-register program `BlockTables.regProg` has one register per halo quantity of the placement
+Fix a weighted family of placement histories whose summands carry fixed-grid certificates. For
+layout bits `lam` and a terminal position `x`, a register program has one register per halo
+quantity of the placement
 history with layout bits `lam`, in the sorted order of `VertexIteration.quantities`:
 
 * a halo word is read from its positions in the union halo (`BlockTables.wordPos`);
@@ -23,9 +23,8 @@ history with layout bits `lam`, in the sorted order of `VertexIteration.quantiti
 
 The program depends only on the family, `lam` and `x`. On the guess tape of any decoded summand
 with layout bits `lam`, restricted to the union halo, every register holds the value of its
-quantity in the selection of that summand (`BlockTables.runRegs_regProg`): the tables answer
-every realized key because a width is determined by its dependencies
-(`SelectedBlocks.value_congr`), and every dependency is computed before the width.
+quantity in the selection of that summand: the tables answer every realized key because a
+width is determined by its dependencies, and every dependency is computed before the width.
 
 ## Main definitions
 

@@ -26,7 +26,7 @@ The stage data `RefreshNumbering.refreshData` of a selected refresh term at a re
 For any scalar bank with a left inverse `idx`, the template table, the port and the incident
 and tie orders determine the port map's scalar table
 (`RefreshNumbering.table_mapSpec_eq_refreshCatalog`). A term following the grid uses the fixed
-table at the region's grid direction (`RefreshNumbering.table_mapSpec_eq_grid`).
+table at the region's grid direction.
 
 `RefreshNumbering.RefreshDataAgree` collects these numbers for two selections at one position.
 For two selections of one placed block following the fixed grid, the expander widths and the

@@ -70,7 +70,7 @@ private theorem rpow_half_le_localClock {ε : ℝ} {n m : ℕ} (large : 2 ≤ (n
   nlinarith
 
 /-- **Bucket bounds at a local clock with arbitrary amplification multiplier.** Fix `mult ≥ 4`
-and `ε > 0`. Exports the same local-clock bucket profile as `exists_local_border_bucket_bounds`
+and `ε > 0`. Exports the local-clock bucket profile
 together with `depth * lanes + low ≤ m.log2`, `amplification ^ (mult * depth) ≤ 2 ^ low`, and
 `((D + 1 : ℕ) : ℝ) ≤ (m : ℝ) ^ (8 : ℝ)⁻¹`. -/
 theorem exists_local_border_bucket_bounds_mul (amplification lanes kernelGain threshold mult : ℕ)

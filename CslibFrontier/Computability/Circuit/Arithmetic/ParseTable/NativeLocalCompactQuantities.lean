@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLo
 /-!
 # Compiling halo quantities and terminal departure widths into `CompactReg`
 
-This module replaces the width-indexed lookup tables of `BlockTables.regProg` with a `W`-free
+This module replaces width-indexed lookup tables of halo quantities with a `W`-free
 `List Recipe.CompactReg` program (`compileQuantities`) that evaluates every halo quantity in
 `history.quantities v e ∅ {x}` — plus the `T.degree` terminal departure widths at `x` — using
 only binary arithmetic registers (`word`, `const`, `sum`, `balanced`, `gridCopies`, `linear`).

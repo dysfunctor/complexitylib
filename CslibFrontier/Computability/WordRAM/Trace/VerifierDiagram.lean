@@ -28,7 +28,7 @@ neither the signed contraction nor any coefficient count of the wiring polynomia
 
 * `pinnedDiagram`: override the literal template at pinned cells.
 * `assignedDiagram_reindex`: the assigned diagram depends only on the image of the sites.
-* `padFamily`, `signedContraction_padFamily_mod_two`, `card_wiringRecords_padFamily_mod_two`.
+* `padFamily`, `padFamily_apply_embedding`: the padded family agrees with the family on the image.
 * `ExteriorSpec`: pins (`some b`) and free sites (`none`) for the boundary cells of `a` inputs
   and `o` outputs.
 -/
