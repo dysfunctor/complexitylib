@@ -32,8 +32,7 @@ union halo. The positions of this register depend only on the word, not on the h
 * `BlockTables.IterationWord`: the words of a charged iteration tape, block by block.
 * `BlockTables.tapeWord`: the value of a word in an iteration tape.
 * `BlockTables.wordBits`: the bits of a word in the charged guess tape, least significant first.
-* `BlockTables.VertexIteration.haloWords`, `BlockTables.VertexIteration.HaloWord`: the words read
-  by a placement history.
+* `BlockTables.VertexIteration.haloWords`: the words read by a placement history.
 * `BlockTables.unionHalo`, `BlockTables.unionEmbedding`: the union halo and its enumeration.
 * `BlockTables.wordPos`: the positions of a word in the guess tape restricted to the union halo.
 

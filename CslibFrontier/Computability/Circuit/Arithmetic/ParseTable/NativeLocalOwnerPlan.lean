@@ -49,9 +49,6 @@ depends only on the cursor.
 * `Recipe.relayLead_eq_relayLeadC`, `Recipe.ownerLead_eq_portLead`: the leads are `portLead`.
 * `Recipe.ownerLeads_eq`: the owner leads discharge the lead hypothesis of
   `Recipe.ownerVerdict_portPlan_iff`.
-* `BinaryLane.BlockTables.ownerLeads_eq_orbit`:
-  the seeds of the owner table and the shift bits of the terminal lane give the owners of every
-  decoded summand, and so the leads `portLead`.
 * `Recipe.tensor_eq_ownerPlanRecipeCounts`: `Recipe.tensor_eq_portRecipeCounts` with the owner plan.
 -/
 

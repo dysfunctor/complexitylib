@@ -38,12 +38,10 @@ the input lane of `x.2`.
   selections of one iteration on translated tapes shift-match.
 * `BlockTables.ownerList_shift_of_layouts`, `BlockTables.ownerList_eq_of_layouts`: owners under
   translation, and across histories with the same layout bits.
-* `BlockTables.exists_shift_bundle`: `BlockTables.exists_shift_summand`, with the equal local data
-  and the translated owners.
 * `BlockTables.owner_eq_orbitSeed`: every owner of every decoded summand is its seed with the lane
   translated by the input lane of the position.
-* `BlockTables.length_orbitSeeds`, `BlockTables.length_orbitOwnerRow_le`,
-  `BlockTables.cursor_lt_of_mem_orbitOwnerTable`: sizes of the table.
+* `BlockTables.length_orbitSeeds`, `BlockTables.cursor_lt_of_mem_orbitOwnerTable`: sizes of the
+  table.
 -/
 
 @[expose] public section

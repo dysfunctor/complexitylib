@@ -10,11 +10,10 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalDecodeSteps
 
 /-!
-# The local decoder runs in polynomial time
+# Postfix recipe programs run in polynomial time
 
-The generic local decoder `Recipe.decodeRecipe` is computed by a multi-tape Turing machine in
-time polynomial in its encoded head, layout bits and halo bits, and its recipe is polynomially
-long in the encoded head alone.
+A postfix recipe program of the generic local decoder is evaluated by a multi-tape Turing machine
+in time polynomial in its binary registers and its encoding.
 
 The postfix recipe program is a fold over a stack of recipes, so the time bound rests on a
 bound for every reachable stack. Sizes do not blow up, even for adversarial programs:
@@ -40,7 +39,7 @@ program. A small recipe is at most `376 * (S + 1) ^ 4` long, and every reachable
 
 * `Recipe.length_eLocalRecipe_le`: a small recipe is polynomially long.
 * `Recipe.LocalRecipe.Small.compose`: composition keeps recipes small.
-* `Recipe.computableInPolyTime_evalOps`, `Recipe.evalOps_small`: a postfix recipe program.
+* `Recipe.computableInPolyTime_evalOps`: a postfix recipe program is polynomial-time.
 -/
 
 @[expose] public section

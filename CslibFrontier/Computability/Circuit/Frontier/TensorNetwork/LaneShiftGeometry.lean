@@ -24,8 +24,7 @@ permutes the thick wires and the motifs of the bundles.
 
 * `Geometry.shiftBundle`, `Geometry.shiftOld`: translation of a bundle and of an old position.
 * `Geometry.shiftHeavy`: translation of a thick–thick wire.
-* `Geometry.dartShift`, `Geometry.motifShift`, `Geometry.heavyShift`: the translations as
-  permutations.
+* `Geometry.motifShift`: the translation of the motifs as a permutation.
 
 ## Main results
 

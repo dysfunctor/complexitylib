@@ -41,14 +41,13 @@ in three cooperating descents:
 * `CodeBounded`, `Dag.WiresBounded`: wire-range invariant satisfied by every typed `Circuit.code`.
 * `DagCodeFamilyPrev`: preimage/all-gates interface for code families (`pi` and `balanced`).
 * `PrevResult`, `Dag.allGates`, `Dag.outSupportDesc`, `Dag.outPreimagesDesc`,
-  `Dag.argPrevPredDesc`, `Dag.argPrevDesc`, `Dag.prevConsumer`, `Dag.lastConsumer`.
+  `Dag.argPrevPredDesc`, `Dag.argPrevDesc`.
 
 ## Main results
 
 * `Dag.consumerWire_eq_allWires`: `consumerWire` reads `argWires (D.code i) ++ (D.code i).2`.
 * `Dag.allGates_spec`, `Dag.outSupportDesc_spec`, `Dag.outPreimagesDesc_spec`.
-* `Dag.argPrevPredDesc_sound`, `Dag.argPrevDesc_sound`, `Dag.prevConsumer_sound`,
-  `Dag.lastConsumer_sound`.
+* `Dag.argPrevPredDesc_sound`, `Dag.argPrevDesc_sound`.
 -/
 
 @[expose] public section

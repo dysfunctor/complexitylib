@@ -25,8 +25,6 @@ into a `W`-free `Recipe.CompactHead`.
 * Register builders: prefix-monotone append helpers for
   `List CompactReg` preserving exactness (`RegsExact`), structural bounds (`CompactReg.Bounded`),
   and previously emitted register values.
-* `Cslib.Circuits.Frontier.ShrinkPacking.Recipe.LocalData.flattenCompact`: postfix compact
-  program built from a `LocalData` skeleton and a compact leaf compiler.
 
 ## Main results
 
@@ -34,8 +32,6 @@ into a `W`-free `Recipe.CompactHead`.
 * `compactMapSpec_materialize_eq`: a `CompactMapSpec` materializes to `ShrinkVertexStep.mapSpecOf`.
 * `compactCopyMapSpec_materialize_eq`: a `CompactCopyMapSpec` materializes to
   `RefreshNumbering.refreshMapSpecOf`.
-* `map_materialize_flattenCompact`: mapping `CompactOp.materialize` over `flattenCompact` yields
-  `LocalData.flattenWith`.
 -/
 
 @[expose] public section

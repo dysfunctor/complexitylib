@@ -45,8 +45,6 @@ on the owner only through a literal lead. It needs no field order, port keys or 
 
 * `Recipe.levelRec_paddedButterfly`: the received bits of a padded butterfly position are its
   port tape.
-* `Recipe.oldOut_port_read`: port `p` of an owner is the slice `[p * D, (p + 1) * D)` of its
-  old output.
 * `Recipe.ownerVerdict_portPlan_iff`: the owner verdict of the port plan accepts exactly when
   every old factor of the terminal fiber is one.
 * `Recipe.tensor_eq_portRecipeCounts`: `Recipe.tensor_eq_recipeCounts` with this owner verdict.

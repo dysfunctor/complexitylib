@@ -39,8 +39,8 @@ the directory word of the arc, then its slice of the packed tape.
 
 ## Main results
 
-* `DirectoryTape.recvSlices_of_clean`, `DirectoryTape.recvList_of_clean`: at a clean tape, the
-  slices are `levelRec` of the received assignment.
+* `DirectoryTape.recvList_of_clean`: at a clean tape, the received list is the `cleanList` of
+  the received assignment.
 * `DirectoryTape.clean_bijective`: clean tapes are the terminal assignments.
 * `DirectoryTape.clean_of_sources`: cleanliness is checked
   at the sources.

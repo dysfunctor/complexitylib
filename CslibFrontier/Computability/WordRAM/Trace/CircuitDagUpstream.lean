@@ -17,16 +17,16 @@ import all CslibFrontier.Computability.WordRAM.Trace.PairSweepCircuit
 # Reading `PairSweep.upstream`, `pairWords`, and terminal ports from a `Dag`
 
 For a circuit `C` realized by node `i` of a well-formed, wire-bounded `Dag`, `Dag.prevConsumerWith`
-and `Dag.lastConsumerWith` locate the previous (or final) consumer reading wire `w` in the
-canonical consumer order `consumerOrder C`. This module connects those queries directly to
+locates the previous consumer reading wire `w` in the canonical consumer order `consumerOrder C`,
+and past the last consumer the final one. This module connects these queries directly to
 `PairSweep.upstream` and `PairSweep.pairWords` on `circuitConsumerMemory C`.
 
 ## Main definitions
 
 * `Dag.upstreamWith`, `Dag.upstream`: `PairSweep.upstream` read from a `Dag` without materializing
   the consumer table.
-* `Dag.terminalPortWith`, `Dag.terminalPort`: final upstream port of wire `w` after all consumers.
-* `Dag.pairWordsWith`, `Dag.pairWords`: the four words of `PairSweep.pairWords` at consumer `k`.
+* `Dag.terminalPortWith`: final upstream port of wire `w` after all consumers.
+* `Dag.pairWordsWith`: the four words of `PairSweep.pairWords` at consumer `k`.
 
 ## Main results
 

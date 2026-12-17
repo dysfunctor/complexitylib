@@ -16,10 +16,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBit
 /-!
 # The steps of the local decoder run in polynomial time
 
-This file encodes the data of the generic local decoder (`Recipe.decodeRecipe`) and shows that
-each of its steps is polynomial-time: the recipe of the stage data of a leaf, rekeying,
-identity recipes, composition along a route, one step of a postfix recipe program
-(`Recipe.TOp.step`), and a register program (`Recipe.runRegs`).
+This file encodes the data of the generic local decoder and shows that the following steps are
+polynomial-time: the recipe of the stage data of a leaf, rekeying, identity recipes, composition
+along a route, and one step of a postfix recipe program (`Recipe.TOp.step`).
 
 Every number stored as structure is encoded in unary: piece offsets and widths, field indices,
 map dimensions, slice widths, table entries of selector maps, register indices, input positions,
@@ -31,9 +30,9 @@ a leaf and the keys and entries of a register table.
 ## Main definitions
 
 * `Recipe.ePiece`, `Recipe.eMapSpec`, `Recipe.eCopyMapSpec`, `Recipe.eStageData`,
-  `Recipe.eCopyStageData`, `Recipe.eRoute`, `Recipe.eReg`, `Recipe.eTOp`: the encodings.
-* `Recipe.eFieldPieces`, `Recipe.eStack`, `Recipe.eRegsStack`, `Recipe.eHead`: lists of field
-  pieces, stacks of recipes, registers with a stack, and decoder heads.
+  `Recipe.eCopyStageData`, `Recipe.eRoute`, `Recipe.eTOp`: the encodings.
+* `Recipe.eFieldPieces`, `Recipe.eStack`, `Recipe.eRegsStack`: lists of field pieces, stacks of
+  recipes, and registers with a stack.
 
 ## Main results
 

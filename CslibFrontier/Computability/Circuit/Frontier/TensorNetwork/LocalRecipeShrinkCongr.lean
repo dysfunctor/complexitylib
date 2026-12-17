@@ -46,8 +46,6 @@ output widths on the half-wires of the position.
 * `ShrinkVertexStep.mapSpec_eq_mapSpecOf`: the selector map is bank-free.
 * `ShrinkVertexStep.ShrinkDataAgree.shrinkData_eq`: agreeing selections have equal stage data.
 * `ShrinkVertexStep.shrinkData_congr_of_index` derives this equality from the halo.
-* `ShrinkVertexStep.needDart_of_haloDart`, `ShrinkVertexStep.needMotif_of_roleSite`: the halo of
-  a terminal position lies in the width and row halo `need`.
 -/
 
 @[expose] public section

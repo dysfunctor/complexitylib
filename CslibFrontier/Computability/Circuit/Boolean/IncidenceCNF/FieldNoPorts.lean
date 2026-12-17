@@ -37,5 +37,13 @@ theorem noPortsDictionaryBound_of_not_hasPorts (K : Type) [Field K] [Infinite K]
 
 namespace IncidenceCNF
 
+/-- Over a field with an infinite extension without wire ports, a syntactically multilinear
+circuit for the incidence-graph CNF on N inputs has at least 2^(N^δ) gates for some δ > 0
+and all sufficiently large graph orders. -/
+theorem exists_rpow_le_size_of_not_hasPorts (F K : Type) [Field F] [Field K] [Algebra F K]
+    [Infinite K] (hn : ¬HasPorts K) :
+    ∃ δ > 0, SMLBound F δ :=
+  exists_rpow_le_size_of_bounds F K (Or.inr (noPortsDictionaryBound_of_not_hasPorts K hn))
+
 end IncidenceCNF
 end Cslib.Circuits

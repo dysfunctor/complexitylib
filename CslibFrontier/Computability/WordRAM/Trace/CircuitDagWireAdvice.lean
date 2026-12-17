@@ -29,8 +29,6 @@ around the entries a computation needs.
 
 ## Main results
 
-* `Dag.realizes_adviceTraceCheck`: a composition node of `traceCheck` after a substitution node
-  storing `adviceSubstExpr` realizes `adviceTraceCheck`.
 * `SubstExpr.eval_adv_slice`: advice nodes over a slice agree with advice nodes over the whole
   list at the indices the slice covers.
 -/

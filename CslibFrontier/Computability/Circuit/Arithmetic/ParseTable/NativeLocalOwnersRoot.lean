@@ -43,8 +43,6 @@ length `O(m ^ (1 / 40))`.
   output of `cappedValue`.
 * `Recipe.ownerVerdictRoot_eq`, `Recipe.ownerVerdictRoot_polyTime`: exact agreement with
   `ownerVerdict` and polynomial-time evaluation in binary `clock` and unary `root`.
-* `Recipe.computableInPolyTime_recipeVerdict_ownerRoot`: polynomial-time recipe verdict with
-  binary `cap`, binary `clock`, and unary `root`.
 * `Recipe.le_clockRoot_pow`, `Recipe.clockRoot_le`: `m ≤ (clockRoot m) ^ 40` and
   `(clockRoot m : ℝ) ≤ (m : ℝ) ^ (1 / 40 : ℝ) + 1`.
 -/

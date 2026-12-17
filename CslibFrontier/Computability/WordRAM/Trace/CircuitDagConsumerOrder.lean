@@ -26,7 +26,6 @@ and the wire it reads (`circuitWire`) follow.
 
 * `rawConsumer`: a consumer as data, `.inl (gate, operand)` or `.inr output`.
 * `dagConsumerOwner`: the receiving port of a raw consumer, as in `circuitOwner`.
-* `Dag.consumerOwner`: the receiving port of consumer `k` of a `Dag` node.
 
 ## Main results
 
@@ -34,8 +33,7 @@ and the wire it reads (`circuitWire`) follow.
   then the outputs.
 * `Dag.consumerAt_eq`, `Dag.consumerCount_eq_length`: a node realizing `C` has the consumers of
   `C` in the canonical order.
-* `Dag.consumerOwner_eq`, `Dag.consumerWire_eq`: their ports and wires are `circuitOwner` and
-  `circuitWire`.
+* `Dag.consumerWire_eq`: their wires are `circuitWire`.
 -/
 
 @[expose] public section

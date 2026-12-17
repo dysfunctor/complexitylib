@@ -43,13 +43,12 @@ The remaining wirings of the clocks (`rowAux`, `shiftRows`, `prepare`, `clockOut
 ## Main results
 
 * `Dag.realizes_rowPins`, `Dag.realizes_prefixPins`, `Dag.realizes_headerPins`,
-  `Dag.realizes_regPins`, `Dag.realizes_probePins`, `Dag.realizes_writerInputs`.
-* `Dag.realizes_readSubstitution`, `Dag.realizes_commandSubstitution`,
-  `Dag.realizes_commandSubstitution_writerSource`.
+  `Dag.realizes_regPins`, `Dag.realizes_probePins`.
+* `Dag.realizes_readSubstitution`, `Dag.realizes_commandSubstitution`.
 * `DagWires.nondeg_rowPinsExpr`, … : the structural preimage bounds apply.
 
-Statements about the private maps `prefixPins`, `headerPins`, `regPins`, `probePins`,
-`writerInputs` and `writerReadAddress` are private; use them through `import all`.
+Statements about the private maps `prefixPins`, `headerPins`, `regPins`, `probePins` and
+`writerInputs` are private; use them through `import all`.
 -/
 
 @[expose] public section

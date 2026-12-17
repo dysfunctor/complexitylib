@@ -16,11 +16,10 @@ import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBuc
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipeLayout
 
 /-!
-# The retained owner requests are owner templates
+# The literal leads of the retained owner templates
 
-At a terminal position whose recipe represents the prepared contraction, each retained request of
-the fixed dispatcher of original factors (`retainedRequest`) is the request of an explicit
-`OwnerTemplate` on the hidden and received bits of the local check:
+The retained requests of the fixed dispatcher of original factors have two shapes, on the hidden
+and received bits of the local check:
 
 * a cursor-zero owner sends a literal bucket frame followed by the whole packed field tape, which
   the recipe reads by its fields;
@@ -28,16 +27,17 @@ the fixed dispatcher of original factors (`retainedRequest`) is the request of a
   packed tape at public offsets, each bit expanded to its framed binary word.
 
 The literal words and offsets are public: they depend on the public advice, the owner and the
-field widths of the recipe, not on the hidden choice.
+field widths of the recipe, not on the hidden choice. This file builds the two literal leads and
+the `OwnerTemplate` of a cursor-zero owner.
 
 ## Main definitions
 
-* `Recipe.bucketTemplate`, `Recipe.relayTemplate`: the two template shapes.
+* `Recipe.bucketLead`, `Recipe.relayLead`: the literal bucket and relay leads.
+* `Recipe.bucketTemplate`: the template of a cursor-zero owner.
 
 ## Main results
 
-* `Recipe.tensor_eq_ownerRecipeCounts`: `Recipe.tensor_eq_recipeCounts` with the owner verdict as
-  its old factors.
+* `Recipe.bucketRequest_eq_template`: a bucket request is the request of the bucket template.
 -/
 
 @[expose] public section
