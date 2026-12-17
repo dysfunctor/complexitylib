@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.AddressSpace.Structured
 public import CslibFrontier.Computability.WordRAM.RegisterReduce.ExactAdditive
 import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
 import CslibFrontier.Tactic.Fits
+import Mathlib.Tactic.FinCases
 
 /-!
 # Generic 2-register reduction for address-space word RAMs
