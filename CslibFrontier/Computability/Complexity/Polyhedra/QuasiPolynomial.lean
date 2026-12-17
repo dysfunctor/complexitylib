@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Data.ZMod.Defs
+public import Mathlib.GroupTheory.QuotientGroup.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.PolyTime.Int.ExactDiv

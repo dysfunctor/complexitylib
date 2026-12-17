@@ -20,6 +20,7 @@ import CslibFrontier.Logics.FirstOrder.Ordered.Packing
 import CslibFrontier.Tactic.FirstOrder
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
+import Mathlib.Tactic.FinCases
 
 /-!
 # Random-access alternating logarithmic time (`BoundedAltLogTime = LH`)

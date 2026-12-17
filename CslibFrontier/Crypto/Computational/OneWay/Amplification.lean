@@ -450,7 +450,7 @@ private theorem good_prob_le_runTrials {k w t seedLen : ℕ → ℕ} {f : List B
         rw [Bool.and_eq_true, Bool.not_eq_true'] at hR_true
         exact runTrials_fail_imp_all_fail hR_true.2
       rw [BitString.uniformList_all_listRow_true] at hle_all
-      refine hle_all.trans (pow_le_pow_left' ?_ (t n))
+      refine hle_all.trans (pow_le_pow_left ?_ (t n))
       have hsucc_ge : c ≤ ((BitString.uniformList (seedLen n)).map succSeed) true :=
         hj_c.trans (PMF.map_true_mono _ fun seed _ hs =>
           beq_iff_eq.mpr (eval_megaTrial_of_slotCand hj_lt (beq_iff_eq.mp hs)))
