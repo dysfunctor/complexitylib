@@ -7,81 +7,21 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.LayoutGrowth
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.VariableBase
+public import CslibFrontier.Computability.WordRAM.LayoutColumns
 public meta import Lean.Elab.Tactic.Basic
 
 /-!
-# Register banks over a subsemiring of layout words
+# Layout tactics for register banks over a subsemiring of layout words
 
-A layout calculation can be checked once for any subsemiring of natural-valued functions.
-Using `scalars` then gives expressions for the register writer. Using `polynomial` gives
-a single growth exponent for every register of the bank.
+`Cslib.WordRAM.LayoutExpression.Columns` and its closure lemmas now live in
+`CslibFrontier.Computability.WordRAM.LayoutColumns`. This file keeps the three tactics that
+close layout goals with them (`layout_column`, `layout_arithmetic` and `layout_forms`) until
+their callers are upstreamed.
 -/
 
 @[expose] public section
 
 namespace Cslib.WordRAM.LayoutExpression
-
-open Turing.MultiTapeTM (PolyBounded)
-
-variable {α ι : Type*} {A : Subsemiring (α → ℕ)}
-
-/-- Layout words supported by the chosen arithmetic, in a form for tactic matching. -/
-abbrev Word (A : Subsemiring (α → ℕ)) (f : α → ℕ) : Prop := f ∈ A
-
-/-- Every register of the bank belongs to the same arithmetic. -/
-def Columns (A : Subsemiring (α → ℕ)) (f : α → ι → ℕ) : Prop :=
-  ∀ i, Word A (fun x => f x i)
-
-namespace Word
-
-theorem literal (v : ℕ) : Word A (fun _ => v) := by
-  simpa only [Pi.natCast_def, Nat.cast_id] using natCast_mem A v
-
-theorem add {f g : α → ℕ} (hf : Word A f) (hg : Word A g) :
-    Word A (fun x => f x + g x) := A.add_mem hf hg
-
-theorem mul {f g : α → ℕ} (hf : Word A f) (hg : Word A g) :
-    Word A (fun x => f x * g x) := A.mul_mem hf hg
-
-end Word
-
-theorem Dimension.literal (v : ℕ) : Dimension A (fun _ => v) :=
-  ⟨Word.literal _, Word.literal _⟩
-
-namespace Columns
-
-theorem constant (f : ι → ℕ) : Columns A (fun _ => f) := fun i => Word.literal (f i)
-
-theorem cons {r : ℕ} {f : α → ℕ} {g : α → Fin r → ℕ} (hf : Word A f) (hg : Columns A g) :
-    Columns A (fun x => Matrix.vecCons (f x) (g x)) :=
-  Fin.cases hf (fun i => hg i)
-
-theorem snoc {r : ℕ} {f : α → Fin r → ℕ} {g : α → ℕ} (hf : Columns A f) (hg : Word A g) :
-    Columns A (fun x => Fin.snoc (f x) (g x)) := by
-  intro i
-  refine Fin.lastCases ?_ (fun j => ?_) i
-  · simpa only [Fin.snoc_last] using hg
-  · simpa only [Fin.snoc_castSucc] using hf j
-
-theorem append {a b : ℕ} {f : α → Fin a → ℕ} {g : α → Fin b → ℕ}
-    (hf : Columns A f) (hg : Columns A g) : Columns A (fun x => Fin.append (f x) (g x)) := by
-  intro i
-  refine Fin.addCases (fun j => ?_) (fun j => ?_) i
-  · simpa only [Fin.append_left] using hf j
-  · simpa only [Fin.append_right] using hg j
-
-theorem update [DecidableEq ι] {f : α → ι → ℕ} {g : α → ℕ} (i : ι)
-    (hf : Columns A f) (hg : Word A g) :
-    Columns A (fun x => Function.update (f x) i (g x)) := by
-  intro j
-  by_cases same : j = i
-  · subst j
-    simpa only [Function.update_self] using hg
-  · simpa only [Function.update_of_ne same] using hf j
-
-end Columns
 
 /-- For a fixed register index, prove representability of the underlying bank. -/
 elab "layout_column" : tactic => Lean.Elab.Tactic.withMainContext do

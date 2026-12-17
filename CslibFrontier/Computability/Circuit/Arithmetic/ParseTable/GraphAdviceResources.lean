@@ -79,11 +79,10 @@ structure GraphEvaluatorAdvice (I E : Type) where
   /-- The displacement of each chart coordinate. -/
   displacement : I → E
 
-/-- Encode the three scalar fields, then the framed table of linear coefficients. -/
+/-- Encode the two scalar fields, then the framed table of linear coefficients. -/
 enc_structure encGraphCutAdvice (e : E ↪ List Bool) : GraphCutAdvice I E where
   base : e,
   offset : e,
-  constant : e,
   linear : (encPi (Index := I) e)
 
 /-- Encode the chart index, compressed rows and displacement in that order.
@@ -105,11 +104,10 @@ theorem length_encGraphEvaluatorAdvice_le (e : E ↪ List Bool) (a : GraphEvalua
   have hrow (r : GraphCutAdvice I E) :
       (encGraphCutAdvice e r).length ≤ (Fintype.card I + 3) * (2 * w + 1) := by
     rw [encGraphCutAdvice_apply, encGraphCutAdviceFields, length_encProd, length_encProd,
-      length_encProd, Nat.add_mul]
+      Nat.add_mul]
     have h := length_encPi_le e r.linear (fun i => he (r.linear i))
     have hb := he r.base
     have ho := he r.offset
-    have hc := he r.constant
     dsimp only
     omega
   have hj : (encOption (Cslib.Encoding.encFintype I) a.chart).length ≤

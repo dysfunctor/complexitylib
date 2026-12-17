@@ -908,7 +908,7 @@ private theorem exec_cartierStage2 {rPipe w R : ℕ} (pinsGuess : List GuessFram
   have hGuessRenDepth :
       AtDepth R (codeComp w (GuessFrame.Loop.code.rename (cartierBankGuess rPipe)) y1a) := by
     rw [← hChoiceLen]
-    exact hGuessLaw0.atDepth_rename hbankGuess hGuessDepth0
+    exact hGuessLaw0.execRandWithin.atDepth_rename hbankGuess hGuessDepth0
   have hStage2 : ExecRandLaw w (cartierStage2 rPipe) y1
       (fun y2 => y2.mem ∈ (ν.map frame).support ∧ y2.regs (cartierCfgReg rPipe) = cfgPtr)
       (14 * pinsGuess.length + 17) R (·.mem) (ν.map frame) :=
@@ -921,8 +921,9 @@ private theorem exec_cartierStage2 {rPipe w R : ℕ} (pinsGuess : List GuessFram
       y1 (· = y1a) 9 0 (fun _ => ()) (PMF.pure ()) := ExecRandLaw.of_execWithin hy1a rfl
   have hStage2Depth : AtDepth R (codeComp w (cartierStage2 rPipe) y1) := by
     unfold cartierStage2
-    simpa only [Nat.zero_add] using hy1aLaw.atDepth_seq (ν := fun _ => ν.map frame)
-      hy1aLaw.atDepth_zero (fun u hu => by subst hu; exact ⟨hGuessRen, hGuessRenDepth⟩)
+    simpa only [Nat.zero_add] using hy1aLaw.execRandWithin.atDepth_seq
+      hy1aLaw.execRandWithin.atDepth_zero (fun u hu => by subst hu; exact hGuessRen.execRandWithin)
+      (fun u hu => by subst hu; exact hGuessRenDepth)
   exact ⟨hStage2, hStage2Depth⟩
 
 private theorem exec_cartierStage23 {rPipe w R : ℕ}
@@ -1066,9 +1067,9 @@ private theorem exec_cartierStage23 {rPipe w R : ℕ}
     hPush
   have hDepth23 : AtDepth R (codeComp w ((cartierStage2 rPipe).seq
       (cartierStage3 pipeCode pipeCfgReg)) y1) := by
-    simpa only [Nat.add_zero] using hStage2.atDepth_seq
-      (ν := fun y2 => PMF.pure (acceptMem y2.mem)) hStage2Depth
-      (fun y2 hy2 => ⟨hStage3 y2 hy2, (hStage3 y2 hy2).atDepth_zero⟩)
+    simpa only [Nat.add_zero] using hStage2.execRandWithin.atDepth_seq hStage2Depth
+      (fun y2 hy2 => (hStage3 y2 hy2).execRandWithin)
+      (fun y2 hy2 => (hStage3 y2 hy2).execRandWithin.atDepth_zero)
   exact ⟨hLaw23, hDepth23⟩
 
 /-- **Single fixed-before-`n` native Cartier entry block.** One constant-size exact-basis program
@@ -1196,10 +1197,9 @@ theorem exists_fixed_cartier_entry :
   have hStage1Law : ExecRandLaw w (cartierStage1 rPipe) x (· = y1) (17 * bitLen + 14) 0
       (fun _ => ()) (PMF.pure ()) := ExecRandLaw.of_execWithin hStage1 rfl
   have hDepthTotal : AtDepth R (codeComp w code x) := by
-    simpa only [Nat.zero_add] using hStage1Law.atDepth_seq
-      (ν := fun _ => (PMF.uniformOfFintype (Fin R → Fin 2)).map
-        (fun bits => (entry bits).raw.accepts))
-      hStage1Law.atDepth_zero (fun u hu => by subst hu; exact ⟨hLaw23, hDepth23⟩)
+    simpa only [Nat.zero_add] using hStage1Law.execRandWithin.atDepth_seq
+      hStage1Law.execRandWithin.atDepth_zero (fun u hu => by subst hu; exact hLaw23.execRandWithin)
+      (fun u hu => by subst hu; exact hDepth23)
   have hMass := addr.accept_mass axes B u S H W V g i j μ circuit read hI hM hCode hReads
   exact ⟨_, ExecRandLaw.seq_det hStage1 hLaw23, hDepthTotal, hMass⟩
 

@@ -962,7 +962,7 @@ private theorem dagBalArgPrev_ok {n sOp aOp : ℕ} {fam : AugFamily}
         have hge2 : 2 ≤ len := by omega
         have hmidPos : 0 < len / 2 := by omega
         have hlenRPos : 0 < len - len / 2 := by omega
-        have hhalves := dag_halves_le hge2 hpow
+        have hhalves := two_mul_halves_le_two_pow hge2 hpow
         set mid := len / 2
         set lenR := len - mid
         set sL := dagBalSize sOp fam lo mid

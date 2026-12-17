@@ -126,7 +126,8 @@ theorem jobMass_entry_with_issued {r s w pc T d cap n : ℕ} {p : List (Instruct
         (o.map fun z => ⟨z.result, encode jobs ++ z.commands⟩)) t pc y = n * weight jobs := by
   rintro y t ht rfl
   have h := sum_nativeJobs_with_issued jobs weight hCap hCode hHalt
-    (hEntry.rename bank.injective) (hEntry.atDepth_rename bank.injective hDepth) hMass ht
+    (hEntry.rename bank.injective) (hEntry.execRandWithin.atDepth_rename bank.injective hDepth)
+    hMass ht
   rw [nsmul_eq_mul] at h
   simpa only [jobMass, pathWeight, OracleComp.interpret_map, List.map_eq_map, List.map_map,
     Function.comp_def] using h

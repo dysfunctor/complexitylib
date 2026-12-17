@@ -15766,6 +15766,7 @@ public import CslibFrontier.Computability.WordRAM.RegisterLoad
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveToStaticConcrete
 public import CslibFrontier.Foundations.Data.Nat.ToDigits
 public import CslibFrontier.Computability.Interactive.RbrKnowledge
+public import CslibFrontier.Computability.WordRAM.LayoutColumns
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpHashProg
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingTreeBounds

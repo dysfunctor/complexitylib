@@ -171,12 +171,10 @@ private theorem synthesizeGraphCutSuffix (e : Option (Param m s n) → Fin N)
           mulSynth (Synthesis.arith_const (constant := id) (r.linear l)) (Synthesis.of_mem (hU l)))
   have hmain := mulSynth (Synthesis.of_mem hδ)
     (addSynth (Synthesis.of_mem hT) (Synthesis.arith_const (constant := id) (-r.offset)))
-  have haffine := addSynth
-    (mulSynth (Synthesis.arith_const (constant := id) r.constant) (Synthesis.of_mem hδ)) hlinear
   have htail := mulSynth (Synthesis.of_mem hZ)
     (addSynth (Synthesis.of_mem (hU i))
       (mulSynth (Synthesis.arith_const (constant := id) (-v)) (Synthesis.of_mem hδ)))
-  have hs := addSynth (addSynth hmain haffine) htail
+  have hs := addSynth (addSynth hmain hlinear) htail
   refine hs.mono Set.Subset.rfl ?_ (by omega)
   apply Set.singleton_subset_iff.mpr
   rw [Set.mem_singleton_iff]

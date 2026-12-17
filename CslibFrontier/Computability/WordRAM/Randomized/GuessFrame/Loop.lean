@@ -153,7 +153,7 @@ private theorem pick_law {w : ℕ} (pin : Pin) (y : Data 11)
       AtDepth 0 (codeComp w pickValue y) := by
     have h := ExecRandLaw.of_execWithin (P := fun u => ∃ a, Fits w a ∧ u = y.set value a)
       (f := fun u => u.regs value) he ⟨v, hv, rfl⟩
-    exact ⟨h.congr_law (by wram_simp), h.atDepth_zero⟩
+    exact ⟨h.congr_law (by wram_simp), h.execRandWithin.atDepth_zero⟩
   cases pin with
   | literal b =>
     have hc : (Cond.lt tag two).Holds y := by
@@ -245,17 +245,17 @@ private theorem body_law {w : ℕ} (pin : Pin) (pins : List Pin) (x : Data 11) {
         (by wram_simp [hyrem, List.length_cons]) (by wram_simp) hcur1 hremFit
     rw [show (y.set value v).mem = x.mem from hymem] at hzM
     have hw := ExecRandLaw.of_execWithin (P := post) (f := (·.mem)) hws ⟨hzR, v, hv, hzM⟩
-    exact ⟨hw.congr_law (by rw [hzM]; wram_simp), hw.atDepth_zero⟩
+    exact ⟨hw.congr_law (by rw [hzM]; wram_simp), hw.execRandWithin.atDepth_zero⟩
   have hpw := ExecRandLaw.seq (κ := fun v => PMF.pure (Function.update x.mem cur v))
     hpick (fun u hu => (hwrite u hu).1)
-  have hpwD := hpick.atDepth_seq
-    (ν := fun u => PMF.pure (Function.update x.mem cur (u.regs value))) hd hwrite
+  have hpwD := hpick.execRandWithin.atDepth_seq hd (fun u hu => (hwrite u hu).1.execRandWithin)
+    (fun u hu => (hwrite u hu).2)
   refine ⟨ExecRandLaw.seq_det hre hpw, ?_⟩
   have hreLaw : ExecRandLaw w readEntry x (· = y) 4 0 (fun _ => ()) (PMF.pure ()) :=
     ExecRandLaw.of_execWithin hre rfl
-  simpa only [body, Nat.zero_add, Nat.add_zero] using hreLaw.atDepth_seq
-    (ν := fun _ => (pinLaw x.mem pin).bind fun v => PMF.pure (Function.update x.mem cur v))
-    hreLaw.atDepth_zero (fun u hu => by subst hu; exact ⟨hpw, hpwD⟩)
+  simpa only [body, Nat.zero_add, Nat.add_zero] using hreLaw.execRandWithin.atDepth_seq
+    hreLaw.execRandWithin.atDepth_zero (fun u hu => by subst hu; exact hpw.execRandWithin)
+    (fun u hu => by subst hu; exact hpwD)
 
 private theorem loop_law {w : ℕ} (pins : List Pin) (x : Data 11) {cur p : ℕ}
     (hr : Ready x cur p pins.length)
@@ -277,7 +277,7 @@ private theorem loop_law {w : ℕ} (pins : List Pin) (x : Data 11) {cur p : ℕ}
       exact Nat.lt_irrefl 0
     have h := ExecRandLaw.loop_exit (w := w) (body := body) (f := (·.mem))
       (P := fun u => Ready u cur p 0) hstop hr
-    simpa [choiceCount, memoryLaw] using And.intro h h.atDepth_zero
+    simpa [choiceCount, memoryLaw] using And.intro h h.execRandWithin.atDepth_zero
   | cons pin pins ih =>
     have hgo : (Cond.lt zero remaining).Holds x := by
       change x.regs zero < x.regs remaining
@@ -387,9 +387,9 @@ theorem law_and_depth {w : ℕ} (pins : List Pin) (x : Data 11)
   have hloop := loop_law pins x1 hx1R hfit3 hptr hbase (by omega) hx1Table hx1Read
   refine ⟨(ExecRandLaw.seq_det hpre hloop.1).mono (fun _ h => h) (by omega) le_rfl, ?_⟩
   unfold code
-  simpa only [Nat.zero_add] using hpreLaw.atDepth_seq
-    (ν := fun _ => memoryLaw pins x1.mem (x.regs base + 1)) hpreLaw.atDepth_zero
-    (fun u hu => by subst hu; exact hloop)
+  simpa only [Nat.zero_add] using hpreLaw.execRandWithin.atDepth_seq
+    hpreLaw.execRandWithin.atDepth_zero (fun u hu => by subst hu; exact hloop.1.execRandWithin)
+    (fun u hu => by subst hu; exact hloop.2)
 
 end Loop
 

@@ -7,23 +7,61 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.GraphAvoidance
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.ChartEquation
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.GraphCutCurve
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.BoundedRationalRelations
-public import CslibFrontier.Foundations.RingTheory.MvPolynomial.ProjectiveChartBasis
+import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.ChartEquation
+import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.GraphAvoidance
 import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
-import Mathlib.RingTheory.Localization.Algebra
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Foundations.RingTheory.MvPolynomial.HypersurfaceImage
+import CslibFrontier.Foundations.RingTheory.MvPolynomial.ProjectiveChartJacobian
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.LinearAlgebra.Matrix.Polynomial
 
 /-!
-# The Jacobian on the finite-parameter part of the graph
+# Nonsingular displacements for compressed cuts on the parse-table graph
 
-The cleared quotient-rule determinant is independent of the displacement. Its
-leading coefficient in time is the determinant of the standard coordinate
-transition, times a power of its nonzero denominator. Clearing denominators in
-the graph ring then lets one displacement avoid both this determinant's zero
-locus and the boundary on every time-dominant component.
+On a standard chart of the compactified parse-table graph, one compressed cut is stored as a
+short row over a small advice field: a compression base, a weighted output offset, and a
+linear form in the chart coordinates. Deforming the cuts linearly in a time variable `t`, as
+`Dᵢ + t (zᵢ - vᵢ)` with chart coordinates `zᵢ` and a constant displacement `v`, gives the curves
+through the chosen graph point used in Section 17 of [OpenAI2026HamiltonianPermanent]. This file
+shows that one displacement from a finite advice field above an explicit size budget makes the
+cleared equations, in time and the original parameters, nonsingular at the generic point of
+every time-dominant component.
+
+The proof multiplies the boundary coordinate of the chart by the cleared quotient-rule
+Jacobian of the deformed equations. This product does not depend on the displacement, and its
+top coefficient in `t` is the determinant of the chart change times a unit, so it is nonzero
+in every characteristic. A relation of bounded degree between time, the original parameters
+and the product then leaves fewer bad displacements than the advice field has elements.
+
+## Main definitions
+
+* `GraphCutAdvice`: one compressed cut row over an advice field.
+* `GraphCutAdvice.equation`: the cleared equation of a row and its displacement, in time and
+  the original parameters, with its evaluation (`GraphCutAdvice.eval_equation`), degree bound
+  (`GraphCutAdvice.totalDegree_equation_le`) and change of coefficients
+  (`GraphCutAdvice.map_equation`).
+* `GraphCutAdvice.graphCut`: the cut that a row defines on a graph chart.
+* `GraphCutAdvice.ofWeightedHyperplanes`: the row compressing output targets and a family of
+  chart hyperplanes.
+* `HasNonsingularGraphDisplacement`: the cleared equations are nonsingular at the generic point
+  of every time-dominant component of the displaced cuts.
+* `graphRationalDegreeBudget`, `graphDisplacementFieldBudget`: the explicit degree and field-size
+  budgets.
+
+## Main results
+
+* `GraphCutAdvice.graphCut_ofWeightedHyperplanes`: the compressed row gives the weighted cut of
+  its targets and hyperplanes.
+* `exists_graph_advice_displacement_nonsingular_of_card`: an advice field above the budget
+  contains a displacement making the cleared equations nonsingular.
+
+## References
+
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 17.2, proof of
+  Proposition 17.2, p. 70][OpenAI2026HamiltonianPermanent]
 -/
 
 public section
@@ -147,68 +185,89 @@ private theorem overlap_graphOutput (j : Option (Param m s n)) (i : DegreeIndex 
   change _ = graphChartEval k m s n j (X (.inr i))
   simp [graphChartEval]
 
+private theorem overlap_coord_scaled (j : Option (Param m s n)) (i : Param m s n) :
+    aeval (overlapParameters (k := k) j) (chartNumerator (k := k) j i) =
+      aeval (overlapParameters (k := k) j) (chartDenominator (k := k) j) *
+        algebraMap (ChartRing k j) (OverlapRing k j) (graphChartCoord k m s n j i) := by
+  rw [← overlap_chartCoord j i, mul_left_comm, overlap_denominator, mul_one]
 
-open Finset
-
-variable [Fintype (DegreeIndex m n)]
-
-/-- One weighted cut is specified by its compression base and weighted output offset,
-together with the coefficients of a single affine form in the chart coordinates. -/
+/-- One compressed cut on a graph chart, stored over an advice field `E`: the compression
+base and weighted output offset, together with the coefficients of a linear form in the chart
+coordinates indexed by `I`. The constant term of the cut is carried by the offset. -/
 structure GraphCutAdvice (I E : Type*) where
   /-- Base for the powers encoding multivariate output indices. -/
   base : E
   /-- Weighted target output at the chosen base. -/
   offset : E
-  /-- Constant term of the weighted affine form on the projective chart. -/
-  constant : E
-  /-- Linear coefficients of the weighted affine form on the projective chart. -/
+  /-- Coefficients of the weighted linear form in the chart coordinates. -/
   linear : I → E
 
-omit [Fintype (DegreeIndex m n)] in
-/-- The affine numerator obtained by clearing the standard chart denominator. -/
-@[expose] noncomputable def GraphCutAdvice.numerator
+/-- Extend the scalars of a stored cut row. -/
+def GraphCutAdvice.map {E I : Type*} [Field E]
+    (r : GraphCutAdvice I E) (φ : E →+* k) : GraphCutAdvice I k where
+  base := φ r.base
+  offset := φ r.offset
+  linear := φ ∘ r.linear
+
+/-- The numerator of the linear form after clearing the standard chart denominator. -/
+private noncomputable def GraphCutAdvice.numerator
     (r : GraphCutAdvice (Param m s n) k) (j : Option (Param m s n)) :
     MvPolynomial (Param m s n) k :=
-  C r.constant * chartDenominator j + ∑ i, C (r.linear i) * chartNumerator j i
+  ∑ i, C (r.linear i) * chartNumerator j i
 
-/-- The polynomial represented by one cut row and its displacement, over the field
-of these data. -/
-@[expose] noncomputable def GraphCutAdvice.equation
-    (r : GraphCutAdvice (Param m s n) k) (j : Option (Param m s n))
-    (i : Param m s n) (v : k) : MvPolynomial (Option (Param m s n)) k :=
-  chartEquation r.base r.offset v (chartDenominator j) (r.numerator j) (chartNumerator j i)
-
-omit [Fintype (DegreeIndex m n)] in
 private theorem map_chartDenominator {E : Type*} [Field E] (φ : E →+* k)
     (j : Option (Param m s n)) :
     map φ (chartDenominator (k := E) j) = chartDenominator (k := k) j := by
   cases j <;> simp [chartDenominator]
 
-omit [Fintype (DegreeIndex m n)] in
 private theorem map_chartNumerator {E : Type*} [Field E] (φ : E →+* k)
     (j : Option (Param m s n)) (i : Param m s n) :
     map φ (chartNumerator (k := E) j i) = chartNumerator (k := k) j i := by
   by_cases h : j = some i <;> simp [chartNumerator, h]
+
+private theorem totalDegree_chartDenominator_le (j : Option (Param m s n)) :
+    (chartDenominator (k := k) j).totalDegree ≤ 1 := by
+  cases j <;> simp [chartDenominator]
+
+private theorem totalDegree_chartNumerator_le (j : Option (Param m s n)) (i : Param m s n) :
+    (chartNumerator (k := k) j i).totalDegree ≤ 1 := by
+  total_degree [chartNumerator]
+
+section Rows
+
+open Finset
+
+variable [Fintype (DegreeIndex m n)]
+
+/-- The cleared equation of a cut row with displacement `v`, deforming the chart coordinate
+`i`, in time `none` and the original parameters `some l`. With `δ = chartDenominator j`,
+`u l = chartNumerator j l` and the table outputs `Y`, it is
+`δ * (∑ a, base ^ curveCode a * Y a - offset) + ∑ l, linear l * u l + t * (u i - v * δ)`. -/
+noncomputable def GraphCutAdvice.equation
+    (r : GraphCutAdvice (Param m s n) k) (j : Option (Param m s n))
+    (i : Param m s n) (v : k) : MvPolynomial (Option (Param m s n)) k :=
+  chartEquation r.base r.offset v (chartDenominator j) (r.numerator j) (chartNumerator j i)
+
+/-- Extending the coefficients of the cleared polynomial is equivalent to extending
+the cut data and the displacement. -/
+theorem GraphCutAdvice.map_equation {E : Type*} [Field E]
+    (r : GraphCutAdvice (Param m s n) E) (φ : E →+* k)
+    (j : Option (Param m s n)) (i : Param m s n) (v : E) :
+    MvPolynomial.map φ (r.equation j i v) = (r.map φ).equation j i (φ v) := by
+  simp [GraphCutAdvice.equation, map_chartEquation, map_chartDenominator, map_chartNumerator,
+    GraphCutAdvice.numerator, GraphCutAdvice.map]
 
 /-- The equation of a stored cut row has degree at most twice the table output
 degree, including the time variable. -/
 theorem GraphCutAdvice.totalDegree_equation_le (hn : 1 ≤ n)
     (r : GraphCutAdvice (Param m s n) k) (j : Option (Param m s n))
     (i : Param m s n) (v : k) : (r.equation j i v).totalDegree ≤ 2 * n := by
-  have hd : (chartDenominator (k := k) j).totalDegree ≤ 1 := by
-    cases j <;> simp [chartDenominator]
-  have hu (l : Param m s n) : (chartNumerator (k := k) j l).totalDegree ≤ 1 := by
-    unfold chartNumerator
-    split <;> simp
+  have hd := totalDegree_chartDenominator_le (k := k) j
+  have hu := totalDegree_chartNumerator_le (k := k) j
   refine totalDegree_chartEquation_le hn _ _ _ _ _ _ hd ?_ (hu i)
-  unfold GraphCutAdvice.numerator
-  refine (totalDegree_add _ _).trans (max_le ((totalDegree_mul _ _).trans ?_) ?_)
-  · simpa only [totalDegree_C, Nat.zero_add] using hd
-  · apply totalDegree_finsetSum_le
-    intro l _
-    exact (totalDegree_mul _ _).trans (by simpa only [totalDegree_C, Nat.zero_add] using hu l)
+  total_degree [GraphCutAdvice.numerator]
 
-/-- One specialization of the parse table and one affine sum evaluate a stored cut
+/-- One specialization of the parse table and one linear sum evaluate a stored cut
 row over its advice field. The chart numerators are variables or one, and the
 denominator is a variable or one. -/
 theorem GraphCutAdvice.eval_equation (r : GraphCutAdvice (Param m s n) k)
@@ -218,21 +277,63 @@ theorem GraphCutAdvice.eval_equation (r : GraphCutAdvice (Param m s n) k)
     eval (fun o => o.elim t x) (r.equation j i v) =
       δ * (eval₂Hom (spec x) (fun l : Fin m => r.base ^ ((n + 1) ^ (l : ℕ)))
         (table m s n n (Fin.last s)) - r.offset) +
-      (r.constant * δ + ∑ l, r.linear l * u l) + t * (u i - v * δ) := by
+      ∑ l, r.linear l * u l + t * (u i - v * δ) := by
   have hd : eval x (chartDenominator (k := k) j) = j.elim 1 x := by
     cases j <;> simp [chartDenominator]
   have hu (l : Param m s n) : eval x (chartNumerator (k := k) j l) =
       if j = some l then 1 else x l := by
     by_cases hl : j = some l <;> simp [chartNumerator, hl]
   rw [GraphCutAdvice.equation, eval_chartEquation]
-  simp only [GraphCutAdvice.numerator, hd, hu, map_add, map_mul, map_sum, eval_C]
+  simp only [GraphCutAdvice.numerator, hd, hu, map_mul, map_sum, eval_C]
 
-omit [Fintype (DegreeIndex m n)] in
-private theorem overlap_coord_scaled (j : Option (Param m s n)) (i : Param m s n) :
-    aeval (overlapParameters (k := k) j) (chartNumerator (k := k) j i) =
-      aeval (overlapParameters (k := k) j) (chartDenominator (k := k) j) *
-        algebraMap (ChartRing k j) (OverlapRing k j) (graphChartCoord k m s n j i) := by
-  rw [← overlap_chartCoord j i, mul_left_comm, overlap_denominator, mul_one]
+/-- The cut of a row on a graph chart: a weighted sum of the output coordinates minus the
+offset, plus the linear form in the chart coordinates. -/
+noncomputable def GraphCutAdvice.graphCut
+    (r : GraphCutAdvice (Param m s n) k) (j : Option (Param m s n)) :
+    (graphChartEval k m s n j).range :=
+  let R := ↥(graphChartEval k m s n j).range
+  (∑ l : DegreeIndex m n,
+    graphChartOutput k m s n j l * algebraMap k R r.base ^ curveCode l) -
+      algebraMap k R r.offset +
+      ∑ l, algebraMap k R (r.linear l) * graphChartCoord k m s n j l
+
+/-- Compress target output differences and an arbitrary family of linear chart
+hyperplanes into a single cut row, entirely over the field of the supplied data. -/
+noncomputable def GraphCutAdvice.ofWeightedHyperplanes {b : ℕ}
+    (c : DegreeIndex m n → k) (w : Fin b → Param m s n → k) (a : k) :
+    GraphCutAdvice (Param m s n) k where
+  base := a
+  offset := ∑ l : DegreeIndex m n, c l * a ^ curveCode l
+  linear i := ∑ l : Fin b, w l i * a ^ cutExponent (m := m) (n := n) (.inr l)
+
+/-- The compact row represents the exact weighted cut for the supplied chart
+hyperplanes after extending coefficients to the geometric field. -/
+theorem GraphCutAdvice.graphCut_ofWeightedHyperplanes {E : Type*} [Field E] {b : ℕ}
+    (φ : E →+* k) (j : Option (Param m s n))
+    (c : DegreeIndex m n → E) (w : Fin b → Param m s n → E) (a : E) :
+    (((GraphCutAdvice.ofWeightedHyperplanes c w a).map φ).graphCut j) =
+      weightedCut (Sum.elim
+        (fun l => graphChartOutput k m s n j l - algebraMap k _ (φ (c l)))
+        (fun l => ∑ i, algebraMap k _ (φ (w l i)) * graphChartCoord k m s n j i))
+        cutExponent (φ a) := by
+  rw [weightedCut, Fintype.sum_sum_type, GraphCutAdvice.graphCut]
+  simp only [GraphCutAdvice.map, GraphCutAdvice.ofWeightedHyperplanes, Function.comp_apply,
+    Sum.elim_inl, Sum.elim_inr, map_sum, map_mul, map_pow, cutExponent]
+  congr 1
+  · rw [← sum_sub_distrib]
+    apply sum_congr rfl
+    intro l _
+    rw [sub_mul]
+  · conv_rhs => simp only [sum_mul]
+    rw [sum_comm]
+    apply sum_congr rfl
+    intro i _
+    rw [sum_mul]
+    apply sum_congr rfl
+    intro l _
+    ring
+
+end Rows
 
 /-- A square system on the graph together with its common-denominator numerator
 on the overlap with the original parameter chart. -/
@@ -254,19 +355,13 @@ private noncomputable def graphCorrectedJacobian (j : Option (Param m s n))
   clearedDeformationJacobian (chartDenominator (k := k) j)
     (g.numerator) (chartNumerator (k := k) j)
 
-omit [Fintype (DegreeIndex m n)] in
 private theorem totalDegree_graphCorrectedJacobian_le (hn : 1 ≤ n)
     (j : Option (Param m s n)) (g : GraphCutSystem k j)
     (hdegree : ∀ i, (g.numerator i).totalDegree ≤ 2 * n) :
     (graphCorrectedJacobian j g).totalDegree ≤ Fintype.card (Param m s n) * (2 * n + 1) := by
-  have hd : (chartDenominator (k := k) j).totalDegree ≤ 1 := by
-    cases j <;> simp [chartDenominator]
-  have hu (i : Param m s n) : (chartNumerator (k := k) j i).totalDegree ≤ 1 := by
-    unfold chartNumerator
-    split <;> simp
   have he := totalDegree_clearedDeformationJacobian_le (chartDenominator (k := k) j)
-    (g.numerator) (chartNumerator (k := k) j) 1 (2 * n) 1 hd
-    hdegree hu
+    (g.numerator) (chartNumerator (k := k) j) 1 (2 * n) 1 (totalDegree_chartDenominator_le j)
+    hdegree (totalDegree_chartNumerator_le j)
   simpa [graphCorrectedJacobian, max_eq_left (show 2 ≤ 2 * n by omega), add_comm] using he
 
 section ClearDenominator
@@ -315,20 +410,17 @@ private noncomputable def polynomialOverlap (j : Option (Param m s n)) :
     Polynomial (ChartRing k j) →ₐ[k] Polynomial (OverlapRing k j) :=
   Polynomial.mapAlgHom (IsScalarTower.toAlgHom k (ChartRing k j) (OverlapRing k j))
 
-omit [Fintype (DegreeIndex m n)] in
 private theorem polynomialOverlap_C (j : Option (Param m s n)) (r : ChartRing k j) :
     polynomialOverlap j (Polynomial.C r) = Polynomial.C (algebraMap (ChartRing k j) _ r) := by
   change Polynomial.map (algebraMap (ChartRing k j) (OverlapRing k j)) (Polynomial.C r) = _
   exact Polynomial.map_C _
 
-omit [Fintype (DegreeIndex m n)] in
 private theorem overlap_ratio_mul_boundary (j : Option (Param m s n)) (i : Param m s n) :
     algebraMap (ChartRing k j) (OverlapRing k j) (parameterRatio j i) =
       algebraMap (ChartRing k j) (OverlapRing k j) (graphChartBoundary (k := k) j) *
         overlapParameters j i := by
   rw [overlapParameters, mul_left_comm, IsLocalization.Away.mul_invSelf, mul_one]
 
-omit [Fintype (DegreeIndex m n)] in
 private theorem polynomialOverlap_systemExceptionalPolynomial (j : Option (Param m s n))
     (g : GraphCutSystem k j) :
     let W := graphCorrectedJacobian j g
@@ -368,7 +460,6 @@ private noncomputable def graphOverlapEvaluation {L : Type*} [CommSemiring L] [A
     Polynomial (ChartRing k j) →ₐ[k] L :=
   (Polynomial.aevalTower φ t).comp (polynomialOverlap j)
 
-omit [Fintype (DegreeIndex m n)] in
 private theorem graphOverlapEvaluation_C {L : Type*} [CommSemiring L] [Algebra k L]
     (j : Option (Param m s n)) (φ : OverlapRing k j →ₐ[k] L) (t : L) (r : ChartRing k j) :
     graphOverlapEvaluation j φ t (Polynomial.C r) =
@@ -376,7 +467,6 @@ private theorem graphOverlapEvaluation_C {L : Type*} [CommSemiring L] [Algebra k
   change Polynomial.aevalTower φ t (polynomialOverlap j (Polynomial.C r)) = _
   rw [polynomialOverlap_C, Polynomial.aevalTower_C]
 
-omit [Fintype (DegreeIndex m n)] in
 private theorem graphOverlapEvaluation_X {L : Type*} [CommSemiring L] [Algebra k L]
     (j : Option (Param m s n)) (φ : OverlapRing k j →ₐ[k] L) (t : L) :
     graphOverlapEvaluation j φ t Polynomial.X = t := by
@@ -384,7 +474,6 @@ private theorem graphOverlapEvaluation_X {L : Type*} [CommSemiring L] [Algebra k
     Polynomial.X) = t
   rw [Polynomial.map_X, Polynomial.aevalTower_X]
 
-omit [Fintype (DegreeIndex m n)] in
 private theorem graphOverlapEvaluation_exceptional {L : Type*} [CommSemiring L] [Algebra k L]
     (j : Option (Param m s n)) (g : GraphCutSystem k j) (φ : OverlapRing k j →ₐ[k] L) (t : L) :
     let W := graphCorrectedJacobian j g
@@ -421,13 +510,12 @@ of time, the unshifted functions and the exceptional function. -/
 @[expose] def graphRationalDegreeBudget (m s n : ℕ) : ℕ :=
   Fintype.card (Param m s n) * (2 * n + 1) + 2 * n + 2
 
-/-- A sufficient strict cardinality threshold for the finite displacement field.
-The rational relation is in the original parameters and time. -/
+/-- A sufficient size for the finite field of displacements. It bounds the degree of a
+rational relation in time and the original parameters. -/
 @[expose] def graphDisplacementFieldBudget (m s n : ℕ) : ℕ :=
   let h := Fintype.card (Param m s n)
   rationalRelationDegreeBound (h + 1) (h + 2) (graphRationalDegreeBudget m s n) + 1
 
-omit [Fintype (DegreeIndex m n)] in
 private theorem graphRational_degrees_le (hn : 1 ≤ n) (j : Option (Param m s n))
     (g : GraphCutSystem k j)
     (hdegree : ∀ i, (g.numerator i).totalDegree ≤ 2 * n) :
@@ -435,13 +523,10 @@ private theorem graphRational_degrees_le (hn : 1 ≤ n) (j : Option (Param m s n
     ∀ o, (graphRationalNumerator j g o).totalDegree ≤ graphRationalDegreeBudget m s n := by
   let W := graphCorrectedJacobian j g
   let δ : MvPolynomial (Option (Param m s n)) k := rename some (chartDenominator (k := k) j)
-  have hδ : δ.totalDegree ≤ 1 := by
-    apply (totalDegree_rename_le ..).trans
-    cases j <;> simp [chartDenominator]
-  have hu (i : Param m s n) : (rename some (chartNumerator (k := k) j i)).totalDegree ≤ 1 := by
-    apply (totalDegree_rename_le ..).trans
-    unfold chartNumerator
-    split <;> simp
+  have hδ : δ.totalDegree ≤ 1 :=
+    (totalDegree_rename_le ..).trans (totalDegree_chartDenominator_le j)
+  have hu (i : Param m s n) : (rename some (chartNumerator (k := k) j i)).totalDegree ≤ 1 :=
+    (totalDegree_rename_le ..).trans (totalDegree_chartNumerator_le j i)
   have hW : W.totalDegree ≤ Fintype.card (Param m s n) * (2 * n + 1) :=
     totalDegree_graphCorrectedJacobian_le hn j g hdegree
   have hp (r : ℕ) : (δ ^ r).totalDegree ≤ r := by
@@ -464,7 +549,6 @@ private theorem graphRational_degrees_le (hn : 1 ≤ n) (j : Option (Param m s n
     exact ((totalDegree_mul _ _).trans (Nat.add_le_add hlin (hp _))).trans
       (by unfold graphRationalDegreeBudget; omega)
 
-omit [Fintype (DegreeIndex m n)] in
 private theorem graphRational_values {L : Type*} [Field L] [Algebra k L]
     (j : Option (Param m s n)) (g : GraphCutSystem k j) (φ : OverlapRing k j →ₐ[k] L) (t : L) :
     let e := aeval (fun o : Option (Param m s n) => o.elim t (φ ∘ overlapParameters j))
@@ -531,7 +615,6 @@ private theorem graphRational_values {L : Type*} [Field L] [Algebra k L]
     change _ = _ * d ^ W.totalDegree
     ring
 
-omit [Fintype (DegreeIndex m n)] in
 private theorem graphOverlapEvaluation_eq_ambient {L : Type*} [CommSemiring L] [Algebra k L]
     (j : Option (Param m s n))
     (η : Polynomial (FractionRing (MvPolynomial (Param m s n) k)) →ₐ[k] L) :
@@ -551,7 +634,6 @@ private theorem graphOverlapEvaluation_eq_ambient {L : Type*} [CommSemiring L] [
       η (Polynomial.map (graphChartEval k m s n j).range.val.toRingHom Polynomial.X)
     rw [Polynomial.map_X]
 
-omit [Fintype (DegreeIndex m n)] in
 private theorem exists_graphExceptional_relation (hn : 1 ≤ n) (j : Option (Param m s n))
     (g : GraphCutSystem k j)
     (hdegree : ∀ i, (g.numerator i).totalDegree ≤ 2 * n)
@@ -590,8 +672,6 @@ private theorem exists_graphExceptional_relation (hn : 1 ≤ n) (j : Option (Par
   simpa only [graphDisplacementFieldBudget, graphRationalDegreeBudget, Fintype.card_option,
     I, Nat.add_assoc] using Nat.add_le_add_right hd 1
 
-
-omit [Fintype (DegreeIndex m n)] in
 /-- The chosen exceptional polynomial is nonzero, even in positive
 characteristic. The highest time coefficient comes from the chart transition. -/
 private theorem systemExceptionalPolynomial_ne_zero (j : Option (Param m s n))
@@ -649,8 +729,11 @@ private theorem systemExceptionalPolynomial_ne_zero (j : Option (Param m s n))
     (IsLocalization.Away.algebraMap_isUnit (S := S) b).map Polynomial.C
   exact hJ ((hb.pow _).mul_right_eq_zero.mp hm.symm)
 
-/-- The finite-parameter generic zeros of the displaced cuts with their original
-coordinates, nonsingular cleared equations, and matching graph outputs. -/
+/-- The displacement `v` makes the cleared equations `G` nonsingular on the displaced cuts
+`D`: every point `ρ` of the deformed cuts `D i + t (z i - v i)` at which time `t` is
+transcendental has original parameters `x` with the same table outputs as the output
+coordinates of `ρ`, at which the equations `G` vanish and their Jacobian in the parameters is
+invertible. -/
 abbrev HasNonsingularGraphDisplacement (j : Option (Param m s n))
     (D : Param m s n → (graphChartEval k m s n j).range)
     (G : Param m s n → MvPolynomial (Option (Param m s n)) k) (v : Param m s n → k) : Prop :=
@@ -661,15 +744,11 @@ abbrev HasNonsingularGraphDisplacement (j : Option (Param m s n))
       (∀ i, ρ (Polynomial.C (D i) +
         Polynomial.X * Polynomial.C (graphChartCoord k m s n j i - algebraMap k _ (v i))) = 0) →
       ∃ x : Param m s n → L,
-        ρ (Polynomial.C (graphChartBoundary (k := k) j)) ≠ 0 ∧
         (∀ i, aeval (fun o => o.elim t x) (G i) = 0) ∧
         (Matrix.of fun i l => aeval (fun o => o.elim t x)
           (pderiv (some l) (G i))).det ≠ 0 ∧
-        (∀ i, aeval x (MvPolynomial.map (Int.castRingHom k) (coord m s n i.val)) =
-          ρ (Polynomial.C (graphChartOutput k m s n j i))) ∧
-        aeval x (chartDenominator (k := k) j) ≠ 0 ∧
-        ∀ i, ρ (Polynomial.C (graphChartCoord k m s n j i)) =
-          aeval x (chartNumerator (k := k) j i) / aeval x (chartDenominator (k := k) j)
+        ∀ i, aeval x (MvPolynomial.map (Int.castRingHom k) (coord m s n i.val)) =
+          ρ (Polynomial.C (graphChartOutput k m s n j i))
 
 private abbrev AvoidsGraphExceptional (j : Option (Param m s n))
     (g : GraphCutSystem k j) (v : Param m s n → k) : Prop :=
@@ -680,7 +759,6 @@ private abbrev AvoidsGraphExceptional (j : Option (Param m s n))
       Polynomial.X * Polynomial.C (graphChartCoord k m s n j i - algebraMap k _ (v i)) ∈ p) →
     systemExceptionalPolynomial j g ∉ p
 
-omit [Fintype (DegreeIndex m n)] in
 private theorem nonsingular_of_avoids_graphExceptional (j : Option (Param m s n))
     (g : GraphCutSystem k j) (v : Param m s n → k)
     (hv : AvoidsGraphExceptional j g v) : HasNonsingularGraphDisplacement.{u, v} j g.cut
@@ -721,9 +799,7 @@ private theorem nonsingular_of_avoids_graphExceptional (j : Option (Param m s n)
   let x := φ ∘ z
   have hEval (q : MvPolynomial (Param m s n) k) : φ (aeval z q) = aeval x q :=
     comp_aeval_apply (f := z) φ q
-  have hN (i : Param m s n) : aeval x (N i) =
-      aeval x δ *
-        ρ (Polynomial.C (g.cut i)) := by
+  have hN (i : Param m s n) : aeval x (N i) = aeval x δ * ρ (Polynomial.C (g.cut i)) := by
     rw [← hEval, ← hEval, ← hφ, ← map_mul]
     exact congrArg φ (g.overlap i)
   have hu (i : Param m s n) : aeval x (u i) =
@@ -736,34 +812,23 @@ private theorem nonsingular_of_avoids_graphExceptional (j : Option (Param m s n)
     simp only [map_add, map_mul, map_sub, ← Polynomial.algebraMap_apply, AlgHom.commutes] at hi
     rw [hN, hu]
     linear_combination (aeval x δ) * hi
-  have hδ : aeval x δ ≠ 0 := by
-    have hz : aeval x δ * ρ (Polynomial.C b) = 1 := by
-      rw [← hEval, ← hφ, ← map_mul]
-      exact (congrArg φ (overlap_denominator (k := k) j)).trans (map_one φ)
-    exact fun hzero => zero_ne_one (by simpa only [hzero, zero_mul] using hz)
-  refine ⟨x, hboundary, ?_, ?_, ?_, hδ, ?_⟩
+  refine ⟨x, ?_, ?_, ?_⟩
   · intro i
-    simpa [clearedGraphCut, N, δ, u,
-      aeval_rename, Function.comp_def] using hh i
+    simpa [clearedGraphCut, N, δ, u, aeval_rename, Function.comp_def] using hh i
   · rw [graphCorrectedJacobian, aeval_clearedDeformationJacobian,
       quotientJacobianNumerator_deformation_at_zero x t δ N u v hh, Matrix.det_smul] at hcrit
     exact (mul_ne_zero_iff.mp hcrit).2
   · intro i
     rw [← hEval, ← hφ]
     exact congrArg φ (overlap_graphOutput j i)
-  · intro i
-    apply (eq_div_iff hδ).mpr
-    rw [hu, mul_comm]
 
-
-omit [Fintype (DegreeIndex m n)] in
-/-- A finite advice field larger than the explicit rational-relation budget
-supplies a displacement avoiding the boundary and critical locus of the graph. -/
+/-- An advice field larger than the explicit rational-relation budget supplies a
+displacement avoiding the boundary and critical locus of the graph. -/
 private theorem exists_graph_system_displacement_nonsingular_of_card
-    {E : Type*} [Field E] [Finite E] (φ : E →+* k) (hn : 1 ≤ n)
+    {E : Type*} [Field E] (φ : E →+* k) (hn : 1 ≤ n)
     (j : Option (Param m s n)) (g : GraphCutSystem k j)
     (hdegree : ∀ i, (g.numerator i).totalDegree ≤ 2 * n)
-    (hcard : graphDisplacementFieldBudget m s n < Nat.card E) :
+    (hcard : graphDisplacementFieldBudget m s n ≤ Nat.card E) :
     ∃ v : Param m s n → E, HasNonsingularGraphDisplacement.{u, v} j g.cut
       (fun i => clearedGraphCut j (g.numerator i) i (φ (v i))) (φ ∘ v) := by
   obtain ⟨q, hq, hdeg, hrel⟩ := exists_graphExceptional_relation hn j g hdegree
@@ -773,7 +838,7 @@ private theorem exists_graph_system_displacement_nonsingular_of_card
   let f (i : Param m s n) := Polynomial.C (D i) +
     Polynomial.X * Polynomial.C (graphChartCoord k m s n j i)
   obtain ⟨v, hv⟩ := exists_displacement_avoiding_of_card (R := Polynomial R)
-    ⟨φ, φ.injective⟩ Polynomial.X f q hq (Nat.lt_of_succ_lt (hdeg.trans_lt hcard))
+    ⟨φ, φ.injective⟩ Polynomial.X f q hq (Nat.lt_of_succ_le (hdeg.trans hcard))
       (le_radical hrel)
   refine ⟨v, nonsingular_of_avoids_graphExceptional j g (φ ∘ v) fun p hp ht hg => ?_⟩
   apply hv p hp ht
@@ -786,71 +851,11 @@ private theorem exists_graph_system_displacement_nonsingular_of_card
     ring
   exact he.symm ▸ hg i
 
-omit [Fintype (DegreeIndex m n)] in
-/-- Extend the scalars of a stored cut row. -/
-@[expose] def GraphCutAdvice.map {E I : Type*} [Field E]
-    (r : GraphCutAdvice I E) (φ : E →+* k) : GraphCutAdvice I k where
-  base := φ r.base
-  offset := φ r.offset
-  constant := φ r.constant
-  linear := φ ∘ r.linear
+section Rows
 
-/-- Extending the coefficients of the cleared polynomial is equivalent to extending
-the cut data and the displacement. -/
-theorem GraphCutAdvice.map_equation {E : Type*} [Field E]
-    (r : GraphCutAdvice (Param m s n) E) (φ : E →+* k)
-    (j : Option (Param m s n)) (i : Param m s n) (v : E) :
-    MvPolynomial.map φ (r.equation j i v) = (r.map φ).equation j i (φ v) := by
-  simp [GraphCutAdvice.equation, map_chartEquation, map_chartDenominator, map_chartNumerator,
-    GraphCutAdvice.numerator, GraphCutAdvice.map]
+open Finset
 
-/-- A weighted sum of the graph outputs minus its stored constant, plus the
-affine part of the cut in standard chart coordinates. -/
-@[expose] noncomputable def GraphCutAdvice.graphCut
-    (r : GraphCutAdvice (Param m s n) k) (j : Option (Param m s n)) :
-    (graphChartEval k m s n j).range :=
-  let R := ↥(graphChartEval k m s n j).range
-  (∑ l : DegreeIndex m n,
-    graphChartOutput k m s n j l * algebraMap k R r.base ^ curveCode l) -
-      algebraMap k R r.offset +
-      (algebraMap k R r.constant + ∑ l, algebraMap k R (r.linear l) * graphChartCoord k m s n j l)
-
-/-- Compress target output differences and an arbitrary family of linear chart
-hyperplanes into a single cut row, entirely over the field of the supplied data. -/
-@[expose] noncomputable def GraphCutAdvice.ofWeightedHyperplanes {b : ℕ}
-    (c : DegreeIndex m n → k) (w : Fin b → Param m s n → k) (a : k) :
-    GraphCutAdvice (Param m s n) k where
-  base := a
-  offset := ∑ l : DegreeIndex m n, c l * a ^ curveCode l
-  constant := 0
-  linear i := ∑ l : Fin b, w l i * a ^ cutExponent (m := m) (n := n) (.inr l)
-
-/-- The compact row represents the exact weighted cut for the supplied chart
-hyperplanes after extending coefficients to the geometric field. -/
-theorem GraphCutAdvice.graphCut_ofWeightedHyperplanes {E : Type*} [Field E] {b : ℕ}
-    (φ : E →+* k) (j : Option (Param m s n))
-    (c : DegreeIndex m n → E) (w : Fin b → Param m s n → E) (a : E) :
-    (((GraphCutAdvice.ofWeightedHyperplanes c w a).map φ).graphCut j) =
-      weightedCut (Sum.elim
-        (fun l => graphChartOutput k m s n j l - algebraMap k _ (φ (c l)))
-        (fun l => ∑ i, algebraMap k _ (φ (w l i)) * graphChartCoord k m s n j i))
-        cutExponent (φ a) := by
-  rw [weightedCut, Fintype.sum_sum_type, GraphCutAdvice.graphCut]
-  simp only [GraphCutAdvice.map, GraphCutAdvice.ofWeightedHyperplanes, Function.comp_apply,
-    Sum.elim_inl, Sum.elim_inr, map_zero, zero_add, map_sum, map_mul, map_pow, cutExponent]
-  congr 1
-  · rw [← sum_sub_distrib]
-    apply sum_congr rfl
-    intro l _
-    rw [sub_mul]
-  · conv_rhs => simp only [sum_mul]
-    rw [sum_comm]
-    apply sum_congr rfl
-    intro i _
-    rw [sum_mul]
-    apply sum_congr rfl
-    intro l _
-    ring
+variable [Fintype (DegreeIndex m n)]
 
 private noncomputable def adviceUnshiftedNumerator
     (r : GraphCutAdvice (Param m s n) k) (j : Option (Param m s n)) :
@@ -879,10 +884,8 @@ private theorem overlap_graphCutAdvice (r : GraphCutAdvice (Param m s n) k)
   change e (adviceUnshiftedNumerator r j) = δ * ι (r.graphCut j)
   simp only [adviceUnshiftedNumerator, GraphCutAdvice.numerator, GraphCutAdvice.graphCut,
     weightedCoordinates, map_add, map_sub, map_mul, map_sum, map_pow, eC, hout, hcoord]
-  change δ * _ + (_ * δ + ∑ l, _ * (δ * _)) = δ * _
-  rw [mul_add, mul_add, mul_sum]
-  congr 1
-  rw [mul_comm (algebraMap k S r.constant)]
+  change δ * _ + ∑ l, _ * (δ * _) = δ * _
+  rw [mul_add, mul_sum]
   congr 1
   apply sum_congr rfl
   intro l _
@@ -908,12 +911,14 @@ private noncomputable def graphAdviceCutSystem (j : Option (Param m s n))
   numerator i := adviceUnshiftedNumerator (r i) j
   overlap i := overlap_graphCutAdvice (r i) j
 
-/-- Over the prescribed finite field, a single displacement avoids the boundary
-and critical locus for arbitrary chart-affine compressed cut rows. -/
+/-- If the advice field `E` has at least `graphDisplacementFieldBudget m s n` elements (so it
+is finite), then for any cut rows over `E` some displacement with values in `E` makes their
+cleared equations nonsingular on the displaced cuts. This is the choice of displacement in a
+step of the proof of [OpenAI2026HamiltonianPermanent, Proposition 17.2]. -/
 theorem exists_graph_advice_displacement_nonsingular_of_card
-    {E : Type*} [Field E] [Finite E] (φ : E →+* k) (hn : 1 ≤ n)
+    {E : Type*} [Field E] (φ : E →+* k) (hn : 1 ≤ n)
     (j : Option (Param m s n)) (r : Param m s n → GraphCutAdvice (Param m s n) E)
-    (hcard : graphDisplacementFieldBudget m s n < Nat.card E) :
+    (hcard : graphDisplacementFieldBudget m s n ≤ Nat.card E) :
     ∃ v : Param m s n → E, HasNonsingularGraphDisplacement.{u, v} j
       (fun i => ((r i).map φ).graphCut j)
       (fun i => ((r i).map φ).equation j i (φ (v i))) (φ ∘ v) :=
@@ -921,67 +926,6 @@ theorem exists_graph_advice_displacement_nonsingular_of_card
     (graphAdviceCutSystem j (fun i => (r i).map φ))
     (fun i => totalDegree_adviceUnshiftedNumerator_le hn ((r i).map φ) j i) hcard
 
-/-- Small-field chart-affine cut rows with a finite special intersection give a
-curve through any chosen point of that intersection. The same field supplies
-a displacement at which the cleared equations are generically nonsingular. -/
-theorem exists_dominant_graph_advice_curve_nonsingular_of_card
-    {E : Type*} [Field E] [Finite E] (φ : E →+* k) (hn : 1 ≤ n)
-    (j : Option (Param m s n)) (P : (graphChartEval k m s n j).range →ₐ[k] k)
-    (r : Param m s n → GraphCutAdvice (Param m s n) E)
-    (hcard : graphDisplacementFieldBudget m s n < Nat.card E)
-    (hP : ∀ i, P (((r i).map φ).graphCut j) = 0)
-    (hfin : Module.Finite k ((graphChartEval k m s n j).range ⧸
-      span (Set.range (fun i => ((r i).map φ).graphCut j)))) :
-    let R := ↥(graphChartEval k m s n j).range
-    let D := fun i => ((r i).map φ).graphCut j
-    ∃ v : Param m s n → E, HasNonsingularGraphDisplacement.{u, v} j D
-      (fun i => ((r i).map φ).equation j i (φ (v i))) (φ ∘ v) ∧
-      Polynomial.HasDominantCurve k (fun i => Polynomial.C (D i) + Polynomial.X *
-        Polynomial.C (graphChartCoord k m s n j i - algebraMap k R (φ (v i))))
-        (RingHom.ker P.toRingHom) := by
-  obtain ⟨v, hv⟩ := exists_graph_advice_displacement_nonsingular_of_card φ hn j r hcard
-  exact ⟨v, hv, hasDominantCurve_of_finite_graph_cuts j P _ (φ ∘ v) hP hfin⟩
-
-omit [Fintype (DegreeIndex m n)] in
-/-- Every polynomial relation on a component specializing to a rational point at
-time zero also holds at that point. -/
-theorem center_relations_of_component {R I : Type*} [CommRing R] [Algebra k R]
-    (P : R →ₐ[k] k) (p : Ideal (Polynomial R))
-    (hp : p ≤ (RingHom.ker P.toRingHom).comap Polynomial.constantCoeff) (Y : I → R) :
-    let A := Polynomial R ⧸ p
-    let K := FractionRing A
-    let ρ := (IsScalarTower.toAlgHom k A K).comp (Ideal.Quotient.mkₐ k p)
-    ∀ q : MvPolynomial (Option I) k,
-      aeval (fun o => o.elim (ρ Polynomial.X) (ρ ∘ Polynomial.C ∘ Y)) q = 0 →
-      eval (fun o => o.elim 0 (P ∘ Y)) q = 0 := by
-  intro A K ρ
-  let c₀ := P.comp ((Polynomial.aeval (R := R) (0 : R)).restrictScalars k)
-  have hc₀ (f : Polynomial R) : c₀ f = P (Polynomial.constantCoeff f) :=
-    congrArg P (Polynomial.coeff_zero_eq_eval_zero f).symm
-  let c := Ideal.Quotient.liftₐ p c₀ (fun f hf => (hc₀ f).trans (hp hf))
-  let y (o : Option I) : A := Ideal.Quotient.mk p (o.elim Polynomial.X (Polynomial.C ∘ Y))
-  have hK : (fun i => IsScalarTower.toAlgHom k A K (y i)) =
-      (fun o => o.elim ((IsScalarTower.toAlgHom k A K) (Ideal.Quotient.mk p Polynomial.X))
-        (fun i => (IsScalarTower.toAlgHom k A K) (Ideal.Quotient.mk p (Polynomial.C (Y i))))) := by
-    funext i
-    cases i <;> rfl
-  have hc : (fun i => c (y i)) = fun o => o.elim 0 (P ∘ Y) := by
-    have h (f : Polynomial R) : c (Ideal.Quotient.mk p f) = P (Polynomial.constantCoeff f) :=
-      (Ideal.Quotient.lift_mk p _ _).trans (hc₀ f)
-    funext i
-    cases i with
-    | none =>
-      change c (Ideal.Quotient.mk p Polynomial.X) = 0
-      exact (h Polynomial.X).trans (by simp)
-    | some i =>
-      change c (Ideal.Quotient.mk p (Polynomial.C (Y i))) = P (Y i)
-      exact (h (Polynomial.C (Y i))).trans (by simp)
-  intro q hq
-  have hy : aeval y q = 0 := by
-    apply IsFractionRing.injective A K
-    rw [map_zero]
-    exact (comp_aeval_apply (f := y) (IsScalarTower.toAlgHom k A K) q).trans (hK.symm ▸ hq)
-  change aeval _ q = 0
-  rw [← hc, ← comp_aeval_apply (f := y) c, hy, map_zero]
+end Rows
 
 end Cslib.Circuits.Arithmetic.ParseTable

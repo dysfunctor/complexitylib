@@ -1721,7 +1721,7 @@ theorem outRun_bal_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBound
     intro lo len hlen hlo hpow w ks hw
     have hloL : 1 ≤ len / 2 := by omega
     have hloR : 1 ≤ len - len / 2 := by omega
-    have hhalves := dag_halves_le hlen hpow
+    have hhalves := two_mul_halves_le_two_pow hlen hpow
     set sop := K.size op
     set oop := K.outputCount op
     set h := len / 2
@@ -3019,7 +3019,7 @@ private theorem balGateRun_spec {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wi
       · rw [hlenEq, dagBalSize_one]
         exact ⟨0, Nat.zero_le _, rfl, hw⟩
     have hlen2 : 2 ≤ len := by omega
-    have hhalves := dag_halves_le hlen2 hpow
+    have hhalves := two_mul_halves_le_two_pow hlen2 hpow
     set h := len / 2
     set sL := dagBalSize sop fam lo h
     set sR := dagBalSize sop fam (lo + h) (len - h)

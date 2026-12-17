@@ -120,6 +120,48 @@ private theorem exists_binary_column_of_mapped_curve_center
     rw [map_zero, map_eval, ← hcast]
     exact hc'
 
+/-- Every polynomial relation on a component specializing to a rational point at
+time zero also holds at that point. -/
+private theorem center_relations_of_component {k : Type*} [Field k] {R I : Type*} [CommRing R]
+    [Algebra k R]
+    (P : R →ₐ[k] k) (p : Ideal (Polynomial R))
+    (hp : p ≤ (RingHom.ker P.toRingHom).comap Polynomial.constantCoeff) (Y : I → R) :
+    let A := Polynomial R ⧸ p
+    let K := FractionRing A
+    let ρ := (IsScalarTower.toAlgHom k A K).comp (Ideal.Quotient.mkₐ k p)
+    ∀ q : MvPolynomial (Option I) k,
+      aeval (fun o => o.elim (ρ Polynomial.X) (ρ ∘ Polynomial.C ∘ Y)) q = 0 →
+      eval (fun o => o.elim 0 (P ∘ Y)) q = 0 := by
+  intro A K ρ
+  let c₀ := P.comp ((Polynomial.aeval (R := R) (0 : R)).restrictScalars k)
+  have hc₀ (f : Polynomial R) : c₀ f = P (Polynomial.constantCoeff f) :=
+    congrArg P (Polynomial.coeff_zero_eq_eval_zero f).symm
+  let c := Ideal.Quotient.liftₐ p c₀ (fun f hf => (hc₀ f).trans (hp hf))
+  let y (o : Option I) : A := Ideal.Quotient.mk p (o.elim Polynomial.X (Polynomial.C ∘ Y))
+  have hK : (fun i => IsScalarTower.toAlgHom k A K (y i)) =
+      (fun o => o.elim ((IsScalarTower.toAlgHom k A K) (Ideal.Quotient.mk p Polynomial.X))
+        (fun i => (IsScalarTower.toAlgHom k A K) (Ideal.Quotient.mk p (Polynomial.C (Y i))))) := by
+    funext i
+    cases i <;> rfl
+  have hc : (fun i => c (y i)) = fun o => o.elim 0 (P ∘ Y) := by
+    have h (f : Polynomial R) : c (Ideal.Quotient.mk p f) = P (Polynomial.constantCoeff f) :=
+      (Ideal.Quotient.lift_mk p _ _).trans (hc₀ f)
+    funext i
+    cases i with
+    | none =>
+      change c (Ideal.Quotient.mk p Polynomial.X) = 0
+      exact (h Polynomial.X).trans (by simp)
+    | some i =>
+      change c (Ideal.Quotient.mk p (Polynomial.C (Y i))) = P (Y i)
+      exact (h (Polynomial.C (Y i))).trans (by simp)
+  intro q hq
+  have hy : aeval y q = 0 := by
+    apply IsFractionRing.injective A K
+    rw [map_zero]
+    exact (comp_aeval_apply (f := y) (IsScalarTower.toAlgHom k A K) q).trans (hK.symm ▸ hq)
+  change aeval _ q = 0
+  rw [← hc, ← comp_aeval_apply (f := y) c, hy, map_zero]
+
 private theorem exists_binary_column_of_dominant_graph_displacement
     {F L : Type} [Field F] [Finite F] [Field L] {p : ℕ} [Fact p.Prime]
     [CharP F p] [Algebra (ZMod p) F]
@@ -161,7 +203,7 @@ private theorem exists_binary_column_of_dominant_graph_displacement
     change IsScalarTower.toAlgHom L C₀ K (Ideal.Quotient.mk q _) = 0
     exact (congrArg (IsScalarTower.toAlgHom L C₀ K)
       (Ideal.Quotient.eq_zero_iff_mem.mpr hi)).trans (map_zero _)
-  obtain ⟨x, _, heq, hJ, hout, _, _⟩ := hv K ρ ht' hz
+  obtain ⟨x, heq, hJ, hout⟩ := hv K ρ ht' hz
   refine exists_binary_column_of_mapped_curve_center (Q := Q) (K := K) ιF B
     eParam basisIndex g G hg hdeg t ht'.ne_zero x heq hJ
     (fun i => P (graphChartOutput L m s n j i)) hP (fun f hf => ?_)
@@ -169,8 +211,6 @@ private theorem exists_binary_column_of_dominant_graph_displacement
       aeval x (map (Int.castRingHom L) (coord m s n i.val))) =
       ρ ∘ Polynomial.C ∘ graphChartOutput L m s n j from funext hout] at hf
   exact center_relations_of_component P q hqm.le (graphChartOutput L m s n j) f hf
-
-
 
 /-- Arbitrary small-field chart-affine compressed rows through a marked graph
 point produce a signed binary column over the field of the rows. -/
@@ -190,11 +230,11 @@ theorem exists_binary_column_of_advice_rows
     ∃ v : Param (n * 2) s n → F,
       HasSignedBinaryColumn Q B eParam basisIndex
         (fun i => (r i).equation j i (v i)) (2 * n) := by
-  obtain ⟨v, hv, hcurve⟩ := exists_dominant_graph_advice_curve_nonsingular_of_card
-    ιF hn j P r hcard hvanish hfin
+  obtain ⟨v, hv⟩ := exists_graph_advice_displacement_nonsingular_of_card ιF hn j r hcard.le
   exact ⟨v, exists_binary_column_of_dominant_graph_displacement ιF B eParam basisIndex j P hP
     _ v _ _ (fun i => (r i).map_equation ιF j i (v i))
-    (fun i => (r i).totalDegree_equation_le hn j i (v i)) hv hcurve⟩
+    (fun i => (r i).totalDegree_equation_le hn j i (v i)) hv
+    (hasDominantCurve_of_finite_graph_cuts j P _ (ιF ∘ v) hvanish hfin)⟩
 
 
 end Cslib.Circuits.Arithmetic.ParseTable

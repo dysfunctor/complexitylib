@@ -10,16 +10,39 @@ module
 public import CslibFrontier.Computability.WordRAM.Randomized.Law
 public import CslibFrontier.Computability.WordRAM.Trace.BinaryChoice
 import Cslib.Foundations.Data.Fin.Tuple
+import CslibFrontier.Computability.WordRAM.Randomized.Expected
 import CslibFrontier.Computability.WordRAM.RegisterFrame
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Exact uniform mass of completed binary paths
 
-A computation with the same number of fair choices on every branch gives each
-completed occurrence the same mass. The list interpreter counts those occurrences
-with multiplicity, including occurrences with coincident terminal values.
+A randomized computation that makes the same number `n` of fair binary requests on every
+branch gives each completed branch mass `2⁻ⁿ`. So the probability of a terminal value times
+`2 ^ n` is the number of branches that end at it, counted with multiplicity as the binary list
+interpreter `BinaryChoice.answers` lists them. Branches with coincident terminal values are
+counted separately.
+
+The depth is tracked through structured word-RAM code: it is zero for a run with a `rand`
+budget of zero, one for a `rand` on the word one, adds under sequencing and survives register
+renaming.
+For a compiled program with an exact law, the count of its clocked binary paths (`paths`) that
+reach a terminal observation is the law's mass there times `2 ^ n`.
+
+## Main definitions
+
+* `Cslib.WordRAM.RegisterTrace.BinaryChoice.AtDepth`: every leaf of a `ProbComp` occurs after
+  exactly `n` fair binary requests.
+
+## Main results
+
+* `Cslib.WordRAM.RegisterTrace.BinaryChoice.AtDepth.eval_mul_eq_count`: at depth `n`, the mass
+  of a value times `2 ^ n` is the number of branches ending at it.
+* `Cslib.WordRAM.ExecRand.atDepth_rand_one`, `Cslib.WordRAM.ExecRandWithin.atDepth_zero`,
+  `Cslib.WordRAM.ExecRandWithin.atDepth_seq`, `Cslib.WordRAM.ExecRandWithin.atDepth_rename`:
+  the depth of structured code.
+* `Cslib.WordRAM.ExecRandLaw.rename_high_mem`: running a sampler in the high registers keeps its
+  law, read back through an injective memory frame, and its depth.
+* `Cslib.WordRAM.ExecRandLaw.program_count`: the path count of a compiled program.
 -/
 
 public section
@@ -39,7 +62,7 @@ inductive AtDepth {α : Type} : ℕ → ProbComp α → Prop where
 namespace AtDepth
 
 /-- Sequencing fixed-depth computations adds their depths. -/
-theorem bind {α β : Type} {n m : ℕ} {p : ProbComp α} {k : α → ProbComp β}
+private theorem bind {α β : Type} {n m : ℕ} {p : ProbComp α} {k : α → ProbComp β}
     (h : AtDepth n p) (hk : ∀ a ∈ p.support, AtDepth m (k a)) :
     AtDepth (n + m) (p >>= k) := by
   induction h with
@@ -56,7 +79,8 @@ theorem map {α β : Type} {n : ℕ} {p : ProbComp α} (h : AtDepth n p) (f : α
     AtDepth n (f <$> p) := by
   simpa only [Nat.add_zero, bind_pure_comp] using h.bind (m := 0) (fun a _ => .pure (f a))
 
-/-- Sequencing may return a function of both results without issuing another request. -/
+/-- Sequencing fixed-depth computations adds their depths, and returning a function of both
+results issues no further request. -/
 theorem bindMap {α β γ : Type} {n m : ℕ} {p : ProbComp α} {k : α → ProbComp β}
     (h : AtDepth n p) (hk : ∀ a ∈ p.support, AtDepth m (k a)) (f : α → β → γ) :
     AtDepth (n + m) (do
@@ -87,11 +111,6 @@ theorem eval_mul_eq_count {α : Type} [DecidableEq α] {n : ℕ} {p : ProbComp �
       _ = (2⁻¹ * 2) * (((next 0).eval a + (next 1).eval a) * 2 ^ n) := by ac_rfl
       _ = _ := by rw [e, one_mul, add_mul]
 
-/-- A query budget of zero forces an immediate return. -/
-theorem of_zeroBound {α : Type} {p : ProbComp α} (h : p.IsQueryBounded 0) : AtDepth 0 p := by
-  cases h
-  exact .pure _
-
 end AtDepth
 
 end Cslib.WordRAM.RegisterTrace.BinaryChoice
@@ -114,20 +133,45 @@ theorem ExecRand.atDepth_rand_one {B : Basis} {r w : ℕ} {dst src : Fin r} {x :
   | op _ => simp [Code.rand, Code.op] at he
   | _ => contradiction
 
-namespace ExecRandLaw
+namespace ExecRandWithin
 
-variable {B : Basis} {r w : ℕ} {c c₁ c₂ : Code B r} {x : Data r}
-  {α β : Type} {P Q : Data r → Prop} {T R T' R' : ℕ}
-  {f : Data r → α} {g : Data r → β} {μ : PMF α} {ν : Data r → PMF β}
+variable {B : Basis} {r w : ℕ} {c c₁ c₂ : Code B r} {x : Data r} {P Q : Data r → Prop}
+  {T R T' R' : ℕ}
 
-/-- Moving a computation into an injectively renamed bank preserves its exact fair depth. -/
+/-- A run with a `rand` budget of zero has exact depth zero. -/
+theorem atDepth_zero (h : ExecRandWithin w c x P T 0) : AtDepth 0 (codeComp w c x) := by
+  obtain ⟨m, hm, hq, _⟩ := h
+  rw [hm.codeComp_eq]
+  cases hq
+  exact .pure _
+
+/-- The exact depths of successful structured calls add under sequencing. -/
+theorem atDepth_seq {n m : ℕ} (h : ExecRandWithin w c₁ x P T R)
+    (h₁ : AtDepth n (codeComp w c₁ x)) (h₂ : ∀ y, P y → ExecRandWithin w c₂ y Q T' R')
+    (hd₂ : ∀ y, P y → AtDepth m (codeComp w c₂ y)) :
+    AtDepth (n + m) (codeComp w (.seq c₁ c₂) x) := by
+  obtain ⟨p, hp, _, hP⟩ := h
+  have hRun (z : Data r × ℕ) (hz : z ∈ p.support) : ExecRand w c₂ z.1 (codeComp w c₂ z.1) :=
+    codeComp_execRand ((h₂ z.1 (hP z hz).1).imp fun _ hq => hq.1)
+  rw [hp.codeComp_eq] at h₁
+  rw [(ExecRand.seq hp hRun).codeComp_eq]
+  exact h₁.bindMap (fun z hz => hd₂ z.1 (hP z hz).1) (fun a b => (b.1, a.2 + b.2))
+
+/-- Moving a computation into an injectively renamed bank preserves its exact depth. -/
 theorem atDepth_rename {s d : ℕ} {ρ : Fin r → Fin s} {y : Data s}
-    (h : ExecRandLaw w c (y.comap ρ) P T R f μ) (hi : ρ.Injective)
+    (h : ExecRandWithin w c (y.comap ρ) P T R) (hi : ρ.Injective)
     (hd : AtDepth d (codeComp w c (y.comap ρ))) :
     AtDepth d (codeComp w (c.rename ρ) y) := by
-  obtain ⟨m, hm, _, _, _⟩ := h
+  obtain ⟨m, hm, _⟩ := h
   rw [(hm.rename hi).codeComp_eq]
   exact (hm.codeComp_eq ▸ hd).map _
+
+end ExecRandWithin
+
+namespace ExecRandLaw
+
+variable {B : Basis} {r w : ℕ} {c : Code B r} {x : Data r} {α : Type} {P : Data r → Prop}
+  {T R T' : ℕ} {f : Data r → α} {μ : PMF α}
 
 /-- Run a sampler in the high registers, leaving the low registers for a continuation.
 When its memory image encodes the sample injectively, the low bank sees the decoded
@@ -146,7 +190,7 @@ theorem rename_high_mem {s d : ℕ} [Nonempty α] {frame : α → ℕ → ℕ}
     · exact funext (Fin.append_right low x.regs)
     · rfl
   rw [← init] at h hd
-  refine ⟨?_, h.atDepth_rename (Fin.natAdd_injective r s) hd⟩
+  refine ⟨?_, h.execRandWithin.atDepth_rename (Fin.natAdd_injective r s) hd⟩
   have draw := (h.withSupport.rename (Fin.natAdd_injective r s)).map (Function.invFun frame)
   rw [PMF.map_comp, Function.invFun_comp hinj, PMF.map_id] at draw
   refine draw.mono ?_ le_rfl le_rfl
@@ -159,27 +203,6 @@ theorem rename_high_mem {s d : ℕ} [Nonempty α] {frame : α → ℕ → ℕ}
   · obtain ⟨a, _, ha⟩ := (PMF.mem_support_map_iff _ _ _).mp hz.2
     change z.mem = frame (Function.invFun frame z.mem)
     rw [← ha, Function.leftInverse_invFun hinj]
-
-/-- A zero-query execution law also certifies exact depth zero. -/
-theorem atDepth_zero (h : ExecRandLaw w c x P T 0 f μ) : AtDepth 0 (codeComp w c x) := by
-  obtain ⟨m, hm, hq, _, _⟩ := h
-  rw [hm.codeComp_eq]
-  exact AtDepth.of_zeroBound hq
-
-/-- The exact depths of successful structured calls add under sequencing. -/
-theorem atDepth_seq {n m : ℕ} (h : ExecRandLaw w c₁ x P T R f μ)
-    (h₁ : AtDepth n (codeComp w c₁ x))
-    (h₂ : ∀ y, P y → ExecRandLaw w c₂ y Q T' R' g (ν y) ∧ AtDepth m (codeComp w c₂ y)) :
-    AtDepth (n + m) (codeComp w (.seq c₁ c₂) x) := by
-  obtain ⟨p, hp, _, hP, _⟩ := h
-  have hRun (z : Data r × ℕ) (hz : z ∈ p.support) :
-      ExecRand w c₂ z.1 (codeComp w c₂ z.1) ∧ AtDepth m (codeComp w c₂ z.1) := by
-    obtain ⟨hlaw, hd⟩ := h₂ z.1 (hP z hz).1
-    obtain ⟨q, hq, _, _, _⟩ := hlaw
-    exact ⟨hq.codeComp_eq.symm ▸ hq, hd⟩
-  rw [hp.codeComp_eq] at h₁
-  rw [(ExecRand.seq hp (fun z hz => (hRun z hz).1)).codeComp_eq]
-  exact h₁.bindMap (fun z hz => (hRun z hz).2) (fun a b => (b.1, a.2 + b.2))
 
 /-- Compilation and canonical clock padding preserve the number of fair requests per path.
 The count at any observed terminal value is its probability times the full guess box size. -/

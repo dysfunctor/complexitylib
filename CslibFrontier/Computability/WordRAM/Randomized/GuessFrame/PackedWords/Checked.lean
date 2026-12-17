@@ -89,8 +89,8 @@ theorem checked_exec {r : ℕ} (verify : Code .exact r) (out : Fin r) (w base n 
   refine ⟨?_, ?_⟩
   · exact (hdraw.seq (κ := fun bits => PMF.pure (accept bits)) htail).mono
       (fun _ h => h) le_rfl (by simp)
-  · exact hdraw.atDepth_seq hGuessDepth
-      (fun y hy => ⟨htail y hy, (htail y hy).atDepth_zero⟩)
+  · exact hdraw.execRandWithin.atDepth_seq hGuessDepth (fun y hy => (htail y hy).execRandWithin)
+      (fun y hy => (htail y hy).execRandWithin.atDepth_zero)
 
 end Cslib.WordRAM.GuessFrame.PackedWords
 

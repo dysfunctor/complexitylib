@@ -90,8 +90,9 @@ theorem linked_exec_of_install {n links r : ℕ} {P₀ : Data 10 → Prop}
       refine ⟨?_, fun j hj => ?_⟩
       · exact (Data.extend_regs_of_eq (Fin.castAdd_injective r 10) v y out _ rfl).trans_le hv.1
       · exact (hv.2 j hj).trans (by rw [hy]; exact hprotect _ j hj)
-    exact ⟨hframed, ha.atDepth_rename (Fin.castAdd_injective r 10) had⟩
-  exact ⟨hp.seq (κ := ν) (fun y hy => (hrest y hy).1), hp.atDepth_seq hdepth hrest⟩
+    exact ⟨hframed, ha.execRandWithin.atDepth_rename (Fin.castAdd_injective r 10) had⟩
+  exact ⟨hp.seq (κ := ν) (fun y hy => (hrest y hy).1), hp.execRandWithin.atDepth_seq hdepth
+    (fun y hy => (hrest y hy).1.execRandWithin) (fun y hy => (hrest y hy).2)⟩
 
 private theorem sum_map_eq_count {α β : Type*} [DecidableEq α]
     (xs : List β) (f : β → α) (a : α) :

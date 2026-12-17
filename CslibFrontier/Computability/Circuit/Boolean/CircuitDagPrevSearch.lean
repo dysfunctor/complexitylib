@@ -1147,7 +1147,7 @@ theorem dagBalArgPrev_sound (n : ℕ) (fam : F) (opc unit : List (Op × List ℕ
         have hge2 : 2 ≤ len := by omega
         have hlPos : 0 < len / 2 := by omega
         have hrPos : 0 < len - len / 2 := by omega
-        have hhalves := dag_halves_le hge2 hpow
+        have hhalves := two_mul_halves_le_two_pow hge2 hpow
         have ⟨hLB, _⟩ := codeBounded_dagBalancedRange hOpB (len / 2) hlPos lo
           (B := DagCodeFamily.member fam) (unit := unit) (n := n) (fun t _ _ => hfamB t (by omega))
         have ⟨hRB, _⟩ := codeBounded_dagBalancedRange hOpB (len - len / 2) hrPos (lo + len / 2)

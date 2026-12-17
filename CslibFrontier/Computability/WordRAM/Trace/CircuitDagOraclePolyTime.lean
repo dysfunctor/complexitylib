@@ -702,7 +702,7 @@ private theorem argPrevStep_balCall_exact {D : AugDag} (hD : D.ChildrenEarlier)
           set aR := dagBalArity (K.arity op) fam (lo + mid) lenR
           have hmidPos : 1 ≤ mid := by omega
           have hlenRPos : 1 ≤ lenR := by omega
-          obtain ⟨hpowL, hpowR⟩ := dag_halves_le (by omega : 2 ≤ len) hpow
+          obtain ⟨hpowL, hpowR⟩ := two_mul_halves_le_two_pow (by omega : 2 ≤ len) hpow
           have hoLCap : oL ≤ cap := by
             dsimp only [oL]; rw [bal_dagBalOutputs_eq hB hK hbal hmidPos (by omega)]; exact hOopCap
           have hoRCap : oR ≤ cap := by
