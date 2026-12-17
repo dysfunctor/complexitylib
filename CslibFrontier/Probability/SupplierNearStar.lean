@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.SiteNearStar
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierDiminishing
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierPairValue
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierTransport
 
 /-!
 # The near-star bound for actual exterior supplier values
@@ -66,7 +67,7 @@ variable [Infinite K] (C : SiteCone X) (hd : S.HasHomogeneousPrice C) (hc : S.Ha
 theorem exteriorSupplierValue_val {E I : Type} [AddCommGroup E] [Module K E] [FiniteDimensional K E]
     [Fintype I] [DecidableEq I] (A : I → Submodule K E) (l : I → X × ℝ) :
     (S.exteriorSupplierValue C hd hc).val A l = S.supplierValue A l :=
-  (S.value_classical_eq A l).symm
+  S.toAdditiveSupplierValue_val C hd hc _ A l
 
 /-- The actual supplier value satisfies the pair-price law used in Section 10. -/
 theorem exteriorSupplierValue_hasPairPrices : (S.exteriorSupplierValue C hd hc).HasPairPrices := by

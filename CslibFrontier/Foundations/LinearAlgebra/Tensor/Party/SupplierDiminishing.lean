@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierCone
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierSpecialization
 import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierRank
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierSpecialization
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierTransport
 
 /-!
 # Diminishing increments for exterior suppliers
@@ -145,7 +146,7 @@ theorem hasDiminishingIncrements [Infinite K] : S.HasDiminishingIncrements := by
         ((labSum A a s).map (graphMap t)), sup_graph _ t ht]
     rw [S.supplierValue_congr_labels _ _ _ _ hcon, ← he, S.supplierValue_map]
     exact S.supplierValue_productSummands U V _ _ hU hV
-  have hval := S.supplierValue_range_le_at_zero_finite f g l
+  have hval := S.supplierValue_range_le_at_zero f g l
     (fun t ht => (hg t) ▸ (hgeneric t ht).le) (hf ▸ hspan)
   rw [hf, S.supplierValue_congr_labels _ _ _ _ hzero] at hval
   exact (S.supplierValue_productSummands both A m a hb hA).symm.le.trans hval
@@ -155,6 +156,6 @@ rules when the tensor prices on the cone are homogeneous and geodesically convex
 @[expose] noncomputable def exteriorSupplierValue [Infinite K] (C : SubspaceExpr.SiteCone X)
     (hd : S.HasHomogeneousPrice C) (hc : S.HasConvexPrice C) :
     SubspaceExpr.AdditiveSupplierValue K C :=
-  S.toSupplierValue C hd hc S.hasDiminishingIncrements
+  S.toAdditiveSupplierValue C hd hc S.hasDiminishingIncrements
 
 end Cslib.PartyTensor.SpectralSpace

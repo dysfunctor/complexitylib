@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.PackedCheckerGraph
 import all CslibFrontier.Computability.WordRAM.Trace.PairSweepLabels
-import all CslibFrontier.Computability.WordRAM.Trace.CompleteGraphLabels
 import all CslibFrontier.Computability.WordRAM.Trace.PackedCheckerGraph
 
 /-!
@@ -129,7 +128,7 @@ theorem exists_packedGraphContraction :
           hc.mpr ⟨hp.1, hp.2, hall⟩
         have hv : exteriorValues c (a.raw c) = c.eval interpretation x := by
           funext j
-          exact h.output_pos j
+          exact h.outputCopy_eq j
         rw [hv, ite_eq_left h, one_mul]
       next hall =>
         rw [ite_eq_right (fun h => hall (hc.mp h).2.2), zero_mul]

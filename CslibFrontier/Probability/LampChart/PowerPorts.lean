@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.PowerObstructionGraph
+public import CslibFrontier.Probability.MarkovChain.GraphObstruction
 public import CslibFrontier.Foundations.Geometry.CAT0.PowerSubclass
 public import CslibFrontier.Probability.LampChart.LampClass
 import CslibFrontier.Foundations.Data.Finset.Expect
@@ -68,17 +68,12 @@ theorem not_hasPorts_powerSubclass (M : HadamardClass)
   have hc : 0 ≤ C := hb.trans (le_max_left _ _)
   let B := C * (Fintype.card D + Fintype.card (Fin 120) : ℝ)
   apply false_of_graphs (M := M) (fun i : Member M => i.Y) (fun i => i.mem) hno
-    (Dg := D ⊕ Fin 120) (b := B) (by dsimp [B]; positivity)
+    (Dg := D ⊕ Fin 120) (b := B)
   intro N
   obtain ⟨A, _, _, G, hcard, bound⟩ := family (max N 2)
   have : Nontrivial A := Fintype.one_lt_card_iff_nontrivial.mp
     (lt_of_lt_of_le (by omega : 1 < max N 2) hcard)
   let H := RotationMap.expander A
-  have conn : H.toSimpleGraph.Connected := H.connected_toSimpleGraph_of_edgeExpansion_pos
-    (lt_of_lt_of_le (by norm_num) (RotationMap.le_edgeExpansion_expander A))
-  have leGraph : H.toSimpleGraph ≤ (G.union H).toSimpleGraph := by
-    rintro i j ⟨hne, k, hk⟩
-    exact ⟨hne, .inr k, hk⟩
   have widen {Y : Type} [MetricSpace Y] (d : ℕ) (hd : 0 < d)
       (h : (G.union H).HasPoincareBound Y
         (C * ((Fintype.card D + Fintype.card (Fin 120)) / (d : ℝ)))) :
@@ -87,9 +82,8 @@ theorem not_hasPorts_powerSubclass (M : HadamardClass)
     exact (h f).trans (mul_le_mul_of_nonneg_right
       (mul_le_mul_of_nonneg_left (div_le_self (by positivity) (by exact_mod_cast hd)) hc)
       (expect_nonneg fun _ _ => sq_nonneg _))
-  refine ⟨A, inferInstance, inferInstance, inferInstance, G.union H, (le_max_left _ _).trans hcard,
-    conn.mono leGraph, ?_, ?_⟩
-  · intro ρ hρ _
+  refine ⟨A, inferInstance, inferInstance, G.union H, (le_max_left _ _).trans hcard, ?_, ?_⟩
+  · intro ρ hρ
     obtain ⟨Y, _, f, hY, hf⟩ := hρ.allowed_powerSubclass
     let m : Member M.powerSubclass := ⟨Y, hY, Nonempty.map f inferInstance⟩
     have hcG : G.HasPoincareBound Y C := fun u =>

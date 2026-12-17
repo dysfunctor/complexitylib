@@ -76,7 +76,7 @@ theorem processorWord_length (d : Desc) (n : ℕ) (hn : 4096 ≤ n)
   have hs : 64 ≤ n.sqrt := Nat.le_sqrt.mpr hn
   have ht : 64 * n.sqrt ≤ n := (Nat.mul_le_mul_right n.sqrt hs).trans (Nat.sqrt_le n)
   have hw : headerWidth n ≤ n.sqrt :=
-    (Nat.clog_le_iff_le_pow (by decide)).mpr Nat.lt_two_pow_self
+    headerWidth_le_iff.mpr Nat.lt_two_pow_self
   simp only [processorWord, processorChunkInput, eChunkInput_apply, List.length_append,
     length_delimit, length_encProd, encUnary_apply, List.length_replicate, encBits_apply, hb]
   omega

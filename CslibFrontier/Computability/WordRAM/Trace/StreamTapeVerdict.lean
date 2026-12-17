@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Trace.StreamTapeBounds
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import all CslibFrontier.Computability.WordRAM.Trace.StreamTapeBounds
 import all CslibFrontier.Computability.WordRAM.Trace.StreamTapeInput
-import all CslibFrontier.Computability.WordRAM.Trace.StreamDispatch
+import CslibFrontier.Computability.WordRAM.Trace.StreamDispatch
 import all CslibFrontier.Computability.WordRAM.Trace.StreamTape
 import all CslibFrontier.Computability.WordRAM.Trace.JobIssuance
 
@@ -45,17 +45,17 @@ private def slotAccept (cap : ℕ) (state : Option Parser) (c : Option Command) 
 
 private theorem failed_open (x : Data 19) : (openData x).regs failed = x.regs failed := by
   simp [openData, Function.update_of_ne (show failed ≠ active by decide),
-    restore_outer _ _ (outside_bank (show 12 ≤ failed.val by decide))]
+    Data.extend_regs_of_notMem _ _ (outside_bank (show 12 ≤ failed.val by decide))]
 
 private theorem failed_append (x : Data 19) : (bitData x).regs failed = x.regs failed :=
-  restore_outer _ _ (outside_bank (by decide))
+  Data.extend_regs_of_notMem _ _ (outside_bank (by decide))
 
 private theorem failed_close (x : Data 19) : (endData x).regs failed = x.regs failed := by
   simp [endData, Function.update_of_ne (show failed ≠ active by decide),
-    restore_outer _ _ (outside_bank (show 12 ≤ failed.val by decide))]
+    Data.extend_regs_of_notMem _ _ (outside_bank (show 12 ≤ failed.val by decide))]
 
 private theorem active_append (x : Data 19) : (bitData x).regs active = x.regs active :=
-  restore_outer _ _ (outside_bank (by decide))
+  Data.extend_regs_of_notMem _ _ (outside_bank (by decide))
 
 private theorem parser_failed (x : Data 19) (h : x.regs failed = 1) (c : Option Command)
     (htag : x.regs mode = commandTag c)

@@ -110,6 +110,17 @@ theorem degree_le (i : Fin n) : w.degree i ≤ w.copies * finrank K (A i) := by
   rw [tensor, card_supplierSector_index] at h
   exact Nat.choose_ne_zero_iff.mp h
 
+/-- Each leg of a nonzero sector has at most `2 ^ (copies * dim)` index values. -/
+theorem log_card_index_le (i : Fin n) : Real.log (Fintype.card (w.tensor.Index i)) ≤
+    (w.copies * finrank K (A i) : ℕ) * Real.log 2 := by
+  obtain ⟨x, _⟩ := w.nonzero
+  have hc : (0 : ℝ) < Fintype.card (w.tensor.Index i) := by
+    exact_mod_cast Fintype.card_pos_iff.mpr (⟨x i⟩ : Nonempty (w.tensor.Index i))
+  have hu : (Fintype.card (w.tensor.Index i) : ℝ) ≤ (2 : ℝ) ^ (w.copies * finrank K (A i)) := by
+    rw [tensor, card_supplierSector_index]
+    exact_mod_cast Nat.choose_le_two_pow _ _
+  simpa only [Real.log_pow] using Real.log_le_log hc hu
+
 /-- Spectral price plus bias credit, divided by the number of copies. -/
 @[expose] noncomputable def score (F : SpectralPoint K (Fin n)) (r : ℝ) (θ : Fin n → ℝ) : ℝ :=
   (r * Real.log (F w.tensor) + ∑ i, θ i * w.degree i) / w.copies
@@ -143,12 +154,7 @@ theorem price_bounds (F : SpectralPoint K (Fin n)) :
   have hle := Real.log_le_log hpos (F.toUpperFunctional.le_card w.tensor)
   rw [Fintype.card_pi, Nat.cast_prod,
     Real.log_prod (fun i _ => by exact_mod_cast (hcard i).ne')] at hle
-  refine hle.trans (Finset.sum_le_sum fun i _ => ?_)
-  have hc : (0 : ℝ) < Fintype.card (w.tensor.Index i) := by exact_mod_cast hcard i
-  have hu : (Fintype.card (w.tensor.Index i) : ℝ) ≤ (2 : ℝ) ^ (w.copies * finrank K (A i)) := by
-    rw [tensor, card_supplierSector_index]
-    exact_mod_cast Nat.choose_le_two_pow _ _
-  simpa only [Real.log_pow] using Real.log_le_log hc hu
+  exact hle.trans (Finset.sum_le_sum fun i _ => w.log_card_index_le i)
 
 /-- The number of entries bounds the score uniformly in the number of copies. -/
 theorem score_le (F : SpectralPoint K (Fin n)) {r : ℝ} (hr : 0 ≤ r)

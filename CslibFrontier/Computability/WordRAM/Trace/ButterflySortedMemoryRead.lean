@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflySortedMemoryCheck
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalPrepare
 import all CslibFrontier.Computability.WordRAM.Trace.ButterflyMemory
-import all CslibFrontier.Computability.WordRAM.Trace.ButterflySortedMemoryCheck
 import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalGeometry
 import CslibFrontier.Computability.WordRAM.RegisterCopy
 import CslibFrontier.Computability.WordRAM.RegisterFrame
@@ -55,11 +54,11 @@ private def scanInput (cur prev a w : ℕ) (mem : ℕ → ℕ) : Data 48 :=
 private def outputs : Fin 6 → Fin 48 := ![5, 13, 21, 29, 37, 45]
 
 private def decoded (a w : ℕ) (current previous : BitString (Memory.fields a w)) : Fin 6 → ℕ :=
-  ![(current 0).toNat, SortedMemoryCheck.decode (Memory.addr a w current),
-    SortedMemoryCheck.decode (Memory.value a w current),
-    SortedMemoryCheck.decode (Memory.initial a w current),
-    SortedMemoryCheck.decode (Memory.addr a w previous),
-    SortedMemoryCheck.decode (Memory.value a w previous)]
+  ![(current 0).toNat, (BitString.equivFin a (Memory.addr a w current) : ℕ),
+    (BitString.equivFin w (Memory.value a w current) : ℕ),
+    (BitString.equivFin w (Memory.initial a w current) : ℕ),
+    (BitString.equivFin a (Memory.addr a w previous) : ℕ),
+    (BitString.equivFin w (Memory.value a w previous) : ℕ)]
 
 private theorem address_image {a w base : ℕ} (mem : ℕ → ℕ) (row : BitString (Memory.fields a w))
     (image : ∀ j : Fin (Memory.fields a w), mem (base + j.val) = (row j).toNat) :
@@ -85,7 +84,7 @@ private theorem initial_image {a w base : ℕ} (mem : ℕ → ℕ) (row : BitStr
       image (Fin.succ (Fin.natAdd a (Fin.natAdd w j)))
 
 private theorem decode_tag (b : Bool) :
-    SortedMemoryCheck.decode (fun _ : Fin 1 => b) = b.toNat := by
+    ((BitString.equivFin 1 (fun _ : Fin 1 => b)) : ℕ) = b.toNat := by
   cases b <;> decide
 
 private theorem gather_exec {m a w cur prev : ℕ} (current previous : BitString (Memory.fields a w))

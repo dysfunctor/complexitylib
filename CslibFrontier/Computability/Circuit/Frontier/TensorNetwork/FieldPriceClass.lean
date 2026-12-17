@@ -61,7 +61,7 @@ the field, with the closure operations of a Hadamard class. -/
     exact ⟨⟨m, hmS⟩, fun z => hmp z.val⟩
   ultralimit X _ o h := by
     let (i : ℕ) : CompleteCAT0Space (X i) := (h i).1
-    exact ⟨Ultralimit.completeCAT0Space_of_complete,
+    exact ⟨inferInstance,
       isPrice_ultralimit _ o fun i => (h i).2⟩
 
 /-- The field price class is closed under every pointed ultralimit. -/
@@ -69,7 +69,7 @@ theorem fieldPriceClass_closedUnderUltralimits (K : Type) [Field K] :
     (fieldPriceClass K).ClosedUnderUltralimits := by
   intro I ω X _ o h
   let (i : I) : CompleteCAT0Space (X i) := (h i).1
-  exact ⟨Ultralimit.completeCAT0Space_of_complete, isPrice_ultralimit ω o fun i => (h i).2⟩
+  exact ⟨inferInstance, isPrice_ultralimit ω o fun i => (h i).2⟩
 
 /-- Membership in the field price class is invariant under isometric equivalence. -/
 theorem fieldPriceClass_isometryInvariant (K : Type) [Field K] :

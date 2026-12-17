@@ -13,9 +13,27 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkO
 /-!
 # Expanding the old wire tensor on the physical shrinking graph
 
-The balanced AB pieces and the oriented CD half-wires refer to the same original
-arcs as the placement. Each complete list of motif terms chooses its cheaper layout
-before the sum over physical slots. The vertex factors read only incident strings.
+A shrinking step replaces each old wire by physical slots of the regularized graph.
+The bundle order lists every non-thick–thick old arc (a *motif*) once, as a numbered
+CD piece of its assigned bundle, and pairs it with a balanced AB piece. Reading that
+numbering backwards attaches to each motif its own six-party demand widths and exterior
+fields, so the product of the old wire ties becomes a product of one demand kernel per
+motif. If each demand kernel is given as a sum of six-party contractions, expanding the
+product chooses one term per motif. Each joint choice then uses its cheaper common
+layout and contracts as a network of local vertex tables on the padded physical slots.
+
+## Main definitions
+
+* `BundleOrder.motifOrder`: the numbering of all motifs by bundle and balanced piece.
+* `BundleOrder.demandAt`: the six-party demand widths of a motif.
+* `BundleOrder.fieldsAt`: the exterior demand fields of a motif.
+
+## Main results
+
+* `BundleOrder.demand_kernel_at`: the product of the motif demand kernels is the old
+  wire tensor.
+* `BundleOrder.expand_wires`: the old wire tensor is a sum over joint motif terms of
+  physical contractions on the padded slots of the cheaper layout.
 -/
 
 @[expose] public section
@@ -24,7 +42,7 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.Geometry.BundleOrder
 
 open SixPartyLayout PortRefresh Finset
 
-variable {X T L : Type} {d : ℕ} [AddGroup T] {G : Geometry X T L d} (O : G.BundleOrder)
+variable {X T L : Type*} {d : ℕ} [AddGroup T] {G : Geometry X T L d} (O : G.BundleOrder)
 
 /-- The bundle and balanced-piece numbering lists each physical CD occurrence exactly once. -/
 def motifOrder : Bundle X T L d × Fin (3 * quarter d) ≃ G.Motif :=
@@ -45,30 +63,31 @@ def fieldsAt (src : (e : Dart X T L d) → BitString (w e))
   let bi := O.motifOrder.symm m
   O.exterior w src dst bi.1 bi.2
 
-variable [Fintype X] [Fintype T] [Fintype L] [DecidableEq X] [DecidableEq T] [DecidableEq L]
-    {R : Type*} [CommSemiring R]
+variable [Fintype X] [Fintype T] [Fintype L]
 
-omit [DecidableEq X] [DecidableEq T] [DecidableEq L] in
-/-- All physical CD identifiers recover the old wire tensor in their actual placement order. -/
-theorem demand_kernel_at (src : (e : Dart X T L d) → BitString (w e))
+/-- The product of the demand kernels of all motifs is the old wire tensor. -/
+theorem demand_kernel_at {R : Type*} [CommMonoidWithZero R]
+    (src : (e : Dart X T L d) → BitString (w e))
     (dst : (z : Dart X T L d) → BitString (w (G.move.symm z))) :
     (∏ m, demandKernel (R := R) (O.demandAt w m) (O.fieldsAt w src dst m)) =
       ∏ e, tie (src e) (G.move.symm_apply_apply e ▸ dst (G.move e)) := by
-  classical
   let factor (bi : Bundle X T L d × Fin (3 * quarter d)) :=
     demandKernel (R := R) (O.demandWidths w bi.1 bi.2) (O.exterior w src dst bi.1 bi.2)
   change (∏ m, factor (O.motifOrder.symm m)) = _
   rw [O.motifOrder.symm.prod_comp factor, Fintype.prod_prod_type]
   exact O.demand_kernel w src dst
 
+variable [DecidableEq X] [DecidableEq T] [DecidableEq L] {R : Type*} [CommSemiring R]
+
 open scoped Classical in
-/-- Expand a list of one-motif identities into the physical contraction of the
-regularized graph, using the energy-minimizing common layout for each joint term. -/
+/-- If every motif's demand kernel is a sum of six-party contractions, the old wire tensor
+is the sum over joint term choices of the network of local tables on the padded slots of
+that choice's cheaper layout. -/
 theorem expand_wires (out : ℕ) (next : Equiv.Perm T)
     (positive : ∀ e, 0 < slotCount (2 ^ (2 * d + 1) * d) d out e)
     (src : (e : Dart X T L d) → BitString (w e))
     (dst : (z : Dart X T L d) → BitString (w (G.move.symm z)))
-    (I : G.Motif → Type) [∀ m, Fintype (I m)] (width : (m : G.Motif) → I m → Supply → ℕ)
+    (I : G.Motif → Type*) [∀ m, Fintype (I m)] (width : (m : G.Motif) → I m → Supply → ℕ)
     (F : (m : G.Motif) → (k : I m) → (p : Party) → SourceFields (width m k) p → R)
     (oneMotif : ∀ m, demandKernel (O.demandAt w m) (O.fieldsAt w src dst m) =
       ∑ k, contract (width m k) (F m k)) :
@@ -80,7 +99,6 @@ theorem expand_wires (out : ℕ) (next : Equiv.Perm T)
           simpa [keptCount, e.property] using positive e.val
         ∑ bits : (a : G.PaddedSlot first out) → BitString (G.paddedWidth widths a),
           ∏ v, G.localTable widths h next (fun m => F m (k m)) v (fun a => bits a.val) := by
-  classical
   rw [← O.demand_kernel_at w src dst]
   simp_rw [oneMotif]
   rw [Fintype.prod_sum]

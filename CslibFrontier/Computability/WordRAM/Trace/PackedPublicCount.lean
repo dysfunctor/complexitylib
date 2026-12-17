@@ -94,7 +94,8 @@ theorem sum_observed_chunks (d : Desc) (emit : EventOutput.Family) (addr : Addre
       | none => rfl
       | some js =>
         obtain ⟨hcost, hlen⟩ := JobPath.accepted_cost n.sqrt z js hj
-        obtain ⟨hshape, hbits⟩ := reserved_shape_of_cost w n t hn hw js hlen (hcost.le.trans hz)
+        obtain ⟨hshape, hbits⟩ := reserved_shape_of_cost w n t hn hw js hlen
+          (Nat.le_of_add_right_le (hcost.le.trans hz))
         rw [Option.elim_some, Option.elim_some, writer_blocks w n t js hshape hbits]
         have same := List.map_congr_left (l := reservedStream w n t js)
           (fun bits hb => correct bits (hbits bits hb))
@@ -116,7 +117,7 @@ theorem packedProcessorCount_volume {inputs outputs : ℕ}
     (c : Circuit signature inputs outputs) (w width t : ℕ) (hw : 24 ≤ width) :
     packedProcessorCount c w width t * width ≤
       141 * (inputs + c.size + outputs) + 30 * (w + 1) * t + 49 * width := by
-  have hl := ordered_length_le c
+  have hl := length_orderedConsumers_le c
   have hcheck := packed_allocation_le (inputs + c.size + outputs + (orderedConsumers c).length)
     width hw
   let cap := width / 8

@@ -58,7 +58,7 @@ theorem exists_packedAugmented_publicCount_blank (d : Desc) :
   refine ⟨checker, processor, threshold, hc, hp, ?_, count⟩
   intro n hn
   obtain ⟨large, correct⟩ := words n hn
-  exact (correct _ List.length_replicate).trans (chunkCount_zero n d (by omega))
+  exact (correct _ List.length_replicate).trans (chunkCount_zero n d)
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PublicCount
 

@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Trace.StreamTape
 public import CslibFrontier.Computability.WordRAM.Trace.StreamWriterBatch
 import all CslibFrontier.Computability.WordRAM.Trace.StreamWriterBatch
 import CslibFrontier.Computability.WordRAM.SymbolicExec
-import all CslibFrontier.Computability.WordRAM.Trace.StreamDispatch
+import CslibFrontier.Computability.WordRAM.Trace.StreamDispatch
 import all CslibFrontier.Computability.WordRAM.Trace.StreamWriter
 import all CslibFrontier.Computability.WordRAM.Trace.StreamTape
 
@@ -55,16 +55,16 @@ private theorem outside_bank {r : Fin 19} (hr : 12 ≤ r.val) : r ∉ Set.range 
 
 private theorem openData_core (x : Data 19) :
     (openData x).comap bank = beginData (x.comap bank) := by
-  rw [openData, restore_eq, core_set_outer _ _ _ (outside_bank (by decide)),
+  rw [openData, core_set_outer _ _ _ (outside_bank (by decide)),
     Data.comap_extend bank.injective]
 
 private theorem bitData_core (x : Data 19) :
     (bitData x).comap bank = appendData (x.comap bank) := by
-  rw [bitData, restore_eq, Data.comap_extend bank.injective]
+  rw [bitData, Data.comap_extend bank.injective]
 
 private theorem endData_core (x : Data 19) :
     (endData x).comap bank = closeData (x.comap bank) := by
-  rw [endData, restore_eq, core_set_outer _ _ _ (outside_bank (by decide)),
+  rw [endData, core_set_outer _ _ _ (outside_bank (by decide)),
     Data.comap_extend bank.injective]
 
 private theorem core_begin_lower (base : ℕ) (x : Data 19) (h : OutputFloor base x) :
@@ -107,7 +107,7 @@ private theorem append_protected (base : ℕ) (x : Data 19) (h : OutputFloor bas
       show Reg.limit ≠ Reg.len by decide] using h.limit
   · intro ha
     have ha' : x.regs active = 1 := by
-      rw [bitData, restore_outer _ _ (outside_bank (by decide))] at ha
+      rw [bitData, Data.extend_regs_of_notMem _ _ (outside_bank (by decide))] at ha
       exact ha
     change base ≤ ((bitData x).comap bank).regs Reg.header
     rw [bitData_core]

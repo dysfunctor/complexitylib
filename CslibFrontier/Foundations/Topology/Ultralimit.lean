@@ -13,7 +13,6 @@ public import Mathlib.Topology.MetricSpace.Basic
 public import Mathlib.Topology.Order.Compact
 public import Mathlib.Order.Filter.Ultrafilter.Defs
 public import Mathlib.Topology.Instances.Real.Lemmas
-import Mathlib.Order.Filter.AtTopBot.Basic
 import Mathlib.Analysis.SpecificLimits.Basic
 
 /-!
@@ -32,6 +31,12 @@ with `|u_n u_m| < 2^{-N}` for `n, m ≥ N`, the indices `k` at which the first `
 `2^{-i}`-close are `ω`-large; at each `k` take the last `N ≤ k` with this property, and read the
 limit sequence from `u_N` there.
 
+Over an arbitrary ultrafilter, the ultralimit of complete spaces is complete
+(`Cslib.Ultralimit.completeSpace_of_complete`). For a sequence `u` with
+`|u_n u_{n+1}| < 2^{-n}`, change each representative of `u_{n+1}` back to that of `u_n` at the
+indices where the two are farther than `2^{-n}` apart, an `ω`-small set. The modified
+representatives are Cauchy at every index, and their pointwise limits are the limit of `u`.
+
 Pointed ultralimits are among the closure properties of the classes of Hadamard spaces in
 [OpenAI2026HamiltonianPermanent, Sections 6 and 7]: the tangent cones of Section 7.4 are realized
 in ultralimits of rescaled spaces, and the cone of distance tables in the proof of Lemma 7.3 is
@@ -48,6 +53,8 @@ closed because the class is closed under ultralimits.
 
 * `Cslib.Ultralimit.dist_mk`: the distance is the limit of the distances.
 * `Cslib.Ultralimit.completeSpace`: completeness for a non-principal ultrafilter.
+* `Cslib.Ultralimit.completeSpace_of_complete`: completeness of the ultralimit of complete spaces
+  over any ultrafilter.
 
 ## References
 
@@ -200,6 +207,49 @@ private theorem completeSpace {X : ℕ → Type*} [∀ k, PseudoMetricSpace (X k
     _ ≤ (1 / 2 : ℝ) ^ N := pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega)
     _ < ε := hN
 
+/-- **Completeness for complete factors.** Over any ultrafilter, the bounded sequences in
+complete spaces form a complete space: modify the representatives of a fast Cauchy sequence
+off `ω`-large sets so that consecutive ones are close at every index. -/
+private theorem completeSpace_of_complete [∀ k, CompleteSpace (X k)] :
+    CompleteSpace (Seq ω o) := by
+  classical
+  let r : ℝ := 1 / 2
+  have hr : 0 < r := by norm_num [r]
+  have hlt : r < 1 := by norm_num [r]
+  refine Metric.complete_of_convergent_controlled_sequences (fun n => r ^ n)
+    (fun n => pow_pos hr n) fun u hu => ?_
+  -- The representatives, changed back to the previous one where a step is long.
+  let v : ℕ → ∀ k, X k := Nat.rec (u 0).val fun n prev k =>
+    if dist (prev k) ((u (n + 1)).val k) ≤ r ^ n then (u (n + 1)).val k else prev k
+  have hv (n : ℕ) : ∀ᶠ k in (ω : Filter ι), v n k = (u n).val k := by
+    induction n with
+    | zero => exact Eventually.of_forall fun _ => rfl
+    | succ n ih =>
+      filter_upwards [ih, eventually_dist_lt (hu n n (n + 1) le_rfl (by omega))]
+        with k hk hstep
+      change (if dist (v n k) _ ≤ _ then _ else _) = _
+      rw [hk, ite_eq_left hstep.le]
+  have step (k : ι) (n : ℕ) : dist (v n k) (v (n + 1) k) ≤ 1 * r ^ n := by
+    change dist _ (if _ then _ else _) ≤ _
+    split_ifs with h
+    · simpa using h
+    · change dist (v n k) (v n k) ≤ 1 * r ^ n
+      simpa using pow_nonneg hr.le n
+  -- The pointwise limits.
+  choose q hq using fun k => cauchySeq_tendsto_of_complete (cauchySeq_of_le_geometric r 1 hlt
+    (f := fun n => v n k) (step k))
+  have close (n : ℕ) (k : ι) := dist_le_of_le_geometric_of_tendsto r 1 hlt (step k) (hq k) n
+  obtain ⟨B, hB⟩ := (u 0).property
+  let limit : Seq ω o := ⟨q, B + 1 / (1 - r), fun k =>
+    (dist_triangle (o k) (v 0 k) (q k)).trans (add_le_add (hB k) (by simpa using close 0 k))⟩
+  refine ⟨limit, Metric.tendsto_atTop.mpr fun ε hε => ?_⟩
+  have ht := (tendsto_pow_atTop_nhds_zero_of_lt_one hr.le hlt).div_const (1 - r)
+  obtain ⟨N, hN⟩ := eventually_atTop.mp (ht.eventually (gt_mem_nhds (by simpa using hε)))
+  refine ⟨N, fun n hn => lt_of_le_of_lt (dist_le_of_eventually ?_) (hN n hn)⟩
+  filter_upwards [hv n] with k hk
+  change dist ((u n).val k) (q k) ≤ _
+  simpa only [← hk, one_mul] using close n k
+
 end Seq
 
 end Ultralimit
@@ -244,48 +294,10 @@ theorem completeSpace {X : ℕ → Type*} [∀ k, PseudoMetricSpace (X k)] {ω :
   haveI := Seq.completeSpace (o := o) hω
   inferInstanceAs (CompleteSpace (SeparationQuotient (Seq ω o)))
 
-/-- Pointed ultralimits of complete spaces are complete over an arbitrary ultrafilter.
-Consecutive representatives of a fast Cauchy sequence can be modified off large sets so
-that their distances are summably small at every coordinate. -/
-theorem completeSpace_of_complete [∀ k, CompleteSpace (X k)] : CompleteSpace (Ultralimit ω o) := by
-  classical
-  suffices CompleteSpace (Seq ω o) by
-    have := this
-    exact inferInstanceAs (CompleteSpace (SeparationQuotient (Seq ω o)))
-  let r : ℝ := 1 / 2
-  have hr : 0 < r := by norm_num [r]
-  have hlt : r < 1 := by norm_num [r]
-  refine Metric.complete_of_convergent_controlled_sequences (fun n => r ^ n)
-    (fun n => pow_pos hr n) fun u hu => ?_
-  let v : ℕ → ∀ k, X k := Nat.rec (u 0).val fun n prev k =>
-    if dist (prev k) ((u (n + 1)).val k) ≤ r ^ n then (u (n + 1)).val k else prev k
-  have hv (n : ℕ) : ∀ᶠ k in (ω : Filter ι), v n k = (u n).val k := by
-    induction n with
-    | zero => exact Eventually.of_forall fun _ => rfl
-    | succ n ih =>
-      filter_upwards [ih, Seq.eventually_dist_lt (hu n n (n + 1) le_rfl (by omega))]
-        with k hk hstep
-      change (if dist (v n k) _ ≤ _ then _ else _) = _
-      rw [hk, ite_eq_left hstep.le]
-  have step (k) (n : ℕ) : dist (v n k) (v (n + 1) k) ≤ 1 * r ^ n := by
-    change dist _ (if _ then _ else _) ≤ _
-    split_ifs with h
-    · simpa using h
-    · change dist (v n k) (v n k) ≤ 1 * r ^ n
-      simpa using pow_nonneg hr.le n
-  choose q hq using fun k => cauchySeq_tendsto_of_complete (cauchySeq_of_le_geometric r 1 hlt
-    (f := fun n => v n k) (step k))
-  have close (n k) := dist_le_of_le_geometric_of_tendsto r 1 hlt (step k) (hq k) n
-  obtain ⟨B, hB⟩ := (u 0).property
-  let limitPoint : Seq ω o := ⟨q, B + 1 / (1 - r), fun k =>
-    (dist_triangle (o k) (v 0 k) (q k)).trans (add_le_add (hB k) (by simpa using close 0 k))⟩
-  refine ⟨limitPoint, Metric.tendsto_atTop.mpr fun ε hε => ?_⟩
-  have ht := (tendsto_pow_atTop_nhds_zero_of_lt_one hr.le hlt).div_const (1 - r)
-  obtain ⟨N, hN⟩ := eventually_atTop.mp (ht.eventually (gt_mem_nhds (by simpa using hε)))
-  refine ⟨N, fun n hn => lt_of_le_of_lt (Seq.dist_le_of_eventually ?_) (hN n hn)⟩
-  filter_upwards [hv n] with k hk
-  change dist ((u n).val k) (q k) ≤ _
-  simpa only [← hk, one_mul] using close n k
+/-- **Completeness** of the pointed ultralimit of complete spaces over any ultrafilter. -/
+instance completeSpace_of_complete [∀ k, CompleteSpace (X k)] : CompleteSpace (Ultralimit ω o) :=
+  haveI := Seq.completeSpace_of_complete (ω := ω) (o := o)
+  inferInstanceAs (CompleteSpace (SeparationQuotient (Seq ω o)))
 
 end Ultralimit
 

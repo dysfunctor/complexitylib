@@ -1001,7 +1001,6 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.MonomialProd
 public import CslibFrontier.GameTheory.Market.EllipsoidWGS
 public import CslibFrontier.Computability.Distributed.SharedMemory.Hierarchy
 public import CslibFrontier.Privacy.DifferentialPrivacy.SmallUniverse
-public import CslibFrontier.Probability.VandermondeInsertion
 public import CslibFrontier.Computability.PCP.Approximation.AssignmentConsistency
 public import CslibFrontier.Logics.Propositional.CNF.ImplicationChain
 public import CslibFrontier.Logics.Propositional.CNF.NotAllEqual.ThreeOccurrence
@@ -12403,6 +12402,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.DataStructure.Dictionary.KickTree.RoundSeed
 public import CslibFrontier.Computability.WordRAM.Realization.Primitive
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.GraySylvesterProg
+public import CslibFrontier.Probability.MarkovChain.GraphObstruction
 public import CslibFrontier.GameTheory.Mechanism.DigitalGoods.ProfitExtraction
 public import CslibFrontier.Logics.Propositional.CountingPrinciple
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature
@@ -17249,7 +17249,6 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.RewriteG
 public import CslibFrontier.Computability.WordRAM.Trace.StreamReadback
 public import CslibFrontier.Foundations.GroupTheory.Perm.Fin
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OOptionPrimitives
-public import CslibFrontier.Probability.PowerObstructionGraph
 public import CslibFrontier.Foundations.Combinatorics.NoMonochromaticRectangle
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.DeleteSpec
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BinaryModulus

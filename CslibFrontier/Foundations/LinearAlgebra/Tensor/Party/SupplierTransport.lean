@@ -9,16 +9,30 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierPlacement
-public import Mathlib.Topology.MetricSpace.Lipschitz
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierIsomorphism
-import Mathlib.Data.Nat.Choose.Bounds
 
 /-!
 # Transport of exterior supplier values
 
 Moving a supplier changes each sector price by at most the distance moved times the
 logarithm of its local dimension. The binomial dimension of the exterior power and the
-total exterior degree give a bound uniform in the number of copies.
+total exterior degree give a bound uniform in the number of copies, so the placed exterior
+value is continuous in the sites and biases. The file also records how the placed value
+behaves under enumerations of the parties, linear isomorphisms of the target, and changes
+of the biases.
+
+## Main results
+
+* `Cslib.PartyTensor.SpectralSpace.supplierValue_eq_enumeration`: the placed value computed
+  through any enumeration of the parties.
+* `Cslib.PartyTensor.SpectralSpace.supplierValue_map`,
+  `Cslib.PartyTensor.SpectralSpace.supplierValue_equiv`: invariance under a linear isomorphism
+  of the target, together with a relabelling of the parties.
+* `Cslib.PartyTensor.SpectralSpace.supplierValue_mono_bias`,
+  `Cslib.PartyTensor.SpectralSpace.supplierValue_shift`: monotonicity in the biases, and the
+  effect of a common shift of all biases.
+* `Cslib.PartyTensor.SpectralSpace.continuous_supplierValue`: the placed value is continuous
+  in the sites and biases.
 
 ## References
 
@@ -32,7 +46,7 @@ open Finset Module
 
 namespace Cslib.PartyTensor.SpectralSpace
 
-variable {K E X : Type} [Field K] [AddCommGroup E] [Module K E] [FiniteDimensional K E]
+variable {K E X : Type*} [Field K] [AddCommGroup E] [Module K E] [FiniteDimensional K E]
   [PseudoMetricSpace X] [DecidableEq X] (S : SpectralSpace K X) {n : ℕ}
 
 /-- Every enumeration evaluates a placed family at the actual sites of the enumerated parties. -/
@@ -50,15 +64,15 @@ theorem supplierValue_eq_enumeration {I : Type} [Fintype I] [DecidableEq I] (e :
   simpa only [Function.comp_def] using S.price_push (Prod.fst ∘ l) e w.tensor x hx
 
 /-- A linear isomorphism of the target preserves the placed exterior value. -/
-theorem supplierValue_map {I H : Type} [Fintype I] [DecidableEq I] [AddCommGroup H] [Module K H]
-    [FiniteDimensional K H] (u : E ≃ₗ[K] H) (A : I → Submodule K E) (l : I → X × ℝ) :
+theorem supplierValue_map {I : Type} {H : Type*} [Fintype I] [DecidableEq I] [AddCommGroup H]
+    [Module K H] [FiniteDimensional K H] (u : E ≃ₗ[K] H) (A : I → Submodule K E) (l : I → X × ℝ) :
     S.supplierValue (fun i => (A i).map u.toLinearMap) l = S.supplierValue A l := by
   let e := (Fintype.equivFin I).symm
   rw [S.supplierValue_eq_enumeration e, S.supplierValue_eq_enumeration e]
   exact supplierExteriorValue_map u (A ∘ e) _ _ _
 
 /-- A simultaneous equivalence of the parties and of the target preserves the exterior value. -/
-theorem supplierValue_equiv {I J H : Type} [Fintype I] [DecidableEq I] [Fintype J]
+theorem supplierValue_equiv {I J : Type} {H : Type*} [Fintype I] [DecidableEq I] [Fintype J]
     [DecidableEq J] [AddCommGroup H] [Module K H] [FiniteDimensional K H]
     (e : I ≃ J) (u : E ≃ₗ[K] H) (A : I → Submodule K E) (B : J → Submodule K H)
     (lab : J → X × ℝ) (h : ∀ i, (A i).map u.toLinearMap = B (e i)) :
@@ -94,30 +108,23 @@ private theorem sector_transport {A : Fin n → Submodule K E} (w : SupplierSect
     w.score (S.point (Prod.fst ∘ l)) (S.delta (univ.image (Prod.fst ∘ l))) (Prod.snd ∘ l) ≤
       w.score (S.point (Prod.fst ∘ l')) (S.delta (univ.image (Prod.fst ∘ l'))) (Prod.snd ∘ l') +
         (Real.log 2 * ∑ i, (finrank K (A i) : ℝ) + finrank K E) * dist l l' := by
-  let D := dist l l'
-  have hD : 0 ≤ D := dist_nonneg
-  have hs i : dist (l i).1 (l' i).1 ≤ D :=
+  have hs i : dist (l i).1 (l' i).1 ≤ dist l l' :=
     (le_max_left _ _).trans (dist_le_pi_dist l l' i)
-  have hb i : (l i).2 ≤ (l' i).2 + D := by
-    have h : dist (l i).2 (l' i).2 ≤ D :=
+  have hb i : (l i).2 ≤ (l' i).2 + dist l l' := by
+    have h : dist (l i).2 (l' i).2 ≤ dist l l' :=
       (le_max_right _ _).trans (dist_le_pi_dist l l' i)
     rw [Real.dist_eq, abs_le] at h
     linarith [h.2]
   obtain ⟨x, hx⟩ := w.nonzero
   have hcard i : Real.log (Fintype.card (w.tensor.Index i)) ≤
       (w.copies : ℝ) * finrank K (A i) * Real.log 2 := by
-    have hc : (0 : ℝ) < Fintype.card (w.tensor.Index i) := by
-      exact_mod_cast Fintype.card_pos_iff.mpr (⟨x i⟩ : Nonempty (w.tensor.Index i))
-    have hu : (Fintype.card (w.tensor.Index i) : ℝ) ≤ (2 : ℝ) ^ (w.copies * finrank K (A i)) := by
-      rw [SupplierSectorIndex.tensor, card_supplierSector_index]
-      exact_mod_cast Nat.choose_le_two_pow _ _
-    simpa only [Real.log_pow, Nat.cast_mul] using Real.log_le_log hc hu
+    simpa only [Nat.cast_mul] using w.log_card_index_le i
   have hp := sub_le_iff_le_add'.mp (abs_le.mp
     (S.toPricedSpace.transport (Prod.fst ∘ l) (Prod.fst ∘ l') w.tensor hx)).2
   simp only [PricedSpace.price, toPricedSpace] at hp
   have herr : (∑ i, dist (l i).1 (l' i).1 * Real.log (Fintype.card (w.tensor.Index i))) ≤
-      (w.copies : ℝ) * (Real.log 2 * ∑ i, (finrank K (A i) : ℝ)) * D := by
-    calc _ ≤ ∑ i, D * ((w.copies : ℝ) * finrank K (A i) * Real.log 2) := by
+      (w.copies : ℝ) * (Real.log 2 * ∑ i, (finrank K (A i) : ℝ)) * dist l l' := by
+    calc _ ≤ ∑ i, dist l l' * ((w.copies : ℝ) * finrank K (A i) * Real.log 2) := by
             refine sum_le_sum fun i _ => ?_
             refine (mul_le_mul_of_nonneg_left (hcard i) dist_nonneg).trans ?_
             exact mul_le_mul_of_nonneg_right (hs i) (by positivity)
@@ -128,7 +135,7 @@ private theorem sector_transport {A : Fin n → Submodule K E} (w : SupplierSect
            ring
   have hd : (∑ i, (w.degree i : ℝ)) = (w.copies : ℝ) * finrank K E := by exact_mod_cast w.sum_degree
   have hcredit : (∑ i, (l i).2 * (w.degree i : ℝ)) ≤
-      (∑ i, (l' i).2 * (w.degree i : ℝ)) + D * ((w.copies : ℝ) * finrank K E) := by
+      (∑ i, (l' i).2 * (w.degree i : ℝ)) + dist l l' * ((w.copies : ℝ) * finrank K E) := by
     rw [← hd, mul_sum, ← sum_add_distrib]
     exact sum_le_sum fun i _ => by
       rw [← add_mul]
@@ -137,46 +144,39 @@ private theorem sector_transport {A : Fin n → Submodule K E} (w : SupplierSect
   unfold SupplierSectorIndex.score
   rw [div_le_iff₀ hk, add_mul, div_mul_cancel₀ _ hk.ne']
   simp only [Function.comp_apply] at hp ⊢
-  dsimp only [D] at herr hcredit
   linarith
 
-private theorem value_transport (A : Fin n → Submodule K E) (hA : ⨆ i, A i = ⊤)
-    (l l' : Fin n → X × ℝ) :
+private theorem value_transport (A : Fin n → Submodule K E) (l l' : Fin n → X × ℝ) :
     S.supplierValue A l ≤ S.supplierValue A l' +
       (Real.log 2 * ∑ i, (finrank K (A i) : ℝ) + finrank K E) * dist l l' := by
   rw [S.supplierValue_eq_enumeration (Equiv.refl _) A l,
     S.supplierValue_eq_enumeration (Equiv.refl _) A l']
   change supplierExteriorValue A _ _ _ ≤ supplierExteriorValue A _ _ _ + _
-  have := SupplierSectorIndex.nonempty_of_spanning hA
+  rcases isEmpty_or_nonempty (SupplierSectorIndex A) with _ | _
+  · simp only [supplierExteriorValue, Real.iSup_of_isEmpty, zero_add]
+    have hlog := Real.log_nonneg (one_le_two (α := ℝ))
+    exact mul_nonneg (add_nonneg (mul_nonneg hlog (sum_nonneg fun _ _ => Nat.cast_nonneg _))
+      (Nat.cast_nonneg _)) dist_nonneg
   apply ciSup_le
   intro w
   refine (S.sector_transport w l l').trans (add_le_add ?_ le_rfl)
   exact w.score_le_value A _ _
 
 /-- The exterior value varies continuously as all sites and biases move together. -/
-theorem continuous_supplierValue {I : Type} [Fintype I] [DecidableEq I] (A : I → Submodule K E)
-    (hA : ⨆ i, A i = ⊤) : Continuous (S.supplierValue A) := by
+theorem continuous_supplierValue {I : Type} [Fintype I] [DecidableEq I] (A : I → Submodule K E) :
+    Continuous (S.supplierValue A) := by
   let e := (Fintype.equivFin I).symm
-  let B := A ∘ e
-  have hB : ⨆ i, B i = ⊤ := (e.surjective.iSup_comp A).trans hA
-  let c : NNReal := ⟨Real.log 2 * ∑ i, (finrank K (B i) : ℝ) + finrank K E, by
-    have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-    exact add_nonneg (mul_nonneg hlog (sum_nonneg fun _ _ => Nat.cast_nonneg _))
-      (Nat.cast_nonneg _)⟩
-  have hLip : LipschitzWith c (S.supplierValue B) := by
-    apply LipschitzWith.of_dist_le_mul
-    intro l l'
-    rw [Real.dist_eq, abs_le]
-    have h₁ := S.value_transport B hB l l'
-    have h₂ := S.value_transport B hB l' l
+  have hLip : LipschitzWith _ (S.supplierValue (A ∘ e)) := LipschitzWith.of_dist_le'
+      (K := Real.log 2 * ∑ i, (finrank K ((A ∘ e) i) : ℝ) + finrank K E) fun l l' => by
+    have h₁ := S.value_transport (A ∘ e) l l'
+    have h₂ := S.value_transport (A ∘ e) l' l
     rw [dist_comm l' l] at h₂
-    change -((Real.log 2 * ∑ i, (finrank K (B i) : ℝ) + finrank K E) * dist l l') ≤ _ ∧
-      _ ≤ (Real.log 2 * ∑ i, (finrank K (B i) : ℝ) + finrank K E) * dist l l'
+    rw [Real.dist_eq, abs_sub_le_iff]
     constructor <;> linarith
-  have he (l : I → X × ℝ) : S.supplierValue A l = S.supplierValue B (l ∘ e) := by
+  have he (l : I → X × ℝ) : S.supplierValue A l = S.supplierValue (A ∘ e) (l ∘ e) := by
     rw [S.supplierValue_eq_enumeration e, S.supplierValue_eq_enumeration (Equiv.refl _)]
     rfl
-  rw [show S.supplierValue A = (S.supplierValue B) ∘ (fun l => l ∘ e) from funext he]
+  rw [show S.supplierValue A = S.supplierValue (A ∘ e) ∘ (fun l => l ∘ e) from funext he]
   exact hLip.continuous.comp (continuous_pi fun i => continuous_apply (e i))
 
 end Cslib.PartyTensor.SpectralSpace

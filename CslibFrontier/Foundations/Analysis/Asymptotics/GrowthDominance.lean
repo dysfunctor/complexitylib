@@ -22,10 +22,12 @@ import Mathlib.Tactic.Ring
 
 Eventual real inequalities comparing the standard asymptotic growth scales:
 polylogarithms against positive powers, powers with additive constants against larger powers,
-powers against stretched exponentials, and geometric decay. Each lemma packages the routine
-`isLittleO`/limit-to-inequality conversion (`Real.norm_of_nonneg`, `Real.log_nonneg`,
+powers against stretched exponentials, and geometric decay. Each `eventually_*` lemma packages
+the routine `isLittleO`/limit-to-inequality conversion (`Real.norm_of_nonneg`, `Real.log_nonneg`,
 `le_abs_self`, and threshold bookkeeping) into a directly composable `Filter.atTop` statement;
 callers on `ℕ` or on any sequence `f → ∞` compose via `Tendsto.eventually`.
+`Cslib.ForMathlib.Real.le_of_mul_log_le_mul_log_mul` goes the other way, from an inequality at
+every positive integer to a comparison of rates.
 
 ## Main results
 

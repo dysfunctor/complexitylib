@@ -63,7 +63,7 @@ def clock (w n t : ℕ) : ℕ :=
 one rounded chunk. -/
 theorem clock_le (w n t : ℕ) (hwidth : Fits w n.sqrt) :
     clock w n t ≤ (16 * w + 54) * t + 5 * (n / 8) + 10 := by
-  have hheader : headerWidth n ≤ w := (Nat.clog_le_iff_le_pow (by decide)).mpr hwidth
+  have hheader : headerWidth n ≤ w := headerWidth_le_iff.mpr hwidth
   have hbits : bitCount w n t ≤ 2 * (w + 1) * t + n / 8 := by
     unfold bitCount processorCount
     exact Nat.div_mul_le_self _ _

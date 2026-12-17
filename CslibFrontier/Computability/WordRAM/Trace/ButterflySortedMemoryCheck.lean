@@ -8,15 +8,29 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyMemory
-import all CslibFrontier.Computability.WordRAM.Trace.ButterflyMemory
-public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
 # Native comparison of a sorted memory event
 
-A write accepts immediately. A read must match the preceding value when the
-addresses agree, and its initial value at the first event of an address.
+After the memory events of a register trace are sorted by address, each event is checked against
+its predecessor (`Memory.check`). A write accepts immediately. A read must observe the value of
+the preceding event when the addresses agree, and its own initial value at the first event of an
+address. This file gives a fixed exact word-RAM program on ten registers that makes this check
+from the unsigned values of the bit fields of the two events, in at most nine steps.
+
+## Main definitions
+
+* `Butterfly.SortedMemoryCheck.code`: the comparison program.
+* `Butterfly.SortedMemoryCheck.initial`: its starting registers, given the field values.
+* `Butterfly.SortedMemoryCheck.payloadInitial`: the starting registers for a serialized event and
+  its optional predecessor.
+* `Butterfly.SortedMemoryCheck.verdict`: the register holding the Boolean verdict.
+
+## Main results
+
+* `Butterfly.SortedMemoryCheck.payload_exec`: the program writes a Boolean verdict that holds
+  exactly when `Memory.check` holds, leaving memory unchanged.
 
 ## References
 
@@ -40,7 +54,7 @@ private abbrev previousValue : Fin 10 := 6
 private abbrev zero : Fin 10 := 7
 private abbrev one : Fin 10 := 8
 
-/-- Boolean verdict for the sorted event. -/
+/-- The index of the register where `code` writes its Boolean verdict on the sorted event. -/
 abbrev verdict : Fin 10 := 9
 
 private def yes : Code .exact 10 := .op (.const verdict 1)
@@ -49,21 +63,21 @@ private def no : Code .exact 10 := .op (.const verdict 0)
 private def compare (target : Fin 10) : Code .exact 10 :=
   .branch (.eq value target) yes no
 
-/-- Decide one sorted read or write from its physically decoded words. -/
+/-- Decide one sorted read or write from the unsigned values of its fields. -/
 def code : Code .exact 10 :=
   .branch (.eq tag one) yes <|
     .branch (.eq present zero) (compare initialValue) <|
       .branch (.eq address previousAddress) (compare previousValue) (compare initialValue)
 
-/-- The scalar field order is tag, predecessor flag, address, observed and initial values,
-preceding address and preceding value. -/
+/-- The starting registers of `code`: the write tag, the predecessor flag, the address, observed
+and initial values of the event, the address and value of the preceding event, the constants
+`0` and `1`, and the verdict. -/
 @[expose] def initial (isWrite hasPrevious : Bool) (addr observed start oldAddr oldValue : ℕ)
     (mem : ℕ → ℕ) : Data 10 :=
   ⟨![isWrite.toNat, hasPrevious.toNat, addr, observed, start, oldAddr, oldValue, 0, 1, 0], mem⟩
 
-/-- Every valid word combination has an exact binary comparison verdict within nine ticks. -/
-theorem exec {m : ℕ} (isWrite hasPrevious : Bool) (addr observed start oldAddr oldValue : ℕ)
-    (mem : ℕ → ℕ) (hOne : Fits m 1) :
+private theorem exec {m : ℕ} (isWrite hasPrevious : Bool)
+    (addr observed start oldAddr oldValue : ℕ) (mem : ℕ → ℕ) (hOne : Fits m 1) :
     ∃ y, ExecWithin m code (initial isWrite hasPrevious addr observed start oldAddr oldValue mem) y
         9 ∧ y.mem = mem ∧ y.regs verdict ≤ 1 ∧
       (y.regs verdict = 1 ↔ isWrite = true ∨
@@ -73,36 +87,29 @@ theorem exec {m : ℕ} (isWrite hasPrevious : Bool) (addr observed start oldAddr
       address, previousAddress, value, initialValue, previousValue, hOne] <;>
     simp_all [Data.set_regs_self, initial]
 
-/-- The unsigned word produced by the physical bit-field scanner. -/
-@[expose] def decode {n : ℕ} (u : BitString n) : ℕ := (BitString.equivFin n u).val
+/-- The starting registers of `code` for the serialized event `curr` and, when `hasPrevious`
+holds, its predecessor `old`; each field enters as its unsigned value `BitString.equivFin`. -/
+@[expose] def payloadInitial (a w : ℕ) (curr old : BitString (Memory.fields a w))
+    (hasPrevious : Bool) (mem : ℕ → ℕ) : Data 10 :=
+  initial (curr 0) hasPrevious (BitString.equivFin a (Memory.addr a w curr))
+    (BitString.equivFin w (Memory.value a w curr)) (BitString.equivFin w (Memory.initial a w curr))
+    (BitString.equivFin a (Memory.addr a w old)) (BitString.equivFin w (Memory.value a w old)) mem
 
-/-- Unsigned equality of the scanned words is the exact bit-field equality. -/
-theorem decode_eq {n : ℕ} {a b : BitString n} : decode a = decode b ↔ a = b := by
-  exact ⟨fun h => (BitString.equivFin n).injective (Fin.ext h), congrArg decode⟩
-
-/-- Place the fields of the current event and its optional predecessor into the comparison bank. -/
-def payloadInitial (a w : ℕ) (curr old : BitString (Memory.fields a w)) (hasPrevious : Bool)
-    (mem : ℕ → ℕ) : Data 10 :=
-  initial (curr 0) hasPrevious (decode (Memory.addr a w curr)) (decode (Memory.value a w curr))
-    (decode (Memory.initial a w curr)) (decode (Memory.addr a w old))
-    (decode (Memory.value a w old)) mem
-
-/-- The actual equality of unsigned field reads is the repository's sorted memory predicate. -/
+/-- Within nine steps and leaving memory unchanged, `code` writes a Boolean verdict that is `1`
+exactly when the event `curr` passes `Memory.check` against its optional predecessor `old`. -/
 theorem payload_exec {m a w : ℕ} (curr old : BitString (Memory.fields a w)) (hasPrevious : Bool)
     (mem : ℕ → ℕ) (hOne : Fits m 1) :
     ∃ y, ExecWithin m code (payloadInitial a w curr old hasPrevious mem) y 9 ∧ y.mem = mem ∧
       y.regs verdict ≤ 1 ∧ (y.regs verdict = 1 ↔
         Memory.check a w curr (if hasPrevious then some old else none)) := by
-  obtain ⟨y, hy, hm, hb, hv⟩ := exec (curr 0) hasPrevious (decode (Memory.addr a w curr))
-    (decode (Memory.value a w curr)) (decode (Memory.initial a w curr))
-    (decode (Memory.addr a w old)) (decode (Memory.value a w old)) mem hOne
+  obtain ⟨y, hy, hm, hb, hv⟩ := exec (m := m) (curr 0) hasPrevious
+    (BitString.equivFin a (Memory.addr a w curr)) (BitString.equivFin w (Memory.value a w curr))
+    (BitString.equivFin w (Memory.initial a w curr)) (BitString.equivFin a (Memory.addr a w old))
+    (BitString.equivFin w (Memory.value a w old)) mem hOne
   refine ⟨y, hy, hm, hb, hv.trans ?_⟩
-  cases hasPrevious
-  · simp only [Bool.false_eq_true, false_and, ite_false, decode_eq, Memory.check]
-  · simp only [true_and, ite_true, decode_eq, Memory.check]
-    by_cases h : Memory.addr a w curr = Memory.addr a w old
-    · simp only [h, eq_comm, ite_true, decode_eq]
-    · have hn : Memory.addr a w old ≠ Memory.addr a w curr := Ne.symm h
-      simp only [h, hn, ite_false, decode_eq]
+  cases hasPrevious <;> simp only [Memory.check, Fin.val_inj, Equiv.apply_eq_iff_eq,
+    Bool.false_eq_true, false_and, true_and, ite_false, ite_true,
+    eq_comm (a := Memory.addr a w old)]
+  split_ifs <;> simp only [Fin.val_inj, Equiv.apply_eq_iff_eq]
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.SortedMemoryCheck

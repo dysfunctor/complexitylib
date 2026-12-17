@@ -21,7 +21,7 @@ Two of the closure properties of the classes of Hadamard spaces in
 
 * the *rescaling* `Cslib.CAT0.Rescaled c Y` of a metric space by `c > 0`, with distance `c d`
   (`Cslib.CAT0.Rescaled.completeCAT0Space`): the CN inequality is homogeneous of degree two;
-* the pointed *ultralimit* of complete CAT(0) spaces along a non-principal ultrafilter
+* the pointed *ultralimit* of complete CAT(0) spaces along any ultrafilter
   (`Cslib.Ultralimit.completeCAT0Space`): the midpoints of the terms are a midpoint in the limit,
   and the CN inequality passes to the limit.
 
@@ -139,10 +139,10 @@ variable {ι : Type*} {X : ι → Type*} [∀ k, MetricSpace (X k)] {ω : Ultraf
     linarith [dist_triangle_left (x.val k) (v.val k) (o k), hx k, hv k,
       dist_nonneg (x := o k) (y := x.val k), dist_nonneg (x := o k) (y := v.val k)]⟩
 
-private theorem of_completeSpace [∀ k, CompleteCAT0Space (X k)]
-    (hc : CompleteSpace (Ultralimit ω o)) :
+/-- **Ultralimits of complete CAT(0) spaces** along any ultrafilter are complete CAT(0) spaces. -/
+instance completeCAT0Space [∀ k, CompleteCAT0Space (X k)] :
     CompleteCAT0Space (Ultralimit ω o) where
-  toCompleteSpace := hc
+  toCompleteSpace := completeSpace_of_complete
   exists_mid x v := by
     obtain ⟨x, rfl⟩ := mk_surjective x
     obtain ⟨v, rfl⟩ := mk_surjective v
@@ -153,21 +153,9 @@ private theorem of_completeSpace [∀ k, CompleteCAT0Space (X k)]
         |>.sub (((tendsto_dist_mk x v).pow 2).const_mul _)) fun k => ?_
     exact isPointAt_mid (x.val k) (v.val k) (z.val k)
 
-/-- **Ultralimits of complete CAT(0) spaces** along a non-principal ultrafilter are complete
-CAT(0) spaces. -/
-theorem completeCAT0Space {X : ℕ → Type*} [∀ k, MetricSpace (X k)] {ω : Ultrafilter ℕ}
-    {o : ∀ k, X k} [∀ k, CompleteCAT0Space (X k)] (hω : (ω : Filter ℕ) ≤ atTop) :
-    CompleteCAT0Space (Ultralimit ω o) :=
-  of_completeSpace (completeSpace hω)
-
-/-- The pointed ultralimit of complete CAT(0) spaces over any ultrafilter is complete CAT(0). -/
-theorem completeCAT0Space_of_complete [∀ k, CompleteCAT0Space (X k)] :
-    CompleteCAT0Space (Ultralimit ω o) :=
-  of_completeSpace completeSpace_of_complete
-
 /-- **The midpoint in an ultralimit** is the ultralimit of the midpoints. -/
-theorem mid_mk [∀ k, CompleteCAT0Space (X k)] [CompleteCAT0Space (Ultralimit ω o)]
-    (x v : Seq ω o) : mid (mk x) (mk v) = mk (midSeq x v) := by
+theorem mid_mk [∀ k, CompleteCAT0Space (X k)] (x v : Seq ω o) :
+    mid (mk x) (mk v) = mk (midSeq x v) := by
   symm
   refine (isPointAt_mid (mk x) (mk v)).eq_of_dist ?_ ?_
   · refine tendsto_nhds_unique (tendsto_dist_mk x (midSeq x v)) ?_

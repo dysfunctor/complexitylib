@@ -11,16 +11,17 @@ public import CslibFrontier.Foundations.Geometry.DiagonalRate
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.CommonLabel
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.SpectralDiagonal
 
 /-!
 # Submodularity of the spectral diagonal rate
 
 In a spectral space the price of a diagonal of size `q` on a finite set `A` of sites is
-`δ(A) log q`, where `δ` is the diagonal rate. Over an infinite field we show that `δ` is
-submodular on intersecting sets, following [OpenAI2026EuclideanSpectrum, Proposition 5.2]. The
-paper covers every field by extending scalars (its Lemma 2.3). That reduction is not formalized
-and remains open under #8623, so the submodularity results below assume `[Infinite K]`.
+`δ(A) log q`, where `δ` is the diagonal rate. As a step of
+[OpenAI2026EuclideanSpectrum, Proposition 5.2], and not the proposition itself, we show over an
+infinite field that `δ` is submodular on intersecting sets. The paper covers every field by
+extending scalars (its Lemma 2.3). That reduction is not formalized, so the results below assume
+`[Infinite K]`. Submodularity over a finite field and the proposition's copying inequality for a
+general tensor remain open under #8623.
 
 Let `R ⊆ A` with `R` nonempty, and add a site `j`. The diagonals on `insert j A` and on `R`
 together are obtained from the diagonal on `A` by copying its common label to `j` and keeping an
@@ -35,10 +36,10 @@ submodularity. With monotonicity and a Euclidean patch formula, this gives the h
 ## Main results
 
 * `Cslib.PartyTensor.SpectralSpace.delta_insert_le`,
-  `Cslib.PartyTensor.SpectralSpace.delta_union_le`: adding a site, or a finite set of sites,
-  to a set raises `δ` by at most as much as adding it to a nonempty subset.
-* `Cslib.PartyTensor.SpectralSpace.delta_submod`: `δ(A ∪ B) + δ(A ∩ B) ≤ δ(A) + δ(B)` when
-  `A ∩ B` is nonempty.
+  `Cslib.PartyTensor.SpectralSpace.delta_union_le`: over an infinite field, adding a site, or a
+  finite set of sites, to a set raises `δ` by at most as much as adding it to a nonempty subset.
+* `Cslib.PartyTensor.SpectralSpace.delta_submod_of_infinite`:
+  `δ(A ∪ B) + δ(A ∩ B) ≤ δ(A) + δ(B)` over an infinite field when `A ∩ B` is nonempty.
 * `Cslib.PartyTensor.SpectralSpace.diagonalAxioms_of_patch`: on an infinite field the patch
   formula supplies the remaining hypothesis of `Cslib.DiagonalRate.Axioms`.
 
@@ -200,7 +201,8 @@ private theorem delta_image_insert_le [Infinite K] [Finite I] [DecidableEq I] (z
   rw [← Nat.cast_mul, Nat.cast_le, Nat.add_one_mul C q]
   exact Nat.add_le_add (Nat.mul_le_mul_left C (Nat.sub_le q 1)) hq
 
-/-- Adding a site costs at most its incremental diagonal price on any nonempty subset. -/
+/-- Over an infinite field, adding a site costs at most its incremental diagonal price on any
+nonempty subset. -/
 theorem delta_insert_le [Infinite K] {R A : Finset Y} (hR : R.Nonempty) (hRA : R ⊆ A) (j : Y) :
     S.delta (insert j A) - S.delta A ≤ S.delta (insert j R) - S.delta R := by
   classical
@@ -218,7 +220,8 @@ theorem delta_insert_le [Infinite K] {R A : Finset Y} (hR : R.Nonempty) (hRA : R
   have hh := S.delta_image_insert_le e _ _ hr hsub (U.equivFin ⟨j, mem_insert_self ..⟩)
   simpa only [image_insert, him A hAU, him R hRU, e, Equiv.symm_apply_apply] using hh
 
-/-- Adding a whole finite set has diminishing cost, just as adding one site does. -/
+/-- Over an infinite field, adding a whole finite set has diminishing cost, just as adding one
+site does. -/
 theorem delta_union_le [Infinite K] {R A : Finset Y} (hR : R.Nonempty) (hRA : R ⊆ A)
     (F : Finset Y) :
     S.delta (A ∪ F) - S.delta A ≤ S.delta (R ∪ F) - S.delta R := by
@@ -230,16 +233,19 @@ theorem delta_union_le [Infinite K] {R A : Finset Y} (hR : R.Nonempty) (hRA : R 
     rw [union_insert, union_insert]
     linarith only [hinc, ih]
 
-/-- **Submodularity of the diagonal rate on intersecting sets** over an infinite field: the
-submodularity clause ("In particular") of [OpenAI2026EuclideanSpectrum, Proposition 5.2]. -/
-theorem delta_submod [Infinite K] {A B : Finset Y} (h : (A ∩ B).Nonempty) :
+/-- **A step of [OpenAI2026EuclideanSpectrum, Proposition 5.2], over an infinite field; not the
+proposition itself.** The diagonal rate is submodular on intersecting sets:
+`δ(A ∪ B) + δ(A ∩ B) ≤ δ(A) + δ(B)` when `A ∩ B` is nonempty. The paper covers every field by
+extending scalars (its Lemma 2.3); submodularity over a finite field and the proposition's copying
+inequality for a general tensor remain open under #8623. -/
+theorem delta_submod_of_infinite [Infinite K] {A B : Finset Y} (h : (A ∩ B).Nonempty) :
     S.delta (A ∪ B) + S.delta (A ∩ B) ≤ S.delta A + S.delta B := by
   have hinc := S.delta_union_le h inter_subset_left B
   rw [union_eq_right.mpr inter_subset_right] at hinc
   linarith only [hinc]
 
 /-- On an infinite field the Euclidean patch formula supplies the remaining diagonal-rate
-condition for a spectral space. -/
+condition for a spectral space. The patch formula itself remains open under #8623. -/
 theorem diagonalAxioms_of_patch [Infinite K]
     (hpatch : ∀ (k : ℕ) (C : Set (EuclideanSpace ℝ (Fin k))), Convex ℝ C →
       ∀ e : EuclideanSpace ℝ (Fin k) → Y,
@@ -247,6 +253,6 @@ theorem diagonalAxioms_of_patch [Infinite K]
         ∀ V : Finset (EuclideanSpace ℝ (Fin k)), V.Nonempty → ↑V ⊆ C →
           S.delta (V.image e) = Cslib.DiagonalRate.meanWidth V) :
     Cslib.DiagonalRate.Axioms S.delta :=
-  ⟨fun _ _ _ hAB => S.delta_mono hAB, fun _ _ hAB => S.delta_submod hAB, hpatch⟩
+  ⟨fun _ _ _ hAB => S.delta_mono hAB, fun _ _ hAB => S.delta_submod_of_infinite hAB, hpatch⟩
 
 end Cslib.PartyTensor.SpectralSpace

@@ -162,7 +162,7 @@ theorem rank_sub_le_sum_single {N : ℕ} (A : Fin N → Submodule K E) (lab lab'
 
 /-- The `b × N` Vandermonde matrix with columns `v(t_i) = (1, t_i, …, t_i^{b-1})`. -/
 @[expose] def vandMat {N : ℕ} (b : ℕ) (t : Fin N → K) : Matrix (Fin b) (Fin N) K :=
-  Matrix.of fun r i => vand b (t i) r
+  Matrix.of fun r i => powVec b (t i) r
 
 /-- Any rectangular Vandermonde matrix with distinct parameters and at least as many
 columns as rows has columns spanning the full coordinate space. -/
@@ -202,7 +202,7 @@ variable {N b : ℕ} (y : Fin N → Y) (θ : Fin N → ℝ)
 theorem vandRank_colAtom (t : Fin N → K) (s : ℝ) :
     vandRank V.toDimCalculus b (colAtom (K := K) y θ) t s =
       V.rank (colSub (vandMat b t)) (lower (fun i => (y i, θ i)) s) :=
-  V.dim_addImg_atom (fun i => (y i, θ i - s)) fun i => vand b (t i)
+  V.dim_addImg_atom (fun i => (y i, θ i - s)) fun i => powVec b (t i)
 
 theorem dim_colAtom (hb : 0 < b) (t : Fin N → K) (i : Fin N) (s : ℝ) :
     V.toDimCalculus.dim (colAtom (K := K) y θ i s) =
@@ -212,7 +212,7 @@ theorem dim_colAtom (hb : 0 < b) (t : Fin N → K) (i : Fin N) (s : ℝ) :
   · rfl
   · intro h
     have := congrFun h ⟨0, hb⟩
-    simp [vandMat, vand] at this
+    simp [vandMat, powVec] at this
 
 /-- The rank loss and the missing dimension of the columns are antitone in `|s|`. -/
 theorem antitoneOn_colAtom (hb : 0 < b) (t : Fin N → K) :

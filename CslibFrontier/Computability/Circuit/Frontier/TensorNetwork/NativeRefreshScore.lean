@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRefreshEnergy
 import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
@@ -33,7 +32,9 @@ private abbrev idx : Fin 10 := 4
 private abbrev one : Fin 10 := 5
 private abbrev addr : Fin 10 := 6
 private abbrev value : Fin 10 := 7
+/-- Accumulator for the squared sizes of all accepted words. -/
 abbrev score : Fin 10 := 8
+/-- Register equal to one exactly while every scanned word is within the limit. -/
 abbrev verdict : Fin 10 := 9
 
 private def scanWord : Code .exact 10 := ram_exact[
@@ -42,15 +43,19 @@ private def scanWord : Code .exact 10 := ram_exact[
     [value ← header + value; value ← value * value; score ← score + value];
   idx ← idx + one]
 
+/-- Scan the payload, checking its widths and accumulating their score. -/
 def code : Code .exact 10 := ram_exact[
   idx ← #0; one ← #1; verdict ← #1; score ← #0;
   while idx < len do [⟪scanWord⟫]]
 
-def initial (base count head limit : ℕ) (mem : ℕ → ℕ) : Data 10 :=
+/-- Initialize the input interval, header size and width limit. -/
+@[expose] def initial (base count head limit : ℕ) (mem : ℕ → ℕ) : Data 10 :=
   ⟨![base, count, head, limit, 0, 0, 0, 0, 0, 0], mem⟩
 
+/-- Contribution of a single width, with zero contribution for an invalid width. -/
 def guarded (head limit word : ℕ) := if word ≤ limit then (head + word) ^ 2 else 0
 
+/-- Total guarded score of a contiguous payload interval. -/
 def scoreSum (mem : ℕ → ℕ) (base head limit count : ℕ) :=
   ∑ i ∈ range count, guarded head limit (mem (base + i))
 
@@ -75,7 +80,7 @@ theorem scoreSum_eq {ι : Type} [Fintype ι] {count : ℕ} (ord : ι ≃ Fin cou
   have fit : mem (base + j.val) ≤ limit := by simpa using ok (ord.symm j)
   simp only [Equiv.apply_symm_apply, guarded, ite_eq_left fit]
 
-theorem stored_iff {ι : Type} {count : ℕ} (ord : ι ≃ Fin count)
+theorem stored_iff {ι : Type*} {count : ℕ} (ord : ι ≃ Fin count)
     (mem : ℕ → ℕ) (base limit : ℕ) :
     (∀ j < count, mem (base + j) ≤ limit) ↔ ∀ i, mem (base + (ord i).val) ≤ limit := by
   refine ⟨fun h i => h _ (ord i).isLt, ?_⟩
@@ -86,7 +91,7 @@ open Classical in
 theorem exec {w base count head limit : ℕ} (x : Data 10)
     (hs₀ : x.regs 0 = base) (hl₀ : x.regs 1 = count) (hh₀ : x.regs 2 = head)
     (hc₀ : x.regs 3 = limit) (span : Fits w (base + count)) (unit : Fits w 1)
-    (wide : Fits w (head + limit)) (room : Fits w (count * (head + limit) ^ 2)) :
+    (room : Fits w (count * (head + limit) ^ 2)) :
     ∃ y, ExecWithin w code x y (11 * count + 6) ∧ y.mem = x.mem ∧
       y.regs score = scoreSum x.mem base head limit count ∧
       y.regs verdict = (decide (∀ i < count, x.mem (base + i) ≤ limit)).toNat := by
@@ -125,7 +130,10 @@ theorem exec {w base count head limit : ℕ} (x : Data 10)
       have next : scoreSum mem base head limit (j + 1) =
           scoreSum mem base head limit j + (head + a) * (head + a) := by
         simp [add, guarded, ok, sq]
-      have wf := wide.of_le (Nat.add_le_add_left ok head)
+      have wf : Fits w (head + a) := room.of_le <|
+        (Nat.add_le_add_left ok head).trans <|
+          (Nat.le_self_pow (by decide : 2 ≠ 0) _).trans
+            (Nat.le_mul_of_pos_left _ (Nat.zero_lt_of_lt hi))
       have fit := room.of_le ((scoreSum_le mem base head limit (j + 1)).trans
         (Nat.mul_le_mul_right _ hi))
       rw [next] at fit

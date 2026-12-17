@@ -71,9 +71,6 @@ private theorem putBits_pad (w J base : ℕ) (cur : List (List Bool)) (m : ℕ �
   rw [putBits_after _ _ _ _ ha]
   exact hzero a (by omega)
 
-private theorem recordLength (w : ℕ) (j : List Bool) :
-    (records w [j]).length = 1 + w + j.length := singleton_length w j
-
 private theorem streamData_mem_from (js cur : List (List Bool)) (base : ℕ) (x : Data 12)
     (m : ℕ → ℕ) (hzero : ∀ a, base ≤ a → m a = 0)
     (hstart : x.regs cursor = base + (records (x.regs width) cur).length)
@@ -111,10 +108,10 @@ private theorem streamData_mem_from (js cur : List (List Bool)) (base : ℕ) (x 
       have hhend : y.regs limit = base + y.regs chunk := by
         rw [hylim, ite_eq_right hno, hend, hc]
       have hhcur : (records (y.regs width) (cur ++ [j])).length ≤ y.regs chunk := by
-        rw [hw, hc, records_append, List.length_append, recordLength]
+        rw [hw, hc, records_append, List.length_append, length_records_singleton]
         omega
       have hhstart : y.regs cursor = base + (records (y.regs width) (cur ++ [j])).length := by
-        rw [hycur, hya, hw, records_append, List.length_append, recordLength]
+        rw [hycur, hya, hw, records_append, List.length_append, length_records_singleton]
         omega
       have hhmem : y.mem = putBits base (records (y.regs width) (cur ++ [j])) m := by
         rw [hym, hw, hya, hmem, records_append, putBits_append]
@@ -140,10 +137,10 @@ private theorem streamData_mem_from (js cur : List (List Bool)) (base : ℕ) (x 
       have hhend : y.regs limit = nextBase + y.regs chunk := by
         rw [hylim, ite_eq_left hnew, hend, hc]
       have hhcur : (records (y.regs width) [j]).length ≤ y.regs chunk := by
-        rw [hw, hc, recordLength]
+        rw [hw, hc, length_records_singleton]
         omega
       have hhstart : y.regs cursor = nextBase + (records (y.regs width) [j]).length := by
-        rw [hycur, hya, hw, recordLength]
+        rw [hycur, hya, hw, length_records_singleton]
         dsimp only [nextBase]
         omega
       have hhmem : y.mem = putBits nextBase (records (y.regs width) [j]) done := by

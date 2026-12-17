@@ -61,12 +61,6 @@ def nativeLayout (base : ℕ) : NativeLayout :=
   let pins := tags + (TagTape.circuitLayout c opcodes tags).count
   ⟨base, opcodes, consumers, pairs, tags, pins⟩
 
-private theorem ordered_length_le :
-    (orderedConsumers c).length ≤ 2 * c.size + outputs := by
-  have hc := Fintype.card_congr (consumerOrder c)
-  rw [Fintype.card_fin] at hc
-  exact hc ▸ card_circuitConsumer_le c
-
 private theorem packed_allocation_le (vertices width : ℕ) (h : 24 ≤ width) :
     (vertices ⌈/⌉ (width / 24)) * width ≤ 47 * (vertices + width) := by
   let cap := width / 24

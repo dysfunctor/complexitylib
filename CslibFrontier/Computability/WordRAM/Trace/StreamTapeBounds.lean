@@ -13,7 +13,7 @@ import all CslibFrontier.Computability.WordRAM.Trace.StreamTape
 import all CslibFrontier.Computability.WordRAM.Trace.StreamTapeInput
 import all CslibFrontier.Computability.WordRAM.Trace.StreamWriter
 import all CslibFrontier.Computability.WordRAM.Trace.StreamRecord
-import all CslibFrontier.Computability.WordRAM.Trace.StreamDispatch
+import CslibFrontier.Computability.WordRAM.Trace.StreamDispatch
 import all CslibFrontier.Computability.WordRAM.Trace.StreamWriterBatch
 
 /-!
@@ -263,7 +263,7 @@ private theorem initial_shape (n b a t : ℕ) (m : ℕ → ℕ) (h : headerWidth
 
 /-- The physical writer reaches the bounded arithmetic regime at every initialized tape
 prefix. A single bound on the output reservation and the separate input span suffice. -/
-theorem initialTape_prefix (w n b a t : ℕ) (m : ℕ → ℕ) (hn : 4096 ≤ n) (hw : w ≠ 0)
+theorem initialTape_prefix (w n b a t : ℕ) (m : ℕ → ℕ) (hn : 4096 ≤ n)
     (hsep : a + 2 * t ≤ b) (hfit : Fits w (b + (t + 2) * (n / 8) + 1))
     (i : ℕ) (hi : i < t) : TapeBounds w (headerWidth n) (tapeData i (initialTape n b a t m)) := by
   let x := initialTape n b a t m
@@ -298,7 +298,7 @@ theorem initialTape_prefix (w n b a t : ℕ) (m : ℕ → ℕ) (hn : 4096 ≤ n)
   have h0 : state.regs TapeReg.zero = 0 := hzero
   change TapeBounds w (headerWidth n) state
   refine ⟨by omega, hfit.of_le (by omega), hfit.of_le (by omega), h1, h0, ?_, ?_⟩
-  · refine ⟨hw, hsf.cursor, ?_, ?_, ?_, ?_, ?_, ?_, hpf.one, hpf.zero, hpf.two, hpf.three⟩
+  · refine ⟨hsf.cursor, ?_, ?_, ?_, ?_, ?_, hpf.one, hpf.zero, hpf.two, hpf.three⟩
     · change 1 + (core fed).regs Reg.width ≤ (core fed).regs Reg.largest
       rw [hpf.width, hpf.largest]
       omega
@@ -307,8 +307,6 @@ theorem initialTape_prefix (w n b a t : ℕ) (m : ℕ → ℕ) (hn : 4096 ≤ n)
     · change Fits w ((core fed).regs Reg.limit + (core fed).regs Reg.chunk)
       rw [hpf.chunk]
       exact hfit.of_le (by omega)
-    · have := hsf.cursor
-      exact hfit.of_le (show (core fed).regs Reg.cursor + 1 ≤ _ by omega)
     · have := hsf.length
       exact hfit.of_le (show (core fed).regs Reg.len + 1 ≤ _ by omega)
     · change Fits w ((core fed).regs Reg.header + (core fed).regs Reg.width)
@@ -327,6 +325,6 @@ theorem writeTapeCode_initialized (w n b a t : ℕ) (m : ℕ → ℕ) (dst : Fin
     ExecWithin w (writeTapeCode dst) x (output.set dst (tapeVerdict output))
       ((6 * headerWidth n + 23) * t + 6) :=
   writeTapeCode_exec w (headerWidth n) t _ dst hw rfl rfl
-    (initialTape_prefix w n b a t m hn hw hsep hfit)
+    (initialTape_prefix w n b a t m hn hsep hfit)
 
 end Cslib.WordRAM.RegisterTrace.Jobs.Writer

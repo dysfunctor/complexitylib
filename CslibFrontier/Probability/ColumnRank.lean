@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.VandermondeInsertion
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.InsertionCount
+public import CslibFrontier.Probability.FlagInsertion
 public import Mathlib.LinearAlgebra.Vandermonde
 
 /-!
@@ -116,9 +117,9 @@ theorem dim_addImg_perm (U : PPExpr K J e) (F : ι → PPExpr K J Unit) (c : ι 
 /-- **Vandermonde columns at distinct parameters put their events in direct sum.** -/
 theorem dim_addImg_vand {b : ℕ} (F : Fin b → PPExpr K J Unit) {t : Fin b → K}
     (ht : Function.Injective t) :
-    D.dim (PPExpr.addImg (PPExpr.zero (Fin b)) F fun k => vand b (t k)) = ∑ k, D.dim (F k) := by
+    D.dim (PPExpr.addImg (PPExpr.zero (Fin b)) F fun k => powVec b (t k)) = ∑ k, D.dim (F k) := by
   have hker : D.dim ((PPExpr.base (PPExpr.zero (Fin b)) F).kerInf
-      (PPExpr.rowMat fun k => vand b (t k))) = 0 := by
+      (PPExpr.rowMat fun k => powVec b (t k))) = 0 := by
     refine le_antisymm ?_ (D.dim_nonneg _)
     rw [← D.dim_zero_expr (Fin b ⊕ Fin b)]
     refine D.dim_mono fun N _ _ S w hw => ?_
@@ -139,7 +140,7 @@ theorem dim_addImg_vand {b : ℕ} (F : Fin b → PPExpr K J Unit) {t : Fin b →
       simp only [Pi.zero_apply] at h0r
       rw [h0r, zero_add] at this
       rw [Matrix.matMap_apply]
-      simpa [V, vand, Matrix.vandermonde_apply] using this
+      simpa [V, powVec, Matrix.vandermonde_apply] using this
     have hinv : V⁻¹ * V = 1 := Matrix.nonsing_inv_mul V hV
     have hx0 : (fun k => w (Sum.inr k)) = 0 := by
       exact Matrix.matMap_injective hinv (hx.trans (map_zero _).symm)
@@ -147,7 +148,7 @@ theorem dim_addImg_vand {b : ℕ} (F : Fin b → PPExpr K J Unit) {t : Fin b →
     rcases y with r | k
     · exact congrFun h0 r
     · exact congrFun hx0 k
-  have := sum_dim_sub_dim_addImg D F fun k => vand b (t k)
+  have := sum_dim_sub_dim_addImg D F fun k => powVec b (t k)
   linarith
 
 /-- Dropping columns can only decrease the column rank. -/

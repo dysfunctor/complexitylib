@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.AdviceCuts
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.GraphCutCurve
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.SectionProjection
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.RationalImageFiltration
 import CslibFrontier.Foundations.RingTheory.MvPolynomial.AffineSectionDegree

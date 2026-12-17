@@ -35,86 +35,6 @@ open scoped LaurentSeries
 
 variable {Q β : Type*} [Fintype Q] {n s h b : ℕ}
 
-/-- A processor column over the prescribed finite field that disagrees with every
-wiring, with the Frobenius bound for equations of the given degree. Each row may have
-its own finite assignment type, chosen after the distinguished index. -/
-abbrev HasSignedBinaryColumn.{v} (Q : Type*) [Fintype Q]
-    {k : Type*} [Field k] [Finite k] {p : ℕ} [Fact p.Prime] [CharP k p] [Algebra (ZMod p) k]
-    (B : Module.Basis β (ZMod p) k) (eParam : Param (n * 2) s n ≃ Fin h)
-    (basisIndex : β ≃ Fin b)
-    (g : Param (n * 2) s n → MvPolynomial (Option (Param (n * 2) s n)) k) (d : ℕ) : Prop :=
-    let S := ∑ i, (g i).totalDegree
-    let G := polynomialAmbient (∏ i, g i)
-    let L := Fintype.card Q * (2 * n - 1)
-    let Hmax := 4 * (L + S + 2)
-    let J := Index (Param (n * 2) s n) β Hmax
-    let w := Nat.clog 2 (max (2 * Hmax + 1) b)
-    ∃ u : ℕ, p ^ u ≤ Nat.card k * max 1 ((d + 1) ^ (h + 1) * ((h + 2) * Hmax + S)) ∧
-      ∃ (H₀ : J) (hH : 2 * Hmax < 2 ^ w) (hb : b ≤ 2 ^ w) (hL : L < 2 ^ w),
-        ∀ {A : J → Type v} [∀ i, Fintype (A i)]
-          (word : (i : J) → A i → Q → Fin n → Bool), ∃ H : J,
-          (signedContraction (word H) : ZMod p) ≠
-            (Nat.card (BinaryProcessorColumn eParam basisIndex w hH hb hL word
-              (fun m => MatrixEntryChoices B u S Hmax G (ambientExponent m)) H₀ H) : ZMod p)
-
-/-- Geometric coordinates can be supplied in a larger field than the finite field
-of the equations. Pass to the field they generate over the advice field before
-applying the rational-center construction. -/
-theorem exists_binary_column_of_extension_curve_center
-    {k K : Type*} [Field k] [Field K] [Finite k] {p : ℕ} [Fact p.Prime]
-    [CharP k p] [Algebra (ZMod p) k] [Algebra k K]
-    (B : Module.Basis β (ZMod p) k) (eParam : Param (n * 2) s n ≃ Fin h)
-    (basisIndex : β ≃ Fin b)
-    (g : Param (n * 2) s n → MvPolynomial (Option (Param (n * 2) s n)) k) {d : ℕ}
-    (hd : ∀ i, (g i).totalDegree ≤ d)
-    (t : K) (ht : t ≠ 0) (x : Param (n * 2) s n → K)
-    (hz : ∀ i, aeval (Option.elim' t x) (g i) = 0)
-    (hJ : aeval (Option.elim' t x) (Matrix.of (fun i j => pderiv (some j) (g i))).det ≠ 0)
-    (hcenter : ∀ P : MvPolynomial (Option (Fin n → Bool)) k,
-      aeval (Option.elim' t (fun v => spec x (coord (n * 2) s n (parseExponent v)))) P = 0 →
-        eval (Option.elim' 0 (fun v => (universalCount (List.ofFn v) : k))) P = 0) :
-    HasSignedBinaryColumn Q B eParam basisIndex g d := by
-  let z := Option.elim' t x
-  let F := IntermediateField.adjoin k (Set.range z)
-  let z₀ (i : Option (Param (n * 2) s n)) : F :=
-    ⟨z i, IntermediateField.subset_adjoin _ _ ⟨i, rfl⟩⟩
-  let t₀ := z₀ none
-  let x₀ := z₀ ∘ some
-  have hz₀ : Option.elim' t₀ x₀ = z₀ := Option.elim'_none_some z₀
-  have hmap : F.val ∘ z₀ = z := rfl
-  have hgen : IntermediateField.adjoin k (Set.range (Option.elim' t₀ x₀)) = ⊤ := by
-    rw [hz₀]
-    apply IntermediateField.map_injective F.val
-    rw [IntermediateField.adjoin_map, ← Set.range_comp, hmap, IntermediateField.map_top,
-      IntermediateField.fieldRange_val]
-  have he (P : MvPolynomial (Option (Param (n * 2) s n)) k) :
-      F.val (aeval (Option.elim' t₀ x₀) P) = aeval z P := by
-    rw [hz₀]
-    exact comp_aeval_apply (f := z₀) F.val P
-  have ht₀ : t₀ ≠ 0 := fun h => ht ((congrArg F.val h).trans (map_zero F.val))
-  refine exists_binary_column_of_curve_center (Q := Q) B eParam basisIndex
-    g hd t₀ ht₀ x₀ hgen
-    (fun i => F.val.injective ((he (g i)).trans ((hz i).trans (map_zero F.val).symm)))
-    (fun h => hJ ((he _).symm.trans ((congrArg F.val h).trans (map_zero _)))) ?_
-  intro P hP
-  apply hcenter
-  let y := Option.elim' t₀ (fun v => spec x₀ (coord (n * 2) s n (parseExponent v)))
-  have hy : (fun i => F.val (y i)) =
-      Option.elim' t (fun v => spec x (coord (n * 2) s n (parseExponent v))) := by
-    funext i
-    cases i with
-    | none => rfl
-    | some i =>
-      change F.val (spec x₀ (coord (n * 2) s n (parseExponent i))) =
-        spec x (coord (n * 2) s n (parseExponent i))
-      rw [spec, spec]
-      change F.val.toRingHom (eval₂Hom (Int.castRingHom F) x₀ _) = _
-      rw [map_eval₂Hom, Subsingleton.elim (F.val.toRingHom.comp (Int.castRingHom F))
-        (Int.castRingHom K)]
-      rfl
-  rw [← hy, ← comp_aeval_apply (f := y) F.val, hP, map_zero]
-
-
 private noncomputable def signedDegreeIndex (v : Fin n → Bool) : DegreeIndex (n * 2) n :=
   ⟨parseExponent v, degree_parseExponent v⟩
 
@@ -147,7 +67,7 @@ private theorem exists_binary_column_of_mapped_curve_center
     change eval₂Hom (algebraMap L K) y (map ιF f) = _
     rw [eval₂Hom_map_hom]
     rfl
-  apply exists_binary_column_of_extension_curve_center (Q := Q) B eParam
+  apply exists_binary_column_of_curve_center (Q := Q) B eParam
     basisIndex g hdeg t ht' x
   · intro i
     change aeval z (g i) = 0

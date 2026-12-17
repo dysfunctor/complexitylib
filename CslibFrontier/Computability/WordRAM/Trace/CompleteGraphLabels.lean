@@ -8,15 +8,28 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.PairSweepLabels
-import all CslibFrontier.Computability.WordRAM.Trace.PairSweepLabels
+import Mathlib.Tactic.FinCases
 
 /-!
 # Unique complete labellings of the generated Boolean graph
 
-The literal checks pin ignored operands and boundary fields to zero. The active
-output boundary copies its receiving port to the exterior slot. With these
-conditions, every circuit input has a unique assignment to all raw vertex ports,
-including outputs and sources whose values do not flow to a later gate.
+The emitted pair and gate checks of `CircuitChecks` determine the bits on matched ports only.
+`CompleteChecks` adds the remaining vertex checks: the literal checks pin ignored input and gate
+operand fields and the last field of each output vertex to zero, and the active output boundary
+copies its receiving port to the exterior slot. With these conditions, every circuit input has a
+unique assignment to all raw vertex ports, including outputs and sources whose values do not flow
+to a later gate.
+
+## Main definitions
+
+* `CompleteChecks`: the circuit checks together with the pinned zero fields and the output copy.
+
+## Main results
+
+* `labels_complete`: the labels from the actual circuit trace satisfy the complete checks.
+* `CompleteChecks.outputCopy_eq`: a complete labelling has the evaluated circuit output in the
+  exterior slot of each output vertex.
+* `CompleteChecks.port_eq`: two complete labellings for the same input agree on every vertex port.
 -/
 
 public section
@@ -43,81 +56,54 @@ structure CompleteChecks (bits : ℕ → Bool) extends CircuitChecks c L order r
   /-- The last field of an output boundary is unused. -/
   outputUnused : ∀ j : Fin o, bits (3 * (n + c.size + j.val) + 2) = false
 
-private theorem label_inputUnused (i : Fin n) : labels c order x (3 * i.val + 1) = false := by
-  rw [labels_port c order x _ _ (by decide), portValue, dite_eq_left i.isLt]
-  rfl
-
-private theorem label_gateUnused (g : Fin c.size) (j : Fin 2)
-    (hj : signature.Arity (c.program.lines g).op ≤ j.val) :
-    labels c order x (3 * (n + g.val) + j.val) = false := by
-  have hg := g.isLt
-  rw [labels_port c order x _ _ (j.isLt.trans (by decide)), portValue, dite_eq_right (by omega),
-    dite_eq_left (by omega), ite_eq_right (by have := j.isLt; omega)]
-  simp only [Nat.add_sub_cancel_left, operandValue, dite_eq_right (Nat.not_lt_of_ge hj)]
-
-private theorem label_outputPos (j : Fin o) (b : Fin 3) :
-    labels c order x (3 * (n + c.size + j.val) + b.val) =
-      if b.val = 2 then false else c.eval interpretation x j := by
-  have hj := j.isLt
-  rw [labels_port c order x _ _ b.isLt, portValue, dite_eq_right (by omega),
-    dite_eq_right (by omega), dite_eq_left (by omega)]
-  simp only [Nat.add_sub_cancel_left]
-
 /-- The actual circuit trace labels every used port and satisfies the pinned zero fields. -/
 theorem labels_complete (hW : L.wireCount = n + c.size + o) :
     CompleteChecks c order rest x (labels c order x) where
   toCircuitChecks := labels_check c order rest x hW
-  inputUnused := label_inputUnused c order x
-  gateUnused := label_gateUnused c order x
+  inputUnused := labels_input_unused c order x
+  gateUnused := labels_gate_unused c order x
   outputCopy := fun j => by
-    change (labels c order x (3 * (n + c.size + j.val) + 0) ==
-      labels c order x (3 * (n + c.size + j.val) + 1)) = true
-    have h₀ := label_outputPos c order x j 0
-    have h₁ := label_outputPos c order x j 1
-    rw [show labels c order x (3 * (n + c.size + j.val) + 0) = _ from h₀,
-      show labels c order x (3 * (n + c.size + j.val) + 1) = _ from h₁]
-    simp
-  outputUnused := fun j => label_outputPos c order x j 2
+    have h₀ := (labels_check c order rest x hW).output_eq j
+    have h₁ := labels_output_copy c order x j
+    simp_all [Kind.test, circuitOwner]
+  outputUnused := labels_output_unused c order x
 
 variable {c order rest x}
 
-private theorem CompleteChecks.output_pos {bits : ℕ → Bool}
+/-- The exterior slot of each output vertex of a complete labelling carries the evaluated
+circuit output. -/
+theorem CompleteChecks.outputCopy_eq {bits : ℕ → Bool}
     (h : CompleteChecks c order rest x bits) (j : Fin o) :
     bits (3 * (n + c.size + j.val) + 1) = c.eval interpretation x j := by
   have he := h.outputCopy j
   change (bits (3 * (n + c.size + j.val) + 0) ==
     bits (3 * (n + c.size + j.val) + 1)) = true at he
-  exact (beq_iff_eq.mp he).symm.trans (h.toCircuitChecks.output_eq j)
-
-private theorem CompleteChecks.gate_operand_eq {bits bits' : ℕ → Bool}
-    (h : CompleteChecks c order rest x bits) (h' : CompleteChecks c order rest x bits')
-    (g : Fin c.size) (a : Fin (signature.Arity (c.program.lines g).op)) :
-    bits (circuitOwner c (.inl ⟨g, a⟩)) = bits' (circuitOwner c (.inl ⟨g, a⟩)) := by
-  calc
-    _ = bits (3 * circuitWire c (.inl ⟨g, a⟩) + 2) :=
-      circuit_receiving_value c L order rest bits h.pairs h.junctions _
-    _ = bits' (3 * circuitWire c (.inl ⟨g, a⟩) + 2) := by
-      rw [← consumerWire_num, h.toCircuitChecks.wire_eq, h'.toCircuitChecks.wire_eq]
-    _ = _ := (circuit_receiving_value c L order rest bits' h'.pairs h'.junctions _).symm
+  exact (beq_iff_eq.mp he).symm.trans (h.output_eq j)
 
 private theorem CompleteChecks.gate_low_eq {bits bits' : ℕ → Bool}
     (h : CompleteChecks c order rest x bits) (h' : CompleteChecks c order rest x bits')
     (g : Fin c.size) (j : Fin 2) :
     bits (3 * (n + g.val) + j.val) = bits' (3 * (n + g.val) + j.val) := by
   by_cases hj : j.val < signature.Arity (c.program.lines g).op
-  · exact h.gate_operand_eq h' g ⟨j.val, hj⟩
+  · let a : CircuitConsumer c := .inl ⟨g, ⟨j.val, hj⟩⟩
+    calc
+      _ = bits (3 * circuitWire c a + 2) :=
+        circuit_receiving_value c L order rest bits h.pairs h.junctions a
+      _ = bits' (3 * circuitWire c a + 2) :=
+        (h.wire_eq _).trans (h'.wire_eq _).symm
+      _ = _ := (circuit_receiving_value c L order rest bits' h'.pairs h'.junctions a).symm
   · exact (h.gateUnused g j (Nat.le_of_not_lt hj)).trans
       (h'.gateUnused g j (Nat.le_of_not_lt hj)).symm
 
-private theorem CompleteChecks.junction_eq {bits bits' : ℕ → Bool}
-    (h : CompleteChecks c order rest x bits) (h' : CompleteChecks c order rest x bits')
-    (i : Fin L.count) (j : Fin 3) :
+private theorem junction_eq {bits bits' : ℕ → Bool}
+    (h : CircuitChecks c L order rest x bits) (h' : CircuitChecks c L order rest x bits')
+    (hW : L.wireCount = n + c.size + o) (i : Fin L.count) (j : Fin 3) :
     bits (3 * (L.wireCount + i.val) + j.val) =
       bits' (3 * (L.wireCount + i.val) + j.val) := by
   have h₀ : bits (3 * (L.wireCount + i.val) + 0) =
       bits' (3 * (L.wireCount + i.val) + 0) :=
-    (pair_bit_eq_trace c order rest x bits h.toCircuitChecks i 1).trans
-      (pair_bit_eq_trace c order rest x bits' h'.toCircuitChecks i 1).symm
+    (pair_labels_unique c order rest x hW bits h i 1).trans
+      (pair_labels_unique c order rest x hW bits' h' i 1).symm
   fin_cases j
   · exact h₀
   · exact ((h.junctions i).1.symm.trans h₀).trans (h'.junctions i).1
@@ -135,8 +121,7 @@ theorem CompleteChecks.port_eq {bits bits' : ℕ → Bool}
     fin_cases j
     · exact (h.pinned i).trans (h'.pinned i).symm
     · exact (h.inputUnused i).trans (h'.inputUnused i).symm
-    · exact (h.toCircuitChecks.wire_eq (.input i)).trans
-        (h'.toCircuitChecks.wire_eq (.input i)).symm
+    · exact (h.wire_eq (.input i)).trans (h'.wire_eq (.input i)).symm
   by_cases hg : v.val < n + c.size
   · let g : Fin c.size := ⟨v.val - n, by omega⟩
     have he : n + g.val = v.val := by dsimp only [g]; omega
@@ -145,19 +130,18 @@ theorem CompleteChecks.port_eq {bits bits' : ℕ → Bool}
     · exact h.gate_low_eq h' g ⟨j.val, hj⟩
     · have hj' : j.val = 2 := by have := j.isLt; omega
       rw [hj']
-      exact (h.toCircuitChecks.wire_eq (.gate g)).trans
-        (h'.toCircuitChecks.wire_eq (.gate g)).symm
+      exact (h.wire_eq (.gate g)).trans (h'.wire_eq (.gate g)).symm
   by_cases ho : v.val < n + c.size + o
   · let out : Fin o := ⟨v.val - (n + c.size), by omega⟩
     have he : n + c.size + out.val = v.val := by dsimp only [out]; omega
     rw [← he]
     fin_cases j
-    · exact (h.toCircuitChecks.output_eq out).trans (h'.toCircuitChecks.output_eq out).symm
-    · exact (h.output_pos out).trans (h'.output_pos out).symm
+    · exact (h.output_eq out).trans (h'.output_eq out).symm
+    · exact (h.outputCopy_eq out).trans (h'.outputCopy_eq out).symm
     · exact (h.outputUnused out).trans (h'.outputUnused out).symm
   · let i : Fin L.count := ⟨v.val - (n + c.size + o), by omega⟩
     have he : L.wireCount + i.val = v.val := by dsimp only [i]; omega
     rw [← he]
-    exact h.junction_eq h' i j
+    exact junction_eq h.toCircuitChecks h'.toCircuitChecks hW i j
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PairSweep

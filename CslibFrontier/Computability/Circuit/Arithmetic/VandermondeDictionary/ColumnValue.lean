@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.ColumnSector
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.Packing
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierSpecialization
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierTransport
 
 /-!
 # Two coordinate descriptions of the matrix exterior value
@@ -48,7 +48,8 @@ theorem matrixExteriorValue_eq_supplierValue (S : SpectralSpace K X)
     exact S.toPricedSpace.price_congr y (he w.copies w.degree).symm
   apply le_antisymm
   · refine exteriorValue_le fun h hh p x hx => ?_
-    let w : SupplierSectorIndex A := ⟨h, hh, p, exists_entry_ne_zero_of_le (he h p).2 ⟨x, hx⟩⟩
+    let w : SupplierSectorIndex A :=
+      ⟨h, hh, p, ((CoveredBy.single (he h p).2).exists_entry_ne_zero hx).choose_spec⟩
     apply EReal.coe_le_coe
     exact (show _ = w.score F r θ from congrArg
       (fun a : ℝ => (a + ∑ i, θ i * (p i : ℝ)) / h) (hprice w)).le.trans
@@ -59,7 +60,8 @@ theorem matrixExteriorValue_eq_supplierValue (S : SpectralSpace K X)
     apply (EReal.coe_lt_coe_iff.mp htv).not_ge
     apply ciSup_le
     intro w
-    have hn := exists_entry_ne_zero_of_le (he w.copies w.degree).1 w.nonzero
+    have hn := ((CoveredBy.single (he w.copies w.degree).1).exists_entry_ne_zero
+      w.nonzero.choose_spec).choose_spec
     have hle : ((w.score F r θ : ℝ) : EReal) ≤ exteriorValue S.toPricedSpace C y θ := by
       refine le_trans ?_ (le_exteriorValue S.toPricedSpace C y θ w.copies_pos hn)
       rw [hprice w]

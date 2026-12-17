@@ -55,23 +55,20 @@ theorem exists_binary_column_of_marked_graph_cut_budget
     (Fintype.card_congr eParam).trans (Fintype.card_fin h)
   have hdim : Algebra.trdeg L R ≤ h := by
     exact (trdeg_graphChart_eq L (n * 2) s n j).le.trans_eq (by rw [he])
-  have hz : AlgebraicIndependent L z :=
-    (algebraicIndependent_graphChartCoord L (n * 2) s n j).comp _ eParam.symm.injective
   have hgen : Algebra.adjoin L (Set.range (Sum.elim o z)) = ⊤ := by
     simpa only [Set.Sum.elim_range, z, EquivLike.range_comp, o] using
       adjoin_graphChart_coordinates L (n * 2) s n j
   have hp : outputFiberIdeal o (ιF ∘ c) ≠ ⊤ :=
     outputFiberIdeal_ne_top o (ιF ∘ c) P₀ (fun i => (hP₀ i).trans (hc i).symm)
-  obtain ⟨ℓ, _, w, a, P, ho, hw, hfin, _⟩ :=
-    exists_advice_cut_curve_of_fiber_ideal ιF z hz hdim o c hgen _ Ideal.le_radical le_rfl
-      (fun htop => hp (Ideal.radical_eq_top.mp htop)) (by
-      intro r _ w π y hdep
+  obtain ⟨ℓ, _, w, a, P, ho, hw, hfin⟩ :=
+    exists_advice_weightedCuts ιF z hdim o c hgen hp (by
+      intro r _ w y hdep
       obtain ⟨P, hP, hv, hd⟩ := graphChart_projected_fiber_relation (n * 2) s n hn j ιF
         (ιF ∘ c) eParam.symm w hdep
       refine ⟨P, Finset.univ, hP, hv, ?_⟩
       rw [he] at hd
       simpa only [Finset.card_univ, ← Nat.card_eq_fintype_card] using
-        lt_of_le_of_lt (Nat.add_le_add_right hd 1) hgrid) (by
+        lt_of_le_of_lt (hd.trans (Nat.le_succ _)) hgrid) (by
       intro ℓ hℓ w l _ a
       have h := graphChart_weighted_components_le (n * 2) s n hn j ιF c eParam.symm w a
       rw [he] at h

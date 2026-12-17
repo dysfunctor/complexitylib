@@ -89,7 +89,7 @@ variable {K J : Type} [Field K] (D : DimCalculus K J)
 /-- The rank of the Vandermonde columns `v(t_i)` on the events `H_i(s)`. -/
 @[expose] noncomputable def vandRank {N : ℕ} (b : ℕ) (H : Fin N → ℝ → PPExpr K J Unit)
     (t : Fin N → K) (s : ℝ) : ℝ :=
-  D.dim (PPExpr.addImg (PPExpr.zero (Fin b)) (fun i => H i s) fun i => vand b (t i))
+  D.dim (PPExpr.addImg (PPExpr.zero (Fin b)) (fun i => H i s) fun i => powVec b (t i))
 
 /-- The first `b` thresholds of `N + 1`: the same sum as the `b` thresholds of `b`. -/
 theorem sum_dim_thresholds_lt {N b : ℕ} (hb : b ≤ N + 1) (H : Fin N → PPExpr K J Unit) :
@@ -263,7 +263,7 @@ theorem exists_vandermonde_rankLoss_le [Infinite K] (hD : D.dim (PPExpr.top : PP
   have hpar : ∀ π : Equiv.Perm (Fin N), ∃ t : Fin N → K, Function.Injective t ∧ ∀ p,
       ∑ j : Fin b, D.dim (thresholds (m := b) (fun k => H (π k) (sel p)) j) - 1 ≤
         D.dim (PPExpr.addImg (PPExpr.zero (Fin b)) (fun k => H (π k) (sel p))
-          fun k => vand b (t k)) := fun π => by
+          fun k => powVec b (t k)) := fun π => by
     obtain ⟨t, ht, -, h⟩ := D.vandermonde_insertion b N (fun p k => H (π k) (sel p)) one_pos ∅
     exact ⟨t, ht, h⟩
   choose tπ htπ hdimπ using hpar
@@ -363,7 +363,7 @@ theorem exists_vandermonde_rankLoss_le_of_tails [Infinite K]
   have hbN : b ≤ N := by omega
   have hTm : ∫ s in 2 * M..T, Km s ≤ b * Real.exp (-M) :=
     intervalIntegral_le_of_exp_tail hM.le hbnn hT hKm fun u hu => by
-      have h1 := dim_addImg_comp_le D (e := Fin b) (fun i => H i (-u)) (fun i => vand b (t i))
+      have h1 := dim_addImg_comp_le D (e := Fin b) (fun i => H i (-u)) (fun i => powVec b (t i))
         (f := Fin.castLE hbN) (Fin.castLE_injective hbN)
       have h2 := dim_addImg_vand D (fun k : Fin b => H (Fin.castLE hbN k) (-u))
         (ht.comp (Fin.castLE_injective hbN))

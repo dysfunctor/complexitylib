@@ -8,15 +8,29 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EntryEvaluator
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.BinaryColumn
+public import CslibFrontier.Foundations.Data.BitString.Basic
 
 /-!
 # Canonical binary guesses for Cartier entries
 
-Each auxiliary-field unit is guessed by its vector of prime residues. The
-coordinate checks and one nonzero-coordinate check give a unique accepted
-encoding for each unit. An entry branch also guesses the final comparison word
-from Section 18 of [OpenAI2026HamiltonianPermanent].
+A branch computing one Cartier matrix entry guesses a torus point over the auxiliary field and
+a final comparison digit. To run on a machine, the branch guesses each torus coordinate, a unit
+of the auxiliary field, as its coordinates in a prime-field basis, one fixed-width binary word
+per coordinate. The checks that every word is a reduced residue and that some word is nonzero
+leave exactly one accepted encoding of each unit. So the binary guesses count the same accepted
+branches as the field-valued guesses.
+
+## Main definitions
+
+* `UnitCoordinateWords`: the coordinate words of a unit that pass both checks.
+* `unitCoordinateWordsEquiv`: encoding a unit by its coordinate words in a prime-field basis.
+* `BinaryPolynomialEntryChoices`: the accepted branches with binary torus and comparison words.
+* `binaryPolynomialEntryChoicesEquiv`: these branches correspond to the matrix-entry choices.
+
+## References
+
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*,
+  Section 18][OpenAI2026HamiltonianPermanent]
 -/
 
 public section
@@ -25,7 +39,9 @@ namespace Cslib.CartierRow
 
 open FiniteField.Laurent
 
-variable {p b : ℕ} [Fact p.Prime]
+section Units
+
+variable {p b : ℕ}
 
 /-- Fixed-width binary words for the coordinates of a field unit. Each word
 must be a canonical prime residue, and at least one coordinate must be nonzero. -/
@@ -34,20 +50,18 @@ abbrev UnitCoordinateWords (p b : ℕ) :=
     (∀ i, (BitString.equivFin _ (bits i)).val < p) ∧
       ∃ i, (BitString.equivFin _ (bits i)).val ≠ 0}
 
-private def residueBits (p : ℕ) [Fact p.Prime] (a : ZMod p) : BitString (Nat.clog 2 p) :=
-  (BitString.equivFin _).symm ⟨a.val,
-    (ZMod.val_lt a).trans_le (Nat.le_pow_clog Nat.one_lt_two p)⟩
+@[simp] private theorem val_equivFin_indexBits {n : ℕ} (i : Fin n) :
+    (BitString.equivFin _ (BitString.indexBits i)).val = i.val := by
+  simp [BitString.indexBits]
 
-@[simp] private theorem residueBits_val (a : ZMod p) :
-    (BitString.equivFin _ (residueBits p a)).val = a.val := by
-  simp [residueBits]
+variable [NeZero p]
 
-/-- Coordinate-wise binary decoding is a bijection on the words passing the
-prime-residue and nonzero-coordinate checks. -/
-noncomputable def unitCoordinateWordsEquiv {F : Type*} [Field F] [Algebra (ZMod p) F]
+/-- Encoding a unit by its coordinate words in a prime-field basis; the inverse decodes. The
+encoding is a bijection onto the words passing the residue and nonzero checks. -/
+noncomputable def unitCoordinateWordsEquiv {F : Type*} [DivisionRing F] [Module (ZMod p) F]
     (B : Module.Basis (Fin b) (ZMod p) F) : Fˣ ≃ UnitCoordinateWords p b where
-  toFun a := ⟨fun i => residueBits p (B.equivFun (a : F) i), by
-    simp only [residueBits_val]
+  toFun a := ⟨fun i => BitString.indexBits ⟨_, (B.equivFun (a : F) i).val_lt⟩, by
+    simp only [val_equivFin_indexBits]
     refine ⟨fun i => ZMod.val_lt _, ?_⟩
     by_contra! h
     apply Units.ne_zero a
@@ -67,37 +81,39 @@ noncomputable def unitCoordinateWordsEquiv {F : Type*} [Field F] [Algebra (ZMod 
         using hzero)
   left_inv a := by
     apply Units.ext
-    change B.equivFun.symm (fun i =>
-      (((BitString.equivFin _ (residueBits p (B.equivFun (a : F) i))).val : ℕ) : ZMod p)) = ↑a
-    simp only [residueBits_val, ZMod.natCast_zmod_val, LinearEquiv.symm_apply_apply]
+    change B.equivFun.symm (fun i => (((BitString.equivFin _
+      (BitString.indexBits ⟨_, (B.equivFun (a : F) i).val_lt⟩)).val : ℕ) : ZMod p)) = ↑a
+    simp only [val_equivFin_indexBits, ZMod.natCast_zmod_val, LinearEquiv.symm_apply_apply]
   right_inv w := by
     apply Subtype.ext
     funext i
     apply (BitString.equivFin _).injective
     apply Fin.ext
-    change (BitString.equivFin _ (residueBits p
-      (B.equivFun (B.equivFun.symm (fun i =>
-        (((BitString.equivFin _ (w.val i)).val : ℕ) : ZMod p))) i))).val = _
-    simp only [LinearEquiv.apply_symm_apply, residueBits_val,
+    change (BitString.equivFin _ (BitString.indexBits ⟨_, (B.equivFun (B.equivFun.symm
+      (fun i => (((BitString.equivFin _ (w.val i)).val : ℕ) : ZMod p))) i).val_lt⟩)).val = _
+    simp only [LinearEquiv.apply_symm_apply, val_equivFin_indexBits,
       ZMod.val_natCast_of_lt (w.property.1 i)]
 
 /-- Decoding a canonical unit guess preserves every prime coordinate word. -/
-theorem unitCoordinateWordsEquiv_symm_coordinate {F : Type*} [Field F] [Algebra (ZMod p) F]
-    (B : Module.Basis (Fin b) (ZMod p) F) (w : UnitCoordinateWords p b) (i : Fin b) :
+theorem unitCoordinateWordsEquiv_symm_coordinate {F : Type*} [DivisionRing F]
+    [Module (ZMod p) F] (B : Module.Basis (Fin b) (ZMod p) F) (w : UnitCoordinateWords p b)
+    (i : Fin b) :
     (B.equivFun ((unitCoordinateWordsEquiv B).symm w : F) i).val =
       (BitString.equivFin _ (w.val i)).val := by
   change (B.equivFun (B.equivFun.symm (fun j =>
     (((BitString.equivFin _ (w.val j)).val : ℕ) : ZMod p))) i).val = _
   rw [LinearEquiv.apply_symm_apply, ZMod.val_natCast_of_lt (w.property.1 i)]
 
+end Units
 
+variable {p b : ℕ} [Fact p.Prime]
 variable {k ι β : Type*} [Field k] [Finite k] [CharP k p] [Algebra (ZMod p) k]
   [Fintype ι] [DecidableEq ι]
 
 /-- Accepting branches using canonical binary auxiliary-field words and a final
 comparison word. The evaluator receives the unit coordinates decoded in its
 specified prime-field basis. -/
-noncomputable abbrev BinaryPolynomialEntryChoices
+abbrev BinaryPolynomialEntryChoices
     (B : Module.Basis β (ZMod p) k) (u S H : ℕ)
     (V : Module.Basis (Fin b) (ZMod p) (EvaluationField k p ((p ^ u - 1) * S)))
     (g : ι → MvPolynomial (Option ι) k) (μ : Option ι → ℤ) (i j : Index ι β H) :=
@@ -113,41 +129,11 @@ noncomputable def binaryPolynomialEntryChoicesEquiv
     (V : Module.Basis (Fin b) (ZMod p) (EvaluationField k p ((p ^ u - 1) * S)))
     (g : ι → MvPolynomial (Option ι) k) (μ : Option ι → ℤ) (i j : Index ι β H) :
     MatrixEntryChoices B u S H (polynomialAmbient (∏ l, g l)) μ i j ≃
-      BinaryPolynomialEntryChoices B u S H V g μ i j := by
-  let e := Equiv.piCongrRight (fun _ : Option ι => unitCoordinateWordsEquiv V)
-  refine (polynomialEntryChoicesEquiv B u S H g μ i j).trans ?_
-  refine (Equiv.sigmaCongrLeft' (β := fun z : Option ι → (EvaluationField k p ((p ^ u - 1) * S))ˣ =>
-    {r : Fin (2 ^ Nat.clog 2 p) // r.val < polynomialEntryThreshold B u S H g μ i j z}) e).trans ?_
-  apply Equiv.sigmaCongrRight
-  intro points
-  exact (BitString.equivFin _).symm.subtypeEquiv (fun r => by
-    simp only [Equiv.apply_symm_apply]
-    rfl)
-
-
-/-- A torus branch reads one prime-field word for each basis coordinate of
-each guessed field unit and one final comparison word. -/
-theorem card_binaryPolynomialEntryChoices_le
-    (B : Module.Basis β (ZMod p) k) (u S H : ℕ)
-    (V : Module.Basis (Fin b) (ZMod p) (EvaluationField k p ((p ^ u - 1) * S)))
-    (g : ι → MvPolynomial (Option ι) k) (μ : Option ι → ℤ) (i j : Index ι β H) :
-    Nat.card (BinaryPolynomialEntryChoices B u S H V g μ i j) ≤
-      2 ^ (((Fintype.card ι + 1) * b + 1) * Nat.clog 2 p) := by
-  let w := Nat.clog 2 p
-  let raw (z : BinaryPolynomialEntryChoices B u S H V g μ i j) :
-      (Option ι → Fin b → BitString w) × BitString w := (fun l => (z.1 l).val, z.2.val)
-  have hinj : Function.Injective raw := by
-    rintro ⟨a, ar⟩ ⟨b, br⟩ h
-    have he : a = b := funext fun l => Subtype.ext (congrFun (congrArg Prod.fst h) l)
-    subst b
-    exact congrArg (Sigma.mk a) (Subtype.ext (congrArg Prod.snd h))
-  have hn := Nat.card_le_card_of_injective raw hinj
-  refine hn.trans_eq ?_
-  rw [Nat.card_prod, Nat.card_fun, Nat.card_fun, Nat.card_fin,
-    Nat.card_eq_fintype_card (α := Option ι), Fintype.card_option,
-    Nat.card_eq_fintype_card (α := BitString w), BitString.card,
-    ← pow_mul, ← pow_mul, ← pow_add]
-  congr 1
-  ring
+      BinaryPolynomialEntryChoices B u S H V g μ i j :=
+  (polynomialEntryChoicesEquiv B u S H g μ i j).trans <|
+    (Equiv.sigmaCongrLeft' (Equiv.piCongrRight fun _ => unitCoordinateWordsEquiv V)).trans <|
+      Equiv.sigmaCongrRight fun _ => (BitString.equivFin _).symm.subtypeEquiv fun _ => by
+        rw [Equiv.apply_symm_apply]
+        rfl
 
 end Cslib.CartierRow

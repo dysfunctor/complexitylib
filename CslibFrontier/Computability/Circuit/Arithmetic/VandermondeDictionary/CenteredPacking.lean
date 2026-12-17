@@ -52,7 +52,7 @@ theorem exists_vandermonde_matrix_near_star (S : SpectralSpace K X) (C : SiteCon
   refine ⟨ξ, hξ, ?_⟩
   have hmat : (rectVandermonde ξ 1 (d * q / 2)).transpose = vandMat (d * q / 2) ξ := by
     ext r i
-    simp [Matrix.transpose_apply, rectVandermonde_apply, vandMat, vand]
+    simp [Matrix.transpose_apply, rectVandermonde_apply, vandMat, powVec]
   rw [hmat, matrixExteriorValue_eq_supplierValue S _ (iSup_colSub_vandMat ξ hξ (by omega))]
   apply EReal.coe_le_coe
   change ∑ l, Real.softplus (θ l) - _ ≤ S.supplierValue _ _

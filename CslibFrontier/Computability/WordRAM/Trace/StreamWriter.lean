@@ -141,14 +141,18 @@ def appendData (x : Data 12) : Data 12 :=
   (stored.set cursor (x.regs cursor + 1)).set len (x.regs len + 1)
 
 /-- An append takes three native instructions and changes only its destination cell and the
-two counters. The word is copied verbatim. The caller checks that it is binary and fits the
-record and chunk budgets. -/
+two counters. The word is copied verbatim; when it fits in `w` bits, so does the written cell.
+The caller checks that it is binary and fits the record and chunk budgets. -/
 theorem appendCode_exec (w : ℕ) (x : Data 12) (hone : x.regs one = 1)
-    (hcursor : Fits w (x.regs cursor + 1)) (hlen : Fits w (x.regs len + 1)) :
-    Exec w appendCode x (appendData x) 3 := by
-  refine WP.Exact.exec ?_
-  wram_exec * [appendCode]
-  rfl
+    (hcursor : Fits w (x.regs cursor + 1)) (hlen : Fits w (x.regs len + 1))
+    (hpayload : Fits w (x.regs payload)) :
+    Exec w appendCode x (appendData x) 3 ∧
+      Fits w ((appendData x).mem (x.regs cursor)) := by
+  refine ⟨?_, ?_⟩
+  · refine WP.Exact.exec ?_
+    wram_exec * [appendCode]
+    rfl
+  · simpa [appendData] using hpayload
 
 private def writeDigit : Code .exact 12 :=
   .seq (.op (.exactBin .sub ptr ptr one)) <|
@@ -209,20 +213,6 @@ private def closeSetupData (x : Data 12) : Data 12 :=
 
 /-- The native state after writing the length. -/
 def closeData (x : Data 12) : Data 12 := writeLength (x.regs width) (closeSetupData x)
-
-/-- Closing a job costs six native instructions per header bit and four setup and stop steps. -/
-theorem closeCode_exec (w : ℕ) (x : Data 12) (hone : x.regs one = 1)
-    (hfit : Fits w (x.regs header + x.regs width)) (hq : Fits w (x.regs len)) :
-    Exec w closeCode x (closeData x) (6 * x.regs width + 4) := by
-  have hs : Exec w closeSetup x (closeSetupData x) 2 := by
-    refine WP.Exact.exec ?_
-    wram_exec * [closeSetup]
-    rfl
-  have hloop := closeLoop_exec w (x.regs width) (closeSetupData x)
-    (by wram_simp [closeSetupData, hone]) (by wram_simp [closeSetupData])
-    (by wram_simp [closeSetupData, hfit]) (by wram_simp [closeSetupData, hq])
-  rw [← show 2 + (6 * x.regs width + 2) = 6 * x.regs width + 4 by omega]
-  exact hs.seq hloop
 
 open Algorithms.Lean.Huffman
 
@@ -303,5 +293,44 @@ theorem closeData_reg (x : Data 12) (r : Reg) (hp : r ≠ ptr) (hd : r ≠ digit
   unfold closeData
   rw [writeLength_reg _ _ r hp hd hq]
   simp [closeSetupData, Data.set_regs_of_ne, hp, hq]
+
+/-- Closing a job costs six native instructions per header bit and four setup and stop steps,
+keeping the constant-one register and every written header bit cell within `w` bits. -/
+theorem closeCode_exec (w : ℕ) (x : Data 12) (hone : x.regs one = 1) (h1 : Fits w 1)
+    (hfit : Fits w (x.regs header + x.regs width)) (hq : Fits w (x.regs len)) :
+    Exec w closeCode x (closeData x) (6 * x.regs width + 4) ∧
+      Fits w ((closeData x).regs one) ∧
+      ∀ j < x.regs width, Fits w ((closeData x).mem (x.regs header + j)) := by
+  have hs : Exec w closeSetup x (closeSetupData x) 2 := by
+    refine WP.Exact.exec ?_
+    wram_exec * [closeSetup]
+    rfl
+  have hloop := closeLoop_exec w (x.regs width) (closeSetupData x)
+    (by wram_simp [closeSetupData, hone]) (by wram_simp [closeSetupData])
+    (by wram_simp [closeSetupData, hfit]) (by wram_simp [closeSetupData, hq])
+  refine ⟨?_, ?_, ?_⟩
+  · rw [← show 2 + (6 * x.regs width + 2) = 6 * x.regs width + 4 by omega]
+    exact hs.seq hloop
+  · rw [closeData_reg x one (by decide) (by decide) (by decide), hone]
+    exact h1
+  · intro j hj
+    rw [closeData_mem, putBits]
+    have hlen : (bitsOfNat (x.regs width) (x.regs len)).length = x.regs width :=
+      length_bitsOfNat _ _
+    have hmem := writeWords_add_fin x.mem (x.regs header)
+      (fun i : Fin (bitsOfNat (x.regs width) (x.regs len)).length =>
+        (bitsOfNat (x.regs width) (x.regs len))[i.val].toNat)
+      ⟨j, by omega⟩
+    dsimp only at hmem
+    rw [hmem]
+    cases (bitsOfNat (x.regs width) (x.regs len))[j]'(by omega) <;> simp [fits_zero, h1]
+
+private example :
+    let x : Data 12 := ⟨![0, 4, 4, 4, 3, 5, 1, 1, 0, 1, 0, 0], fun _ => 0⟩
+    (Exec 3 appendCode x (appendData x) 3 ∧ Fits 3 ((appendData x).mem 0)) ∧
+      Exec 3 closeCode x (closeData x) 22 ∧ Fits 3 ((closeData x).regs one) ∧
+      ∀ j < 3, Fits 3 ((closeData x).mem (1 + j)) :=
+  ⟨appendCode_exec 3 _ rfl (by decide) (by decide) (by decide),
+    closeCode_exec 3 _ rfl (by decide) (by decide) (by decide)⟩
 
 end Cslib.WordRAM.RegisterTrace.Jobs.Writer

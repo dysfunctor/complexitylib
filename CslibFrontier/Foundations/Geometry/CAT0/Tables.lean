@@ -103,7 +103,6 @@ theorem mem_space {Y : Type} [MetricSpace Y] (hY : M.Mem Y) (o : Y) :
     haveI := M.cat0 Y hY
     M.Mem (Tangent.Space o) := by
   have := M.cat0 Y hY
-  have := Tangent.completeCAT0Space_blow o
   exact M.convex _ _ (M.mem_blow hY o) isClosed_closure fun x hx z hz =>
     ⟨mid x z, Tangent.mid_mem_space o hx hz, isPointAt_mid x z⟩
 
