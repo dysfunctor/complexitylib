@@ -56,10 +56,9 @@ theorem energy_term {ρ C : ℝ} {rate : ℚ} {A j : ℕ}
     (pad : Equiv.Perm T) (N : G.InputNetwork K) (width : G.Motif → Supply → ℕ)
     (admit : ∀ m, admitsWidths rate A (O.demandAt N.width m) (width m))
     (M : G.OutputNetwork (cheaperLayout width) (2 ^ j) pad K)
-    (hw : ∀ e, M.width e = G.paddedWidth width e)
-    (hp : 0 < Fintype.card (OldPosition X T L d)) :
+    (hw : ∀ e, M.width e = G.paddedWidth width e) :
     M.energy ≤ ρ * N.energy + C * (Fintype.card (OldPosition X T L d) : ℝ) ^ 2 := by
-  have cost := bound O N.width width admit hp
+  have cost := bound O N.width width admit
   unfold WidthNetwork.energy
   rw [card_slots pad, card_darts, Nat.cast_mul, Nat.cast_mul]
   simp only [hw]
@@ -109,8 +108,7 @@ input tensors. Every network with widths `w` expands over this same nonempty ind
 theorem physical_children_widthOnly {j : ℕ} (O : G.BundleOrder)
     (w : Dart X T L d → ℕ) (expands : S.Expands O w) (pad : Equiv.Perm T)
     (pos : ∀ e, 0 < slotCount (2 ^ (2 * d + 1) * d) d (2 ^ j) e)
-    {ρ C : ℝ} (bound : BundleOrder.PhysicalBound S.rate S.allowance ρ C d j)
-    (hp : 0 < Fintype.card (OldPosition X T L d)) :
+    {ρ C : ℝ} (bound : BundleOrder.PhysicalBound S.rate S.allowance ρ C d j) :
     ∃ z : G.Motif → Demand → Fin (S.resolution + 1),
       (∀ m e, (z m e).val = gridDirection (O.demandAt w m) S.resolution S.power e) ∧
       Nonempty (S.JointPayload O w z) ∧
@@ -171,7 +169,7 @@ theorem physical_children_widthOnly {j : ℕ} (O : G.BundleOrder)
       fun _ _ => rfl⟩
   · intro i
     exact energy_term bound O pad N (widths i) (fun m => (i m).property)
-      (child i) (fun _ => rfl) hp
+      (child i) (fun _ => rfl)
   · intro W hw i e
     exact S.paddedField_le O N.width hw (first i) z i e
 

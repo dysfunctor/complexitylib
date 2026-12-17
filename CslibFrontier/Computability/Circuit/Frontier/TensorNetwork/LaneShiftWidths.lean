@@ -16,7 +16,6 @@ The widths of a shrinking step and of a refresh, read at every position at once.
 widths agree under translation, so do the output widths, as soon as the selected payload widths
 of the translated motifs (or the expander widths of the translated regions) agree.
 
-* `SixPartyLayout.cheaperLayout_comp_equiv`: the layout bit does not see a relabeling of motifs.
 * `ShrinkGrid.SelectedGridTerm.width_eq_across`: a selected payload width is fixed by its demand
   and its words, across two geometries.
 * `ShrinkVertexStep.inputWidth_shiftDart`, `ShrinkVertexStep.demandAt_rowShift`: input widths
@@ -30,17 +29,6 @@ of the translated motifs (or the expander widths of the translated regions) agre
 -/
 
 public section
-
-namespace Cslib.Circuits.Frontier.SixPartyLayout
-
-/-- **The layout bit does not see a relabeling of the motifs.** -/
-theorem cheaperLayout_comp_equiv {J J' : Type*} [Fintype J] [Fintype J'] (f : J' ≃ J)
-    (w : J → Supply → ℕ) : cheaperLayout (w ∘ f) = cheaperLayout w := by
-  have h (first : Bool) : retainedCost first (w ∘ f) = retainedCost first w :=
-    Fintype.sum_equiv f _ _ fun _ => rfl
-  simp only [cheaperLayout, h]
-
-end Cslib.Circuits.Frontier.SixPartyLayout
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking
 

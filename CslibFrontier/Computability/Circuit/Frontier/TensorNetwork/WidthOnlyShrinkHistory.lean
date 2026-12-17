@@ -116,7 +116,7 @@ theorem weighted_history_widthOnly (S : ShrinkGrid K) (expands : S.ExpandsAll) {
   | cons j js ih =>
     obtain ⟨pos, rate, rest⟩ := degrees
     obtain ⟨I, fi, B, place, idx, cw, trees, _, ⟨first⟩, spec⟩ :=
-      weighted_shrink_widthOnly S expands hn A w tree pos rate
+      weighted_shrink_widthOnly S expands A w tree pos rate
     let n' := n * 2 ^ tagBits (2 ^ j)
     have hn' : 0 < n' := by dsimp [n']; positivity
     choose T ft F history codecs cw' leaves _multiplicity inhabited later using

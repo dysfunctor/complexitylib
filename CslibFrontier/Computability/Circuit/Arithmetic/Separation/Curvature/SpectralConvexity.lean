@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.ConeHomogenization
+public import CslibFrontier.Foundations.Geometry.CAT0.Basic
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.OfWirePrice
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Curvature
 import CslibFrontier.Foundations.Geometry.CAT0.Toolkit
@@ -134,9 +135,11 @@ theorem exists_homogeneous_convex
     (hd : ∀ h : ℝ, 0 < h → ∀ x y : X, dist (P.dil h x) (P.dil h y) = h * dist x y)
     (hg : ∀ x y : X, ∀ r ∈ Set.Icc (0 : ℝ) 1, CAT0.IsPointAt x y r (P.geo x y r)) :
     ∃ Q : SpectralSpace K X, Q.HasHomogeneousPrice P ∧ Q.HasConvexPrice P := by
-  obtain ⟨Q, hh, hc, _⟩ := S.exists_homogeneous_of_geodesicConvexPrice P
-    (S.hasConvexPrice_of_isPointAt P hg) hd hg
-  exact ⟨Q, hh, hc⟩
+  refine S.exists_homogeneous_of_geodesicConvexPrice P (S.hasConvexPrice_of_isPointAt P hg) hd
+    fun h hh x y r hr => ?_
+  apply (hg _ _ r hr).eq_of_dist
+  · rw [hd h hh, hd h hh, (hg x y r hr).dist_left hr.1 hr.2]; ring
+  · rw [hd h hh, hd h hh, (hg x y r hr).dist_right hr.1 hr.2]; ring
 
 /-- A tensor wire-price metric on a CAT(0) cone admits homogeneous and jointly convex
 spectral prices over the same field. -/

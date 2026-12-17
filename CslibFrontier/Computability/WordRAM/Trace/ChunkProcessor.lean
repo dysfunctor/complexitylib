@@ -123,7 +123,7 @@ private theorem sum_verifyWord (d e : Desc) (n : ℕ) (hn : 4096 ≤ n)
   change ((BitString.enumList ((eProcessorInput a).length ^ 21)).countP
     (fun word => verifyWord d (a, word) == [true]) : ℤ) = _
   rw [ht, BitString.countP_enumList, Finset.natCast_card_filter,
-    chunkCount_eq_sum_acceptRawReplay d n (by omega) bits]
+    chunkCount_eq_sum_acceptRawReplay d n bits]
   apply Finset.sum_congr rfl
   intro v _
   rw [verifyWord_eq]

@@ -9,86 +9,46 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.JobChunks
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.ReplayJobs
-import all CslibFrontier.Computability.WordRAM.Trace.JobChunks
 
 /-!
 # Replay of the private jobs read from a public chunk
 
-The semantic chunk factor equals a sum of Boolean outcomes of one fixed native verifier on
-the parsed jobs and their private witnesses. This identity applies to the factors on the read
-side of `Compiler.PublicCount.exists_completed_path_readback`.
+Each private processor parses its fixed-size chunk into jobs and runs the private machine on
+them; `chunkCount` is the resulting signed count. This file restates that count as a sum over
+private witness words, one word per parsed job, all checked by the single batch verifier
+`checkReplayJobs`. A malformed chunk counts zero on both sides.
+
+## Main definitions
+
+* `attachReplayWords`: pair each parsed job with its private witness word.
 
 ## Main results
 
-* `chunkCount_eq_sum_checkReplayJobs` identifies the native batch witness sum with the
-  chunk factor, including rejection of a malformed chunk.
-* `exists_checkReplayJobs_chunk_clock` fits the parsed-input machine within the physical
-  `n ^ 100` processor clock for sufficiently large `n`.
+* `chunkCount_eq_sum_checkReplayJobs`: the count of a chunk processor is the number of
+  families of witness words, one per parsed job, that the batch verifier accepts.
 
 ## References
 
-* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 14,
-  wiring the smaller clock][OpenAI2026HamiltonianPermanent]
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, §14.2,
+  proof of Theorem 14.1(1), “Wire each chunk’s J outputs” (p. 61)][OpenAI2026HamiltonianPermanent]
 -/
 
 public section
 
 namespace Cslib.WordRAM.RegisterTrace.Jobs
 
-open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal Turing.SignedReplay.PrivateBatch
-open Turing.MultiTapeTM.Universal.Signed Algorithms.Lean.Huffman
+open Turing.MultiTapeTM.Universal Turing.SignedReplay.PrivateBatch
+open Turing.MultiTapeTM.Universal.Signed
 
-/-- Every successfully decoded chunk respects the record fuel and the job payload cap. -/
-theorem readChunk_bounds {w cap fuel : ℕ} {bits : List Bool} {js : List (List Bool)}
-    (h : readChunk w cap fuel bits = some js) :
-    js.length ≤ fuel ∧ ∀ j ∈ js, j.length ≤ cap := by
-  induction fuel generalizing bits js with
-  | zero =>
-    rcases bits with _ | ⟨_ | _, bs⟩
-    · obtain rfl : js = [] := by simpa [readChunk, eq_comm] using h
-      simp
-    · by_cases ha : bs.all (!·)
-      · obtain rfl : js = [] := by simpa [readChunk, ha, eq_comm] using h
-        simp
-      · simp [readChunk, ha] at h
-    · simp [readChunk] at h
-  | succ fuel ih =>
-    rcases bits with _ | ⟨_ | _, bs⟩
-    · obtain rfl : js = [] := by simpa [readChunk, eq_comm] using h
-      simp
-    · by_cases ha : bs.all (!·)
-      · obtain rfl : js = [] := by simpa [readChunk, ha, eq_comm] using h
-        simp
-      · simp [readChunk, ha] at h
-    · simp only [readChunk] at h
-      split at h
-      · rename_i hfit
-        let len := natOfBits (bs.take w)
-        let data := bs.drop w
-        change ((readChunk w cap fuel (data.drop len)).bind
-          fun rest => some (data.take len :: rest)) = some js at h
-        cases hr : readChunk w cap fuel (data.drop len) with
-        | none =>
-          rw [hr, Option.bind_none] at h
-          contradiction
-        | some rest =>
-          obtain ⟨hl, hj⟩ := ih hr
-          rw [hr, Option.bind_some, Option.some.injEq] at h
-          subst js
-          refine ⟨Nat.succ_le_succ hl, fun j hj' => ?_⟩
-          rcases List.mem_cons.mp hj' with rfl | hj'
-          · exact (List.length_take_le ..).trans hfit.2.1
-          · exact hj j hj'
-      · contradiction
-
-/-- Pack a private witness word beside each parsed job, retaining job order and occurrences. -/
-def attachReplayWords (js : List (List Bool)) {t : ℕ}
+/-- Pair each parsed job, as a list of `eBit` symbols, with its private witness word,
+keeping job order and repeated jobs. -/
+@[expose] def attachReplayWords (js : List (List Bool)) {t : ℕ}
     (words : Fin js.length → Fin t → Bool) : List (List ℕ × List Bool) :=
   List.ofFn fun i => ((js.get i).map eBit, List.ofFn (words i))
 
-/-- The private chunk weight is the exact accepting sum of the native batch tester on all
-indexed witnesses for the parsed private jobs. Malformed chunks have weight zero. -/
-theorem chunkCount_eq_sum_checkReplayJobs (d : Desc) (n : ℕ) (hn : 2 ≤ n) (bits : List Bool) :
+/-- The count of a chunk processor is the number of families of witness words, one of `n ^ 20`
+bits per parsed job, that the batch verifier accepts. A malformed chunk counts zero. -/
+theorem chunkCount_eq_sum_checkReplayJobs (d : Desc) (n : ℕ) (bits : List Bool) :
     chunkCount n d bits =
       (readChunk (headerWidth n) n.sqrt (n / 8) bits).elim 0 fun js =>
         ∑ words : Fin js.length → Fin (n ^ 20) → Bool,
@@ -98,7 +58,10 @@ theorem chunkCount_eq_sum_checkReplayJobs (d : Desc) (n : ℕ) (hn : 2 ≤ n) (b
   | none => rfl
   | some js =>
     have hj := (readChunk_bounds h).1
-    exact (count_private_machine d js n hn (by omega)).trans
-      (sum_checkReplayJobs d js (n ^ 20)).symm
+    refine Eq.trans ?_ (sum_checkReplayJobs d js (n ^ 20)).symm
+    rcases Nat.lt_or_ge n 2 with hn | hn
+    · obtain rfl : js = [] := List.eq_nil_of_length_eq_zero (by omega)
+      exact count_start _ _ _ [] _ (by simp)
+    · exact count_private_machine d js n hn (by omega)
 
 end Cslib.WordRAM.RegisterTrace.Jobs

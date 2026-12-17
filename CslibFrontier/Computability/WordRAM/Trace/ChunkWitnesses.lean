@@ -391,12 +391,12 @@ def acceptRawReplay (d : Desc) (width cap fuel clock : ℕ) (bits word : List Bo
 
 /-- A single rectangular witness of `n ^ 21` bits gives the exact completion count of a raw chunk.
 Unused words and padding never multiply the count. -/
-theorem chunkCount_eq_sum_acceptRawReplay (d : Desc) (n : ℕ) (hn : 2 ≤ n) (bits : List Bool) :
+theorem chunkCount_eq_sum_acceptRawReplay (d : Desc) (n : ℕ) (bits : List Bool) :
     chunkCount n d bits =
       ∑ v : BitString (n ^ 21),
         if acceptRawReplay d (headerWidth n) n.sqrt (n / 8) (n ^ 20) bits (List.ofFn v)
         then (1 : ℤ) else 0 := by
-  rw [chunkCount_eq_sum_checkReplayJobs d n hn bits]
+  rw [chunkCount_eq_sum_checkReplayJobs d n bits]
   cases h : readChunk (headerWidth n) n.sqrt (n / 8) bits with
   | none => simp [acceptRawReplay, h]
   | some js =>

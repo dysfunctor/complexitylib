@@ -37,7 +37,7 @@ variable {K D : Type} [Field K] {port d₀ pad suffix : ℕ}
 /-- Fix the levels, placements, guess index and child widths for all input networks with
 widths `w`. Each selected child retains its routing tree and the value and resource bounds. -/
 theorem weighted_shrink_widthOnly (S : ShrinkGrid K) (expands : S.ExpandsAll)
-    {n j : ℕ} {js : List ℕ} (hn : 0 < n) (A : Level n (2 ^ j) (laneBits port suffix (j :: js)))
+    {n j : ℕ} {js : List ℕ} (A : Level n (2 ^ j) (laneBits port suffix (j :: js)))
     (w : Arc n (2 ^ j) (laneBits port suffix (j :: js)) → ℕ)
     (tree : HasRoutingTree supplyNumbers ports slots (j :: js) A)
     (pos : ∀ e, 0 < slotCount (2 ^ (2 * 2 ^ j + 1) * 2 ^ j) (2 ^ j) (2 ^ js.headD port) e)
@@ -91,12 +91,9 @@ theorem weighted_shrink_widthOnly (S : ShrinkGrid K) (expands : S.ExpandsAll)
       n * 2 ^ laneBits port suffix (j :: js) := by
     rw [← Fintype.card_congr input.nodes]
     simp [BitString]
-  have hp : 0 < Fintype.card (OldPosition (Fin n) (Fin k → ZMod 2) (BitString r) d) := by
-    rw [hP]
-    positivity
   let num := source.motifAt
   obtain ⟨z, dirs, fi, inhabited, lay, -, spec⟩ :=
-    S.physical_children_words_widthOnly O wP (expands O wP) tag num pos rate hp
+    S.physical_children_words_widthOnly O wP (expands O wP) tag num pos rate
   let I := S.WordAssignments O wP z num
   let width (i : I) (m : G.Motif) := (S.decodeGuesses O wP z num i m).width
   let idx : S.GuessIndex _ I :=

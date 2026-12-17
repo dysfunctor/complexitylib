@@ -60,7 +60,7 @@ theorem two_lt_packingProduct (degree : ℕ → ℕ) {s : ℕ} (hs : 0 < s) :
 /-- Choose a chain starting at the restored degree. At every link the actual padded
 graphs satisfy the physical bound and every supply edge gets at least one slot. -/
 private theorem choose_degrees (rate : ℚ) (A : ℕ) (ρ : ℝ) (k : ℕ)
-    (threshold : ∀ d : ℕ, 0 < d → ∃ t : ℕ, ∀ j ≥ t, ∃ C : ℝ, 0 ≤ C ∧
+    (threshold : ∀ d : ℕ, ∃ t : ℕ, ∀ j ≥ t, ∃ C : ℝ, 0 ≤ C ∧
       PhysicalBound rate A ρ C d j) :
     ∃ degree : ℕ → ℕ, degree 0 = k ∧ ∀ i, 3 ≤ degree (i + 1) ∧
       let d := 2 ^ degree i
@@ -74,7 +74,7 @@ private theorem choose_degrees (rate : ℚ) (A : ℕ) (ρ : ℝ) (k : ℕ)
         ∃ C : ℝ, 0 ≤ C ∧ PhysicalBound rate A ρ C (2 ^ i) j := by
     let d := 2 ^ i
     have hd : 0 < d := by dsimp [d]; positivity
-    obtain ⟨a, ha⟩ := threshold d hd
+    obtain ⟨a, ha⟩ := threshold d
     obtain ⟨b, hb⟩ := exists_output_exponent
       (K := 2 ^ (2 * d + 1) * d) (by positivity) hd (δ := 1 / 2) (by norm_num)
     let j := max 3 (max a b)
@@ -104,13 +104,13 @@ theorem exists_binary_block_degrees {𝕜 : Type} [Field 𝕜] (𝒯 : TableFiel
         (∀ j i, G.neighbor j i ≠ j) ∧ HasJointSteps 𝒯 S G i₀ γ H (2 ^ degree 0) ∧
         BinaryLane.RoutesDegrees G (2 ^ degree 0) ((List.range s).map degree) := by
   classical
-  obtain ⟨S, hB, hp, _, hhi, hsize, D, _, _, i₀, t, k, γ, H,
+  obtain ⟨S, hB, hp, hhi, hsize, D, _, _, i₀, t, k, γ, H,
     hcard, hk, hfit, hγ, hH, ports⟩ := exists_binary_joint_family 𝒯 h
-  obtain ⟨ρ, hρ, hr, threshold⟩ := exists_physical_rate S.rate hhi S.allowance
+  obtain ⟨ρ, hρ, hr, threshold⟩ := exists_physical_rate S.rate hhi
   have hHpos : 0 < H := by rw [hH]; positivity
   obtain ⟨s, hs, hblock⟩ := Compressor.exists_quarter_block hρ.le hr
     (show 0 < ((2 ^ k : ℕ) : ℝ) + 2 * H by positivity)
-  obtain ⟨degree, h₀, chain⟩ := choose_degrees S.rate S.allowance ρ k threshold
+  obtain ⟨degree, h₀, chain⟩ := choose_degrees S.rate S.allowance ρ k (threshold S.allowance)
   choose cost cost_nonneg bound using fun i => (chain i).2.2
   let C := ∑ i ∈ range s, cost i
   have hC : 0 ≤ C := sum_nonneg (fun i _ => cost_nonneg i)

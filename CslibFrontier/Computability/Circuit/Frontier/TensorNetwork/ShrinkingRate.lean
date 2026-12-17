@@ -33,8 +33,8 @@ open Finset SixPartyLayout
 output degrees are chosen. Bundle count is at most position count times input degree. The
 additive constant can depend on the degrees, packing ratio, multiplicity and table budget. -/
 theorem exists_strict_shrinking_rate (rate : ℚ) (hR : rate < 2) :
-    ∃ ρ : ℝ, 0 < ρ ∧ ρ < 1 ∧ ∀ (A K d h q : ℕ), 0 < K → 0 < d → 0 < q → q = 3 * h →
-      ∃ k : ℕ, ∀ j ≥ k, ∃ C : ℝ, 0 ≤ C ∧ ∀ (P : ℕ) (_ : 0 < P) (J : Type) [Fintype J],
+    ∃ ρ : ℝ, 0 < ρ ∧ ρ < 1 ∧ ∀ (A K d h q : ℕ), 0 < K → 0 < d → 3 * h ≤ q →
+      ∃ k : ℕ, ∀ j ≥ k, ∃ C : ℝ, 0 ≤ C ∧ ∀ (P : ℕ) (_ : 0 < P) (J : Type*) [Fintype J],
         Fintype.card J ≤ P * d →
         ∀ (thick : J → Fin h → ℕ) (thin : J → Fin q → ℕ) (w : J × Fin q → Supply → ℕ),
         (∀ z, admitsWidths rate A (pairWidth (thick z.1) (thin z.1) z.2) (w z)) →
@@ -49,7 +49,7 @@ theorem exists_strict_shrinking_rate (rate : ℚ) (hR : rate < 2) :
     ⟨(2 - r) / 4, by linarith, by linarith, by linarith⟩
   have hden : 0 < 2 * (1 - δ) := by linarith
   refine ⟨r / (2 * (1 - δ)), div_pos (by linarith) hden, (div_lt_one hden).mpr hρ,
-    fun A K d h q hK hd hq heq => ?_⟩
+    fun A K d h q hK hd hsize => ?_⟩
   obtain ⟨k, hk⟩ := exists_output_exponent hK hd hδ
   refine ⟨k, fun j hj => ?_⟩
   let S := ∑ e, (slotCount K d (2 ^ j) e : ℝ) / (4 * (K * d / (2 ^ j : ℕ)))
@@ -64,7 +64,7 @@ theorem exists_strict_shrinking_rate (rate : ℚ) (hR : rate < 2) :
     have h := hw z
     simp only [admitsWidths, decide_eq_true_eq] at h ⊢
     exact h.trans (by gcongr)
-  have hcost := survivingCost_le thick thin heq.symm.le w r hr0 A hw' hp (by positivity) hδ'
+  have hcost := survivingCost_le thick thin hsize w r hr0 A hw' hp (by positivity) hδ'
     (fun e => (hk j hj _ hp e).1)
   simp only [← slotCount_eq hK hd (Nat.two_pow_pos j) hp, Fintype.card_prod, Fintype.card_fin,
     Nat.cast_mul] at hcost

@@ -93,18 +93,18 @@ identities and admitted width tests for both steps. -/
 theorem exists_binary_joint_family {𝕜 : Type} [Field 𝕜] (𝒯 : TableFields 𝕜)
     (h : HasPorts 𝕜) :
     ∃ S : ShrinkGrid 𝕜, 0 < S.resolution ∧ 0 < S.power ∧
-      (31 / 16 : ℝ) < S.rate ∧ S.rate < 2 ∧ (∀ z, (S.shape z).count ≤ 2 ^ S.power) ∧
+      S.rate < 2 ∧ (∀ z, (S.shape z).count ≤ 2 ^ S.power) ∧
       ∃ (D : Type) (_ : Fintype D) (_ : DecidableEq D) (i₀ : D) (d k : ℕ) (γ H : ℝ),
         Fintype.card D = 2 ^ d ∧ 4 ≤ 2 ^ k ∧ 1 + Fintype.card D ≤ 2 ^ k ∧ 0 < γ ∧
         H = 2 * γ * (2 ^ k : ℕ) / Fintype.card D + 1 ∧ ∀ r : ℕ,
           ∃ G : RotationMap (Fin (2 ^ (r + 3))) D, G.toSimpleGraph.Connected ∧
             (∀ j i, G.neighbor j i ≠ j) ∧ HasJointSteps 𝒯 S G i₀ γ H (2 ^ k) := by
   classical
-  obtain ⟨S, hB, hs, hr, hr', hsize, hsolve, portable⟩ :=
+  obtain ⟨S, hB, hs, hr', hsize, hsolve, portable⟩ :=
     ShrinkGrid.exists_portable 𝕜 (H := 2) (by norm_num)
   obtain ⟨D, _, _, i₀, d, k, γ, H, hcard, hk, hfit, hγ, hH, family⟩ :=
     h.exists_binary_refresh_family 𝒯
-  refine ⟨S, hB, hs, hr, by exact_mod_cast hr', hsize,
+  refine ⟨S, hB, hs, by exact_mod_cast hr', hsize,
     D, ‹Fintype D›, ‹DecidableEq D›, i₀, d, k, γ, H, hcard, hk, hfit, hγ, hH, fun r => ?_⟩
   obtain ⟨G, conn, loopless, B, s, n, P, rate, A, hB', hs', _, hlo, hhi, base, expand⟩ := family r
   obtain ⟨e, he, φ, a, ha, hp⟩ := exists_binary_compressor_tables 𝒯 S.shape

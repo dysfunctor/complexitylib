@@ -86,8 +86,7 @@ theorem physical_children_words_widthOnly {K X T L : Type} [Field K] [AddGroup T
     (w : Dart X T L d → ℕ) (expands : S.Expands O w) (pad : Equiv.Perm T)
     (num : Fin count ≃ G.Motif)
     (pos : ∀ e, 0 < slotCount (2 ^ (2 * d + 1) * d) d (2 ^ j) e)
-    {ρ C : ℝ} (bound : BundleOrder.PhysicalBound S.rate S.allowance ρ C d j)
-    (hp : 0 < Fintype.card (OldPosition X T L d)) :
+    {ρ C : ℝ} (bound : BundleOrder.PhysicalBound S.rate S.allowance ρ C d j) :
     ∃ z : G.Motif → Demand → Fin (S.resolution + 1),
       (∀ m e, (z m e).val = gridDirection (O.demandAt w m) S.resolution S.power e) ∧
       let Rows := S.WordAssignments O w z num
@@ -109,7 +108,7 @@ theorem physical_children_words_widthOnly {K X T L : Type} [Field K] [AddGroup T
           (child row).width e ≤ (W + 1) * S.fieldFactor) := by
   classical
   obtain ⟨z, dirs, ⟨payload⟩, layout, hlayout, spec⟩ :=
-    S.physical_children_widthOnly O w expands pad pos bound hp
+    S.physical_children_widthOnly O w expands pad pos bound
   let decode := S.decodeGuesses O w z num
   let := Fintype.ofEquiv _ decode.symm
   refine ⟨z, dirs, inferInstance, ⟨decode.symm payload⟩, layout ∘ decode,

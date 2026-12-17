@@ -9,14 +9,30 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkPhysicalExpansion
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkVertexPlacement
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkingRate
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkingRate
 
 /-!
-# Energy of the actual regularized shrinking graph
+# Energy of the padded physical shrinking graph
 
-Sum the squared widths over all padded physical slots of the cheaper layout. Their
-mass is the reciprocal of the actual new position count times the output degree.
-Reindexing by physical motif identifiers recovers the strict shrinking estimate.
+A shrinking step replaces the old wires by the padded physical slots of the cheaper layout,
+splitting each motif's admitted widths into balanced blocks. This file bounds the squared-width
+energy of those slots, normalized by the new mass per position, by a fixed fraction of the old
+energy plus a constant times the square of the number of old positions.
+
+The proof reads the slot sum, motif by motif through the bundle order, as the surviving cost of
+`exists_strict_shrinking_rate` at three thin pieces per thick piece. The slot mass is the
+reciprocal of the new position count times the output degree.
+
+## Main definitions
+
+* `BundleOrder.PhysicalBound`: the energy contraction of the padded slots, uniformly over all
+  geometries, bundle orders and admitted widths at a given pair of degrees, monotone in the
+  additive constant (`BundleOrder.PhysicalBound.mono`).
+
+## Main results
+
+* `BundleOrder.exists_physical_rate`: one contraction factor below one, chosen from the admission
+  rate alone, works at every table budget and input degree for all large enough output exponents.
 -/
 
 public section
@@ -25,7 +41,7 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.Geometry.BundleOrder
 
 open SixPartyLayout Finset
 
-variable {X T L : Type} {d : ℕ} [AddGroup T] {G : Geometry X T L d} (O : G.BundleOrder)
+variable {X T L : Type*} {d : ℕ} [AddGroup T] {G : Geometry X T L d} (O : G.BundleOrder)
     [Fintype X] [Fintype T] [Fintype L]
 
 private theorem oldSquares_eq (w : Dart X T L d → ℕ) :
@@ -36,28 +52,15 @@ private theorem oldSquares_eq (w : Dart X T L d → ℕ) :
   simpa only [toAdd_prod, toAdd_mul,
     toAdd_ofAdd, oldSquares, Function.comp_apply] using h
 
-private theorem layout_reindex (width : G.Motif → Supply → ℕ) :
-    cheaperLayout (width ∘ O.motifOrder) = cheaperLayout width := by
-  classical
-  have hr (first : Bool) : retainedCost first (width ∘ O.motifOrder) = retainedCost first width :=
-    O.motifOrder.sum_comp (fun m => ∑ e, if firstGroup e = first then 0 else
-      (width m e : ℚ) ^ 2 / supplyMass e)
-  simp only [cheaperLayout, hr]
-
 open scoped Classical in
-private theorem physical_cost (width : G.Motif → Supply → ℕ) (hd : 0 < d) (out : ℕ)
-    (ho : 0 < out) {p : ℝ} (hp : 0 < p) :
+private theorem physical_cost (width : G.Motif → Supply → ℕ) (hd : 0 < d)
+    (hK : 0 < 2 ^ (2 * d + 1) * d) (out : ℕ) (ho : 0 < out) {p : ℝ} (hp : 0 < p) :
     let K := 2 ^ (2 * d + 1) * d
     let mass := p * K * d / out
     let first := cheaperLayout width
     (∑ a : G.PaddedSlot first out, (G.paddedWidth width a : ℝ) ^ 2 / mass) =
       survivingCost (width ∘ O.motifOrder) p mass := by
-  classical
-  dsimp only
-  let K := 2 ^ (2 * d + 1) * d
-  let mass := p * K * d / out
-  let first := cheaperLayout width
-  have hK : 0 < K := by dsimp [K]; positivity
+  intro K mass first
   have floor_eq (e) : ⌊p * (supplyMass e : ℝ) / mass⌋₊ = slotCount K d out e :=
     (slotCount_eq hK hd ho hp e).symm
   let parts (w n : ℕ) := ∑ j : Fin n, (Fin.balancedBlockSize w n j : ℝ) ^ 2 / mass
@@ -79,23 +82,29 @@ private theorem physical_cost (width : G.Motif → Supply → ℕ) (hd : 0 < d) 
     _ = survivingCost (width ∘ O.motifOrder) p mass := by
       unfold survivingCost
       dsimp only
-      rw [O.layout_reindex]
+      rw [cheaperLayout_comp_equiv]
       change _ = ∑ bi, ∑ e, if firstGroup e = first then 0 else
         parts (width (O.motifOrder bi) e) ⌊p * (supplyMass e : ℝ) / mass⌋₊
       simp only [slots, floor_eq]
 
 omit [AddGroup T] in
-/-- Consuming the color mask and lane slot divides the number of old positions
-by their full packing ratio. -/
-theorem card_oldPosition :
-    Fintype.card (OldPosition X T L d) =
-      Fintype.card (Position X T L) * (2 ^ (2 * d + 1) * d) := by
-  simp only [OldPosition, Position, Fintype.card_prod, Fintype.card_fun, Fintype.card_bool,
-    Fintype.card_fin]
-  ring
+/-- Without old positions there are no darts, so both sides of the bound vanish. -/
+private theorem bound_of_card_eq_zero (w : Dart X T L d → ℕ)
+    (width : G.Motif → Supply → ℕ) (first : Bool) (out : ℕ) (ρ C p mass : ℝ)
+    (h : Fintype.card (OldPosition X T L d) = 0) :
+    (∑ a : G.PaddedSlot first out, (G.paddedWidth width a : ℝ) ^ 2 / mass) ≤
+      ρ * ((∑ e, (w e : ℝ) ^ 2) / p) + C * (Fintype.card (OldPosition X T L d) : ℝ) ^ 2 := by
+  have : IsEmpty (OldPosition X T L d) := Fintype.card_eq_zero_iff.mp h
+  have : IsEmpty (Dart X T L d) := ⟨fun e => isEmptyElim (Geometry.oldPosition e)⟩
+  simp [Fintype.sum_sum_type, paddedWidth]
 
 open scoped Classical in
-/-- The squared-width contraction for the actual padded graph at a given pair of degrees. -/
+/-- The squared-width contraction of the padded physical graph at input degree `d` and output
+degree `2 ^ j`: for every geometry, bundle order, old widths `w` and widths `width` admitted on
+each motif, the padded-slot energy at the new mass per position is at most `ρ` times the old
+energy plus `C` times the square of the number of old positions. The statement quantifies over
+geometries in `Type`, so that it does not carry universe parameters its users would have to
+supply. -/
 @[expose] def PhysicalBound (rate : ℚ) (A : ℕ) (ρ C : ℝ) (d j : ℕ) : Prop :=
   ∀ {X T L : Type} [AddGroup T] [Fintype X] [Fintype T] [Fintype L]
     {G : Geometry X T L d} (O : G.BundleOrder)
@@ -106,51 +115,45 @@ open scoped Classical in
     let p : ℝ := 1 / ((P : ℝ) * d)
     let out : ℕ := 2 ^ j
     let mass : ℝ := 1 / ((positions : ℝ) * out)
-    0 < P → (∑ a : G.PaddedSlot (cheaperLayout width) out,
-      (G.paddedWidth width a : ℝ) ^ 2 / mass) ≤
-        ρ * ((∑ e, (w e : ℝ) ^ 2) / p) + C * (P : ℝ) ^ 2
+    (∑ a : G.PaddedSlot (cheaperLayout width) out, (G.paddedWidth width a : ℝ) ^ 2 / mass) ≤
+      ρ * ((∑ e, (w e : ℝ) ^ 2) / p) + C * (P : ℝ) ^ 2
 
 /-- A single upper bound on the additive charges serves all steps of a finite block. -/
 theorem PhysicalBound.mono {rate : ℚ} {A d j : ℕ} {ρ C C' : ℝ}
-    (h : PhysicalBound rate A ρ C d j) (hc : C ≤ C') : PhysicalBound rate A ρ C' d j := by
-  intro X T L _ _ _ _ G O w width had
-  dsimp only
-  intro hp
-  exact (h O w width had hp).trans (add_le_add_right (mul_le_mul_of_nonneg_right hc
-    (sq_nonneg _)) _)
+    (h : PhysicalBound rate A ρ C d j) (hc : C ≤ C') : PhysicalBound rate A ρ C' d j :=
+  fun O w width had => (h O w width had).trans
+    (add_le_add_right (mul_le_mul_of_nonneg_right hc (sq_nonneg _)) _)
 
-open scoped Classical in
 /-- Every admitted list of widths on actual motifs contracts the squared-width energy
-of the padded graph. The factor is uniform in both degrees, and the additive constant
-is independent of geometry, position count, layout and widths. -/
-theorem exists_physical_rate (rate : ℚ) (hr' : rate < 2) (A : ℕ) :
-    ∃ ρ : ℝ, 0 < ρ ∧ ρ < 1 ∧ ∀ d : ℕ, 0 < d → ∃ k : ℕ, ∀ j ≥ k, ∃ C : ℝ, 0 ≤ C ∧
+of the padded graph. The factor depends only on the admission rate. For each table budget and
+input degree, every large enough output exponent works with an additive constant that is
+independent of geometry, position count, layout and widths. -/
+theorem exists_physical_rate (rate : ℚ) (hR : rate < 2) :
+    ∃ ρ : ℝ, 0 < ρ ∧ ρ < 1 ∧ ∀ A d : ℕ, ∃ k : ℕ, ∀ j ≥ k, ∃ C : ℝ, 0 ≤ C ∧
       PhysicalBound rate A ρ C d j := by
-  classical
-  obtain ⟨ρ, hρ, hρ', threshold⟩ := exists_strict_shrinking_rate rate hr'
-  refine ⟨ρ, hρ, hρ', fun d hd => ?_⟩
+  obtain ⟨ρ, hρ, hρ', threshold⟩ := exists_strict_shrinking_rate rate hR
+  refine ⟨ρ, hρ, hρ', fun A d => ?_⟩
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · -- Without lanes there are no old positions.
+    exact ⟨0, fun j _ => ⟨0, le_rfl, fun O w width _ =>
+      bound_of_card_eq_zero w width _ _ _ _ _ _ (by simp)⟩⟩
   let K := 2 ^ (2 * d + 1) * d
   have hK : 0 < K := by dsimp [K]; positivity
-  have hq : 0 < 3 * quarter d := by
-    have h4 : 2 ^ 2 ≤ 2 ^ (2 * d + 1) := Nat.pow_le_pow_right (by decide) (by omega)
-    have hm := Nat.le_mul_of_pos_right (2 ^ (2 * d + 1)) hd
-    unfold quarter
-    omega
-  obtain ⟨k, hk⟩ := threshold A K d (quarter d) _ hK hd hq rfl
+  obtain ⟨k, hk⟩ := threshold A K d (quarter d) _ hK hd le_rfl
   refine ⟨k, fun j hj => ?_⟩
   obtain ⟨C, hC, bound⟩ := hk j hj
   refine ⟨C, hC, ?_⟩
   intro X T L _ _ _ _ G O w width admit
   dsimp only
-  intro hP
   let P := Fintype.card (OldPosition X T L d)
   let sites := Fintype.card (Position X T L)
   let p : ℝ := 1 / ((P : ℝ) * d)
-  have hpack : P = sites * K := card_oldPosition
-  have hsites : 0 < sites := by
-    change 0 < P at hP
-    rw [hpack] at hP
-    exact Nat.pos_of_mul_pos_right hP
+  rcases Nat.eq_zero_or_pos P with hP | hP
+  · exact bound_of_card_eq_zero w width _ _ _ _ _ _ hP
+  have hpack : P = sites * K := by
+    simp only [P, sites, K, Fintype.card_prod, Fintype.card_fun, Fintype.card_bool,
+      Fintype.card_fin]
+    ring
   have hJ : Fintype.card (Bundle X T L d) ≤ P * d := by
     have hsites_le : sites ≤ P := hpack ▸ Nat.le_mul_of_pos_right sites hK
     calc
@@ -171,8 +174,7 @@ theorem exists_physical_rate (rate : ℚ) (hr' : rate < 2) (A : ℕ) :
     dsimp only [p]
     rw [hpack, Nat.cast_mul]
     field_simp
-  rw [← hm, O.physical_cost width hd _ (by positivity) hp]
-  rw [← O.oldSquares_eq w]
+  rw [← hm, O.physical_cost width hd hK _ (by positivity) hp, ← O.oldSquares_eq w]
   exact H
 
 end Cslib.Circuits.Frontier.ShrinkPacking.Geometry.BundleOrder
