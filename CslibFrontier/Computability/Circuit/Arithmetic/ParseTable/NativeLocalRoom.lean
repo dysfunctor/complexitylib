@@ -13,6 +13,7 @@ import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChro
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChronologicalIteration
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedShrinking
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedRefresh
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 
 /-!
 # Hidden input and copy counts for the local compressor
@@ -44,21 +45,6 @@ open Turing.MultiTapeTM
 
 /-! ### Hidden input of a compact recipe -/
 
-private theorem mem_of_lookup_eq_some {α β : Type*} [BEq α] [LawfulBEq α] :
-    ∀ {l : List (α × β)} {a : α} {b : β}, l.lookup a = some b → (a, b) ∈ l
-  | [], _, _, h => by simp at h
-  | (x, y) :: xs, a, b, h => by
-    simp only [List.lookup_cons] at h
-    cases hbeq : (a == x) with
-    | true =>
-      simp only [hbeq, Option.some.injEq] at h
-      have hax : a = x := beq_iff_eq.mp hbeq
-      subst hax; subst h
-      exact List.mem_cons_self
-    | false =>
-      simp only [hbeq] at h
-      exact List.mem_cons_of_mem _ (mem_of_lookup_eq_some h)
-
 private theorem evalOps_hidden_sum_le (regs : List ℕ) (ops : List TOp) (H : ℕ)
     (hOps : ∀ op ∈ ops, match op with
       | .shrink _ tbl => ∀ p ∈ tbl, p.2.recipe.hidden ≤ H
@@ -74,7 +60,7 @@ private theorem evalOps_hidden_sum_le (regs : List ℕ) (ops : List TOp) (H : �
       (((tbl.lookup key).map recipe).getD .empty).hidden ≤ H := by
     cases hl : tbl.lookup key with
     | none => simp [LocalRecipe.empty]
-    | some sd => exact h (key, sd) (mem_of_lookup_eq_some hl)
+    | some sd => exact h (key, sd) (List.mem_of_lookup_eq_some hl)
   have go : ∀ (st : List LocalRecipe) (os : List TOp),
       (∀ op ∈ os, match op with
         | .shrink _ tbl => ∀ p ∈ tbl, p.2.recipe.hidden ≤ H

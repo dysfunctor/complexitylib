@@ -34,15 +34,10 @@ theorem sum_halfArc_eq_two_mul {outB deg r : ℕ} (L : Level outB deg r)
     (∑ x : NumberedPosition outB r,
       ∑ side : Fin (deg + deg), f (L.halfArc x (finSumFinEquiv.symm side))) =
       2 * ∑ a : BinaryLane.Arc outB deg r, f a := by
-  have hSplit : ∀ x : NumberedPosition outB r,
-      (∑ side : Fin (deg + deg), f (L.halfArc x (finSumFinEquiv.symm side))) =
-        (∑ k : Fin deg, f ((x.1, k), x.2)) + (∑ k : Fin deg, f (L.route.symm ((x.1, k), x.2))) := by
-    intro x
-    rw [Fintype.sum_equiv finSumFinEquiv.symm _
-      (fun s : Fin deg ⊕ Fin deg => f (L.halfArc x s)) (fun _ => rfl),
-      Fintype.sum_sum_type]
-    rfl
-  simp_rw [hSplit, Finset.sum_add_distrib]
+  have split (x : NumberedPosition outB r) :=
+    (Equiv.sum_comp finSumFinEquiv.symm (fun s => f (L.halfArc x s))).trans
+      (Fintype.sum_sum_type _)
+  simp_rw [split, Finset.sum_add_distrib]
   have reindex (g : BinaryLane.Arc outB deg r → ℕ) :
       (∑ x : NumberedPosition outB r, ∑ k : Fin deg, g ((x.1, k), x.2)) = ∑ a, g a := by
     simp only [Fintype.sum_prod_type]
@@ -64,23 +59,13 @@ theorem sum_levelArcEntry_width_le_two_mul_Rc {outB deg r qDir Rc : ℕ}
       ((List.ofFn (levelArcEntry L x.1)).map fun e =>
         wFn (e.1 + (e.2 ^^^ (BitString.equivFin r x.2).val))).sum) ≤ 2 * Rc := by
   intro wFn
-  have hEach : ∀ x : NumberedPosition outB r,
-      ((List.ofFn (levelArcEntry L x.1)).map fun e =>
-        wFn (e.1 + (e.2 ^^^ (BitString.equivFin r x.2).val))).sum =
-      ∑ side : Fin (deg + deg),
-        DirectoryTape.width dir (L.halfArc x (finSumFinEquiv.symm side)) := by
-    intro x
-    rw [List.map_ofFn, List.sum_ofFn]
-    refine Finset.sum_congr rfl fun side _ => ?_
-    have hArc := arcNumber_halfArc_eq_xor L x.1 x.2 side
-    dsimp only [Function.comp_apply]
-    rw [← hArc]
-    dsimp only [wFn]
-    have hlt := (arcNumber outB deg r (L.halfArc (x.1, x.2) (finSumFinEquiv.symm side))).isLt
-    rw [dite_eq_left hlt, Fin.eta, Equiv.symm_apply_apply]
-  simp_rw [hEach]
-  rw [sum_halfArc_eq_two_mul L (DirectoryTape.width dir)]
-  exact Nat.mul_le_mul_left 2 hPub.1
+  refine le_trans ?_ (Nat.mul_le_mul_left 2 hPub.1)
+  rw [DirectoryTape.total, ← sum_halfArc_eq_two_mul L]
+  refine Finset.sum_le_sum fun x _ => ?_
+  rw [List.map_ofFn, List.sum_ofFn]
+  refine Finset.sum_le_sum fun side _ => ?_
+  simp only [Function.comp_apply, ← arcNumber_halfArc_eq_xor L x.1 x.2 side,
+    wFn, Fin.isLt, dite_true, Fin.eta, Equiv.symm_apply_apply, le_refl]
 
 /-- Under `DirectoryTape.PubOK`, summing `(DirectoryTape.recvList L x dir).length` across all
 vertices `x` is at most `2 * (outB * deg * 2 ^ r) * qDir + 2 * Rc`. -/
@@ -127,18 +112,9 @@ private theorem inputPortSize_le_twoLow_cube (h low kBus wc : ℕ)
     simp only [Butterfly.Clock.tickWidth, Butterfly.Clock.memoryWidth,
       EventOutput.outputWidth, EventOutput.probeWidth, Butterfly.Memory.fields]
     omega
-  have h1 : inputPortSize h low 115 kBus wc ≤ 256 * 2 ^ low * (wc + 6) ^ 3 := by
-    change (Butterfly.SlotDirection.cells h low + h) *
-        (Butterfly.Clock.tickWidth 115 kBus wc + Butterfly.Clock.memoryWidth h low wc) ≤ _
-    calc (Butterfly.SlotDirection.cells h low + h) *
-          (Butterfly.Clock.tickWidth 115 kBus wc + Butterfly.Clock.memoryWidth h low wc)
-        ≤ ((wc + 6) ^ 2 * 2 ^ low) * (256 * (wc + 6)) := Nat.mul_le_mul hcells hwid
-      _ = 256 * 2 ^ low * (wc + 6) ^ 3 := by ring
-  have hpos : 1 ≤ 2 ^ low * (wc + 6) ^ 3 :=
-    Nat.mul_pos Nat.one_le_two_pow (Nat.pow_pos (by omega))
-  calc inputPortSize h low 115 kBus wc + 1
-      ≤ 256 * 2 ^ low * (wc + 6) ^ 3 + 2 ^ low * (wc + 6) ^ 3 := Nat.add_le_add h1 hpos
-    _ = 257 * 2 ^ low * (wc + 6) ^ 3 := by ring
+  refine (Nat.add_le_add (Nat.mul_le_mul hcells hwid)
+    (show 0 < 2 ^ low * (wc + 6) ^ 3 by positivity)).trans_eq ?_
+  ring
 
 private theorem ticksPerPosition_le_linear {K D : Type} [Field K] [Fintype D] [DecidableEq D]
     (T : BlockTables K D) (i t : Params) (per : ℕ) :

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.ClaimColumns
 public import CslibFrontier.Computability.WordRAM.Trace.BinaryJobs
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.BigOperators.Group.Finset.Pi
+import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Public exponent claims and independent private completions
@@ -43,18 +43,8 @@ theorem sum_by_claim {G A R : Type*} [Fintype G] [Fintype A] [Semiring R]
     (test : A → Option G) (weight : G → R) :
     ∑ x, (test x).elim 0 weight = ∑ g, (multiplicity test g : R) * weight g := by
   classical
-  have one (g : G) : (multiplicity test g : R) * weight g =
-      ∑ x : A, if test x = some g then weight g else 0 := by
-    rw [multiplicity, Nat.card_eq_fintype_card, Fintype.card_subtype,
-      ← Finset.sum_filter]
-    simp [nsmul_eq_mul]
-  simp_rw [one]
-  rw [Finset.sum_comm]
-  apply Finset.sum_congr rfl
-  intro x _
-  cases ht : test x with
-  | none => simp
-  | some g => simp
+  rw [← Fintype.sum_fiberwise' test (fun g => g.elim 0 weight), Fintype.sum_option]
+  simp [multiplicity, Nat.card_eq_fintype_card, nsmul_eq_mul]
 
 /-- Tally obtained by adding all local exponents of each compressor scalar. -/
 @[expose] def totals {P : Type*} [Fintype P] {k bits : ℕ} (claims : P → Claim k bits)
@@ -65,13 +55,7 @@ theorem sum_by_claim {G A R : Type*} [Fintype G] [Fintype A] [Semiring R]
 times the maximum single exponent. This bound includes rejected guesses. -/
 theorem totals_le {P : Type*} [Fintype P] {k bits : ℕ} (claims : P → Claim k bits) (i : Fin k) :
     totals claims i ≤ Fintype.card P * (2 ^ bits - 1) := by
-  unfold totals
-  calc
-    _ ≤ ∑ _ : P, (2 ^ bits - 1) := Finset.sum_le_sum fun j _ => by
-      have := (claims j i).isLt
-      omega
-    _ = _ := by simp
-
-open WordRAM WordRAM.RegisterTrace.BinaryChoice
+  simpa [totals] using Finset.sum_le_card_nsmul Finset.univ (fun j => (claims j i).val)
+    (2 ^ bits - 1) (fun j _ => Nat.le_sub_one_of_lt (claims j i).isLt)
 
 end Cslib.Circuits.Arithmetic.ParseTable.CompressorClaims

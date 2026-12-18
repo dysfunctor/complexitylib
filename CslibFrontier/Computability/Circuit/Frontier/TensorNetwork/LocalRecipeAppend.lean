@@ -8,6 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipe
+import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.OfFn
+import Mathlib.Data.List.GetD
 
 /-!
 # Composing local recipes along appended prepared contractions
@@ -97,25 +100,6 @@ end PreparedContraction
 
 namespace Recipe
 
-section Lists
-
-private theorem getD_map {α β : Type} (l : List α) (d : α) (f : α → β) (n : ℕ) :
-    (l.map f).getD n (f d) = f (l.getD n d) := by
-  simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
-  cases l[n]? <;> rfl
-
-private theorem getD_of_lt {α : Type} (l : List α) (d : α) {n : ℕ} (h : n < l.length) :
-    l.getD n d = l[n] := by
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h, Option.getD_some]
-
-private theorem sum_map_range (f : ℕ → ℕ) (n : ℕ) :
-    ((List.range n).map f).sum = ∑ i : Fin n, f i := by
-  rw [← List.sum_ofFn]
-  congr 1
-  apply List.ext_getElem <;> simp
-
-end Lists
-
 /-- Substitute a source of one stage by a source of the composite. Hidden bit `i` below
 `hidden` moves to `offset + i`, a hidden bit past `hidden` reads `false` (as it does in the
 stage's own word), and received bit `i` becomes `received i`. -/
@@ -150,7 +134,7 @@ theorem Src.readAll_map {env env' : Env} {f : Src → Src}
 /-- Bit `i` of a read list is the read of source `i` (`false` past the end). -/
 theorem Src.getD_readAll (env : Env) (l : List Src) (i : ℕ) :
     (Src.readAll env l).getD i false = (l.getD i (.const false)).read env := by
-  exact getD_map l (.const false) (Src.read env) i
+  exact List.getD_map l (.const false) (Src.read env) (n := i)
 
 /-- Substitute the sources of a selector map. -/
 def SelectorMap.subst (d : SelectorMap) (f : Src → Src) : SelectorMap :=
@@ -176,7 +160,7 @@ theorem labels_subst (hf : ∀ s, (f s).read env = s.read env') :
   have hd (i : ℕ) : Src.readAll env ((d.subst f).demand.getD i []) =
       Src.readAll env' (d.demand.getD i []) := by
     rw [← Src.readAll_map hf]
-    exact congrArg (Src.readAll env) (getD_map d.demand [] (·.map f) i)
+    exact congrArg (Src.readAll env) (List.getD_map d.demand [] (·.map f) (n := i))
   have hlen : (d.subst f).supply.length = d.supply.length := List.length_map ..
   unfold labels key slice selectorNumbers anchorHeader
   rw [d.supplyBits_subst hf, hlen]
@@ -279,7 +263,7 @@ theorem count_compose_labels (upper : ∀ s, (Rb.upperSubst s).read envC = s.rea
 /-- The hidden width of a composite recipe is the upper width plus all lower widths. -/
 theorem lowerOffset_eq_sum (Rb : LocalRecipe) (Ra : List LocalRecipe) (i : ℕ) :
     lowerOffset Rb Ra i = Rb.hidden + ∑ l : Fin i, (lowerAt Ra l).hidden := by
-  rw [lowerOffset, sum_map_range]
+  rw [lowerOffset, List.sum_map_range]
 
 end LocalRecipe
 
@@ -301,8 +285,7 @@ variable {h n total : ℕ} {w : Fin n → ℕ} (eq : h + ∑ i, w i = total) (x 
 theorem getD_joinWords_left (j : ℕ) (hj : j < h) :
     (List.ofFn (joinWords h w eq (x, y))).getD j false = (List.ofFn x).getD j false := by
   have hk : j < total := by omega
-  rw [getD_of_lt _ _ (by simpa using hk), getD_of_lt _ _ (by simpa using hj),
-    List.getElem_ofFn, List.getElem_ofFn]
+  rw [List.getD_ofFn_of_lt _ hk, List.getD_ofFn_of_lt _ hj]
   have hidx : (finSumFinEquiv.trans (finCongr eq)).symm ⟨j, hk⟩ = Sum.inl ⟨j, hj⟩ := by
     rw [Equiv.symm_apply_eq]
     ext
@@ -322,8 +305,7 @@ theorem getD_joinWords_right (i : Fin n) (off : ℕ)
   have hk : off + j < total := by
     have := (finSigmaFinEquiv (n := w) ⟨i, ⟨j, hj⟩⟩).isLt
     omega
-  rw [getD_of_lt _ _ (by simpa using hk), getD_of_lt _ _ (by simpa using hj),
-    List.getElem_ofFn, List.getElem_ofFn]
+  rw [List.getD_ofFn_of_lt _ hk, List.getD_ofFn_of_lt _ hj]
   have hidx : (finSumFinEquiv.trans (finCongr eq)).symm ⟨off + j, hk⟩ =
       Sum.inr (finSigmaFinEquiv (n := w) ⟨i, ⟨j, hj⟩⟩) := by
     rw [Equiv.symm_apply_eq]
@@ -400,7 +382,7 @@ theorem Represents.read_lowerSubst (z : (a.append b earlierKey decode).Hidden v)
     rw [Equiv.piCongrLeft_apply_apply] at this
     exact this
   · rw [rb.read_upperSubst ra, ← Src.getD_readAll, rb.old z.1 bits mid,
-      getD_of_lt _ _ (ownersB mid).isLt]
+      List.getD_eq_getElem _ _ (ownersB mid).isLt]
     rfl
 
 /-- Admission and label counts of the composite recipe at a composite hidden choice. -/
@@ -441,7 +423,7 @@ theorem Represents.append_admit_count {route : Route}
       exact ((ra mid).admit _ _).2 fun m => h (.inr ⟨mid, m⟩)
   · obtain ⟨hb, ha⟩ := hadmit.1 admit
     rw [count_compose_labels (route := route) (rb.read_upperSubst ra z bits) lower, claim_append,
-      rb.count z.1 bits hb j, sum_map_range]
+      rb.count z.1 bits hb j, List.sum_map_range]
     congr 1
     let : Fintype {z // last z = v} := Fintype.ofFinite _
     rw [← ownersB.sum_comp]
@@ -478,7 +460,7 @@ theorem Represents.append_field {route : Route}
         b.sourceWord v z.1 bits key := by
       simp only [sourceWord, PreparedContraction.append, hd]
     rw [hget _ (fresh key hd), hw, rb.field z.1 bits key, routeField,
-      Src.readAll_map (rb.read_upperSubst ra z bits), getD_of_lt _ _ (orderB key).isLt]
+      Src.readAll_map (rb.read_upperSubst ra z bits), List.getD_eq_getElem _ _ (orderB key).isLt]
     rfl
   | some p =>
     obtain ⟨mid, lk⟩ := p
@@ -487,7 +469,7 @@ theorem Represents.append_field {route : Route}
       simp only [sourceWord, PreparedContraction.append, hd]
     rw [hget _ (inherited key mid lk hd), hw, (ra mid).field _ _ lk, routeField,
       Src.readAll_map (rb.read_lowerSubst ra z bits mid _ rfl),
-      getD_of_lt _ _ (orderA mid lk).isLt]
+      List.getD_eq_getElem _ _ (orderA mid lk).isLt]
     rfl
 
 /-- Each composite owner reads its received bits, on its old assignment, from its routed lower
@@ -514,7 +496,7 @@ theorem Represents.append_old {route : Route}
     rw [List.getElem?_eq_getElem (ownersC u).isLt] at h
     exact Option.some.inj h
   rw [hget, routeOld, Src.readAll_map (rb.read_lowerSubst ra z bits x.1 _ rfl),
-    getD_of_lt _ _ (ownersA _ x.2).isLt]
+    List.getD_eq_getElem _ _ (ownersA _ x.2).isLt]
   exact (ra x.1).old (z.2 x.1) (b.oldAssignment v z.1 bits x.1) x.2
 
 /-- **Recipes compose along appended contractions.** If `Rb` represents the upper stage `b` at

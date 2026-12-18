@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalDecodeSteps
+import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
 # Postfix recipe programs run in polynomial time
@@ -51,13 +52,6 @@ open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 /-! ### Lists -/
 
 section Lists
-
-/-- An entry of a list read with a default is a member or the default. -/
-theorem getD_mem_or {α : Type} (l : List α) (i : ℕ) (d : α) : l.getD i d ∈ l ∨ l.getD i d = d := by
-  rw [List.getD_eq_getElem?_getD]
-  rcases h : l[i]? with _ | a
-  · exact Or.inr rfl
-  · exact Or.inl (List.mem_of_getElem? h)
 
 /-- A framed list of entries at most `b` long. -/
 theorem length_encList_le_mul {α : Type} (enc : α ↪ List Bool) (l : List α) {b : ℕ}
@@ -129,7 +123,7 @@ theorem SrcsSmall.map {S : ℕ} {l : List Src} {f : Src → Src} (hl : l.length 
 /-- An entry of a list of small source lists, read with the empty default, is small. -/
 theorem SrcsSmall.getD {S : ℕ} {ls : List (List Src)} (h : ∀ l ∈ ls, SrcsSmall S l) (i : ℕ) :
     SrcsSmall S (ls.getD i []) := by
-  rcases getD_mem_or ls i [] with hm | hm
+  rcases List.getD_mem_or ls i [] with hm | hm
   · exact h _ hm
   · rw [hm]
     exact SrcsSmall.nil S
@@ -268,7 +262,7 @@ theorem small_empty (S : ℕ) : empty.Small S where
 /-- The lower recipe at any owner of small recipes is small. -/
 theorem small_lowerAt {S : ℕ} {Ra : List LocalRecipe} (h : ∀ R ∈ Ra, R.Small S) (i : ℕ) :
     (lowerAt Ra i).Small S := by
-  rcases getD_mem_or Ra i empty with hm | hm
+  rcases List.getD_mem_or Ra i empty with hm | hm
   · exact h _ hm
   · rw [lowerAt, hm]
     exact small_empty S
@@ -348,7 +342,7 @@ theorem idx_lowerSubst_le (hb : Rb.Small S) (hh : Rb.hidden + (Ra.map (·.hidden
   | recv j =>
     simp only [lowerSubst, Src.subst]
     refine (idx_upperSubst_le Rb _).trans ?_
-    rcases getD_mem_or (Rb.oldOut.getD i []) j (.const false) with hm | hm
+    rcases List.getD_mem_or (Rb.oldOut.getD i []) j (.const false) with hm | hm
     · exact (SrcsSmall.getD hb.oldOut i).2 _ hm
     · rw [hm]
       exact Nat.zero_le _
@@ -449,7 +443,7 @@ theorem idx_le_of_mem_fieldSrc {fields : List (List Piece)} {pieces : List Piece
     have hs := List.mem_of_mem_drop (List.mem_of_mem_take hs)
     simp only [List.mem_flatMap, baseField] at hs
     obtain ⟨k, -, p', hp'', hs⟩ := hs
-    rcases getD_mem_or fields k [] with hk | hk
+    rcases List.getD_mem_or fields k [] with hk | hk
     · exact (idx_le_of_mem_direct hs).trans (hf _ hk p' hp'')
     · rw [hk] at hp''
       simp at hp''
@@ -457,7 +451,7 @@ theorem idx_le_of_mem_fieldSrc {fields : List (List Piece)} {pieces : List Piece
 /-- The pieces of an entry of field pieces read with the empty default. -/
 theorem length_getD_le (fields : List (List Piece)) (k : ℕ) :
     (encList ePiece (fields.getD k [])).length ≤ (eFieldPieces fields).length := by
-  rcases getD_mem_or fields k [] with hk | hk
+  rcases List.getD_mem_or fields k [] with hk | hk
   · exact length_le_encList_of_mem _ hk
   · rw [hk]
     simp

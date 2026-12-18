@@ -101,17 +101,9 @@ theorem sum_value_eq_pubGlobalTally {R Ix Tape V E Rec : Type} [CommSemiring R] 
       else 0 := by
   refine Finset.sum_congr rfl fun t _ => ?_
   cases decoded : read t with
-  | none =>
-    have out : ¬ admit t := by
-      rw [admitted, decoded]
-      exact Bool.false_ne_true
-    rw [ite_eq_right out]
-    rfl
+  | none => simp [admitted, decoded]
   | some j =>
-    have into : admit t := by
-      rw [admitted, decoded]
-      rfl
-    rw [ite_eq_left into]
+    rw [ite_eq_left ((admitted t).mpr (by simp [decoded]))]
     exact value_eq_pubCleanTally (Ms j) scalar (outside j) (clean j) (onto j) pub
       (pub_of_clean j) (count t) (localClean j) (clean_of_local j) (expand t j decoded)
       (stray t j decoded)

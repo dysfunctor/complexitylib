@@ -38,11 +38,6 @@ noncomputable def terminalAssignmentEquiv :
   Equiv.ofBijective (NativeChildSiteTape.tape M).pack
     ⟨(NativeChildSiteTape.tape M).pack_injective, (NativeChildSiteTape.tape M).pack_surjective⟩
 
-/-- Decoding the actual issued word and packing its result gives the original word. -/
-theorem terminalAssignmentEquiv_read (word : BitString (NativeChildSiteTape.tape M).extent) :
-    (NativeChildSiteTape.tape M).pack ((terminalAssignmentEquiv M).symm word) = word :=
-  (terminalAssignmentEquiv M).apply_symm_apply word
-
 /-- The terminal assignment packed in the first cells of a received tape. -/
 @[expose] noncomputable def receivedAssignment {size : ℕ}
     (fits : (NativeChildSiteTape.tape M).extent ≤ size) (received : BitString size) :
@@ -54,30 +49,14 @@ theorem pack_receivedAssignment {size : ℕ}
     (fits : (NativeChildSiteTape.tape M).extent ≤ size) (received : BitString size) :
     (NativeChildSiteTape.tape M).pack (receivedAssignment M fits received) =
       fun i => received (Fin.castLE fits i) :=
-  terminalAssignmentEquiv_read M _
-
-/-- The canonically padded tape of a packed word carries the assignment of that word. -/
-theorem receivedAssignment_pad {size : ℕ}
-    (fits : (NativeChildSiteTape.tape M).extent ≤ size)
-    (word : BitString (NativeChildSiteTape.tape M).extent) :
-    receivedAssignment M fits (NativePaidPadding.pad word) =
-      (terminalAssignmentEquiv M).symm word :=
-  congrArg (terminalAssignmentEquiv M).symm
-    (funext ((NativePaidPadding.eq_pad_iff fits word _).mp rfl).1)
+  (terminalAssignmentEquiv M).apply_symm_apply _
 
 /-- Received tapes with a zero tail are in bijection with terminal assignments. -/
 theorem receivedAssignment_bijective {size : ℕ}
     (fits : (NativeChildSiteTape.tape M).extent ≤ size) :
     Function.Bijective fun word : {word : BitString size // ∀ i : Fin size,
       (NativeChildSiteTape.tape M).extent ≤ i.val → word i = false} =>
-        receivedAssignment M fits word.val := by
-  refine ⟨fun first second same => Subtype.ext ?_, fun bits => ?_⟩
-  · have cells := congrFun ((terminalAssignmentEquiv M).symm.injective same)
-    exact ((NativePaidPadding.eq_pad_iff fits _ first.val).mpr
-      ⟨cells, first.property⟩).trans ((NativePaidPadding.eq_pad_iff fits _ second.val).mpr
-        ⟨fun _ => rfl, second.property⟩).symm
-  · exact ⟨⟨NativePaidPadding.pad (terminalAssignmentEquiv M bits),
-      ((NativePaidPadding.eq_pad_iff fits _ _).mp rfl).2⟩,
-      (receivedAssignment_pad M fits _).trans ((terminalAssignmentEquiv M).symm_apply_apply bits)⟩
+        receivedAssignment M fits word.val :=
+  ((NativePaidPadding.paddedEquiv fits).symm.trans (terminalAssignmentEquiv M).symm).bijective
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativeHistoryLiteralWindow

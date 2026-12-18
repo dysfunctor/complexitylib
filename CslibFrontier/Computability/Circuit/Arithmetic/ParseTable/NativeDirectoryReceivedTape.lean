@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeReceivedAssignment
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipeShrinkWord
 public import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
 # A packed received tape with a public width directory
@@ -291,9 +292,7 @@ private theorem parseBlocks_ofFn {k : ℕ} (header : Fin k → BitString q)
 
 private theorem getD_departure {α : Type} (f : Fin (d + d) → α) (k : Fin d) (fallback : α) :
     (List.ofFn f).getD k.val fallback = f (Fin.castAdd d k) := by
-  have hk : k.val < (List.ofFn f).length := by rw [List.length_ofFn]; omega
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk, Option.getD_some, List.getElem_ofFn]
-  rfl
+  exact List.getD_ofFn f (Fin.castAdd d k) fallback
 
 /-- **A job parses its received list into its blocks**, under the public check. -/
 theorem parseBlocks_recvList (L : Level n d r) (x : NumberedPosition n r) (rec : Rec n d r q Rc)
@@ -343,8 +342,6 @@ theorem flatten_parseBlocks_cleanList (L : Level n d r) {w : Arc n d r → ℕ}
       levelRec L x words := by
   rw [parseBlocks_cleanList L hq, List.map_ofFn]
   rfl
-
-/-! ### The size of a received list -/
 
 end DirectoryTape
 

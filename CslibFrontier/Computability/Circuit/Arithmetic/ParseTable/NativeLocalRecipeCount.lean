@@ -11,8 +11,9 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.Compress
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeTypedHistoryClaims
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipe
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorClaims
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativePaidPadding
+import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativePaidPadding
 import Mathlib.Data.Fin.Tuple.Take
+import Mathlib.Data.List.GetD
 
 /-!
 # The verdict of a local recipe counts the claim fibers
@@ -51,29 +52,20 @@ claimed exponent is the number of its labels, and the old factors accept. -/
 theorem all_drop_ofFn_iff {cap : ℕ} (n : ℕ) (w : BitString cap) :
     ((List.ofFn w).drop n).all (· == false) = true ↔
       ∀ i : Fin cap, n ≤ i.val → w i = false := by
-  rw [List.all_eq_true]
+  simp only [List.all_eq_true, List.mem_drop_iff_getElem, beq_iff_eq]
   constructor
   · intro h i hi
-    have mem : w i ∈ (List.ofFn w).drop n := by
-      rw [List.mem_iff_getElem]
-      refine ⟨i.val - n, by simp only [List.length_drop, List.length_ofFn]; omega, ?_⟩
-      rw [List.getElem_drop, List.getElem_ofFn]
-      congr 1
-      ext
-      simp only
-      omega
-    simpa only [beq_iff_eq] using h _ mem
-  · intro h x mem
-    obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp mem
-    simp only [List.length_drop, List.length_ofFn] at hj
-    rw [List.getElem_drop, List.getElem_ofFn, h _ (by simp only; omega)]
-    rfl
+    refine h _ ⟨i.val - n, by rw [List.length_ofFn]; omega, ?_⟩
+    rw [List.getElem_ofFn]
+    exact congrArg w (Fin.ext (Nat.add_sub_of_le hi))
+  · rintro h _ ⟨j, hj, rfl⟩
+    rw [List.getElem_ofFn]
+    exact h _ (Nat.le_add_right ..)
 
 /-- The exponent word of index `j` in the serialized claim. -/
 theorem getD_words {k digits : ℕ} (c : Claim k digits) (j : Fin k) :
     (CompressorClaimRow.words c).getD j.val 0 = (c j).val := by
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp),
-    CompressorClaimRow.words_get, Option.getD_some]
+  rw [List.getD_eq_getElem _ _ (by simp), CompressorClaimRow.words_get]
 
 variable {V E W F K : Type} [Finite V] [Field K]
     {src dst : E → V} {src' dst' : F → W}

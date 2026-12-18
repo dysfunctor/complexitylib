@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipeRefreshFields
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
 # The recipe of one refresh stage
@@ -136,7 +137,7 @@ theorem table_mapSpec (sel : Fin (T).table.count)
     congr 1
     exact Equiv.apply_symm_apply _ src
   rw [← hkey, BitString.lsbValue_ofFn, mapSpec]
-  simp only [ShrinkVertexStep.getD_ofFn]
+  simp only [List.getD_ofFn]
   rw [decode]
 
 variable (bits : (e : Arc (n * 2 ^ p) d₀ r) →
@@ -160,7 +161,7 @@ theorem encodes_mapSpec :
       (sourceWord_of_prepare L N ports hn nl slots v term bits z
         (key := arcKey ports v (O.inc i)) rfl)
   · intro i sel
-    simp only [CopyMapSpec.toSelectorMap, mapSpec, ShrinkVertexStep.getD_ofFn]
+    simp only [CopyMapSpec.toSelectorMap, mapSpec, List.getD_ofFn]
     rfl
   · intro c
     simp only [CopyMapSpec.toSelectorMap, mapSpec, refreshChecks, List.mem_dedup,

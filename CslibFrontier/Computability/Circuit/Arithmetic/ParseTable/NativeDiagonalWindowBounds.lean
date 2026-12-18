@@ -374,30 +374,19 @@ theorem sum_orbitLocalJobLane_windowParams
   congr 1
   · simp only [c0, ↓reduceIte]
     exact Fintype.sum_equiv (BitString.equivFin h) _ _ fun b => rfl
-  · have hOther : ∀ c ∈ Finset.univ.erase c0,
-        (∑ b : BitString h,
-          f (if c.val = 0 then some (win (BitString.equivFin h b).val) else none)) =
-        2 ^ h * f none := by
-      intro c hc
-      have hne : c.val ≠ 0 := by
-        intro h0
-        exact (Finset.mem_erase.mp hc).1 (Fin.ext h0)
-      simp only [hne, ↓reduceIte, Finset.sum_const, Finset.card_univ, Fintype.card_fun,
-        Fintype.card_bool, Fintype.card_fin, smul_eq_mul]
-    rw [Finset.sum_congr rfl hOther, Finset.sum_const,
-      Finset.card_erase_of_mem (Finset.mem_univ c0), Finset.card_univ, Fintype.card_fin,
-      smul_eq_mul, Nat.mul_assoc]
+  · have card : (Finset.univ.erase c0).card = h - 1 := by simp
+    rw [Nat.mul_assoc, ← card]
+    refine Finset.sum_const_nat fun c hc => ?_
+    have hne : c.val ≠ 0 := fun he => (Finset.mem_erase.mp hc).1 (Fin.ext he)
+    simp [hne, h]
 
 /-! ### Per-window encoding length and `WriteFreeWindow` tick bounds -/
 
-private theorem encList_encNat_length (xs : List ℕ) :
-    (Cslib.Encoding.encList Cslib.Encoding.encNat xs).length =
-      (xs.map fun v => 2 * v.bits.length + 1).sum := by
-  induction xs with
-  | nil => rfl
-  | cons x l ih =>
-    simp only [Cslib.Encoding.encList_cons, List.length_append, Cslib.Encoding.length_delimit,
-      Cslib.Encoding.encNat_apply, List.map_cons, List.sum_cons, ih]
+private theorem encoded_words_le {xs : List ℕ} {B n : ℕ}
+    (hlen : xs.length ≤ n) (hB : ∀ v ∈ xs, v.bits.length ≤ B) :
+    (Cslib.Encoding.encList Cslib.Encoding.encNat xs).length ≤ n * (2 * B + 1) :=
+  (length_encList_le_mul Cslib.Encoding.encNat xs (b := B) hB).trans
+    (Nat.mul_le_mul_right _ hlen)
 
 private theorem sum_map_bits_le {xs : List ℕ} {B a b : ℕ} (hB : ∀ v ∈ xs, v.bits.length ≤ B) :
     (xs.map fun v => a * v.bits.length + b).sum ≤ xs.length * (a * B + b) := by
@@ -420,13 +409,12 @@ theorem eFreeWindowParamsBin_length_le (win : FreeWindowParams) (prefLen B lenL 
     (eFreeWindowParamsBin win).length ≤
       prefLen + 8 * B + 12 + (8 * B + 4) * (lenL + lenG) + (2 * B + 1) * qLen := by
   rw [eFreeWindowParamsBin_eq]
-  simp only [List.length_append, hPref, Cslib.Encoding.length_delimit, Cslib.Encoding.encNat_apply,
-    encList_encNat_length]
-  have h1 := (sum_map_bits_le (a := 2) (b := 1) hALb).trans (Nat.mul_le_mul_right _ hAL)
-  have h2 := (sum_map_bits_le (a := 2) (b := 1) hVLb).trans (Nat.mul_le_mul_right _ hVL)
-  have h3 := (sum_map_bits_le (a := 2) (b := 1) hAGb).trans (Nat.mul_le_mul_right _ hAG)
-  have h4 := (sum_map_bits_le (a := 2) (b := 1) hVGb).trans (Nat.mul_le_mul_right _ hVG)
-  have h5 := (sum_map_bits_le (a := 2) (b := 1) hQb).trans (Nat.mul_le_mul_right _ hQ)
+  simp only [List.length_append, hPref, Cslib.Encoding.length_delimit, Cslib.Encoding.encNat_apply]
+  have h1 := encoded_words_le hAL hALb
+  have h2 := encoded_words_le hVL hVLb
+  have h3 := encoded_words_le hAG hAGb
+  have h4 := encoded_words_le hVG hVGb
+  have h5 := encoded_words_le hQ hQb
   have hMul : (8 * B + 4) * (lenL + lenG) =
       2 * (lenL * (2 * B + 1)) + 2 * (lenL * (2 * B + 1)) +
       2 * (lenG * (2 * B + 1)) + 2 * (lenG * (2 * B + 1)) := by ring
@@ -452,17 +440,11 @@ theorem writeFreeWindow_ticks_le (dSub1 prefLen B lenL lenG qLen : ℕ) (win : F
   unfold WriteFreeWindow.ticks ComputeWindowRanges.ticks EmitFreeWindow.ticks
     CopyBits.ticks WriteDelimitNat.ticks WriteDelimitListNatProg.ticks
     WriteDelimitListNatMem.ticks WriteEncListNatMem.ticks
-  have h1 : ((List.range' win.baseL win.addrsL.length).map
-      fun v => 12 * v.bits.length + 11).sum ≤ lenL * (12 * B + 11) := by
-    have h := sum_map_bits_le (a := 12) (b := 11) hProgL
-    rw [List.length_range'] at h
-    exact h.trans (Nat.mul_le_mul_right _ hAL)
+  have h1 := (sum_map_bits_le (a := 12) (b := 11) hProgL).trans
+    (Nat.mul_le_mul_right _ (List.length_range'.trans_le hAL))
   have h2 := (sum_map_bits_le (a := 12) (b := 11) hVLb).trans (Nat.mul_le_mul_right _ hVL)
-  have h3 : ((List.range' win.baseG win.addrsG.length).map
-      fun v => 12 * v.bits.length + 11).sum ≤ lenG * (12 * B + 11) := by
-    have h := sum_map_bits_le (a := 12) (b := 11) hProgG
-    rw [List.length_range'] at h
-    exact h.trans (Nat.mul_le_mul_right _ hAG)
+  have h3 := (sum_map_bits_le (a := 12) (b := 11) hProgG).trans
+    (Nat.mul_le_mul_right _ (List.length_range'.trans_le hAG))
   have h4 := (sum_map_bits_le (a := 12) (b := 11) hVGb).trans (Nat.mul_le_mul_right _ hVG)
   have h5 := (sum_map_bits_le (a := 8) (b := 9) hQb).trans (Nat.mul_le_mul_right _ hQ)
   have hMul : (24 * B + 22) * (lenL + lenG) =
@@ -691,24 +673,14 @@ theorem segments_arena_and_ticks_le (segs : List Segments) (B : ℕ)
     (hBits : (segs.map fun sg => sg.bits.length).sum ≤ B) :
     (segs.map LocalDirectoryGather.jobArena).sum ≤ B ∧
     (segs.map fun sg => sg.ticks + 1).sum + 2 ≤ 5 * B + 41 * segs.length + 2 := by
-  have hA : (segs.map LocalDirectoryGather.jobArena).sum ≤
-      (segs.map fun sg => sg.bits.length).sum := by
-    clear hBits
-    induction segs with
-    | nil => simp
-    | cons sg t ih =>
-      simp only [List.map_cons, List.sum_cons]
-      exact Nat.add_le_add (jobArena_le_bits_length sg) ih
-  have hT : (segs.map fun sg => sg.ticks + 1).sum ≤
-      5 * (segs.map fun sg => sg.bits.length).sum + 41 * segs.length := by
-    clear hBits hA
-    induction segs with
-    | nil => simp
-    | cons sg t ih =>
-      have ht := Segments.ticks_le sg
-      simp only [List.map_cons, List.sum_cons, List.length_cons]
-      omega
-  exact ⟨hA.trans hBits, by omega⟩
+  refine ⟨(List.sum_le_sum fun sg _ => jobArena_le_bits_length sg).trans hBits, ?_⟩
+  have ht : (segs.map fun sg => sg.ticks + 1).sum ≤
+      (segs.map fun sg => 5 * sg.bits.length + 41).sum :=
+    List.sum_le_sum fun sg _ => Nat.succ_le_succ (Segments.ticks_le sg)
+  conv_rhs at ht =>
+    rw [List.sum_map_add, List.sum_map_mul_left, List.map_const', List.sum_replicate,
+      smul_eq_mul, Nat.mul_comm segs.length]
+  omega
 
 /-! ### Window tables, `FitsSpec`, Cartier pins, and Region-0 static bounds -/
 
@@ -921,10 +893,7 @@ theorem freeWindowConstPrefix_length_le (w n t pc : ℕ) (origStartRow : List �
     (hRow : ∀ x ∈ origStartRow, x.bits.length ≤ B) :
     (freeWindowConstPrefix w n t pc origStartRow adviceLen R sz wc).length ≤
       2 * w + 2 * wc + 12 * B + 18 + origStartRow.length * (4 * B + 2) := by
-  have hL : (Cslib.Encoding.encList Cslib.Encoding.encNat origStartRow).length ≤
-      origStartRow.length * (2 * B + 1) := by
-    rw [encList_encNat_length]
-    exact sum_map_bits_le (a := 2) (b := 1) hRow
+  have hL := encoded_words_le le_rfl hRow
   have h2L : 2 * (origStartRow.length * (2 * B + 1)) = origStartRow.length * (4 * B + 2) := by
     ring
   have hU : ∀ m, (encUnary m).length = m := fun m => by simp [encUnary_apply]

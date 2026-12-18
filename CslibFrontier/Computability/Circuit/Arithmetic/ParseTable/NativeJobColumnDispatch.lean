@@ -140,18 +140,11 @@ private theorem sum_contribution {ι M : Type*} [Fintype ι] [DecidableEq ι] [A
     (∑ raw, contribution param hH hb hL weight raw) =
       ∑ pair : Index ι (Fin b) H × {m : Fin h → Fin (L + 1) // InDegree m},
         weight pair.1 (fun j => pair.2.val (param j)) := by
-  classical
-  let f := contribution param hH hb hL weight
-  have h : ∑ raw, f raw = ∑ raw ∈ Finset.univ.filter (RawValid b H L), f raw := by
-    rw [Finset.sum_filter]
-    apply Finset.sum_congr rfl
-    intro raw _
-    by_cases hr : RawValid b H L raw <;> simp [hr, f, contribution]
-  change (∑ raw, f raw) = _
-  rw [h, Finset.sum_subtype _ (fun _ => Finset.mem_filter_univ _)]
-  apply Fintype.sum_equiv (choicesEquiv param hH hb hL)
-  intro raw
-  simp only [f, contribution, dite_eq_left raw.property]
+  rw [← Fintype.sum_subtype_add_sum_subtype (RawValid b H L)]
+  rw [Finset.sum_eq_zero (s := Finset.univ (α := {x : Raw w h // ¬ RawValid b H L x}))
+    (fun x _ => dite_eq_right x.property), add_zero]
+  refine Fintype.sum_equiv (choicesEquiv param hH hb hL) _ _ fun x => ?_
+  exact dite_eq_left x.property
 
 end Count
 

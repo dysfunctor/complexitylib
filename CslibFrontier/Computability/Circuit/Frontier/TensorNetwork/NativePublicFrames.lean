@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeWeightedInput
 public import CslibFrontier.Computability.WordRAM.ScratchInput
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSelectionWords
-import Mathlib.Data.List.GetD
 
 /-!
 # Compute the shrinking register image from public dimensions
@@ -26,11 +25,6 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.Native
 open WordRAM Geometry ShrinkVertexStep BlockTables
 
 variable {K D : Type} [Field K] [Fintype D] [DecidableEq D] {T : BlockTables K D} {v : T.Valid}
-
-private theorem ofFn_getD {n : ℕ} (f : Fin n → ℕ) (i : Fin n) :
-    (List.ofFn f).getD i.val 0 = f i := by
-  rw [List.getD_eq_getElem _ _ (by simpa only [List.length_ofFn] using i.isLt)]
-  simp only [List.getElem_ofFn]
 
 /-- The cursor, numeric dimensions and protected pointers at every public visit. -/
 def publicLayouts (T : BlockTables K D) (suffix shapes : ℕ) :

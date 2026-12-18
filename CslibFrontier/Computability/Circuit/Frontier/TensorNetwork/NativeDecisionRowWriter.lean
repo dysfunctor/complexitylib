@@ -18,6 +18,7 @@ import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOrde
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeNextBlockLabels
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeNextShrinkLabels
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBlockClock
+import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
 # Generating complete deciding rows from the fourteen public visit words
@@ -100,7 +101,7 @@ theorem row_writer (i t : Params) (link : Bool) :
   refine ⟨y, run, ?_, ?_⟩
   · intro j
     rw [image, ScratchInput.installPrefix_read j.isLt]
-    exact ofFn_getD _ j
+    exact List.getD_ofFn _ j 0
   · intro a outside
     rw [image]
     exact ScratchInput.installPrefix_outside outside

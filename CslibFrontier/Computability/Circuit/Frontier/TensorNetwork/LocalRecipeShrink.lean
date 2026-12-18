@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipeShrinkFields
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
 # The recipe of one shrinking stage
@@ -35,10 +36,6 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
 open Recipe Geometry SixPartyLayout NativeMotifInput
 
 section Lists
-
-theorem getD_ofFn {α : Type} {u : ℕ} (f : Fin u → α) (i : Fin u) (d : α) :
-    (List.ofFn f).getD i d = f i := by
-  simp [List.getD_eq_getElem?_getD]
 
 theorem readAll_take_drop (env : Env) (l : List Src) (a b : ℕ) :
     Src.readAll env ((l.drop a).take b) = ((Src.readAll env l).drop a).take b := by
@@ -83,7 +80,7 @@ theorem table_mapSpec (sel : Fin (S.shape (grid.direction m.motif)).count)
     rw [Equiv.symm_apply_apply]
     simp only [key, W, P, Equiv.symm_apply_apply, Equiv.apply_symm_apply]
   rw [← hkey, BitString.lsbValue_ofFn, mapSpec]
-  simp only [getD_ofFn]
+  simp only [List.getD_ofFn]
   rw [decode]
 
 /-- Each selector map decodes the parameters of its local map. -/
@@ -108,7 +105,7 @@ theorem encodes_mapSpec (z : step.PreparedHidden N term v)
         (step.prepareWord_mapSupply N term v S grid z bits m (O.inc m.party i)))]
     rfl
   · intro i sel
-    simp only [MapSpec.toSelectorMap, mapSpec, getD_ofFn]
+    simp only [MapSpec.toSelectorMap, mapSpec, List.getD_ofFn]
   · intro c
     simp only [MapSpec.toSelectorMap, mapSpec, List.mem_map]
     constructor

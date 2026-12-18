@@ -12,12 +12,13 @@ public import CslibFrontier.Computability.WordRAM.RegisterRow
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBlockClock
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOrderedAssembly
 import all CslibFrontier.Computability.WordRAM.RegisterRow
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePublicFrames
+import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSelectionWords
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSplitGuessFields
 import CslibFrontier.Computability.WordRAM.ExactLog
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import Mathlib.Tactic.FinCases
+import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
 # Generate one public packing row from the live volume and incoming width
@@ -137,7 +138,7 @@ theorem exec {w : ℕ} (q growth volume block ug ur src g raw dst : ℕ) (mem : 
     sameRegs 13, ?_, ?_⟩
   · intro i
     rw [bytes, ScratchInput.installPrefix_read i.isLt]
-    exact ofFn_getD row i
+    exact List.getD_ofFn row i 0
   · funext i
     refine Fin.addCases (m := 16) (n := 2) (fun j => ?_) (fun j => ?_) i
     · exact (sameRegs j).trans (computed_prefix ..)

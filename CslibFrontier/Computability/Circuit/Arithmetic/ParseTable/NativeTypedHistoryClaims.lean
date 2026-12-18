@@ -43,16 +43,7 @@ theorem claimTest_eq_some_iff (oldFactorsAccept : eval.Hidden v → Prop)
     eval.claimTest v bank bits oldFactorsAccept width z = some word ↔
       oldFactorsAccept z ∧ (∀ m, (eval.selectParameters v z bits m).isSome) ∧
         ∀ j, eval.claim v bank z bits j = (word j).val := by
-  classical
-  unfold claimTest
-  split
-  · rename_i yes
-    rw [Option.some.injEq]
-    exact ⟨fun same => ⟨yes.1, yes.2, fun j => congrArg (fun row => (row j).val) same⟩,
-      fun good => funext fun j => Fin.ext (good.2.2 j)⟩
-  · rename_i no
-    exact ⟨(fun bad => by cases bad), fun good =>
-      (no ⟨good.1, good.2.1⟩).elim⟩
+  simp only [claimTest, Option.ite_some_none_eq_some, funext_iff, Fin.ext_iff, and_assoc]
 
 /-- The original Boolean old factors and the verified local maps give exactly the sum
 weighted by the number of typed histories returning each claim. -/
@@ -70,29 +61,11 @@ theorem tensor_eq_claim_fibers (oldFactorsAccept : eval.Hidden v → Prop)
   let : Fintype (eval.Hidden v) := Fintype.ofFinite _
   rw [← sum_by_claim (eval.claimTest v bank bits oldFactorsAccept width)]
   rw [eval.tensor_eq_claimProducts v bank bits]
-  apply Finset.sum_congr rfl
-  intro z _
+  refine Finset.sum_congr rfl fun z _ => ?_
   rw [oldValue]
-  by_cases hOld : oldFactorsAccept z
-  · by_cases hMaps : ∀ m, (eval.selectParameters v z bits m).isSome
-    · rw [ite_eq_left hOld, ite_eq_left hMaps, one_mul]
-      have take : eval.claimTest v bank bits oldFactorsAccept width z =
-          some (fun j => ⟨eval.claim v bank z bits j, width z j⟩) :=
-        (eval.claimTest_eq_some_iff v bank bits oldFactorsAccept width z _).2
-          ⟨hOld, hMaps, fun _ => rfl⟩
-      rw [take]
-      rfl
-    · rw [ite_eq_left hOld, ite_eq_right hMaps, one_mul]
-      have skip : eval.claimTest v bank bits oldFactorsAccept width z = none := by
-        unfold claimTest
-        rw [ite_eq_right (fun good => hMaps good.2)]
-      rw [skip]
-      rfl
-  · rw [ite_eq_right hOld, zero_mul]
-    have skip : eval.claimTest v bank bits oldFactorsAccept width z = none := by
-      unfold claimTest
-      rw [ite_eq_right (fun good => hOld good.1)]
-    rw [skip]
-    rfl
+  by_cases ho : oldFactorsAccept z
+  · simp only [claimTest, ho, true_and, ite_true, one_mul]
+    split <;> rfl
+  · simp [claimTest, ho]
 
 end Cslib.Circuits.Frontier.ShrinkPacking.PreparedContraction

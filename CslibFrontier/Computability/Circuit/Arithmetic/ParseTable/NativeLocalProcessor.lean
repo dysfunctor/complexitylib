@@ -236,18 +236,6 @@ theorem localJobSegments_bits (st : LocalJobStatic) (claims haloWords : List ℕ
 
 /-! ### Polynomial-time directory block parsing -/
 
-private theorem list_take_min_length {α : Type*} (l : List α) (m : ℕ) :
-    l.take (min l.length m) = l.take m := by
-  rcases le_total l.length m with h | h
-  · rw [min_eq_left h, List.take_length, List.take_of_length_le h]
-  · rw [min_eq_right h]
-
-private theorem list_drop_min_length {α : Type*} (l : List α) (m : ℕ) :
-    l.drop (min l.length m) = l.drop m := by
-  rcases le_total l.length m with h | h
-  · rw [min_eq_left h, List.drop_length, List.drop_of_length_le h]
-  · rw [min_eq_right h]
-
 /-- Parsing a fixed number `k` of directory-encoded blocks is polynomial-time in unary `q` and
 the raw received list, without exponential blowup on adversarial width words. -/
 theorem parseBlocks_polyTime (k : ℕ) :
@@ -267,8 +255,8 @@ theorem parseBlocks_polyTime (k : ℕ) :
     have hcons := (cons (encProd encBits encBits)).comp ((hdir.prod hslice).prod htail)
     refine hcons.of_enc_eq fun p => ?_
     apply congrArg (encList (encProd encBits encBits))
-    simp only [Function.comp_apply, DirectoryTape.parseBlocks, list_take_min_length,
-      list_drop_min_length]
+    simp only [Function.comp_apply, DirectoryTape.parseBlocks]
+    rw [min_comm, ← List.take_eq_take_min, ← List.drop_eq_drop_min]
 
 /-! ### Local job length, verdict, and fixed private processor -/
 
